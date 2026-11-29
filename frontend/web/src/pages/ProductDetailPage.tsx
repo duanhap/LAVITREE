@@ -665,7 +665,14 @@ export const ProductDetailPage: React.FC = () => {
               <div>
                 <span className="text-xs text-muted-foreground block">Giá niêm yết chính hãng:</span>
                 <span className="text-2xl sm:text-3xl font-black text-emerald-800 dark:text-emerald-400">
-                  {product.price > 0 ? `${product.price.toLocaleString('vi-VN')} đ` : 'Giá tham khảo'}
+                  {product.price > 0 ? (
+                    <>
+                      {product.price.toLocaleString('vi-VN')} đ
+                      {product.unit && <span className="text-sm font-normal text-muted-foreground ml-1.5">/ {product.unit}</span>}
+                    </>
+                  ) : (
+                    'Giá tham khảo'
+                  )}
                 </span>
               </div>
 
@@ -679,7 +686,7 @@ export const ProductDetailPage: React.FC = () => {
                 ) : (
                   <Badge className="bg-emerald-600 text-white hover:bg-emerald-600">
                     <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
-                    Còn {product.stock_quantity} sản phẩm
+                    Còn {product.stock_quantity} {product.unit || 'sản phẩm'}
                   </Badge>
                 )}
               </div>

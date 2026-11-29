@@ -129,6 +129,7 @@ public class DiseasesController : ControllerBase
                 dp.Product.Name,
                 dp.Product.ActiveIngredient,
                 dp.Product.Price,
+                Unit = dp.Product.Unit ?? "Chai",
                 dp.Product.ImageUrl,
                 dp.Product.DosageInstruction
             })
@@ -175,6 +176,7 @@ public class DiseasesController : ControllerBase
                 dp.Product.Name,
                 dp.Product.ActiveIngredient,
                 dp.Product.Price,
+                Unit = dp.Product.Unit ?? "Chai",
                 dp.Product.ImageUrl,
                 dp.Product.DosageInstruction
             })

@@ -114,6 +114,7 @@ export const AdminProductDetailPage: React.FC = () => {
     medicine_type: 'Hóa học',
     active_ingredient: '',
     price: 0,
+    unit: 'Chai',
     stock_quantity: 0,
     phi_days: '',
     availability: 'IN_STOCK',
@@ -216,6 +217,7 @@ export const AdminProductDetailPage: React.FC = () => {
         medicine_type: p.medicine_type || 'Hóa học',
         active_ingredient: p.active_ingredient || '',
         price: p.price ?? 0,
+        unit: p.unit || 'Chai',
         stock_quantity: p.stock_quantity ?? 0,
         phi_days: p.phi_days === null || p.phi_days === undefined ? '' : p.phi_days,
         availability: p.availability || 'IN_STOCK',
@@ -338,6 +340,7 @@ export const AdminProductDetailPage: React.FC = () => {
         active_ingredient:
           formData.medicine_type === 'Vật tư canh tác' ? '' : formData.active_ingredient.trim(),
         price: formData.price,
+        unit: formData.unit?.trim() || 'Chai',
         stock_quantity: formData.stock_quantity,
         phi_days: formData.medicine_type === 'Vật tư canh tác' ? null : Number(formData.phi_days),
         availability: formData.availability,
@@ -637,6 +640,7 @@ export const AdminProductDetailPage: React.FC = () => {
       if (data.name && String(data.name).trim().length > 2) next.name = String(data.name).trim();
       if (data.active_ingredient) next.active_ingredient = String(data.active_ingredient).trim();
       if (data.price !== undefined && Number(data.price) > 0) next.price = Number(data.price);
+      if (data.unit && String(data.unit).trim().length > 0) next.unit = String(data.unit).trim();
       if (data.phi_days !== undefined && data.phi_days !== null) {
         const phi = Number(data.phi_days);
         if (!isNaN(phi)) next.phi_days = phi;
@@ -845,6 +849,7 @@ export const AdminProductDetailPage: React.FC = () => {
                           medicine_type: product.medicine_type || 'Hóa học',
                           active_ingredient: product.active_ingredient || '',
                           price: product.price ?? 0,
+                          unit: product.unit || 'Chai',
                           stock_quantity: product.stock_quantity ?? 0,
                           phi_days: product.phi_days === null || product.phi_days === undefined ? '' : product.phi_days,
                           availability: product.availability || 'IN_STOCK',
@@ -891,7 +896,7 @@ export const AdminProductDetailPage: React.FC = () => {
                           <span>Giá bán lẻ:</span>
                         </span>
                         <div className="font-bold text-foreground text-sm">
-                          {formatVND(product.price)}
+                          {formatVND(product.price)} {product.unit ? `/ ${product.unit}` : ''}
                         </div>
                       </div>
 
@@ -901,7 +906,7 @@ export const AdminProductDetailPage: React.FC = () => {
                           <span>Tồn kho:</span>
                         </span>
                         <div className="font-bold text-foreground text-sm">
-                          {product.stock_quantity} gói/chai
+                          {product.stock_quantity} {product.unit || 'sản phẩm'}
                         </div>
                       </div>
                     </div>

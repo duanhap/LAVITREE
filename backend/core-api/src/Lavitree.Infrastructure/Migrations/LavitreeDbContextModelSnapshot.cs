@@ -663,6 +663,13 @@ namespace Lavitree.Infrastructure.Migrations
                     b.Property<string>("UsageProfile")
                         .HasColumnType("jsonb");
 
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasDefaultValue("Chai");
+
                     b.HasKey("Id");
 
                     b.ToTable("Products", t =>

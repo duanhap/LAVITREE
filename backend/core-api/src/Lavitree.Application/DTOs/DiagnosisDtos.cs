@@ -199,7 +199,7 @@ public class ProductDto
     public decimal Price { get; set; }
 
     [JsonPropertyName("unit")]
-    public string Unit { get; set; } = "Gói / Chai chuẩn";
+    public string Unit { get; set; } = "Chai";
 
     [JsonPropertyName("image_url")]
     public string? ImageUrl { get; set; }

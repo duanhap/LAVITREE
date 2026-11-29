@@ -125,7 +125,7 @@ const ProductReferenceCard: React.FC<{
             {prod.name}
           </CardTitle>
           <div className="text-xs font-bold text-primary tabular-nums">
-            {prod.price > 0 ? `${prod.price.toLocaleString('vi-VN')} đ` : 'Tư vấn kỹ thuật'}
+            {prod.price > 0 ? `${prod.price.toLocaleString('vi-VN')} đ${prod.unit ? ` / ${prod.unit}` : ''}` : 'Tư vấn kỹ thuật'}
           </div>
           {prod.activeIngredient && (
             <p className="text-[11px] text-muted-foreground line-clamp-1" title={prod.activeIngredient}>

@@ -56,6 +56,7 @@ export interface MedicineItem {
   active_ingredient?: string;
   medicine_type: string;
   price: number;
+  unit?: string;
   dosage_instruction: string;
   phi_days?: number | null;
   is_allowed: boolean;

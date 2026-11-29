@@ -425,6 +425,10 @@ public class CreateProductRequestDto
     [JsonPropertyName("price")]
     public decimal Price { get; set; }
 
+    [MaxLength(50)]
+    [JsonPropertyName("unit")]
+    public string? Unit { get; set; } = "Chai";
+
     [JsonPropertyName("dosage_instruction")]
     public string DosageInstruction { get; set; } = "Theo hướng dẫn trên nhãn";
 

@@ -296,7 +296,7 @@ public class DiagnoseController : ControllerBase
             Name = dp.Product.Name,
             ActiveIngredient = dp.Product.ActiveIngredient ?? string.Empty,
             Price = dp.Product.Price,
-            Unit = "Gói / Chai chuẩn",
+            Unit = dp.Product.Unit ?? "Chai",
             ImageUrl = dp.Product.ImageUrl,
             DosageInstruction = dp.Product.DosageInstruction
         }).ToList() ?? new List<ProductDto>();
@@ -539,7 +539,7 @@ public class DiagnoseController : ControllerBase
                 Name = dp.Product.Name,
                 ActiveIngredient = dp.Product.ActiveIngredient ?? string.Empty,
                 Price = dp.Product.Price,
-                Unit = "Gói / Chai chuẩn",
+                Unit = dp.Product.Unit ?? "Chai",
                 ImageUrl = dp.Product.ImageUrl,
                 DosageInstruction = dp.Product.DosageInstruction
             }).ToList() ?? new List<ProductDto>();

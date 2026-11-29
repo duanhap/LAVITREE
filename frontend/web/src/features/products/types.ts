@@ -12,6 +12,7 @@ export interface ProductDetailResponse {
   active_ingredient: string | null;
   medicine_type: string;
   price: number;
+  unit?: string;
   dosage_instruction: string;
   phi_days: number | null;
   is_allowed: boolean;

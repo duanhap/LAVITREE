@@ -413,7 +413,8 @@ ${evidenceBlock}
 2. Tổng hợp từ 2–5 nguồn TẠI VIỆT NAM VIẾT VỀ CHÍNH SẢN PHẨM / VẬT TƯ NÀY đã tìm ở dòng đầu, ưu tiên: ${preferredSources(opts.kind, ctx)}. Bài báo ở mục 2 là bài về BỆNH, chỉ nhắc tới vật tư: KHÔNG dùng làm nguồn số liệu và KHÔNG đưa link của nó vào source_urls.
    Thông tin và mô tả kỹ thuật phải mang tính TỔNG QUAN VỀ SẢN PHẨM/VẬT TƯ: bao quát công dụng nông nghiệp, đặc tính, các nhóm cây trồng áp dụng phổ biến tại Việt Nam${plants.length ? ` (bao gồm cả ${plants.join(', ')})` : ''}.
 3. Tổng hợp ĐẦY ĐỦ cách dùng ${packageMode ? 'theo NHÃN của nhà sản xuất (không theo một cây cụ thể)' : `thực tế trên cây ${plants[0] || 'trồng phổ biến nhất trong nguồn'}`}: liều lượng và lượng nước pha, lượng phun/bón trên ha, cách dùng (phun / tưới gốc / rắc / ngâm hạt…), buổi dùng, khoảng cách ngày, thời gian cách ly trước thu hoạch, bảo hộ an toàn.
-4. Trả lời theo ĐÚNG thứ tự ở mục 4: khối \`\`\`json trước, sau đó danh sách nguồn và ảnh. Không viết lời dẫn trước khối JSON.
+4. Xác định đơn vị tính / quy cách bán lẻ phổ biến nhất của sản phẩm tại Việt Nam để điền vào trường "unit" (ví dụ: Chai, Gói, Bao, Can, Hộp, m³, Kg, Cuộn, Cái... tương ứng với mức giá tham khảo).
+5. Trả lời theo ĐÚNG thứ tự ở mục 4: khối \`\`\`json trước, sau đó danh sách nguồn và ảnh. Không viết lời dẫn trước khối JSON.
 
 ## 4. Định dạng trả lời
 
@@ -429,6 +430,7 @@ ${evidenceBlock}
   "medicine_type": "Hóa học | Sinh học | Vật tư canh tác",
   "active_ingredient": "Hoạt chất + hàm lượng / chủng vi sinh + mật độ / nguyên liệu chính (ví dụ: Nano Đồng 2000ppm, Chitosan...)",
   "price": 100000,
+  "unit": "Chai | Gói | Bao | Can | Hộp | m³ | Kg | Cuộn | Cái (đơn vị bán lẻ / quy cách đóng gói phổ biến nhất tương ứng với giá trên)",
   "description": "• Bản chất & Phân loại: ...\\n• Cơ chế tác động & Đặc tính: ...\\n• Công dụng nông nghiệp: ...\\n• Phạm vi & Cây trồng: ...\\n• Hướng dẫn & Lưu ý khi dùng: ...",
   "usage": {
     "dose_amount": 25,
@@ -653,12 +655,13 @@ export const buildCropDosagePrompt = (opts: {
   activeIngredient?: string;
   medicineType: string;
   plant: string;
+  unit?: string;
   diseaseName?: string;
   productId?: number;
   articleUrl?: string | null;
   keySentences?: string[];
 }): string => {
-  const { name, plant } = opts;
+  const { name, plant, unit } = opts;
   const active = opts.activeIngredient || '';
   const isSupply = opts.medicineType === 'Vật tư canh tác';
   const doseHint = isSupply ? 'liều lượng bón / cách dùng' : 'liều lượng pha bình 16 lít và cách phun';
@@ -682,6 +685,7 @@ Bạn là kỹ sư bảo vệ thực vật tại VIỆT NAM. Bạn giúp Admin t
 - Tên: "${name}"${opts.productId ? ` (#${opts.productId})` : ''}
 - Phân loại: ${opts.medicineType}
 - Hoạt chất / thành phần: ${active || '(chưa rõ, hãy tra theo tên)'}
+- Đơn vị / Quy cách bán lẻ: ${unit || 'Chai / Gói / Bao / Can / m³ (tùy dạng lỏng, bột hay vật tư)'}
 - Cây trồng: "${plant}"${disease ? ` (bệnh liên kết: "${disease}")` : ''}
 ${excerptBlock}${opts.articleUrl ? `
 ## Bài báo / tài liệu gợi ý đi kèm

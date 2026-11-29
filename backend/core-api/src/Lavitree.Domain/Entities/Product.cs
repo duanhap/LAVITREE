@@ -9,6 +9,7 @@ public class Product : BaseEntity
     public string Name { get; set; } = string.Empty;
     public string? ActiveIngredient { get; set; } // Hoạt chất (cho phép null nếu là Vật tư canh tác)
     public decimal Price { get; set; }
+    public string Unit { get; set; } = "Chai"; // Đơn vị tính: Chai, Gói, Bao, Can, m³, Kg, Cuộn, Cái...
     public string? ImageUrl { get; set; }
     public string DosageInstruction { get; set; } = string.Empty; // Liều lượng pha bình 16L
     public int StockQuantity { get; set; } = 100;

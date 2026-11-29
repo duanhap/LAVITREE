@@ -32,6 +32,7 @@ interface ProductItem {
   active_ingredient?: string;
   medicine_type: string;
   price: number;
+  unit?: string;
   dosage_instruction: string;
   phi_days?: number | null;
   is_allowed: boolean;
@@ -625,13 +626,20 @@ export const StorePage: React.FC = () => {
                   <div className="flex items-center justify-between pt-2 border-t border-border/60">
                     <div>
                       <div className="text-lg font-extrabold text-emerald-800">
-                        {p.price > 0 ? `${p.price.toLocaleString('vi-VN')} đ` : 'Giá tham khảo'}
+                        {p.price > 0 ? (
+                          <>
+                            {p.price.toLocaleString('vi-VN')} đ
+                            {p.unit && <span className="text-xs font-normal text-muted-foreground ml-1">/ {p.unit}</span>}
+                          </>
+                        ) : (
+                          'Giá tham khảo'
+                        )}
                       </div>
                       <div className="text-[11px] text-muted-foreground">
                         {isNotSold ? (
                           <span className="text-muted-foreground italic">Cửa hàng không bán</span>
                         ) : p.stock_quantity > 0 ? (
-                          <span className="text-emerald-700 font-medium">Còn {p.stock_quantity} sản phẩm</span>
+                          <span className="text-emerald-700 font-medium">Còn {p.stock_quantity} {p.unit || 'sản phẩm'}</span>
                         ) : (
                           <span className="text-destructive font-medium">Tạm hết hàng</span>
                         )}

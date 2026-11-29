@@ -125,6 +125,7 @@ public class MedicinesController : ControllerBase
                     ActiveIngredient = p.ActiveIngredient,
                     MedicineType = p.MedicineType,
                     Price = p.Price,
+                    Unit = p.Unit ?? "Chai",
                     DosageInstruction = p.DosageInstruction,
                     PhiDays = p.PhiDays,
                     IsAllowed = p.IsAllowed,
@@ -349,6 +350,9 @@ public class MedicinesController : ControllerBase
         [JsonPropertyName("price")]
         public decimal Price { get; set; }
 
+        [JsonPropertyName("unit")]
+        public string Unit { get; set; } = "Chai";
+
         [JsonPropertyName("dosage_instruction")]
         public string DosageInstruction { get; set; } = string.Empty;
 
@@ -400,6 +404,9 @@ public class MedicinesController : ControllerBase
 
         [JsonPropertyName("price")]
         public decimal? Price { get; set; }
+
+        [JsonPropertyName("unit")]
+        public string? Unit { get; set; }
 
         [JsonPropertyName("stock_quantity")]
         public int? StockQuantity { get; set; }
@@ -496,6 +503,7 @@ public class MedicinesController : ControllerBase
             ActiveIngredient = isFarmingSupply ? null : dto.ActiveIngredient?.Trim(),
             MedicineType = medicineType,
             Price = dto.Price,
+            Unit = string.IsNullOrWhiteSpace(dto.Unit) ? "Chai" : dto.Unit.Trim(),
             ImageUrl = string.IsNullOrWhiteSpace(dto.ImageUrl) ? null : dto.ImageUrl.Trim(),
             DosageInstruction = string.IsNullOrWhiteSpace(dto.DosageInstruction)
                 ? (isFarmingSupply ? "Sử dụng theo hướng dẫn nhà sản xuất" : "Pha theo hướng dẫn trên bao bì")
@@ -700,6 +708,11 @@ public class MedicinesController : ControllerBase
             product.Price = dto.Price.Value;
         }
 
+        if (dto.Unit != null)
+        {
+            product.Unit = string.IsNullOrWhiteSpace(dto.Unit) ? "Chai" : dto.Unit.Trim();
+        }
+
         if (dto.StockQuantity.HasValue)
         {
             if (dto.StockQuantity.Value < 0)
@@ -892,6 +905,7 @@ public class MedicinesController : ControllerBase
             active_ingredient = product.ActiveIngredient,
             medicine_type = product.MedicineType,
             price = product.Price,
+            unit = product.Unit ?? "Chai",
             dosage_instruction = product.DosageInstruction,
             phi_days = product.PhiDays,
             is_allowed = product.IsAllowed,

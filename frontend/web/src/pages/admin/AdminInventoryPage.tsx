@@ -187,6 +187,7 @@ export const AdminInventoryPage: React.FC = () => {
   const [newMedType, setNewMedType] = useState<string>('Hóa học');
   const [newMedActiveIngredient, setNewMedActiveIngredient] = useState<string>('');
   const [newMedPrice, setNewMedPrice] = useState<number>(50000);
+  const [newMedUnit, setNewMedUnit] = useState<string>('Chai');
   const [newMedDosage, setNewMedDosage] = useState<string>('Pha theo hướng dẫn trên bao bì');
   // PHI để trống mặc định: Admin phải tra nhãn/nguồn rồi nhập, hệ thống không tự điền (TASK-15-R37)
   const [newMedPhi, setNewMedPhi] = useState<number | ''>('');
@@ -904,6 +905,7 @@ export const AdminInventoryPage: React.FC = () => {
       setNewMedDescription('');
       setNewMedTargetDiseases([]);
       setNewMedPrice(50000);
+      setNewMedUnit('Chai');
       setNewMedStock(50);
       setNewMedDosage('Pha theo hướng dẫn trên bao bì');
       setNewMedIsAllowed(false);
@@ -1032,6 +1034,9 @@ export const AdminInventoryPage: React.FC = () => {
         setNewMedAvailability('IN_STOCK');
         setNewMedStock(100);
       }
+    }
+    if (str(data.unit)) {
+      setNewMedUnit(str(data.unit));
     }
 
     // Bệnh hại: gộp thêm vào lựa chọn hiện có, KHÔNG xóa bệnh Admin đã chọn
@@ -1203,6 +1208,7 @@ export const AdminInventoryPage: React.FC = () => {
         medicine_type: newMedType,
         active_ingredient: isSupply ? null : newMedActiveIngredient.trim() || undefined,
         price: newMedAvailability === 'NOT_SOLD' ? 0 : (Number(newMedPrice) || 0),
+        unit: newMedUnit.trim() || 'Chai',
         dosage_instruction: combinedDosage,
         phi_days: isSupply ? null : Number(newMedPhi),
         stock_quantity: newMedAvailability === 'NOT_SOLD' ? 0 : (Number(newMedStock) || 0),
@@ -1537,7 +1543,7 @@ export const AdminInventoryPage: React.FC = () => {
                             {med.availability === 'NOT_SOLD' ? (
                               <span className="text-muted-foreground italic font-normal">Không bán</span>
                             ) : (
-                              `${med.price.toLocaleString('vi-VN')} đ`
+                              `${med.price.toLocaleString('vi-VN')} đ / ${med.unit || 'chai'}`
                             )}
                           </td>
                           <td className="p-3 whitespace-nowrap">
@@ -1555,7 +1561,7 @@ export const AdminInventoryPage: React.FC = () => {
                             {med.availability === 'NOT_SOLD' ? (
                               <span className="text-muted-foreground text-[11px] italic">Không quản lý kho</span>
                             ) : med.stock_quantity > 0 ? (
-                              <span>{med.stock_quantity}</span>
+                              <span>{med.stock_quantity} {med.unit || 'chai'}</span>
                             ) : (
                               <span className="text-destructive font-bold">Hết hàng</span>
                             )}
@@ -3818,7 +3824,7 @@ export const AdminInventoryPage: React.FC = () => {
               </div>
 
               {newMedAvailability !== 'NOT_SOLD' ? (
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="font-semibold block mb-1">Giá bán (VNĐ)</label>
                     <Input
@@ -3830,7 +3836,30 @@ export const AdminInventoryPage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="font-semibold block mb-1">Số lượng tồn kho</label>
+                    <label className="font-semibold block mb-1">Đơn vị tính</label>
+                    <Input
+                      type="text"
+                      list="unit-suggestions-inventory"
+                      placeholder="Chai, Gói, Bao, m³..."
+                      value={newMedUnit}
+                      onChange={(e) => setNewMedUnit(e.target.value)}
+                      className="text-xs"
+                    />
+                    <datalist id="unit-suggestions-inventory">
+                      <option value="Chai" />
+                      <option value="Gói" />
+                      <option value="Bao" />
+                      <option value="Can" />
+                      <option value="Hộp" />
+                      <option value="m³" />
+                      <option value="Kg" />
+                      <option value="Cuộn" />
+                      <option value="Cái" />
+                    </datalist>
+                  </div>
+
+                  <div>
+                    <label className="font-semibold block mb-1">Số lượng tồn kho ({newMedUnit || 'đơn vị'})</label>
                     <Input
                       type="number"
                       value={newMedStock}

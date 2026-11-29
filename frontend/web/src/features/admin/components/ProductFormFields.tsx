@@ -19,6 +19,7 @@ export interface ProductFormData {
   medicine_type: string;
   active_ingredient: string;
   price: number;
+  unit: string;
   stock_quantity: number;
   phi_days: number | '';
   availability: string;
@@ -286,8 +287,8 @@ export const ProductFormFields: React.FC<ProductFormFieldsProps> = ({
             </div>
           </div>
 
-          {/* Giá, Tồn kho & PHI (3 ô chung 1 hàng) */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {/* Giá, Đơn vị tính, Tồn kho & PHI (4 ô chung 1 hàng) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
               <label className="font-semibold block mb-1 text-foreground">Giá bán (VNĐ)</label>
               <Input
@@ -300,7 +301,35 @@ export const ProductFormFields: React.FC<ProductFormFieldsProps> = ({
             </div>
 
             <div>
-              <label className="font-semibold block mb-1 text-foreground">Tồn kho (gói/chai)</label>
+              <label className="font-semibold block mb-1 text-foreground">
+                Đơn vị tính <span className="text-muted-foreground font-normal">(Chai, Bao...)</span>
+              </label>
+              <Input
+                type="text"
+                list="unit-suggestions"
+                placeholder="VD: Chai, Gói, Bao, m³"
+                value={data.unit || ''}
+                onChange={(e) => update('unit', e.target.value)}
+                className="text-xs h-8"
+              />
+              <datalist id="unit-suggestions">
+                <option value="Chai" />
+                <option value="Gói" />
+                <option value="Bao" />
+                <option value="Can" />
+                <option value="Hộp" />
+                <option value="m³" />
+                <option value="Kg" />
+                <option value="Cuộn" />
+                <option value="Cái" />
+                <option value="Bình" />
+              </datalist>
+            </div>
+
+            <div>
+              <label className="font-semibold block mb-1 text-foreground">
+                Tồn kho ({data.unit || 'đơn vị'})
+              </label>
               <Input
                 type="number"
                 min="0"

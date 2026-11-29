@@ -39,6 +39,7 @@ export interface DiseaseDetailResponse {
     name: string;
     activeIngredient: string;
     price: number;
+    unit?: string;
     imageUrl?: string;
     dosageInstruction?: string;
   }>;

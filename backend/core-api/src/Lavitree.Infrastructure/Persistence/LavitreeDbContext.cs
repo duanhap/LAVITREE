@@ -39,6 +39,7 @@ public class LavitreeDbContext : DbContext
         // Product configuration (TASK-15 Pha 3)
         modelBuilder.Entity<Product>(entity =>
         {
+            entity.Property(e => e.Unit).HasMaxLength(50).HasDefaultValue("Chai");
             entity.Property(e => e.Availability).HasMaxLength(20).HasDefaultValue("IN_STOCK");
             entity.Property(e => e.MedicineType).HasMaxLength(50).HasDefaultValue("Hóa học");
             entity.Property(e => e.InfoSourceUrl).HasMaxLength(500);
