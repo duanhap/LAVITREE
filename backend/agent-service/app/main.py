@@ -8,7 +8,7 @@ import logging
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Literal, Optional, AsyncGenerator, List, Dict, Any
-from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -20,7 +20,9 @@ from app.mcp import mcp_router
 from app.agent.prompts import AGRI_AGENT_SYSTEM_PROMPT
 from app.agent.react_agent import react_agent
 from app.agent.auth import enforce_guest_quota, get_user_context, validate_conversation_owner
+from app.agent.gemini_client import gemini_client
 from app.agent.trace_logger import trace_logger
+from app.observability.prompt_registry import prompt_registry
 
 logger = logging.getLogger("agent.main")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -267,29 +269,39 @@ async def chat_agent(request: ChatRequest, req: Request):
     )
 
 
+def require_admin_or_internal(req: Request) -> bool:
+    """
+    Xác thực quyền quan sát nội bộ/Admin cho các endpoint Observability (TASK-11).
+    - Chấp nhận X-Internal-Key hợp lệ (container nội bộ) HOẶC Bearer JWT role ADMIN.
+    - Trả 401 nếu thiếu/sai thông tin đăng nhập, 403 nếu là FARMER/GUEST; không trừ lượt khách.
+    """
+    if req.headers.get("x-internal-key"):
+        check_internal_auth(req)
+        return True
+
+    auth_header = req.headers.get("authorization") or ""
+    if not auth_header.lower().startswith("bearer "):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Yêu cầu đăng nhập Quản trị viên (Admin) hoặc khóa nội bộ để truy cập dữ liệu quan sát."
+        )
+
+    user_ctx = get_user_context(req)
+    if user_ctx.role != "ADMIN":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Chỉ Quản trị viên (Admin) mới có quyền truy cập dữ liệu quan sát của Agent."
+        )
+    return True
+
+
 @app.get("/api/v1/agent/trace/{trace_id}")
-def get_agent_trace(trace_id: str, req: Request):
+def get_agent_trace(trace_id: str, _: bool = Depends(require_admin_or_internal)):
     """
     GET /api/v1/agent/trace/{trace_id}
     Quan sát vết thực thi XAI (Agent Observability) chuẩn SSOT api-contracts.md Mục 4.2.
     Phục vụ Màn hình Waterfall Chart trên Admin Dashboard và báo cáo hội đồng.
     """
-    # Xác thực quyền: Cho phép Admin hoặc internal container
-    is_internal = False
-    try:
-        check_internal_auth(req)
-        is_internal = True
-    except HTTPException:
-        pass
-
-    if not is_internal:
-        user_ctx = get_user_context(req)
-        if user_ctx.role != "ADMIN":
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Chỉ Quản trị viên (Admin) mới có quyền truy cập vết thực thi chi tiết của Agent."
-            )
-
     trace = trace_logger.get_trace(trace_id)
     if not trace:
         raise HTTPException(
@@ -299,20 +311,79 @@ def get_agent_trace(trace_id: str, req: Request):
 
     return {
         "trace_id": trace["trace_id"],
+        "conversation_id": trace.get("conversation_id"),
         "timestamp": trace["timestamp"],
+        "query": trace.get("query", ""),
+        "disease_code": trace.get("disease_code"),
+        "prompt_version": trace.get("prompt_version", "v1.0"),
+        "model_name": trace.get("model_name"),
+        "ttft_ms": trace.get("ttft_ms"),
         "total_duration_ms": trace["total_duration_ms"],
-        "total_tokens": trace["total_tokens"],
-        "steps": trace["steps"]
+        "input_tokens": trace.get("input_tokens"),
+        "output_tokens": trace.get("output_tokens"),
+        "total_tokens": trace.get("total_tokens"),
+        "tools_called": trace.get("tools_called", []),
+        "guardrail_triggered": trace.get("guardrail_triggered"),
+        "is_offline_fallback": trace.get("is_offline_fallback", False),
+        "error_code": trace.get("error_code"),
+        "status": trace.get("status", "ok"),
+        "steps": trace.get("steps", []),
+        "waterfall_steps": trace.get("waterfall_steps", []),
+        "rag_diagnostics": trace.get("rag_diagnostics", []),
+        "safety_audit": trace.get("safety_audit", {}),
     }
 
 
-@app.get("/api/v1/agent/traces", dependencies=[Depends(check_internal_auth)])
-def list_agent_traces():
+@app.get("/api/v1/agent/traces")
+def list_agent_traces(
+    page: int = Query(1, ge=1, le=500),
+    page_size: int = Query(20, ge=1, le=100),
+    filter: Literal["all", "phi", "offline", "error", "slow"] = Query("all"),
+    disease_code: Optional[str] = Query(None, max_length=100),
+    prompt_version: Optional[str] = Query(None, max_length=32),
+    search: Optional[str] = Query(None, max_length=120),
+    _: bool = Depends(require_admin_or_internal),
+):
     """
-    GET /api/v1/agent/traces (Internal/Admin)
-    Lấy danh sách các phiên thực thi gần nhất trong bộ nhớ xoay vòng.
+    GET /api/v1/agent/traces (Admin JWT hoặc X-Internal-Key)
+    Danh sách vết thực thi bền vững có phân trang và bộ lọc sự cố (TASK-11).
     """
-    return {"traces": trace_logger.get_all_traces()}
+    return trace_logger.list_traces(
+        page=page,
+        page_size=page_size,
+        filter_mode=filter,
+        disease_code=disease_code,
+        prompt_version=prompt_version,
+        search=search,
+    )
+
+
+@app.get("/api/v1/agent/observability/summary")
+def get_observability_summary(
+    hours: int = Query(24, ge=1, le=720),
+    _: bool = Depends(require_admin_or_internal),
+):
+    """
+    GET /api/v1/agent/observability/summary?hours=24 (Admin JWT hoặc X-Internal-Key)
+    Tổng hợp chỉ số SLO, latency p50/p95, TTFT, token và phân tách theo prompt_version (TASK-11).
+    """
+    return trace_logger.get_summary(
+        window_hours=hours,
+        active_prompt_version=prompt_registry.active_version_id(),
+        active_model=gemini_client.model_name,
+    )
+
+
+@app.get("/api/v1/agent/observability/prompts")
+def list_observability_prompts(_: bool = Depends(require_admin_or_internal)):
+    """
+    GET /api/v1/agent/observability/prompts (Admin JWT hoặc X-Internal-Key)
+    Danh sách phiên bản System Prompt đã đăng ký và phiên bản đang hoạt động (TASK-11).
+    """
+    return {
+        "active_version": prompt_registry.active_version_id(),
+        "versions": prompt_registry.list_versions(include_content=True),
+    }
 
 
 class TtsRequest(BaseModel):

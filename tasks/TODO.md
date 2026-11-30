@@ -114,9 +114,9 @@
   - Trạng thái: `[ ] PENDING`
   - Nhận từ Sprint 2: BUG-104 (chạy app trên emulator), BUG-58 (xoay ảnh EXIF), BUG-102 (camera), BUG-108 (chat SSE, điều hướng), BUG-103.
   - Đầu ra: Ứng dụng di động Native chụp ảnh lá ngoài vườn qua CameraX $\rightarrow$ gọi Core API $\rightarrow$ hiển thị kết quả chẩn đoán và Chat trực tiếp với Agent qua SSE.
-- [ ] **TASK-11: Quan sát Tác tử (Agent Observability), Lưu vết Bền vững, Prompt Versioning & Admin Waterfall Dashboard** *(P0 - Chặng 1, kế thừa DAY13)*
+- [/] **TASK-11: Quan sát Tác tử (Agent Observability), Lưu vết Bền vững, Prompt Versioning & Admin Waterfall Dashboard** *(P0 - Chặng 1, kế thừa DAY13)*
   - Trách nhiệm: **Thành viên A & B**
-  - Trạng thái: `[ ] PENDING`
+  - Trạng thái: `[/] IN PROGRESS` *(Code xong trên nhánh `feat/task-11-agent-observability`, pytest 58/58 PASS, `npm run build` 0 lỗi; chờ kiểm tra Nginx live + xác nhận commit)*
   - Đầu ra: Lưu vết thực thi bền vững (SQLite + JSONL xoay vòng, che PII), quản lý phiên bản prompt (`prompt_registry`), tính chỉ số SLO (p50/p95, TTFT, token, tỷ lệ gọi tool/chặn PHI/offline) và màn hình Admin `/admin/observability` hiển thị **Waterfall Chart** + soi chunk RAG trực tiếp cho Hội đồng. Chi tiết: `tasks/sprint-03/task-11-agent-observability-llmops.md`.
 - [ ] **TASK-12: Cấu hình Docker Compose hợp nhất (Container Dự phòng Demo) & Kịch bản Bảo vệ**
   - Trách nhiệm: **Thành viên A & B**

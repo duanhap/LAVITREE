@@ -33,6 +33,10 @@ services:
       - JWT_SECRET_KEY=${JWT_SECRET_KEY:?JWT_SECRET_KEY must be set}
       - JWT_ISSUER=${JWT_ISSUER:-LavitreeCoreApi}
       - JWT_AUDIENCE=${JWT_AUDIENCE:-LavitreeClients}
+      - AGENT_DATA_DIR=/app/app/data
+      - ACTIVE_PROMPT_VERSION=${ACTIVE_PROMPT_VERSION:-v1.0}
+      - TRACE_RETENTION_DAYS=${TRACE_RETENTION_DAYS:-30}
+      - MAX_STORED_TRACES=${MAX_STORED_TRACES:-5000}
     depends_on:
       - postgres
     ports:

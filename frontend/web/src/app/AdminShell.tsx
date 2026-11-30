@@ -40,7 +40,7 @@ const adminNavItems: AdminNavItem[] = [
   { name: 'Ca chuyên gia', to: '/admin/escalations', icon: UserCheck },
   { name: 'Kho vật tư & thuốc', to: '/admin/inventory', icon: Package },
   { name: 'Đơn hàng', to: '/admin/orders', icon: ShoppingCart },
-  { name: 'Agent Traces', to: '/admin/traces', icon: Activity },
+  { name: 'Quan sát AI (Traces)', to: '/admin/traces', icon: Activity },
   { name: 'Người dùng & Quyền', to: '/admin/users', icon: Users },
 ];
 

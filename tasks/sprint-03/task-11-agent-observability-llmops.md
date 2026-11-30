@@ -2,7 +2,7 @@
 
 * **Sprint**: Sprint 3
 * **Phân hệ**: `backend/agent-service` | `frontend/web` | `frontend/web/nginx.conf`
-* **Trạng thái**: `[ ] PENDING`
+* **Trạng thái**: `[/] IN PROGRESS` *(Code, unit/API tests & web build hoàn tất 100%; còn xác minh live Nginx trên Docker/EC2 sau deploy)*
 * **Người phụ trách**: Trưởng nhóm / AI Agent
 * **Độ ưu tiên**: `P0 - Bắt buộc cốt lõi` *(Chặng 1 — phải làm trước khi tối ưu RAG & Prompt)*
 * **Nhánh Git đề xuất**: `feat/task-11-agent-observability`
@@ -45,9 +45,9 @@
 - `[Chỉnh sửa]`: `backend/agent-service/app/agent/react_agent.py` *(ghi thời gian thực từng pha, TTFT thật, input/output tokens từ `usage_metadata`, mã `prompt_version`, metadata RAG)*
 - `[Chỉnh sửa]`: `backend/agent-service/app/agent/prompts.py` *(lấy system prompt qua `prompt_registry`, giữ nguyên export `AGRI_AGENT_SYSTEM_PROMPT` để tương thích ngược)*
 - `[Chỉnh sửa]`: `backend/agent-service/app/main.py` *(mở rộng `GET /api/v1/agent/traces` cho JWT `ADMIN` có phân trang & bộ lọc; thêm `GET /api/v1/agent/observability/summary`, `GET /api/v1/agent/observability/prompts`)*
-- `[Chỉnh sửa]`: `frontend/web/nginx.conf` *(hiện tại khối `location ^~ /api/v1/agent/ { return 404; }` **cố ý** chặn mọi route nội bộ của agent. Chỉ được mở thêm bằng location khớp chính xác/regex chặt — `location = /api/v1/agent/traces`, `location ~ ^/api/v1/agent/trace/[A-Za-z0-9_-]+$`, `location ~ ^/api/v1/agent/observability/(summary|prompts)$` — đặt TRƯỚC khối chặn; tuyệt đối không mở rộng prefix `/api/v1/agent/`. `/api/v1/agent/run` và `/internal/*` phải vẫn trả 404 từ Internet. Luôn xóa header `X-User-*` và `X-Internal-Key` từ client)*
+- `[Chỉnh sửa]`: `frontend/web/nginx.conf` *(hiện tại khối `location ^~ /api/v1/agent/ { return 404; }` **cố ý** chặn mọi route nội bộ của agent. Do modifier `^~` của Nginx luôn ưu tiên cao hơn mọi `location ~` regex, cần bỏ `^~` ở khối chặn thành `location /api/v1/agent/ { return 404; }` (vẫn dài hơn `location /api/` nên mọi route lạ như `/api/v1/agent/run`, `/internal/*` vẫn trả 404) và chỉ mở đúng các route bằng `location = /api/v1/agent/traces`, `location ~ ^/api/v1/agent/trace/[A-Za-z0-9_-]+$`, `location ~ ^/api/v1/agent/observability/(summary|prompts)$`. Luôn xóa header `X-User-*` và `X-Internal-Key` từ client)*
 - `[Thêm mới]`: `frontend/web/src/pages/admin/AdminObservabilityPage.tsx` *(Dashboard SLO + bảng Trace + Drawer/Modal Waterfall Chart + tab Prompt Versions)*
-- `[Chỉnh sửa]`: `frontend/web/src/App.tsx` & `frontend/web/src/app/AdminShell.tsx` *(thêm route `/admin/observability` và mục menu "Quan sát AI")*
+- `[Chỉnh sửa]`: `frontend/web/src/app/router.tsx` & `frontend/web/src/app/AdminShell.tsx` *(thay `ComingSoonPage` tại `/admin/traces` bằng `AdminObservabilityPage`, thêm alias `/admin/observability` -> `/admin/traces` và cập nhật nhãn menu)*
 - `[Thêm mới]`: `backend/agent-service/test_task11_observability.py`
 - `[Chỉnh sửa]`: `docs/architecture/api-contracts.md` *(bổ sung hợp đồng endpoint observability)*
 
@@ -132,30 +132,38 @@
 
 ## 3. KẾ HOẠCH BẺ NHỎ THỰC THI (COOKING PHASES)
 
-- [ ] **Pha 1 (Backend Foundation)**: Tạo module `app/observability/` gồm `pii.py`, `trace_store.py` (SQLite trên `agent_data` + JSONL structured log), `metrics.py`, `prompt_registry.py`.
-- [ ] **Pha 2 (Instrumentation)**: Tích hợp vào `trace_logger.py`, `react_agent.py`, `prompts.py` để ghi đủ TTFT, token in/out, `prompt_version`, `rag_diagnostics`, `safety_audit` mà không tăng độ trễ đáng kể (< 5ms).
-- [ ] **Pha 3 (API & Nginx)**: Cập nhật `app/main.py` (endpoints `summary`, `traces`, `trace/{id}`, `prompts`) và `frontend/web/nginx.conf` (proxy an toàn, chặn header `X-User-*`).
-- [ ] **Pha 4 (Admin UI)**: Dựng `AdminObservabilityPage.tsx` (4 thẻ KPI SLO, bộ lọc sự cố, bảng trace phân trang, modal **Waterfall Chart** ngang theo timeline ms + bảng soi chunk RAG + tab xem `prompt_version`), nối vào `App.tsx` & `AdminShell.tsx`.
-- [ ] **Pha 5 (Verify & Docs)**: Viết và chạy `test_task11_observability.py`, kiểm tra hồi quy `test_task08_streaming_trace.py`, `test_react_guardrails.py`, build frontend (`npm run build`), cập nhật `docs/architecture/api-contracts.md`.
+- [x] **Pha 1 (Backend Foundation)**: Tạo module `app/observability/` gồm `pii.py`, `trace_store.py` (SQLite trên `agent_data` + JSONL structured log), `metrics.py`, `prompt_registry.py`.
+- [x] **Pha 2 (Instrumentation)**: Tích hợp vào `trace_logger.py`, `react_agent.py`, `prompts.py` để ghi đủ TTFT, token in/out, `prompt_version`, `rag_diagnostics`, `safety_audit` mà không tăng độ trễ đáng kể (< 5ms).
+- [x] **Pha 3 (API & Nginx)**: Cập nhật `app/main.py` (endpoints `summary`, `traces`, `trace/{id}`, `prompts`) và `frontend/web/nginx.conf` (proxy an toàn, chặn header `X-User-*` & `X-Internal-Key`, bỏ `^~` ở khối chặn `/api/v1/agent/` để khớp regex chặt).
+- [x] **Pha 4 (Admin UI)**: Dựng `AdminObservabilityPage.tsx` & `TraceWaterfallModal.tsx` (4 thẻ KPI SLO, bộ lọc sự cố, bảng trace phân trang, modal **Waterfall Chart** SVG không inline style + bảng soi chunk RAG + tab xem `prompt_version`), nối vào `router.tsx` (`/admin/traces` + alias `/admin/observability`) & `AdminShell.tsx`.
+- [x] **Pha 5 (Verify & Docs)**: Viết và chạy `test_task11_observability.py`, kiểm tra hồi quy `test_task08_streaming_trace.py`, `test_react_guardrails.py`, `test_task25_rich_cards.py`, build frontend (`npm run build`), cập nhật `docs/architecture/api-contracts.md`.
 
 ---
 
 ## 4. TIÊU CHÍ NGHIỆM THU & BẰNG CHỨNG (ACCEPTANCE CRITERIA & RECEIPTS)
 
-- [ ] Restart `agent-service` xong vẫn đọc lại được 100% các trace trước đó từ `traces.db`.
-- [ ] Từ Internet (qua nginx): `/api/v1/agent/run`, `/internal/reindex` vẫn trả 404; `/api/v1/agent/traces` không token → 401, token `FARMER` → 403, token `ADMIN` → 200.
-- [ ] `pytest test_task11_observability.py` đạt 100% PASS (kiểm thử PII redaction, SQLite persistence, xoay vòng dung lượng, tính p50/p95/SLO, phân quyền 403 với `FARMER`, 200 với `ADMIN`, prompt versioning & rollback).
-- [ ] Các test hồi quy `test_task08_streaming_trace.py`, `test_react_guardrails.py` PASS 100%.
-- [ ] Frontend `npm run build` (`tsc && vite build`) thành công 0 lỗi; mở `/admin/observability` thấy KPI + bảng trace + Waterfall Chart hiển thị đúng.
-- [ ] Bằng chứng kiểm thử (Receipts):
+- [x] Restart `agent-service` xong vẫn đọc lại được 100% các trace trước đó từ `traces.db` *(xác minh bằng `test_trace_store_persistence_and_pruning` & `test_chat_persists_trace_with_rag_diagnostics_and_survives_memory_clear`)*.
+- [ ] Từ Internet (qua nginx): `/api/v1/agent/run`, `/internal/reindex` vẫn trả 404; `/api/v1/agent/traces` không token → 401, token `FARMER` → 403, token `ADMIN` → 200 *(RBAC ở agent-service đã PASS 100% qua pytest; kiểm tra qua container Nginx live: `[Chưa thực hiện — cần kiểm sau deploy/docker compose]`)*.
+- [x] `pytest test_task11_observability.py` đạt 100% PASS (kiểm thử PII redaction, SQLite persistence, xoay vòng dung lượng, tính p50/p95/SLO, phân quyền 401/403 với khách/`FARMER`, 200 với `ADMIN`/`X-Internal-Key`, prompt versioning & rollback).
+- [x] Các test hồi quy `test_task08_streaming_trace.py`, `test_react_guardrails.py`, `test_task25_rich_cards.py` PASS 100%.
+- [x] Frontend `npm run build` (`tsc && vite build`) thành công 0 lỗi (`AdminObservabilityPage` 30.74 kB, 0 mã màu hex, 0 inline style).
+- [x] Bằng chứng kiểm thử (Receipts):
   ```text
-  [Chưa thực hiện — chạy ở Chặng 3 Verify]
-  Lệnh dự kiến:
-  - pytest backend/agent-service/test_task11_observability.py backend/agent-service/test_task08_streaming_trace.py backend/agent-service/test_react_guardrails.py
-  - cd frontend/web && npm run build
+  # 1. Agent Service Pytest (58/58 PASS):
+  $ python -m pytest test_task11_observability.py test_task08_streaming_trace.py test_react_guardrails.py test_task25_rich_cards.py -v
+  ======================= 58 passed, 2 warnings in 21.60s =======================
+
+  # 2. Frontend Web Build (0 Error):
+  $ npm run build
+  ✓ 2165 modules transformed.
+  dist/assets/AdminObservabilityPage-C7LNVSOf.js  30.74 kB │ gzip: 7.70 kB
+  ✓ built in 11.70s
+
+  # 3. Kiểm tra live Nginx container + Docker: [Chưa thực hiện — xác minh sau khi deploy]
   ```
 
 ---
 
 ## 5. NHẬT KÝ THỰC HIỆN (EXECUTION NOTES)
 - *2026-12-01*: Lập phiếu giao việc chi tiết theo kế thừa `DAY13 (Monitoring-LLMOps)` và `.harness/task-template.md`.
+- *2026-12-01 (triển khai)*: Hoàn tất 5 pha trên nhánh `feat/task-11-agent-observability`. Thay thế trang `ComingSoonPage` sẵn có tại `/admin/traces` (kèm redirect `/admin/observability` → `/admin/traces`), dùng SVG cho thanh tiến trình Waterfall để tuân thủ tuyệt đối quy định không inline style / không mã màu hex trong `.tsx`. Đã sửa bẫy ưu tiên `^~` trong `frontend/web/nginx.conf`. Còn kiểm thử qua Nginx container thật khi deploy.

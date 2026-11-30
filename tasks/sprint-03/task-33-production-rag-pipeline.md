@@ -19,7 +19,7 @@
   2. **Không nhận diện ý định theo mục tri thức (`unit_type`)**: Nông dân hỏi *"triệu chứng nhận biết"* nhưng RRF có thể đẩy 3 đoạn `TREATMENT` lên trên `SYMPTOMS`.
   3. **Dồn nhiều đoạn từ cùng 1 bài viết**: Dễ trả về 3–4 chunk cùng 1 URL (làm giảm đa dạng nguồn đối chứng và gây lặp trích dẫn).
   4. **Thiếu tầng Reranking & Ngưỡng cắt rác (`min_score`)**: Không có bộ chấm điểm chéo `(query, passage)` để loại bỏ các đoạn điểm thấp khi câu hỏi nằm ngoài vùng tri thức đã nạp.
-  5. **Chưa tận dụng Cẩm nang chuẩn biên tập (`HandbookDiseases`)**: Các bài cẩm nang Admin vừa biên tập chuẩn (TASK-27) chưa được đối chiếu/ưu tiên ngữ cảnh bổ trợ khi truy xuất.
+  5. *(Ngoài phạm vi TASK-33 — tách sang bước sau)*: Các bài cẩm nang chuẩn biên tập (`HandbookDiseases`, TASK-27) chưa được đối chiếu/ưu tiên ngữ cảnh bổ trợ khi truy xuất; TASK-33 tập trung hoàn thiện pipeline 4 tầng trên nguồn tri thức nguyên văn `KnowledgeSources`.
 
 ### Mục tiêu
 Nâng cấp lõi RAG trong `backend/agent-service/app/rag/` thành **Production RAG Pipeline 4 tầng**:
