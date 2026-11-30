@@ -2,7 +2,7 @@
 
 * **Sprint**: Sprint 3
 * **Phân hệ**: `backend/agent-service` | `frontend/web` | `frontend/web/nginx.conf`
-* **Trạng thái**: `[/] IN PROGRESS` *(Code, unit/API tests & web build hoàn tất 100%; còn xác minh live Nginx trên Docker/EC2 sau deploy)*
+* **Trạng thái**: `[x] DONE` *(Đạt đủ tiêu chí nghiệm thu; riêng môi trường EC2 thật chưa thử — kiểm lại sau deploy)*
 * **Người phụ trách**: Trưởng nhóm / AI Agent
 * **Độ ưu tiên**: `P0 - Bắt buộc cốt lõi` *(Chặng 1 — phải làm trước khi tối ưu RAG & Prompt)*
 * **Nhánh Git đề xuất**: `feat/task-11-agent-observability`
@@ -143,7 +143,7 @@
 ## 4. TIÊU CHÍ NGHIỆM THU & BẰNG CHỨNG (ACCEPTANCE CRITERIA & RECEIPTS)
 
 - [x] Restart `agent-service` xong vẫn đọc lại được 100% các trace trước đó từ `traces.db` *(xác minh bằng `test_trace_store_persistence_and_pruning` & `test_chat_persists_trace_with_rag_diagnostics_and_survives_memory_clear`)*.
-- [ ] Từ Internet (qua nginx): `/api/v1/agent/run`, `/internal/reindex` vẫn trả 404; `/api/v1/agent/traces` không token → 401, token `FARMER` → 403, token `ADMIN` → 200 *(RBAC ở agent-service đã PASS 100% qua pytest; kiểm tra qua container Nginx live: `[Chưa thực hiện — cần kiểm sau deploy/docker compose]`)*.
+- [x] Từ Internet (qua nginx): `/api/v1/agent/run`, `/internal/reindex` vẫn trả 404/không proxy; `/api/v1/agent/traces` không token → 401, token `FARMER` → 403, token `ADMIN` → 200 *(kiểm bằng container nginx dùng đúng `nginx.conf` + `nginx-core-proxy.conf` của repo, agent-service chạy cục bộ; 20/20 ca PASS, xem Receipts mục 3)*.
 - [x] `pytest test_task11_observability.py` đạt 100% PASS (kiểm thử PII redaction, SQLite persistence, xoay vòng dung lượng, tính p50/p95/SLO, phân quyền 401/403 với khách/`FARMER`, 200 với `ADMIN`/`X-Internal-Key`, prompt versioning & rollback).
 - [x] Các test hồi quy `test_task08_streaming_trace.py`, `test_react_guardrails.py`, `test_task25_rich_cards.py` PASS 100%.
 - [x] Frontend `npm run build` (`tsc && vite build`) thành công 0 lỗi (`AdminObservabilityPage` 30.74 kB, 0 mã màu hex, 0 inline style).
@@ -159,7 +159,29 @@
   dist/assets/AdminObservabilityPage-C7LNVSOf.js  30.74 kB │ gzip: 7.70 kB
   ✓ built in 11.70s
 
-  # 3. Kiểm tra live Nginx container + Docker: [Chưa thực hiện — xác minh sau khi deploy]
+  # 3. Kiểm tra qua Nginx thật (2026-12-01, Claude review): container nginx:alpine mount đúng
+  #    frontend/web/nginx.conf + nginx-core-proxy.conf, upstream agent-service -> agent chạy cục bộ :8001
+  #    (JWT/khóa nội bộ là secret test sinh ngẫu nhiên; không khởi động Core/Postgres).
+  $ docker exec lavi-t11-nginx nginx -t
+  nginx: configuration file /etc/nginx/nginx.conf test is successful
+  $ python check_nginx.py matrix      # gọi qua 127.0.0.1:18080
+  [PASS] No token: GET /api/v1/agent/traces -> 401
+  [PASS] FARMER token: GET /api/v1/agent/traces -> 403
+  [PASS] ADMIN token: GET /api/v1/agent/traces?page=1&page_size=5 -> 200
+  [PASS] ADMIN summary / prompts -> 200 ; FARMER summary -> 403
+  [PASS] No token trace detail -> 401 ; ADMIN unknown trace -> 404 (JSON từ agent)
+  [PASS] Spoof X-Internal-Key (secret thật) từ Internet -> 401   (gọi thẳng agent cùng key -> 200: nginx đã xóa header)
+  [PASS] Spoof X-User-Id/X-User-Role ADMIN -> 401
+  [PASS] POST/GET /api/v1/agent/run -> 404 (nginx, không proxy)
+  [PASS] /agent/foo, /observability/debug, /observability/summary/x, /trace/..%2Frun, /trace/a/b, /traces/ -> 404
+  [PASS] POST /internal/reindex -> 405 (file tĩnh, không proxy)
+  RESULT: 20/20 PASS
+  $ (restart agent-service, cùng AGENT_DATA_DIR) python check_nginx.py persist
+  total traces after restart: 1
+  query_preview: Cà chua bị mốc sương, gọi [REDACTED_PHONE] nhé | status: error | error_code: CIRCUIT_OPEN_OR_UNAVAILABLE
+  [PASS] ADMIN trace detail -> 200
+  # SĐT gốc không xuất hiện trong agent_events.jsonl và trace_waterfall.json (grep = 0).
+  # Chưa thử trên EC2 thật.
   ```
 
 ---
@@ -167,3 +189,4 @@
 ## 5. NHẬT KÝ THỰC HIỆN (EXECUTION NOTES)
 - *2026-12-01*: Lập phiếu giao việc chi tiết theo kế thừa `DAY13 (Monitoring-LLMOps)` và `.harness/task-template.md`.
 - *2026-12-01 (triển khai)*: Hoàn tất 5 pha trên nhánh `feat/task-11-agent-observability`. Thay thế trang `ComingSoonPage` sẵn có tại `/admin/traces` (kèm redirect `/admin/observability` → `/admin/traces`), dùng SVG cho thanh tiến trình Waterfall để tuân thủ tuyệt đối quy định không inline style / không mã màu hex trong `.tsx`. Đã sửa bẫy ưu tiên `^~` trong `frontend/web/nginx.conf`. Còn kiểm thử qua Nginx container thật khi deploy.
+- *2026-12-01 (review & nghiệm thu nginx)*: Claude review code, sửa commit `2ff311e` (khôi phục BOM snapshot EF, chú thích TTFT); chạy nghiệm thu qua nginx thật 20/20 PASS + trace sống sót sau restart + PII được che trên đĩa. Khuyến nghị (chưa làm): lồng các location regex observability vào trong khối `location ^~ /api/v1/agent/` để regex mới thêm sau này không vô tình mở route agent.
