@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import {
@@ -42,12 +42,70 @@ interface ChatMessageItemProps {
 const ttsAudioCache = new Map<string, string>();
 let globalPlayingAudio: HTMLAudioElement | null = null;
 
+interface GroupedCitation {
+  key: string;
+  source_title: string;
+  organization: string;
+  source_url: string;
+  is_verbatim: boolean;
+  excerpts: Array<{ text: string; is_verbatim: boolean }>;
+}
+
+function cleanExcerptText(raw?: string | null): string {
+  if (!raw) return '';
+  return raw
+    .replace(/#{1,6}\s*/g, '')
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/\*(.*?)\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\s*[-•]\s+/g, ' · ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function groupCitations(citations?: Citation[]): GroupedCitation[] {
+  if (!citations || citations.length === 0) return [];
+  const map = new Map<string, GroupedCitation>();
+  for (const c of citations) {
+    const url = (c.source_url || '').trim();
+    const title = (c.source_title || 'Tài liệu khuyến nông').trim();
+    const org = (c.organization || 'Chưa rõ cơ quan').trim();
+    const key = url ? url.toLowerCase() : `${title.toLowerCase()}|${org.toLowerCase()}`;
+
+    const cleaned = cleanExcerptText(c.excerpt);
+    const existing = map.get(key);
+    if (existing) {
+      if (c.is_verbatim) existing.is_verbatim = true;
+      if (cleaned && !existing.excerpts.some((e) => e.text === cleaned)) {
+        existing.excerpts.push({ text: cleaned, is_verbatim: !!c.is_verbatim });
+      }
+    } else {
+      map.set(key, {
+        key,
+        source_title: title,
+        organization: org,
+        source_url: url,
+        is_verbatim: !!c.is_verbatim,
+        excerpts: cleaned ? [{ text: cleaned, is_verbatim: !!c.is_verbatim }] : [],
+      });
+    }
+  }
+  return Array.from(map.values());
+}
+
 export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({ message, diseaseCode }) => {
   const isUser = message.role === 'user';
   const [isStepsOpen, setIsStepsOpen] = useState(false);
+  const [showExcerpts, setShowExcerpts] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isLoadingAudio, setIsLoadingAudio] = useState(false);
   const [selectedVoice, setSelectedVoice] = useState<'vi-VN-HoaiMyNeural' | 'vi-VN-NamMinhNeural'>('vi-VN-HoaiMyNeural');
+
+  const groupedCitations = useMemo(() => groupCitations(message.citations), [message.citations]);
+  const totalExcerptsCount = useMemo(
+    () => groupedCitations.reduce((sum, item) => sum + item.excerpts.length, 0),
+    [groupedCitations]
+  );
 
   const effectiveDiseaseCode =
     diseaseCode ||
@@ -543,69 +601,102 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({ message, disea
           <ProductSuggestionCards products={message.suggested_products} />
         )}
 
-        {/* Khối Danh mục Nguồn tài liệu tham khảo (BẮT BUỘC Điều 25 Luật SHTT) */}
-        <div className="mt-4 pt-3 border-t border-zinc-100 dark:border-zinc-800 text-xs">
-          {message.citations && message.citations.length > 0 ? (
-            <div className="space-y-2">
-              <div className="flex items-center gap-1.5 font-semibold text-zinc-700 dark:text-zinc-300">
-                <BookOpen className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Nguồn tài liệu tham khảo chính thức:</span>
+        {/* Khối Danh mục Nguồn tài liệu tham khảo gọn gàng (BẮT BUỘC Điều 25 Luật SHTT) */}
+        {groupedCitations.length > 0 && (
+          <div className="mt-3 pt-2.5 border-t border-zinc-100 dark:border-zinc-800 text-xs">
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <div className="flex items-center gap-1.5 font-semibold text-zinc-700 dark:text-zinc-300 text-[11px]">
+                <BookOpen className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span>Nguồn tham khảo ({groupedCitations.length})</span>
               </div>
+              {totalExcerptsCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowExcerpts((prev) => !prev)}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
+                >
+                  <span>
+                    {showExcerpts ? 'Thu gọn trích đoạn' : `Xem ${totalExcerptsCount} trích đoạn`}
+                  </span>
+                  {showExcerpts ? (
+                    <ChevronUp className="w-3 h-3" />
+                  ) : (
+                    <ChevronDown className="w-3 h-3" />
+                  )}
+                </button>
+              )}
+            </div>
 
-              <div className="space-y-1.5">
-                {message.citations.map((c: Citation, cIdx: number) => {
-                  const isSafeUrl = c.source_url?.startsWith('http://') || c.source_url?.startsWith('https://');
-                  return (
-                    <div
-                      key={cIdx}
-                      className="bg-zinc-50 dark:bg-zinc-950 p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800 text-[11px] space-y-1"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-                          {c.source_title || 'Tài liệu khuyến nông'}
+            <div className="space-y-1">
+              {groupedCitations.map((c, cIdx) => {
+                const isSafeUrl =
+                  c.source_url.startsWith('http://') || c.source_url.startsWith('https://');
+                return (
+                  <div
+                    key={c.key}
+                    className="rounded-md bg-zinc-50/80 dark:bg-zinc-900/60 border border-zinc-200/70 dark:border-zinc-800 px-2.5 py-1.5 text-[11px]"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0 flex items-baseline gap-1.5 truncate">
+                        <span className="font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
+                          [{cIdx + 1}]
                         </span>
-                        {c.is_verbatim ? (
-                          <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 text-[10px] px-1.5 py-0">
-                            Trích nguyên văn
-                          </Badge>
-                        ) : (
-                          <Badge variant="outline" className="text-[10px] px-1.5 py-0 text-zinc-500">
-                            Tóm tắt
-                          </Badge>
-                        )}
-                      </div>
-
-                      <div className="text-zinc-500 flex items-center justify-between">
-                        {/* Không tự điền tên cơ quan: thiếu thì ghi rõ là chưa rõ, tránh gán sai nguồn */}
-                        <span>Cơ quan: {c.organization || 'Chưa rõ cơ quan'}</span>
-                        {isSafeUrl && (
+                        {isSafeUrl ? (
                           <a
                             href={c.source_url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-emerald-700 dark:text-emerald-400 hover:underline flex items-center gap-0.5"
+                            className="font-medium text-zinc-800 dark:text-zinc-100 hover:text-emerald-700 dark:hover:text-emerald-400 hover:underline truncate"
+                            title={c.source_title}
                           >
-                            Mở bài gốc <ExternalLink className="w-2.5 h-2.5" />
+                            {c.source_title}
                           </a>
+                        ) : (
+                          <span
+                            className="font-medium text-zinc-800 dark:text-zinc-100 truncate"
+                            title={c.source_title}
+                          >
+                            {c.source_title}
+                          </span>
                         )}
+                        <span className="text-zinc-400 shrink-0">·</span>
+                        <span className="text-zinc-500 dark:text-zinc-400 truncate shrink">
+                          {c.organization}
+                        </span>
                       </div>
 
-                      {c.excerpt && (
-                        <p className="text-zinc-600 dark:text-zinc-400 italic bg-white dark:bg-zinc-900 p-1.5 rounded border border-zinc-100 dark:border-zinc-800">
-                          {c.is_verbatim ? `"${c.excerpt}"` : c.excerpt}
-                        </p>
+                      {isSafeUrl && (
+                        <a
+                          href={c.source_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-emerald-700 dark:text-emerald-400 hover:underline shrink-0 inline-flex items-center gap-0.5 text-[10px]"
+                          title="Mở bài gốc"
+                        >
+                          <span>Bài gốc</span>
+                          <ExternalLink className="w-2.5 h-2.5" />
+                        </a>
                       )}
                     </div>
-                  );
-                })}
-              </div>
+
+                    {showExcerpts && c.excerpts.length > 0 && (
+                      <div className="mt-1.5 pl-3.5 space-y-1 border-l-2 border-emerald-200 dark:border-emerald-800/70">
+                        {c.excerpts.map((ex, eIdx) => (
+                          <p
+                            key={eIdx}
+                            className="text-zinc-600 dark:text-zinc-400 italic leading-relaxed line-clamp-2"
+                          >
+                            {ex.is_verbatim ? `"${ex.text}"` : ex.text}
+                          </p>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
-          ) : (
-            <div className="text-zinc-400 italic text-[11px]">
-              Không có tài liệu tham khảo bổ sung cho câu trả lời này.
-            </div>
-          )}
-        </div>
+          </div>
+        )}
 
         {/* Nút Xem bệnh này trong Sổ tay (TASK-20) */}
         {!isUser && !message.isStreaming && message.receivedFinal && effectiveDiseaseCode && (
