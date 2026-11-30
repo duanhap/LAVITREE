@@ -226,6 +226,24 @@ public class DiseasesController : ControllerBase
             cleanName = raw.Length > 0 ? raw : null;
         }
 
+        if (dto.CommonNameVi != null)
+        {
+            var rawCommonName = dto.CommonNameVi.Trim();
+            if (string.IsNullOrWhiteSpace(rawCommonName))
+            {
+                return BadRequest(new { detail = "Tên bệnh (common_name_vi) không được để trống." });
+            }
+            if (rawCommonName.Length > 200)
+            {
+                return BadRequest(new { detail = "Tên bệnh (common_name_vi) không được vượt quá 200 ký tự." });
+            }
+            if (rawCommonName.Contains('<') || rawCommonName.Contains('>'))
+            {
+                return BadRequest(new { detail = "Tên bệnh không được chứa ký tự '<' hoặc '>'." });
+            }
+            disease.CommonNameVi = rawCommonName;
+        }
+
         disease.PathogenType = matchedType;
         disease.PathogenName = cleanName;
         disease.UpdatedAt = DateTime.UtcNow;
@@ -253,6 +271,9 @@ public class DiseasesController : ControllerBase
 
 public class UpdateDiseasePathogenDto
 {
+    [JsonPropertyName("common_name_vi")]
+    public string? CommonNameVi { get; set; }
+
     [JsonPropertyName("pathogen_type")]
     public string? PathogenType { get; set; }
 

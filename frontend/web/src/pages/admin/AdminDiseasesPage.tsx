@@ -20,10 +20,8 @@ import {
   Microscope,
   BookOpen,
   BookText,
-  Info,
   CheckCircle2,
   AlertTriangle,
-  ExternalLink,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { AdminHandbookEditorModal } from '@/features/handbook/components/AdminHandbookEditorModal';
@@ -42,14 +40,6 @@ export interface AdminDiseaseItem {
   handbookUpdatedAt?: string | null;
 }
 
-interface CauseEvidence {
-  id: string;
-  evidence_text: string;
-  source_title: string;
-  organization: string;
-  unit_type?: string;
-}
-
 const PATHOGEN_TYPES = ['Nấm', 'Vi khuẩn', 'Virus', 'Nhện hại', 'Khỏe mạnh'];
 
 export const AdminDiseasesPage: React.FC = () => {
@@ -65,13 +55,10 @@ export const AdminDiseasesPage: React.FC = () => {
 
   // Edit dialog state
   const [editingDisease, setEditingDisease] = useState<AdminDiseaseItem | null>(null);
+  const [editCommonNameVi, setEditCommonNameVi] = useState<string>('');
   const [editPathogenType, setEditPathogenType] = useState<string>('Nấm');
   const [editPathogenName, setEditPathogenName] = useState<string>('');
   const [saving, setSaving] = useState<boolean>(false);
-
-  // CAUSE_CONDITIONS knowledge preview
-  const [evidences, setEvidences] = useState<CauseEvidence[]>([]);
-  const [loadingEvidences, setLoadingEvidences] = useState<boolean>(false);
 
   const fetchDiseases = async () => {
     setLoading(true);
@@ -121,47 +108,29 @@ export const AdminDiseasesPage: React.FC = () => {
     });
   }, [diseases, searchTerm, selectedPlant, selectedHandbookStatus, onlyMissingPathogenName]);
 
-  const handleOpenEdit = async (disease: AdminDiseaseItem) => {
+  const handleOpenEdit = (disease: AdminDiseaseItem) => {
     setEditingDisease(disease);
+    setEditCommonNameVi(disease.commonNameVi || '');
     setEditPathogenType(disease.pathogenType || 'Nấm');
     setEditPathogenName(disease.pathogenName || '');
-    setEvidences([]);
-    setLoadingEvidences(true);
-
-    try {
-      const res = await apiClient.get<{ items?: any[] } | any[]>('/knowledge/sources', {
-        params: {
-          modelClass: disease.classCode,
-          isApproved: true, // chỉ đối chiếu với đoạn đã duyệt
-          page: 1,
-          pageSize: 200,
-        },
-      });
-      const rawList = Array.isArray(res.data)
-        ? res.data
-        : Array.isArray(res.data?.items)
-        ? res.data.items
-        : [];
-      const causeList: CauseEvidence[] = rawList
-        .filter((item: any) => item.unit_type === 'CAUSE_CONDITIONS' || item.unitType === 'CAUSE_CONDITIONS')
-        .slice(0, 3)
-        .map((item: any) => ({
-          id: String(item.id),
-          evidence_text: item.evidence_text || item.evidenceText || '',
-          source_title: item.source_title || item.sourceTitle || '',
-          organization: item.organization || '',
-          unit_type: item.unit_type || item.unitType,
-        }));
-      setEvidences(causeList);
-    } catch {
-      setEvidences([]);
-    } finally {
-      setLoadingEvidences(false);
-    }
   };
 
   const handleSave = async () => {
     if (!editingDisease) return;
+
+    const cleanCommonName = editCommonNameVi.trim();
+    if (!cleanCommonName) {
+      toast.error('Vui lòng nhập tên bệnh');
+      return;
+    }
+    if (cleanCommonName.length > 200) {
+      toast.error('Tên bệnh tối đa 200 ký tự');
+      return;
+    }
+    if (cleanCommonName.includes('<') || cleanCommonName.includes('>')) {
+      toast.error('Tên bệnh không được chứa ký tự < hoặc >');
+      return;
+    }
 
     if (!editPathogenType) {
       toast.error('Vui lòng chọn loại tác nhân');
@@ -181,6 +150,7 @@ export const AdminDiseasesPage: React.FC = () => {
     setSaving(true);
     try {
       await apiClient.patch(`/diseases/${editingDisease.id}`, {
+        common_name_vi: cleanCommonName,
         pathogen_type: editPathogenType,
         pathogen_name: cleanName || null,
       });
@@ -190,6 +160,7 @@ export const AdminDiseasesPage: React.FC = () => {
           d.id === editingDisease.id
             ? {
                 ...d,
+                commonNameVi: cleanCommonName,
                 pathogenType: editPathogenType,
                 pathogenName: cleanName || null,
               }
@@ -197,10 +168,10 @@ export const AdminDiseasesPage: React.FC = () => {
         )
       );
 
-      toast.success(`Đã cập nhật tác nhân cho "${editingDisease.commonNameVi}"`);
+      toast.success(`Đã cập nhật thông tin cho "${cleanCommonName}"`);
       setEditingDisease(null);
     } catch (err: unknown) {
-      toast.error('Lỗi cập nhật tác nhân: ' + getErrorMessage(err));
+      toast.error('Lỗi cập nhật thông tin bệnh: ' + getErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -219,7 +190,7 @@ export const AdminDiseasesPage: React.FC = () => {
             Danh mục Bệnh hại & Tác nhân
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-            Cập nhật phân loại tác nhân và tên khoa học chuẩn quốc tế (*Latin*) cho 40 lớp bệnh học.
+            Cập nhật tên bệnh, phân loại tác nhân và tên khoa học cho danh mục bệnh học.
           </p>
         </div>
         <Button
@@ -285,7 +256,7 @@ export const AdminDiseasesPage: React.FC = () => {
               onChange={(e) => setOnlyMissingPathogenName(e.target.checked)}
               className="rounded border-input text-primary focus:ring-primary w-4 h-4"
             />
-            <span className="truncate" title="Chưa có tên khoa học">Chưa có tên Latin</span>
+            <span className="truncate" title="Chưa có tên khoa học">Chưa có tên khoa học</span>
           </label>
         </div>
       </div>
@@ -299,7 +270,7 @@ export const AdminDiseasesPage: React.FC = () => {
                 <th className="py-3 px-4">Cây trồng</th>
                 <th className="py-3 px-4">Tên bệnh & Mã lớp</th>
                 <th className="py-3 px-4">Loại tác nhân</th>
-                <th className="py-3 px-4">Tên khoa học (*Latin*)</th>
+                <th className="py-3 px-4">Tên khoa học</th>
                 <th className="py-3 px-4 text-center">Tri thức đã duyệt</th>
                 <th className="py-3 px-4 text-center">Cẩm nang biên tập</th>
                 <th className="py-3 px-4 text-right">Thao tác</th>
@@ -430,9 +401,9 @@ export const AdminDiseasesPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Dialog Sửa Tác Nhân */}
+      {/* Dialog Chỉnh sửa Thông tin Bệnh */}
       <Dialog open={!!editingDisease} onOpenChange={(open) => !open && setEditingDisease(null)}>
-        <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto p-5 sm:p-6 rounded-2xl">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto p-5 sm:p-6 rounded-2xl">
           <DialogHeader className="border-b border-border pb-3">
             <div className="flex items-center gap-2 text-xs text-primary font-bold uppercase tracking-wider">
               <span>{editingDisease?.plantName}</span>
@@ -442,14 +413,28 @@ export const AdminDiseasesPage: React.FC = () => {
               </span>
             </div>
             <DialogTitle className="text-lg font-bold text-foreground">
-              Sửa tác nhân: {editingDisease?.commonNameVi}
+              Sửa thông tin: {editingDisease?.commonNameVi}
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              Cập nhật loại tác nhân và tên khoa học theo các tài liệu khuyến nông đã được kiểm duyệt.
+              Cập nhật tên bệnh tiếng Việt, loại tác nhân và tên khoa học của tác nhân gây bệnh.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-2 text-xs">
+            {/* Tên bệnh */}
+            <div className="space-y-1.5">
+              <label className="font-semibold text-foreground">
+                Tên bệnh (tiếng Việt) <span className="text-destructive">*</span>
+              </label>
+              <Input
+                placeholder="Ví dụ: Bệnh mốc sương cà chua"
+                value={editCommonNameVi}
+                maxLength={200}
+                onChange={(e) => setEditCommonNameVi(e.target.value)}
+                className="h-9 text-xs"
+              />
+            </div>
+
             {/* Loại tác nhân */}
             <div className="space-y-1.5">
               <label className="font-semibold text-foreground">
@@ -471,7 +456,7 @@ export const AdminDiseasesPage: React.FC = () => {
             {/* Tên khoa học */}
             <div className="space-y-1.5">
               <label className="font-semibold text-foreground">
-                Tên khoa học tác nhân (*Latin*)
+                Tên khoa học tác nhân
               </label>
               <Input
                 placeholder="Ví dụ: Phytophthora infestans"
@@ -481,54 +466,8 @@ export const AdminDiseasesPage: React.FC = () => {
                 className="h-9 text-xs italic"
               />
               <p className="text-[11px] text-muted-foreground">
-                Lấy theo nguồn đã duyệt (mục Nguyên nhân & tác nhân). Tối đa 200 ký tự.
+                Tên khoa học của nấm, vi khuẩn hoặc tác nhân gây bệnh. Tối đa 200 ký tự.
               </p>
-            </div>
-
-            {/* Đoạn trích CAUSE_CONDITIONS để đối chiếu */}
-            <div className="space-y-2 rounded-xl border border-border bg-muted/40 p-3.5">
-              <div className="flex items-center gap-1.5 font-semibold text-foreground">
-                <Info className="w-3.5 h-3.5 text-primary" />
-                <span>Đoạn tri thức "Nguyên nhân & điều kiện phát sinh" đã duyệt để đối chiếu:</span>
-              </div>
-
-              {loadingEvidences ? (
-                <div className="py-3 text-center text-muted-foreground text-[11px]">
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin mx-auto mb-1" />
-                  Đang tải đoạn trích đối chiếu...
-                </div>
-              ) : evidences.length === 0 ? (
-                <p className="text-[11px] text-muted-foreground italic">
-                  Chưa có đoạn tri thức nào thuộc mục "Nguyên nhân" được duyệt cho bệnh này.
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {evidences.map((ev) => (
-                    <div
-                      key={ev.id}
-                      className="p-2.5 rounded-lg border border-border/70 bg-card text-[11px] space-y-1"
-                    >
-                      <p className="text-foreground whitespace-pre-line leading-relaxed">
-                        {ev.evidence_text}
-                      </p>
-                      <div className="text-muted-foreground text-[10px] flex items-center justify-between">
-                        <span>Nguồn: {ev.organization || ev.source_title}</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            // Copy selected text or prompt
-                            navigator.clipboard?.writeText(ev.evidence_text);
-                            toast.info('Đã sao chép đoạn trích vào bộ nhớ tạm');
-                          }}
-                          className="text-primary hover:underline"
-                        >
-                          Sao chép đoạn
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
           </div>
 
