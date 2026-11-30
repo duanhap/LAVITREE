@@ -711,6 +711,9 @@ class ReActAgent:
             total_tokens=total_tokens,
             input_tokens=input_tokens,
             output_tokens=output_tokens,
+            # Token 'delta' chỉ được phát SAU khi câu trả lời qua hết chốt chặn (run_stream),
+            # nên token đầu tiên tới người dùng ngay sau thời điểm này: TTFT ≈ tổng thời gian suy luận.
+            # Khi chuyển sang stream thẳng từ Gemini thì phải đo lại tại delta đầu tiên.
             ttft_ms=total_latency_ms,
             disease_code=disease_code or image_disease_code,
             rag_diagnostics=rag_diagnostics,
