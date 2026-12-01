@@ -74,6 +74,73 @@ public static class UsageRuleResolver
         IsVerified = r.IsVerified,
     };
 
+    /// <summary>
+    /// Phân giải đúng một liều áp dụng cho bệnh mục tiêu (TASK-32):
+    /// DISEASE (liều riêng bệnh) → PLANT (liều chung cây) → PACKAGE (liều bao bì) → NONE (chưa có liều).
+    /// </summary>
+    public static ResolvedUsageView ResolveForDisease(
+        Product product,
+        IEnumerable<ProductUsageRule> rules,
+        Disease targetDisease)
+    {
+        var rule = Resolve(rules, targetDisease.Id, targetDisease.PlantId);
+        if (rule != null)
+        {
+            var profile = rule.Profile != null && !rule.Profile.IsEmpty ? rule.Profile : null;
+            return new ResolvedUsageView
+            {
+                Scope = rule.DiseaseId != null ? "DISEASE" : "PLANT",
+                PlantName = rule.Plant?.Name ?? targetDisease.Plant?.Name,
+                DosageInstruction = string.IsNullOrWhiteSpace(rule.DosageInstruction) ? null : rule.DosageInstruction.Trim(),
+                DoseText = FormatDoseText(profile),
+                Method = profile?.Method,
+                TimeOfDay = profile?.TimeOfDay is { Count: > 0 } ? profile.TimeOfDay : null,
+                SourceUrl = rule.SourceUrl ?? profile?.SourceUrl,
+                IsVerified = rule.IsVerified,
+            };
+        }
+
+        var pkgProfile = product.UsageProfile != null && !product.UsageProfile.IsEmpty ? product.UsageProfile : null;
+        var pkgText = string.IsNullOrWhiteSpace(product.DosageInstruction) ? null : product.DosageInstruction.Trim();
+        if (pkgText != null || pkgProfile != null)
+        {
+            return new ResolvedUsageView
+            {
+                Scope = "PACKAGE",
+                PlantName = targetDisease.Plant?.Name,
+                DosageInstruction = pkgText,
+                DoseText = FormatDoseText(pkgProfile),
+                Method = pkgProfile?.Method,
+                TimeOfDay = pkgProfile?.TimeOfDay is { Count: > 0 } ? pkgProfile.TimeOfDay : null,
+                SourceUrl = pkgProfile?.SourceUrl ?? product.InfoSourceUrl,
+                IsVerified = false,
+            };
+        }
+
+        return new ResolvedUsageView
+        {
+            Scope = "NONE",
+            PlantName = targetDisease.Plant?.Name,
+            IsVerified = false,
+        };
+    }
+
+    private static string? FormatDoseText(UsageProfile? profile)
+    {
+        if (profile == null) return null;
+        if (!string.IsNullOrWhiteSpace(profile.DoseText)) return profile.DoseText.Trim();
+        if (profile.DoseAmount.HasValue && !string.IsNullOrWhiteSpace(profile.DoseUnit))
+        {
+            var amt = profile.DoseAmount.Value.ToString("0.##");
+            if (profile.WaterLiters.HasValue)
+            {
+                return $"{amt} {profile.DoseUnit} / bình {profile.WaterLiters.Value:0.##} lít";
+            }
+            return $"{amt} {profile.DoseUnit}";
+        }
+        return null;
+    }
+
     /// <summary>Hai liều có cùng nội dung (chữ + phiếu) không. Link nguồn không tính.</summary>
     public static bool SameContent(ProductUsageRule rule, string? dosageInstruction, UsageProfile? profile)
     {

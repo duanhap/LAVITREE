@@ -220,9 +220,9 @@
   - Nhánh Git: `feat/task-29-usage-rules-relational`
   - Đầu ra: Gắn SP / Bỏ qua / Xóa / Tạo SP chỉ tác động gợi ý cùng tên + cùng cây (Xóa không đụng LINKED/ADDED); form Tạo SP có Khung 1 (liều bao bì, Prompt 1) và Khung 2 (liều cây của bài, Prompt 2 + ô dán riêng); câu cho Lavi "Trên cây X: …" khi chưa có liều bao bì. Chi tiết: `tasks/sprint-03/task-31-suggestion-create-two-part-dosage.md`.
 
-- [ ] **TASK-32: Nối Trợ lý Lavi đọc Liều dùng chuẩn theo Cây trồng (`ProductUsageRules`) & Đơn vị tính (`Unit`)** *(P1 - Chặng 2b)*
+- [/] **TASK-32: Nối Trợ lý Lavi đọc Liều dùng chuẩn theo Cây trồng (`ProductUsageRules`) & Đơn vị tính (`Unit`)** *(P1 - Chặng 2b)*
   - Trách nhiệm: **Trưởng nhóm**
-  - Trạng thái: `[ ] PENDING`
+  - Trạng thái: `[/] IN PROGRESS` *(Code xong trên nhánh `feat/task-32-agent-crop-dosage-and-unit`, Core `dotnet build` 0 lỗi, agent pytest 54/54 + 23/23 PASS; chờ kiểm E2E với Core+DB thật & xác nhận commit)*
   - Đầu ra: `GET /api/v1/medicines/search?diseaseCode=` trả thêm `resolved_usage` (liều đã phân giải qua `UsageRuleResolver`: `DISEASE` → `PLANT` → `PACKAGE` → `NONE`), giữ nguyên các trường cũ; agent `PesticideItem` nhận `unit` + `resolved_usage` (hiện đang bị Pydantic bỏ rơi) và không còn loại cả danh sách khi bao bì rỗng; cập nhật MCP `query_pesticide_store`, guardrails và prompt Lavi. Chi tiết: `tasks/sprint-03/task-32-agent-crop-dosage-and-unit.md`.
 
 - [/] **TASK-33: Chuẩn hóa Production RAG Pipeline (Contextual Enrichment, Intent Routing, Source Diversity & Reranking)** *(P0 - Chặng 2, kế thừa DAY18)*

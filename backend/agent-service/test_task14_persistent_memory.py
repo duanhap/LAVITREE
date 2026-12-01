@@ -403,11 +403,18 @@ class TestFarmerLtmToolAndReActIntegration:
             stm_memory._core_client_factory = prev_factory
             stm_memory.clear(conv_id)
 
-    def test_prompt_registry_v1_1_registered_and_v1_0_rollback_intact(self):
+    def test_prompt_registry_v1_2_unified_and_rollback_intact(self):
         reg = PromptRegistry()
-        assert reg.active_version_id() == "v1.1"
-        assert "lookup_farmer_history" in reg.get_active().content
-        assert "[TÓM TẮT NGỮ CẢNH ĐÃ NÉN]" in reg.get_active().content
+        assert reg.active_version_id() == "v1.2"
+        active_content = reg.get_active().content
+        assert "lookup_farmer_history" in active_content
+        assert "[TÓM TẮT NGỮ CẢNH ĐÃ NÉN]" in active_content
+        assert "resolved_usage" in active_content
+        assert "DISEASE" in active_content and "PLANT" in active_content
+        # Rollback về v1.1 (TASK-32) và v1.0 (Baseline) đều nguyên vẹn
+        reg.set_active("v1.1")
+        assert reg.get_active().version == "v1.1"
+        assert "resolved_usage" in reg.get_active().content
         reg.set_active("v1.0")
         assert reg.get_active().version == "v1.0"
         assert extract_user_id_from_owner("user:abc-123") == "abc-123"

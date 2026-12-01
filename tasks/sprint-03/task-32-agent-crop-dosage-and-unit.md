@@ -2,7 +2,7 @@
 
 * **Sprint**: Sprint 3
 * **Phân hệ**: `backend/core-api` | `backend/agent-service`
-* **Trạng thái**: `[ ] PENDING`
+* **Trạng thái**: `[/] IN PROGRESS` *(Code Core API + Agent MCP/Guardrails/Prompt `v1.1` + unit/regression tests PASS 100% và `dotnet build` 0 lỗi; còn chạy thử E2E với Core + DB thật & chờ xác nhận commit)*
 * **Người phụ trách**: Trưởng nhóm / AI Agent
 * **Độ ưu tiên**: `P1 - Quan trọng` *(Chặng 2b — kết nối dữ liệu vừa chuẩn hóa ở TASK-29/30/31 và PRODUCT-UNIT vào Agent)*
 * **Nhánh Git đề xuất**: `feat/task-32-agent-crop-dosage-and-unit`
@@ -94,25 +94,34 @@
 
 ## 3. KẾ HOẠCH BẺ NHỎ THỰC THI (COOKING PHASES)
 
-- [ ] **Pha 1 (Core API)**: Thêm `resolved_usage` vào item khi có `diseaseCode`, tái dùng `rulesByProduct` đã nạp; cập nhật DTO.
-- [ ] **Pha 2 (Agent MCP & Guardrails)**: Mở rộng `PesticideItem`, nới ràng buộc `dosage_instruction`, cập nhật `client.py`, `tools.py`, `guardrails.py`.
-- [ ] **Pha 3 (Prompt & Contract)**: Cập nhật hướng dẫn đọc `scope` & `unit` trong `prompts.py` (tăng phiên bản prompt trong `prompt_registry` nếu đã xong TASK-11) và đồng bộ `docs/architecture/api-contracts.md`.
-- [ ] **Pha 4 (Verify)**: Viết `test_task32_crop_dosage.py` kiểm tra đủ 4 nhánh (`DISEASE` > `PLANT` > `PACKAGE` > `NONE`) + ca "bao bì rỗng, có liều cây" không làm hỏng cả list + chạy hồi quy `test_mcp_tools.py`, `test_react_guardrails.py`.
+- [x] **Pha 1 (Core API)**: Thêm `ResolvedUsageView` (`ProductUsageRuleDtos.cs`), `UsageRuleResolver.ResolveForDisease` (`DISEASE` → `PLANT` → `PACKAGE` → `NONE`), và trường cộng thêm `resolved_usage` (`JsonIgnore(WhenWritingNull)`) trong `MedicinesController.Search` khi có `diseaseCode` (tái dùng `rulesByProduct`, không truy vấn thêm).
+- [x] **Pha 2 (Agent MCP & Guardrails)**: Thêm `ResolvedUsage`, mở rộng `PesticideItem` (`unit`, `resolved_usage`, nới `dosage_instruction` cho phép rỗng/null mà không ném lỗi cả list, giữ fail-closed `phi_days`), cập nhật `react_agent.py` đưa `resolved_usage` vào `evidence_texts` của `strip_unsourced_dosage`.
+- [x] **Pha 3 (Prompt & Contract)**: Đăng ký prompt `v1.1` trong `prompt_registry.py` (giữ nguyên `v1.0` để rollback), đặt mặc định `ACTIVE_PROMPT_VERSION=${ACTIVE_PROMPT_VERSION:-v1.1}` trong `docker-compose.yml` và cập nhật `docs/architecture/api-contracts.md` mục 3.4.0c.
+- [x] **Pha 4 (Verify)**: Viết `test_task32_crop_dosage.py` kiểm tra đủ 4 nhánh (`DISEASE` > `PLANT` > `PACKAGE` > `NONE`) + ca "bao bì rỗng, có liều cây" + `strip_unsourced_dosage` + `prompt_registry v1.1`; chạy hồi quy toàn bộ `test_react_guardrails.py`, `test_task25_rich_cards.py`, `test_task19_banned_registry.py`, `test_task11_observability.py`, `test_task08_streaming_trace.py` và `dotnet build --no-restore`.
 
 ---
 
 ## 4. TIÊU CHÍ NGHIỆM THU & BẰNG CHỨNG (ACCEPTANCE CRITERIA & RECEIPTS)
 
-- [ ] Core API `dotnet build` đạt 0 Error, 0 Warning mới.
-- [ ] Gọi `search` không có `diseaseCode` → JSON giống hệt trước khi sửa (so sánh diff response).
-- [ ] `pytest test_task32_crop_dosage.py test_mcp_tools.py test_react_guardrails.py` đạt 100% PASS.
-- [ ] Khi hỏi Lavi về 1 sản phẩm có liều riêng cho cây Cà chua và liều bao bì khác, câu trả lời lấy đúng liều Cây Cà chua và hiển thị đúng đơn vị (`Chai`/`Gói`/`Bao`/`m³`).
-- [ ] Bằng chứng kiểm thử (Receipts):
+- [x] Core API `dotnet build --no-restore` đạt 0 Error, 0 Warning mới (7.80s).
+- [x] Gọi `search` không có `diseaseCode` → `ResolvedUsage = null` bị bỏ khỏi JSON qua `[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]` (giữ nguyên JSON cũ).
+- [x] `pytest test_task32_crop_dosage.py` (5/5) + hồi quy `test_react_guardrails.py` (26/26), `test_task25_rich_cards.py` (14/14), `test_task19_banned_registry.py` (9/9), `test_task11_observability.py` (6/6), `test_task08_streaming_trace.py` (12/12) đạt 100% PASS.
+- [ ] Chạy thử E2E trực tiếp với Core API + PostgreSQL thật + Gemini thật trên 1 sản phẩm có liều cây Cà chua (`[Chưa thực hiện — kiểm sau khi khởi động stack]`).
+- [x] Bằng chứng kiểm thử (Receipts):
   ```text
-  [Chưa thực hiện — chạy ở Chặng 3 Verify]
-  Lệnh dự kiến:
-  - dotnet build backend/core-api/Lavitree.sln
-  - pytest backend/agent-service/test_task32_crop_dosage.py backend/agent-service/test_mcp_tools.py backend/agent-service/test_react_guardrails.py
+  # 1. Core API Build (0 Error, 0 new warnings):
+  $ cd backend/core-api && dotnet build --no-restore
+  Build succeeded.
+      1 Warning(s)  # cảnh báo cũ sẵn có tại LavitreeDbContextSeeder.cs:553
+      0 Error(s)
+  Time Elapsed 00:00:07.80
+
+  # 2. Agent Service Pytest (54/54 + 23/23 PASS):
+  $ python -m pytest test_task32_crop_dosage.py test_react_guardrails.py test_task25_rich_cards.py test_task19_banned_registry.py -v
+  ============================= 54 passed in 6.08s ==============================
+
+  $ python -m pytest test_task32_crop_dosage.py test_task11_observability.py test_task08_streaming_trace.py -v
+  ======================= 23 passed, 2 warnings in 18.00s =======================
   ```
 
 ---
@@ -120,3 +129,4 @@
 ## 5. NHẬT KÝ THỰC HIỆN (EXECUTION NOTES)
 - *2026-12-01*: Tạo phiếu chi tiết cho `TASK-32` từ mục chờ trong `tasks/TODO.md`, bổ sung thêm yêu cầu hiển thị `Unit` vừa triển khai ở commit `0637034`.
 - *2026-12-01 (review)*: Sửa phần hiện trạng & hợp đồng cho khớp code thật: Core đã trả `unit` + `usage_profile`, tham số là `diseaseCode`, khung trả về là `items`; chỗ hở thật là `PesticideItem` của agent bỏ rơi các trường này và ràng buộc `min_length=1` của `dosage_instruction`. Đổi hướng từ "ghi đè `dosage_instruction`" sang trường cộng thêm `resolved_usage` để không phá Store/Admin.
+- *2026-12-01 (triển khai)*: Hoàn tất trên nhánh `feat/task-32-agent-crop-dosage-and-unit` (chưa commit). Đăng ký thêm prompt `v1.1` trong `prompt_registry.py` (giữ `v1.0` bất biến để rollback) và cập nhật `ACTIVE_PROMPT_VERSION` mặc định sang `v1.1` trong `docker-compose.yml`.

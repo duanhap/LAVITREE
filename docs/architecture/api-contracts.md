@@ -470,6 +470,19 @@
   }
   ```
   `disease_rules` liệt kê liều **đang áp dụng** cho từng bệnh đã gắn (`scope` cho biết là liều cây hay liều riêng). Gửi lại 2 từ điển này trong `PATCH /medicines/{id}` thì server **bỏ qua**; sửa liều bằng các endpoint dưới đây.
+- **Liều phân giải trực tiếp theo bệnh (`resolved_usage` — TASK-32)**: Khi gọi `GET /api/v1/medicines/search?diseaseCode=...`, mỗi item trả thêm trường cộng thêm `resolved_usage` (bỏ qua khỏi JSON khi không truyền `diseaseCode`, giữ nguyên `dosage_instruction` bao bì cho Store/Admin):
+  ```json
+  "resolved_usage": {
+    "scope": "DISEASE | PLANT | PACKAGE | NONE",
+    "plant_name": "Cà chua",
+    "dosage_instruction": "<liều đã phân giải theo thứ tự DISEASE → PLANT → PACKAGE>",
+    "dose_text": "<từ UsageProfile.dose_text hoặc ghép số pha>",
+    "method": "<cách dùng>",
+    "time_of_day": ["Sáng sớm", "Chiều mát"],
+    "source_url": "https://...",
+    "is_verified": true
+  }
+  ```
 
 #### 1. `GET /api/v1/medicines/{id}/usage-rules`
 - **Headers**: `Authorization: Bearer <admin_jwt_token>` (AdminOnly). **Chỉ đọc**, không ghi DB.

@@ -1,5 +1,5 @@
 from typing import Any, Dict, List, Literal, Optional
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 # ==============================================================================
@@ -135,19 +135,47 @@ class QueryPesticideStoreInput(BaseModel):
     # Tuyệt đối không cho LLM tùy chọn allowed_only=False để tránh AI vô tình yêu cầu thuốc cấm!
 
 
+class ResolvedUsage(BaseModel):
+    """Một liều duy nhất đã phân giải theo thứ tự DISEASE → PLANT → PACKAGE → NONE cho đúng bệnh đang hỏi (TASK-32)."""
+    scope: Literal["DISEASE", "PLANT", "PACKAGE", "NONE"] = "NONE"
+    plant_name: Optional[str] = None
+    dosage_instruction: Optional[str] = None
+    dose_text: Optional[str] = None
+    method: Optional[str] = None
+    time_of_day: Optional[List[str]] = None
+    source_url: Optional[str] = None
+    is_verified: bool = False
+
+
 class PesticideItem(BaseModel):
     id: int
     name: str
     active_ingredient: Optional[str] = ""
     medicine_type: str = "Hóa học"
     price: float
-    dosage_instruction: str = Field(..., min_length=1)
+    unit: str = "Chai"
+    dosage_instruction: str = ""
     phi_days: Optional[int] = Field(None, ge=0, le=1000)
     is_allowed: bool = Field(...)
     rain_resistant: bool = False
     stock_quantity: int = 0
     image_url: str = ""
     availability: Literal["IN_STOCK", "OUT_OF_STOCK", "NOT_SOLD"] = "IN_STOCK"
+    resolved_usage: Optional[ResolvedUsage] = None
+
+    @field_validator("unit", mode="before")
+    @classmethod
+    def _default_unit(cls, value: Any) -> str:
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+        return "Chai"
+
+    @field_validator("dosage_instruction", mode="before")
+    @classmethod
+    def _coerce_dosage(cls, value: Any) -> str:
+        if value is None:
+            return ""
+        return str(value).strip()
 
     @model_validator(mode="after")
     def _phi_required_for_medicines(self) -> "PesticideItem":
