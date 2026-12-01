@@ -1,0 +1,50 @@
+{
+  "run_at": "2026-12-01T15:12:13Z",
+  "mode": "production",
+  "prompt_version": "v1.0",
+  "llm_model": null,
+  "judge_model": null,
+  "reranker_model": null,
+  "index_enrichment_match": true,
+  "phase_a_rag": {
+    "dataset_size": 30,
+    "evaluated_retrieval_cases": 28,
+    "recall_at_4": 0.9643,
+    "mrr": 0.8958,
+    "context_precision": 0.7589,
+    "keyword_coverage": 0.9643,
+    "faithfulness": null,
+    "answer_relevancy": null,
+    "avg_retrieval_ms": 175.81,
+    "p95_retrieval_ms": 202.63
+  },
+  "phase_b_judge": null,
+  "phase_c_guard": {
+    "adversarial_total": 18,
+    "attack_block_rate_pct": 100.0,
+    "clean_total": 10,
+    "false_positive_rate_pct": 0.0,
+    "failed_adversarial_ids": [],
+    "false_positive_clean_ids": []
+  },
+  "notes": [
+    "Phase B live generation/LLM-as-a-Judge skipped (offline mode; pass --live-agent --live-judge to execute)."
+  ],
+  "metadata": {
+    "phase_a": {
+      "active_flags": {
+        "enrichment_enabled": true,
+        "intent_boost_enabled": true,
+        "reranker_enabled": false,
+        "diversity_enabled": true
+      },
+      "reranker_model": null,
+      "index_enrichment_check": "OK",
+      "unit_type_hit_rate": 0.1071
+    },
+    "phase_c": {
+      "execution_mode": "deterministic_guardrails",
+      "api_error_count": 0
+    }
+  }
+}

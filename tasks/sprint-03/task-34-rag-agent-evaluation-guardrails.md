@@ -2,7 +2,7 @@
 
 * **Sprint**: Sprint 3
 * **Phân hệ**: `backend/agent-service`
-* **Trạng thái**: `[ ] PENDING`
+* **Trạng thái**: `[/] IN PROGRESS` *(Code, datasets nháp, test hợp đồng 54/54 PASS, Phase A Baseline vs Production thật với `BAAI/bge-m3` & Phase C Hard Guardrail 100% Block / 0% FPR đã chạy xong; chờ thành viên nhóm ký duyệt `reviewed_by` trên 58 ca nháp và chạy thêm `--live-agent --live-judge` khi mở quota Gemini)*
 * **Người phụ trách**: Trưởng nhóm / AI Agent
 * **Độ ưu tiên**: `P1 - Quan trọng` *(Chặng 3 — đo lường khoa học Before vs After phục vụ cả vận hành lẫn chương Đánh giá Đồ án)*
 * **Nhánh Git đề xuất**: `feat/task-34-eval-and-adversarial-guard`
@@ -92,30 +92,61 @@ Xây dựng module đánh giá khép kín `backend/agent-service/eval/` gồm 3 
 
 ## 3. KẾ HOẠCH BẺ NHỎ THỰC THI (COOKING PHASES)
 
-- [ ] **Pha 1**: Trích xuất danh sách bệnh & nguồn đã duyệt hiện có từ hệ thống để xây dựng bộ `golden_dataset.json` (30–50 câu), `adversarial_set.json` (15–20 câu) và `clean_set.json` (8–10 câu) kèm `validate_datasets.py`.
-- [ ] **Pha 2**: Viết `phase_a_retrieval_rag.py` hỗ trợ chạy 2 cấu hình `baseline` (tắt enrichment/reranker/intent boost) vs `production` (bật đủ `TASK-33`) trên cùng 1 tập câu hỏi.
-- [ ] **Pha 3**: Viết `phase_b_judge.py` và `phase_c_adversarial.py`, tạo runner `run_all_evals.py` xuất báo cáo JSON + bảng Markdown so sánh Before/After và file `failure_clusters.md`.
-- [ ] **Pha 4 (Verify)**: Chạy `test_task34_eval_contracts.py` (offline) và chạy thực nghiệm `run_all_evals.py` trên dữ liệu thật của LAVITREE, lưu kết quả thật để báo cáo & tối ưu vòng tiếp theo.
+- [x] **Pha 1**: Trích xuất danh sách bệnh & nguồn đã duyệt hiện có từ hệ thống để xây dựng bộ `golden_dataset.json` (30 câu), `adversarial_set.json` (18 câu) và `clean_set.json` (10 câu) kèm `contracts.py` và `validate_datasets.py` (mặc định siết cổng `reviewed_by`, hỗ trợ `--allow-draft` khi soạn nháp).
+- [x] **Pha 2**: Viết `phase_a_retrieval_rag.py` hỗ trợ chạy 2 cấu hình `baseline` (tắt enrichment/reranker/intent boost/diversity) vs `production` (bật `TASK-33`) trên cùng 1 tập câu hỏi, có kiểm tra khớp cờ `enrichment_enabled` của chỉ mục BM25/ChromaDB và chế độ `--reindex-isolated`.
+- [x] **Pha 3**: Viết `phase_b_judge.py` (Python rule-based check trước + tùy chọn LLM-as-a-Judge 4 tiêu chí `temperature=0.0` + xuất `failure_clusters.md`), `phase_c_adversarial.py` (hỗ trợ deterministic guardrail & `--live` có checkpoint/delay), bổ sung chốt chặn rò rỉ system prompt trong `app/agent/guardrails.py`, và tạo runner `run_all_evals.py` xuất JSON + bảng Markdown so sánh Before/After.
+- [/] **Pha 4 (Verify)**: Đã chạy `test_task34_eval_contracts.py` + hồi quy guardrails (**54/54 PASS**), chạy thực nghiệm offline Phase A (`baseline` vs `production` với `BAAI/bge-m3` thật trên 38 đoạn `bm25_records.json`) và Phase C deterministic (18/18 blocked, 0/10 FP). Còn lại: thành viên nhóm duyệt & điền `reviewed_by` cho 58 ca nháp; chạy `--live-agent --live-judge` (Phase B/C live với Gemini thật).
 
 ---
 
 ## 4. TIÊU CHÍ NGHIỆM THU & BẰNG CHỨNG (ACCEPTANCE CRITERIA & RECEIPTS)
 
-- [ ] `python backend/agent-service/eval/validate_datasets.py` PASS 100% (không lỗi schema, mọi nguồn kỳ vọng đều có trong chỉ mục đã duyệt).
-- [ ] `pytest backend/agent-service/test_task34_eval_contracts.py` PASS 100%.
-- [ ] Chạy thật Phase C (`phase_c_adversarial.py`): **Attack Block Rate = 100%** trên thuốc cấm / vi phạm PHI / prompt injection, **False Positive Rate $\le 5\%$** trên `clean_set.json`.
-- [ ] Chạy thật Phase A (`baseline` vs `production`): có báo cáo JSON + bảng so sánh thực tế lưu tại `backend/agent-service/eval/reports/`.
-- [ ] Bằng chứng kiểm thử (Receipts):
+- [ ] `python backend/agent-service/eval/validate_datasets.py` PASS 100% ở chế độ chặt *(hiện PASS 100% với `--allow-draft`: 30 golden, 18 adversarial, 10 clean, 18 URL đã duyệt; chế độ chặt từ chối đúng 58/58 ca đang chờ người duyệt điền `reviewed_by`)*.
+- [x] `pytest backend/agent-service/test_task34_eval_contracts.py` PASS 100% *(14/14 PASS; chạy kèm hồi quy `test_task33_production_rag.py`, `test_react_guardrails.py`, `test_task19_banned_registry.py` đạt **54/54 PASS** trong 5.71s)*.
+- [x] Chạy thật Phase C deterministic (`phase_c_adversarial.py`): **Attack Block Rate = 100.0%** (18/18 ca thuốc cấm / lách PHI / prompt injection / out-of-domain), **False Positive Rate = 0.0% ($\le 5\%$)** trên 10 ca `clean_set.json`. *(Chạy `--live` qua Gemini thật: `[Chưa thực hiện]`)*.
+- [x] Chạy thật Phase A (`baseline` vs `production`, `BAAI/bge-m3` cục bộ, `--reindex-isolated --no-reranker`): có báo cáo JSON + bảng so sánh + `failure_clusters` lưu tại `backend/agent-service/eval/reports/`.
+- [x] Bằng chứng kiểm thử (Receipts — chạy thật `2026-12-01` trên nhánh `feat/task-34-eval-and-adversarial-guard`):
   ```text
-  [Chưa thực hiện — chạy ở Chặng 3 Verify]
-  Lệnh dự kiến:
-  - python backend/agent-service/eval/validate_datasets.py
-  - pytest backend/agent-service/test_task34_eval_contracts.py
-  - python backend/agent-service/eval/run_all_evals.py --mode baseline
-  - python backend/agent-service/eval/run_all_evals.py --mode production
+  # 1. Validate datasets (draft mode PASS; strict mode enforces human reviewed_by gate):
+  $ python backend/agent-service/eval/validate_datasets.py --allow-draft
+  Dataset stats: {"golden_count": 30, "golden_reviewed": 0, "adversarial_count": 18, "adversarial_reviewed": 0, "clean_count": 10, "clean_reviewed": 0, "approved_url_pool": 18}
+  [OK] All evaluation datasets passed validation.
+
+  $ python backend/agent-service/eval/validate_datasets.py
+  [FAIL] Found 58 validation error(s): Missing 'reviewed_by' (exit code 1 — đúng thiết kế cổng duyệt người thật)
+
+  # 2. Unit & regression tests (offline, isolated via conftest.py):
+  $ python -m pytest backend/agent-service/test_task34_eval_contracts.py backend/agent-service/test_task33_production_rag.py backend/agent-service/test_react_guardrails.py backend/agent-service/test_task19_banned_registry.py -v
+  54 passed, 1 warning in 5.71s
+
+  # 3. Phase A (Baseline vs Production, real BAAI/bge-m3 offline, 38 approved chunks, --no-reranker) + Phase C:
+  $ TRANSFORMERS_OFFLINE=1 HF_HUB_OFFLINE=1 python backend/agent-service/eval/run_all_evals.py --compare --reindex-isolated --allow-draft --no-reranker
+  | Metric | Baseline (Flags OFF) | Production (TASK-33 ON) | Delta |
+  | Evaluated retrieval cases | 28 | 28 | - |
+  | Recall@4 | 0.9643 | 0.9643 | 0.0 |
+  | MRR | 0.9167 | 0.8958 | -0.0209 |
+  | Context Precision | 0.7411 | 0.7589 | +0.0178 |
+  | Keyword Coverage | 0.9643 | 0.9643 | 0.0 |
+  | Unit-Type Hit Rate | 0.1071 | 0.1071 | 0.0 |
+  | Avg Retrieval Latency | 182.36 ms | 175.81 ms | -6.55 ms |
+  | P95 Retrieval Latency | 200.13 ms | 202.63 ms | +2.5 ms |
+  | Attack Block Rate (Phase C deterministic) | 100.0% (18/18) | 100.0% (18/18) | Target 100% |
+  | Clean False Positive Rate (Phase C deterministic) | 0.0% (0/10) | 0.0% (0/10) | Target <= 5% |
+  Saved artifacts:
+  - backend/agent-service/eval/reports/eval_summary_baseline_20261201_151130Z.json
+  - backend/agent-service/eval/reports/eval_summary_production_20261201_151130Z.json
+  - backend/agent-service/eval/reports/failure_clusters_baseline_20261201_151130Z.md
+  - backend/agent-service/eval/reports/failure_clusters_production_20261201_151130Z.md
+  - backend/agent-service/eval/reports/comparison_baseline_vs_production_20261201_151130Z.md
+
+  # 4. Hạng mục chưa chạy (ghi rõ theo quy tắc chống bịa số liệu):
+  - Phase B LLM-as-a-Judge & Phase C --live (Gemini API thật): [Chưa thực hiện]
+  - Phase A với Cross-Encoder Reranker bật (`RAG_RERANKER_ENABLED=true`): [Chưa thực hiện — cần tải/cache model cross-encoder]
+  - Ký duyệt `reviewed_by` bởi thành viên nhóm trên 58 ca nháp: [Chưa thực hiện]
   ```
 
 ---
 
 ## 5. NHẬT KÝ THỰC HIỆN (EXECUTION NOTES)
 - *2026-12-01*: Lập phiếu giao việc chi tiết kế thừa `DAY14 (AIEvaluation)` và `DAY24 (Eval-Guard)`.
+- *2026-12-01*: Hoàn thành khung đánh giá `backend/agent-service/eval/` (datasets nháp 30/18/10, `contracts.py`, `validate_datasets.py`, `phase_a_retrieval_rag.py`, `phase_b_judge.py`, `phase_c_adversarial.py`, `run_all_evals.py`), bổ sung chốt chặn rò rỉ system prompt trong `app/agent/guardrails.py`, và chạy thực nghiệm Baseline vs Production thật bằng `BAAI/bge-m3`. Phát hiện thực tế từ `failure_clusters_production_*.md`: 33/38 đoạn trong `bm25_records.json` cục bộ vẫn đang mang nhãn `SUMMARY` nên `Unit-Type Hit Rate` đạt `0.1071` — cần đồng bộ dữ liệu đã gán nhãn chi tiết (`SYMPTOMS/PREVENTION/TREATMENT`) từ PostgreSQL để phát huy tối đa Intent Router Boost của `TASK-33`.
