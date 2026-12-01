@@ -27,6 +27,7 @@ const AdminEscalationsPage = React.lazy(() => import('@/pages/admin/AdminEscalat
 const AdminInventoryPage = React.lazy(() => import('@/pages/admin/AdminInventoryPage'));
 const AdminProductDetailPage = React.lazy(() => import('@/pages/admin/AdminProductDetailPage'));
 const AdminOrdersPage = React.lazy(() => import('@/pages/admin/AdminOrdersPage'));
+const AdminObservabilityPage = React.lazy(() => import('@/pages/admin/AdminObservabilityPage'));
 const AdminOverviewPage = React.lazy(() => import('@/pages/AdminOverviewPage'));
 const StorePage = React.lazy(() => import('@/pages/StorePage'));
 const ProductDetailPage = React.lazy(() => import('@/pages/ProductDetailPage'));
@@ -255,14 +256,12 @@ export const AppRouter: React.FC = () => {
         <Route
           path="/admin/traces"
           element={
-            <ComingSoonPage
-              title="Giám sát Agent Traces"
-              description="Lịch sử thực thi các bước suy luận Tool Calling và Guardrail của AI Agent."
-              actionText="Về Tổng quan Admin"
-              actionHref="/admin"
-            />
+            <Suspense fallback={<PageSkeleton variant="dashboard" />}>
+              <AdminObservabilityPage />
+            </Suspense>
           }
         />
+        <Route path="/admin/observability" element={<Navigate to="/admin/traces" replace />} />
         <Route
           path="/admin/users"
           element={

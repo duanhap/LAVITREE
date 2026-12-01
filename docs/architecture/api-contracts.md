@@ -1389,15 +1389,31 @@ Trả `{ dry_run, results: [{ common_name, aliases, category, status, message, e
 
 ---
 
-### 4.2. `GET /api/v1/agent/trace/{trace_id}` (Quan sát Vết Thực thi - Agent Observability)
-*Phục vụ Màn hình Waterfall Chart trên Admin Dashboard và báo cáo hội đồng*
-- **Response Body (`200 OK`)**:
+### 4.2. Bộ API Quan sát Vết Thực thi & LLMOps (Agent Observability — TASK-11)
+*Phục vụ Màn hình Admin `/admin/traces` (Waterfall Chart, RAG Diagnostics, SLO & Prompt Versioning) và báo cáo hội đồng.*
+- **Xác thực & Bảo mật**: Bắt buộc `Authorization: Bearer <JWT role=ADMIN>` hoặc `X-Internal-Key: <INTERNAL_API_SECRET>`. Trả `401` nếu chưa xác thực, `403` nếu là `FARMER`. Không trừ lượt hỏi Guest. Nginx chỉ mở chính xác các route bên dưới và xóa `X-User-*`, `X-Internal-Key` từ client.
+
+#### 4.2.1. `GET /api/v1/agent/trace/{trace_id}` (Chi tiết Waterfall & RAG Diagnostics)
+- **Response Body (`200 OK`)**: Giữ nguyên toàn bộ trường nền (`trace_id`, `timestamp`, `total_duration_ms`, `total_tokens`, `steps`), bổ sung các trường quan sát bền vững (đã che PII, không chứa `full_text`):
   ```json
   {
     "trace_id": "tr-987654",
+    "conversation_id": "conv-abc123",
     "timestamp": "2026-10-26T14:35:10Z",
+    "query": "<câu hỏi đã che PII>",
+    "disease_code": "Tomato___Late_blight",
+    "prompt_version": "v1.0",
+    "model_name": "gemini-3.5-flash-lite",
+    "ttft_ms": 940.0,
     "total_duration_ms": 1150,
+    "input_tokens": 310,
+    "output_tokens": 110,
     "total_tokens": 420,
+    "tools_called": ["check_weather_risk"],
+    "guardrail_triggered": "HARVEST_BEFORE_PHI_VIOLATION",
+    "is_offline_fallback": false,
+    "error_code": null,
+    "status": "phi_blocked",
     "steps": [
       {
         "step_order": 1,
@@ -1420,15 +1436,43 @@ Trả `{ dry_run, results: [{ common_name, aliases, category, status, message, e
         "status": "BLOCKED_CHEMICAL_PESTICIDE",
         "reason": "Harvest days (2) < Chemical PHI (7)",
         "duration_ms": 40
-      },
-      {
-        "step_order": 4,
-        "type": "final_synthesis",
-        "duration_ms": 710
       }
-    ]
+    ],
+    "waterfall_steps": [
+      {"phase": "Thought_1", "type": "thought", "duration_ms": 120}
+    ],
+    "rag_diagnostics": [
+      {
+        "source_id": "<guid>",
+        "source_title": "<tiêu đề>",
+        "organization": "<cơ quan>",
+        "source_url": "https://...",
+        "unit_type": "SYMPTOMS",
+        "is_verbatim": true,
+        "rrf_score": 0.0325,
+        "rerank_score": null,
+        "excerpt": "<đoạn trích rút gọn>"
+      }
+    ],
+    "safety_audit": {
+      "phi_violation_detected": true,
+      "chemical_pesticides_blocked": [],
+      "allowed_bio_medicines": [],
+      "draft_recommendation_applied": true
+    }
   }
   ```
+
+#### 4.2.2. `GET /api/v1/agent/traces` (Danh sách Trace bền vững có phân trang & bộ lọc)
+- **Query params**: `page` (mặc định `1`), `page_size` (`1..100`, mặc định `20`), `filter` (`all | phi | offline | error | slow`), `disease_code`, `prompt_version`, `search`.
+- **Response Body (`200 OK`)**: `{ "total": 0, "page": 1, "page_size": 20, "items": [ ... ] }`.
+
+#### 4.2.3. `GET /api/v1/agent/observability/summary?hours=24` (Tổng hợp SLO & KPI)
+- **Query params**: `hours` (`1..720`, mặc định `24`).
+- **Response Body (`200 OK`)**: Trả về `window_hours`, `active_prompt_version`, `active_model`, `slo` (`target_latency_ms`, `target_success_rate_pct`, `current_success_rate_pct`, `within_slo`), `kpis` (`total_requests`, `p50_latency_ms`, `p95_latency_ms`, `avg_ttft_ms`, `tool_call_rate_pct`, `phi_block_count`, `offline_fallback_count`, `error_count`, `total_input_tokens`, `total_output_tokens`, `total_tokens`), `by_prompt_version[]`, `top_tools[]`.
+
+#### 4.2.4. `GET /api/v1/agent/observability/prompts` (Quản lý phiên bản System Prompt)
+- **Response Body (`200 OK`)**: `{ "active_version": "v1.0", "versions": [{ "version", "name", "description", "created_at", "temperature_default", "char_count", "sha256", "is_active", "content" }] }`.
 
 ---
 

@@ -55,7 +55,8 @@ def lookup_disease_knowledge(
             excerpt=c.text[:220] + ("..." if len(c.text) > 220 else ""),
             full_text=c.text,  # Toàn văn bằng chứng khoa học cho LLM suy luận, bảo toàn liều lượng pha
             unit_type=c.unit_type,
-            is_verbatim=c.is_verbatim
+            is_verbatim=c.is_verbatim,
+            rrf_score=c.rrf_score
         )
         for c in rag_result.top_chunks
     ]

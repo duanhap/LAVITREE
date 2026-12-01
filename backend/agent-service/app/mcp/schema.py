@@ -72,6 +72,8 @@ class CitationChunk(BaseModel):
     full_text: str = Field(..., description="Toàn văn bằng chứng khoa học cho AI đọc suy luận, bảo toàn liều lượng pha chế.")
     unit_type: str
     is_verbatim: bool
+    rrf_score: Optional[float] = None
+    rerank_score: Optional[float] = None
 
 
 class LookupDiseaseKnowledgeOutput(BaseModel):

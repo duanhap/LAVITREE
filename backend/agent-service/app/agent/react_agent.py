@@ -7,7 +7,7 @@ import logging
 from typing import Any, AsyncGenerator, Dict, Generator, List, Optional, Tuple
 from dataclasses import dataclass, field
 
-from app.agent.prompts import AGRI_AGENT_SYSTEM_PROMPT
+from app.observability.prompt_registry import prompt_registry
 from app.agent.memory import stm_memory
 from app.agent.guardrails import (
     DRAFT_RECOMMENDATION_TAG,
@@ -147,10 +147,19 @@ def _advance(generator: Generator[AgentEvent, None, AgentResponse]) -> Tuple[boo
         return True, stop.value
 
 
-def _usage_tokens(response: Any) -> Optional[int]:
+def _extract_usage_tokens(response: Any) -> Tuple[Optional[int], Optional[int], Optional[int]]:
     usage = getattr(response, "usage_metadata", None)
-    total = getattr(usage, "total_token_count", None)
-    return total if isinstance(total, int) else None
+    if usage is None:
+        return None, None, None
+    prompt_t = getattr(usage, "prompt_token_count", None)
+    cand_t = getattr(usage, "candidates_token_count", None)
+    total_t = getattr(usage, "total_token_count", None)
+    in_tok = prompt_t if isinstance(prompt_t, int) else None
+    out_tok = cand_t if isinstance(cand_t, int) else None
+    tot_tok = total_t if isinstance(total_t, int) else (
+        (in_tok + out_tok) if (in_tok is not None and out_tok is not None) else None
+    )
+    return in_tok, out_tok, tot_tok
 
 
 class ReActAgent:
@@ -248,10 +257,14 @@ class ReActAgent:
                 logger.info(f"[ReActAgent] Detected shorter harvest window in text ({text_harvest_days}d vs {effective_harvest_days}d). Using conservative window.")
                 effective_harvest_days = text_harvest_days
 
+        active_prompt = prompt_registry.get_active()
         context = dict(
             message=message, conv_id=conv_id, trace_id=trace_id, disease_code=disease_code,
             location=location, harvest_days=effective_harvest_days, owner_id=owner_id, start_time=start_time,
-            image_context=image_context
+            image_context=image_context,
+            prompt_version=active_prompt.version,
+            system_prompt=active_prompt.content,
+            model_name=gemini_client.model_name,
         )
 
         # 1. KIỂM TRA CIRCUIT BREAKER & DỊCH VỤ NGOẠI VI
@@ -259,7 +272,8 @@ class ReActAgent:
         if not gemini_client.is_available() or not circuit_breaker.can_execute():
             logger.warning("[ReActAgent] Circuit Breaker is OPEN or Gemini client unavailable. Diverting to Offline Router.")
             return (yield from self._offline_events(
-                context, [], "Mất kết nối hoặc dịch vụ AI gặp sự cố. Tự động chuyển phác đồ IPM kiểm định cục bộ."
+                context, [], "Mất kết nối hoặc dịch vụ AI gặp sự cố. Tự động chuyển phác đồ IPM kiểm định cục bộ.",
+                error_code="CIRCUIT_OPEN_OR_UNAVAILABLE"
             ))
 
         steps: List[AgentStep] = []
@@ -270,14 +284,16 @@ class ReActAgent:
             logger.exception("[ReActAgent] Unexpected failure in ReAct loop. Diverting to Offline Router.")
             circuit_breaker.record_failure(e)
             return (yield from self._offline_events(
-                context, steps, "Trợ lý AI gặp sự cố. Tự động hạ cấp phác đồ IPM cục bộ."
+                context, steps, "Trợ lý AI gặp sự cố. Tự động hạ cấp phác đồ IPM cục bộ.",
+                error_code="UNEXPECTED_ERROR"
             ))
 
     def _offline_events(
         self,
         context: Dict[str, Any],
         steps: List[AgentStep],
-        reason: str
+        reason: str,
+        error_code: Optional[str] = None
     ) -> Generator[AgentEvent, None, AgentResponse]:
         # Chi tiết lỗi chỉ ghi log, không đưa vào reason vì steps được trả về client
         yield ("thought", {"step": len(steps) + 1, "thought": reason})
@@ -308,7 +324,15 @@ class ReActAgent:
             latency_ms=elapsed_ms,
             trace_id=context["trace_id"]
         )
-        self._log_trace(context, response, blocked_medicines=[], allowed_medicines=[], total_tokens=None)
+        self._log_trace(
+            context,
+            response,
+            blocked_medicines=[],
+            allowed_medicines=[],
+            total_tokens=None,
+            ttft_ms=elapsed_ms,
+            error_code=error_code,
+        )
         return response
 
     def _react_loop_events(
@@ -323,8 +347,11 @@ class ReActAgent:
         effective_harvest_days = context["harvest_days"]
 
         collected_citations: Dict[str, Dict[str, Any]] = {}
+        rag_diagnostics: List[Dict[str, Any]] = []
         had_phi_violation = False
         total_tool_calls_count = 0
+        input_tokens: Optional[int] = None
+        output_tokens: Optional[int] = None
         total_tokens: Optional[int] = None
 
         # 2. CHUẨN BỊ NGỮ CẢNH HỘI THOẠI & PROMPT
@@ -395,20 +422,25 @@ class ReActAgent:
                 response = gemini_client.call_react_turn(
                     contents=contents,
                     tools_declarations=tools_decl,
-                    system_instruction=AGRI_AGENT_SYSTEM_PROMPT
+                    system_instruction=context["system_prompt"]
                 )
             except Exception as e:
                 logger.error(f"[ReActAgent] Upstream Gemini call failed during ReAct turn: {e}")
                 circuit_breaker.record_failure(e)
                 # Tự động hạ cấp sang Offline IPM Cache ngay lập tức
                 return (yield from self._offline_events(
-                    context, steps, "Lỗi kết nối AI upstream. Tự động hạ cấp phác đồ IPM cục bộ."
+                    context, steps, "Lỗi kết nối AI upstream. Tự động hạ cấp phác đồ IPM cục bộ.",
+                    error_code="GEMINI_UPSTREAM_ERROR"
                 ))
 
             call_duration = (time.perf_counter() - call_start) * 1000.0
-            turn_tokens = _usage_tokens(response)
-            if turn_tokens is not None:
-                total_tokens = (total_tokens or 0) + turn_tokens
+            in_t, out_t, tot_t = _extract_usage_tokens(response)
+            if in_t is not None:
+                input_tokens = (input_tokens or 0) + in_t
+            if out_t is not None:
+                output_tokens = (output_tokens or 0) + out_t
+            if tot_t is not None:
+                total_tokens = (total_tokens or 0) + tot_t
 
             candidates = getattr(response, "candidates", None) or []
             if not candidates or not candidates[0].content or not getattr(candidates[0].content, "parts", None):
@@ -503,7 +535,8 @@ class ReActAgent:
                             if fn_name in ["query_pesticide_store", "check_weather_risk", "lookup_disease_knowledge"]:
                                 logger.warning(f"[ReActAgent] Critical tool '{fn_name}' failed upstream. Diverting to offline IPM cache.")
                                 return (yield from self._offline_events(
-                                    context, steps, f"Công cụ '{fn_name}' không khả dụng. Hạ cấp phác đồ IPM."
+                                    context, steps, f"Công cụ '{fn_name}' không khả dụng. Hạ cấp phác đồ IPM.",
+                                    error_code=f"MCP_{fn_name.upper()}_FAILED"
                                 ))
 
                     tool_data = tool_resp.result if not tool_resp.is_error else {"error": tool_resp.error_message}
@@ -537,11 +570,24 @@ class ReActAgent:
                         observed_weather_info = tool_data
 
                     elif fn_name == "lookup_disease_knowledge" and not tool_resp.is_error and isinstance(tool_data, dict):
+                        looked_up_code = str(fn_args.get("disease_code") or tool_data.get("disease_code") or "")
                         for citation in tool_data.get("citations", []):
                             collected_citations[citation["source_id"]] = citation
+                            rag_diagnostics.append({
+                                "source_id": citation.get("source_id"),
+                                "source_title": citation.get("source_title"),
+                                "organization": citation.get("organization"),
+                                "source_url": citation.get("source_url"),
+                                "unit_type": citation.get("unit_type"),
+                                "is_verbatim": citation.get("is_verbatim"),
+                                "rrf_score": citation.get("rrf_score"),
+                                "rerank_score": citation.get("rerank_score"),
+                                "disease_code": looked_up_code or None,
+                                "query_focus": fn_args.get("query_focus"),
+                                "excerpt": citation.get("excerpt"),
+                            })
                         # TASK-25 mục 6.2: chỉ lấy ảnh của bệnh được tư vấn chính (mã của lượt hoặc của ảnh);
                         # chưa có mã chính thì lấy theo bệnh được tra đầu tiên.
-                        looked_up_code = str(fn_args.get("disease_code") or tool_data.get("disease_code") or "")
                         if image_disease_code is None and looked_up_code:
                             image_disease_code = looked_up_code
                         if looked_up_code and looked_up_code == image_disease_code:
@@ -644,6 +690,7 @@ class ReActAgent:
         # Ghi nhận thành công sau cả lượt: Gemini sống nhưng Core sập vẫn phải làm Circuit Breaker mở
         circuit_breaker.record_success()
 
+        total_latency_ms = (time.perf_counter() - context["start_time"]) * 1000.0
         response = AgentResponse(
             conversation_id=conv_id,
             final_answer=final_answer_text,
@@ -653,10 +700,24 @@ class ReActAgent:
             suggested_products=suggested_products,
             is_offline_fallback=False,
             guardrail_triggered=HARVEST_BEFORE_PHI_VIOLATION if PHI_WARNING_TITLE in final_answer_text else None,
-            latency_ms=(time.perf_counter() - context["start_time"]) * 1000.0,
+            latency_ms=total_latency_ms,
             trace_id=context["trace_id"]
         )
-        self._log_trace(context, response, blocked_medicines, allowed_medicines, total_tokens)
+        self._log_trace(
+            context,
+            response,
+            blocked_medicines=blocked_medicines,
+            allowed_medicines=allowed_medicines,
+            total_tokens=total_tokens,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            # Token 'delta' chỉ được phát SAU khi câu trả lời qua hết chốt chặn (run_stream),
+            # nên token đầu tiên tới người dùng ngay sau thời điểm này: TTFT ≈ tổng thời gian suy luận.
+            # Khi chuyển sang stream thẳng từ Gemini thì phải đo lại tại delta đầu tiên.
+            ttft_ms=total_latency_ms,
+            disease_code=disease_code or image_disease_code,
+            rag_diagnostics=rag_diagnostics,
+        )
         return response
 
     @staticmethod
@@ -665,7 +726,13 @@ class ReActAgent:
         response: AgentResponse,
         blocked_medicines: List[Dict[str, Any]],
         allowed_medicines: List[Dict[str, Any]],
-        total_tokens: Optional[int]
+        total_tokens: Optional[int],
+        input_tokens: Optional[int] = None,
+        output_tokens: Optional[int] = None,
+        ttft_ms: Optional[float] = None,
+        disease_code: Optional[str] = None,
+        rag_diagnostics: Optional[List[Dict[str, Any]]] = None,
+        error_code: Optional[str] = None,
     ) -> None:
         # Ghi trace lỗi thì chỉ ghi log, không được làm hỏng câu trả lời cho nông dân
         try:
@@ -684,7 +751,17 @@ class ReActAgent:
                     "draft_recommendation_applied": response.final_answer.startswith(DRAFT_RECOMMENDATION_TAG)
                 },
                 total_tokens=total_tokens,
-                conversation_id=response.conversation_id
+                conversation_id=response.conversation_id,
+                prompt_version=context.get("prompt_version") or prompt_registry.active_version_id(),
+                model_name=context.get("model_name") or gemini_client.model_name,
+                ttft_ms=ttft_ms,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                disease_code=disease_code or context.get("disease_code"),
+                rag_diagnostics=rag_diagnostics,
+                guardrail_triggered=response.guardrail_triggered,
+                is_offline_fallback=response.is_offline_fallback,
+                error_code=error_code,
             )
         except Exception:
             logger.exception("[ReActAgent] Failed to record trace.")
