@@ -30,35 +30,44 @@ sys.path.insert(0, current_dir)
 
 TEST_DATA_DIR = tempfile.mkdtemp(prefix="lavitree_task11_test_")
 TEST_SECRET = "test_task11_internal_secret_32chars"
-os.environ["AGENT_DATA_DIR"] = TEST_DATA_DIR
-os.environ["RAG_DATA_DIR"] = TEST_DATA_DIR
-os.environ["INTERNAL_API_SECRET"] = TEST_SECRET
-os.environ["RAG_ALLOW_CSV_FALLBACK"] = "1"
-os.environ["TRANSFORMERS_OFFLINE"] = "1"
-os.environ["HF_HUB_OFFLINE"] = "1"
-os.environ["STREAM_TOKEN_DELAY_SECONDS"] = "0"
-os.environ["JWT_SECRET_KEY"] = "test-task11-jwt-secret-key-at-least-32-chars"
-os.environ.pop("AGENT_DB_URL", None)
-os.environ.pop("JWT_ISSUER", None)
-os.environ.pop("JWT_AUDIENCE", None)
-os.environ["TRACE_EXPORT_DIR"] = tempfile.mkdtemp(prefix="lavitree_task11_wf_")
+# conftest.py chỉ áp TEST_ENV và apply_module_patches trong lúc các test của file này chạy
+# rồi khôi phục, để không ghi đè file test khác khi chạy chung.
+TEST_ENV = {
+    "AGENT_DATA_DIR": TEST_DATA_DIR,
+    "RAG_DATA_DIR": TEST_DATA_DIR,
+    "INTERNAL_API_SECRET": TEST_SECRET,
+    "RAG_ALLOW_CSV_FALLBACK": "1",
+    "TRANSFORMERS_OFFLINE": "1",
+    "HF_HUB_OFFLINE": "1",
+    "STREAM_TOKEN_DELAY_SECONDS": "0",
+    "JWT_SECRET_KEY": "test-task11-jwt-secret-key-at-least-32-chars",
+    "AGENT_DB_URL": None,
+    "JWT_ISSUER": None,
+    "JWT_AUDIENCE": None,
+    "TRACE_EXPORT_DIR": tempfile.mkdtemp(prefix="lavitree_task11_wf_"),
+}
 
 import jwt
 from fastapi.testclient import TestClient
 
 from app.rag.reindex_worker import ReindexCoordinator
-ReindexCoordinator.request = lambda self: None
-
 from app.rag.vector_retriever import MultilingualEmbeddingFunction
+import app.agent.react_agent as react_module
+
+
 def _fast_init_model(self):
     self.model = MagicMock()
     self.dimension = 1024
-MultilingualEmbeddingFunction._init_model = _fast_init_model
-MultilingualEmbeddingFunction.name = lambda self: "multilingual_bge_m3"
-MultilingualEmbeddingFunction.__call__ = lambda self, input: [[0.01] * 1024 for _ in input]
 
-import app.agent.react_agent as react_module
-react_module.STREAM_TOKEN_DELAY_SECONDS = 0.0
+
+def apply_module_patches(mp):
+    """Vô hiệu hoá reindex nền và nạp model embedding nặng, chỉ trong phạm vi file này."""
+    mp.setattr(ReindexCoordinator, "request", lambda self: None)
+    mp.setattr(MultilingualEmbeddingFunction, "_init_model", _fast_init_model)
+    mp.setattr(MultilingualEmbeddingFunction, "name", lambda self: "multilingual_bge_m3")
+    mp.setattr(MultilingualEmbeddingFunction, "__call__", lambda self, input: [[0.01] * 1024 for _ in input])
+    mp.setattr(react_module, "STREAM_TOKEN_DELAY_SECONDS", 0.0)
+
 
 from app.main import app
 from app.agent.auth import guest_limiter
@@ -402,4 +411,9 @@ class Task11ObservabilityApiTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    import pytest
+    from conftest import apply_module_test_env
+
+    with pytest.MonkeyPatch.context() as _mp:
+        apply_module_test_env(sys.modules[__name__], _mp)
+        unittest.main()

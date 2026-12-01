@@ -1568,7 +1568,7 @@ Trả `{ dry_run, results: [{ common_name, aliases, category, status, message, e
 ### 4.4. `POST /internal/knowledge/label-paragraphs` (AI gợi ý nhãn và trích xuất thông tin bài báo — Nội bộ)
 *Core API gọi khi Admin nhập bài báo (Mục 3.10). Agent trả về **số đoạn + nhãn** và **thông tin bài đề xuất (`metadata`)**, không viết ra chữ đoạn trích nào, nên không thể bịa đoạn trích. Không đọc / ghi PostgreSQL.*
 - **Network Scope & Headers**: giống Mục 4.3 (chỉ trong mạng Docker, bắt buộc `X-Internal-Key`).
-- **Giới hạn đầu vào** (vượt thì `422`): tối đa 200 đoạn, mỗi đoạn tối đa 2000 ký tự, `id` tối đa 50 ký tự. `model_class` là tùy chọn (optional, tối đa 100 ký tự).
+- **Giới hạn đầu vào** (vượt thì `422`): tối đa 200 đoạn, mỗi đoạn tối đa 5000 ký tự (khớp hạn mức đoạn trích 5.000 ký tự của TASK-15-R44; Core chỉ gửi đoạn ≤ 5000 ký tự, đoạn `META_CONTEXT` ≤ 1800 ký tự), `id` tối đa 50 ký tự. `model_class` là tùy chọn (optional, tối đa 100 ký tự).
 - **Request Body (`application/json`)**:
   ```json
   {
