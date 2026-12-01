@@ -57,7 +57,7 @@
 
 ## 3. KẾ HOẠCH BẺ NHỎ THỰC THI (COOKING PHASES)
 
-- [x] **Pha 1 (Database & Core API)**: Thiết kế 3 entity (`ChatSession`, `ChatMessage`, `FarmerProfile`), cập nhật `User.cs` & `LavitreeDbContext.cs`, tạo EF Core Migration `20261201153015_AddPersistentChatMemoryAndFarmerProfile`, cập nhật `docs/architecture/database-schema.md` & `docs/architecture/api-contracts.md`, xây dựng `ChatHistoryController.cs` (JWT anti-IDOR cho `/api/v1/chat/*`, `X-Internal-Key` constant-time fail-closed cho `/api/v1/internal/*`, chặn `404` tại `frontend/web/nginx.conf`).
+- [x] **Pha 1 (Database & Core API)**: Thiết kế 3 entity (`ChatSession`, `ChatMessage`, `FarmerProfile`), cập nhật `User.cs` & `LavitreeDbContext.cs`, tạo EF Core Migration `20261201185610_AddPersistentChatMemoryAndFarmerProfile`, cập nhật `docs/architecture/database-schema.md` & `docs/architecture/api-contracts.md`, xây dựng `ChatHistoryController.cs` (JWT anti-IDOR cho `/api/v1/chat/*`, `X-Internal-Key` constant-time fail-closed cho `/api/v1/internal/*`, chặn `404` tại `frontend/web/nginx.conf`).
 - [x] **Pha 2 (Agent Memory & Compaction)**: Nâng cấp `app/agent/memory.py` & `app/mcp/client.py` hỗ trợ đồng bộ Persistent STM với Core API, Context Compaction bảo toàn ràng buộc PHI (`harvest_days_left`, `disease_code`, `location`, thuốc đã cảnh báo), fallback RAM khi Core API lỗi, và siết chống IDOR qua restart trong `app/agent/auth.py`.
 - [x] **Pha 3 (MCP Tool LTM)**: Bổ sung Tool 5 read-only `lookup_farmer_history` (schema tuyệt đối không có `user_id`, gắn đồng bộ qua `ContextVar` ngay quanh `mcp_server.call_tool` tránh lỗi `asyncio.to_thread` khi streaming SSE) và nâng cấp `prompt_registry.py` lên `v1.1` (giữ `v1.0` rollback).
 - [x] **Pha 4 (Web Chat Integration)**: Tạo `frontend/web/src/features/chat/chatHistoryApi.ts` và nối `ChatPage.tsx` đồng bộ danh sách phiên chat + chi tiết tin nhắn + Hồ sơ vườn (VietGAP/Hữu cơ/cây trồng chính) cho user đăng nhập; giữ nguyên `localStorage` cho Guest.
@@ -75,7 +75,7 @@
   ```text
   # 1. Core API build & EF Core Migration:
   $ dotnet ef migrations add AddPersistentChatMemoryAndFarmerProfile --project backend/core-api/src/Lavitree.Infrastructure/Lavitree.Infrastructure.csproj --startup-project backend/core-api/src/Lavitree.Api/Lavitree.Api.csproj --no-build
-  Done. (20261201153015_AddPersistentChatMemoryAndFarmerProfile.cs)
+  Done. (20261201185610_AddPersistentChatMemoryAndFarmerProfile.cs)
 
   $ dotnet build backend/core-api/Lavitree.sln --no-restore
   Build succeeded. 0 Warning(s), 0 Error(s) in 00:00:07.78
@@ -88,8 +88,11 @@
   $ npm --prefix frontend/web run build
   tsc && vite build -> ✓ built in 6.92s (ChatPage 61.80 kB, gzip 19.50 kB, 0 errors)
 
-  # 4. Hạng mục chưa thực hiện (cần DB thật / Docker):
-  - Áp migration 20261201153015_AddPersistentChatMemoryAndFarmerProfile lên PostgreSQL/Supabase: [Chưa thực hiện]
+  # 4. Áp EF Core migration lên DB thật (2026-12-02):
+  $ dotnet ef database update --project backend/core-api/src/Lavitree.Infrastructure/Lavitree.Infrastructure.csproj --startup-project backend/core-api/src/Lavitree.Api/Lavitree.Api.csproj --no-build
+  Applying migration '20261201185610_AddPersistentChatMemoryAndFarmerProfile'. -> CREATE TABLE "ChatSessions", "FarmerProfiles", "ChatMessages" + 4 indexes -> Done.
+
+  # 5. Hạng mục còn lại:
   - E2E thủ công 2 trình duyệt & restart container thật: [Chưa thực hiện]
   ```
 

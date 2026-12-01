@@ -278,7 +278,7 @@ Lưu trữ bài viết cẩm nang bệnh học chuyên sâu do Admin / Kỹ sư 
 
 ### Nhóm 7: Bộ nhớ Hội thoại Bền vững & Hồ sơ Nông dân (`ChatSessions`, `ChatMessages`, `FarmerProfiles` — TASK-14)
 
-Phục vụ Persistent STM (lưu phiên chat qua khởi động lại / đa thiết bị cho người dùng đã đăng nhập; Khách vãng lai giữ nguyên trong RAM + `localStorage`), Context Compaction (`Summary`) và Farmer Profile LTM. Migration: `20261201153015_AddPersistentChatMemoryAndFarmerProfile`.
+Phục vụ Persistent STM (lưu phiên chat qua khởi động lại / đa thiết bị cho người dùng đã đăng nhập; Khách vãng lai giữ nguyên trong RAM + `localStorage`), Context Compaction (`Summary`) và Farmer Profile LTM. Migration: `20261201185610_AddPersistentChatMemoryAndFarmerProfile`.
 
 #### Bảng `ChatSessions`
 | Cột (Column) | Kiểu dữ liệu | Ràng buộc | Mô tả |
