@@ -1,5 +1,5 @@
 from typing import Any, Dict, List, Literal, Optional
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 # ==============================================================================
@@ -135,19 +135,47 @@ class QueryPesticideStoreInput(BaseModel):
     # Tuyệt đối không cho LLM tùy chọn allowed_only=False để tránh AI vô tình yêu cầu thuốc cấm!
 
 
+class ResolvedUsage(BaseModel):
+    """Một liều duy nhất đã phân giải theo thứ tự DISEASE → PLANT → PACKAGE → NONE cho đúng bệnh đang hỏi (TASK-32)."""
+    scope: Literal["DISEASE", "PLANT", "PACKAGE", "NONE"] = "NONE"
+    plant_name: Optional[str] = None
+    dosage_instruction: Optional[str] = None
+    dose_text: Optional[str] = None
+    method: Optional[str] = None
+    time_of_day: Optional[List[str]] = None
+    source_url: Optional[str] = None
+    is_verified: bool = False
+
+
 class PesticideItem(BaseModel):
     id: int
     name: str
     active_ingredient: Optional[str] = ""
     medicine_type: str = "Hóa học"
     price: float
-    dosage_instruction: str = Field(..., min_length=1)
+    unit: str = "Chai"
+    dosage_instruction: str = ""
     phi_days: Optional[int] = Field(None, ge=0, le=1000)
     is_allowed: bool = Field(...)
     rain_resistant: bool = False
     stock_quantity: int = 0
     image_url: str = ""
     availability: Literal["IN_STOCK", "OUT_OF_STOCK", "NOT_SOLD"] = "IN_STOCK"
+    resolved_usage: Optional[ResolvedUsage] = None
+
+    @field_validator("unit", mode="before")
+    @classmethod
+    def _default_unit(cls, value: Any) -> str:
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+        return "Chai"
+
+    @field_validator("dosage_instruction", mode="before")
+    @classmethod
+    def _coerce_dosage(cls, value: Any) -> str:
+        if value is None:
+            return ""
+        return str(value).strip()
 
     @model_validator(mode="after")
     def _phi_required_for_medicines(self) -> "PesticideItem":
@@ -190,3 +218,53 @@ class VerifyPhiSafetyOutput(BaseModel):
     risk_level: Literal["SAFE", "CRITICAL_VIOLATION", "NOT_APPLICABLE"]
     message: str
     guardrail_code: Optional[str] = None
+
+
+# ==============================================================================
+# 6. Tool 5: lookup_farmer_history (TASK-14 Episodic & Profile LTM - Read-Only)
+# ==============================================================================
+
+class LookupFarmerHistoryInput(BaseModel):
+    """
+    Chống IDOR tuyệt đối: tuyệt đối KHÔNG khai báo `user_id` trong schema cho LLM.
+    Agent tự lấy `user_id` từ JWT UserContext đã xác thực qua ContextVar.
+    """
+    limit: int = Field(
+        default=5,
+        ge=1,
+        le=10,
+        description="Số ca chẩn đoán ảnh gần nhất cần xem (từ 1 đến 10, mặc định 5)."
+    )
+    include_profile: bool = Field(
+        default=True,
+        description="Có kèm thông tin hồ sơ vườn (địa phương mặc định, cây trồng chính, tiêu chuẩn VietGAP/hữu cơ) hay không."
+    )
+
+
+class FarmerDiagnosisItem(BaseModel):
+    diagnosis_id: str
+    diagnosed_at: str
+    class_code: str
+    disease_name: str
+    plant_name: str
+    confidence: float
+    is_uncertain: bool = False
+    recovery_status: Optional[str] = None
+    notes: Optional[str] = None
+    requires_expert: bool = False
+
+
+class FarmerProfileView(BaseModel):
+    default_location: Optional[str] = None
+    primary_crops: List[str] = Field(default_factory=list)
+    is_vietgap: bool = False
+    is_organic: bool = False
+    farm_notes: Optional[str] = None
+
+
+class LookupFarmerHistoryOutput(BaseModel):
+    is_authenticated: bool
+    total_diagnoses: int = 0
+    records: List[FarmerDiagnosisItem] = Field(default_factory=list)
+    profile: Optional[FarmerProfileView] = None
+    note: Optional[str] = None

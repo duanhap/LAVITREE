@@ -122,6 +122,113 @@ namespace Lavitree.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Lavitree.Domain.Entities.ChatMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ChatSessionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("MetadataJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("SequenceNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChatSessionId", "SequenceNumber")
+                        .HasDatabaseName("IX_ChatMessages_Session_Seq");
+
+                    b.ToTable("ChatMessages", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ChatMessages_Role", "\"Role\" IN ('user', 'assistant')");
+                        });
+                });
+
+            modelBuilder.Entity("Lavitree.Domain.Entities.ChatSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ConversationId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DiseaseCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int?>("HarvestDaysLeft")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("LastMessageAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("Summary")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasDefaultValue("Cuộc trò chuyện mới");
+
+                    b.Property<int>("TurnCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConversationId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ChatSessions_ConversationId")
+                        .HasFilter("\"IsDeleted\" = false");
+
+                    b.HasIndex("UserId", "LastMessageAt")
+                        .HasDatabaseName("IX_ChatSessions_UserId_LastMessageAt");
+
+                    b.ToTable("ChatSessions", (string)null);
+                });
+
             modelBuilder.Entity("Lavitree.Domain.Entities.DiagnosisRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -256,6 +363,54 @@ namespace Lavitree.Infrastructure.Migrations
                     b.HasIndex("ProductId");
 
                     b.ToTable("DiseaseProducts");
+                });
+
+            modelBuilder.Entity("Lavitree.Domain.Entities.FarmerProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DefaultLocation")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("FarmNotes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsOrganic")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsVietGap")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("PrimaryCropsJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValue("[]");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_FarmerProfiles_UserId")
+                        .HasFilter("\"IsDeleted\" = false");
+
+                    b.ToTable("FarmerProfiles", (string)null);
                 });
 
             modelBuilder.Entity("Lavitree.Domain.Entities.HandbookDisease", b =>
@@ -657,18 +812,18 @@ namespace Lavitree.Infrastructure.Migrations
                     b.Property<int>("StockQuantity")
                         .HasColumnType("integer");
 
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("UsageProfile")
-                        .HasColumnType("jsonb");
-
                     b.Property<string>("Unit")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
                         .HasDefaultValue("Chai");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UsageProfile")
+                        .HasColumnType("jsonb");
 
                     b.HasKey("Id");
 
@@ -907,6 +1062,28 @@ namespace Lavitree.Infrastructure.Migrations
                     b.Navigation("BannedSubstance");
                 });
 
+            modelBuilder.Entity("Lavitree.Domain.Entities.ChatMessage", b =>
+                {
+                    b.HasOne("Lavitree.Domain.Entities.ChatSession", "ChatSession")
+                        .WithMany("Messages")
+                        .HasForeignKey("ChatSessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ChatSession");
+                });
+
+            modelBuilder.Entity("Lavitree.Domain.Entities.ChatSession", b =>
+                {
+                    b.HasOne("Lavitree.Domain.Entities.User", "User")
+                        .WithMany("ChatSessions")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Lavitree.Domain.Entities.DiagnosisRecord", b =>
                 {
                     b.HasOne("Lavitree.Domain.Entities.Disease", "Disease")
@@ -952,6 +1129,17 @@ namespace Lavitree.Infrastructure.Migrations
                     b.Navigation("Disease");
 
                     b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("Lavitree.Domain.Entities.FarmerProfile", b =>
+                {
+                    b.HasOne("Lavitree.Domain.Entities.User", "User")
+                        .WithOne("FarmerProfile")
+                        .HasForeignKey("Lavitree.Domain.Entities.FarmerProfile", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Lavitree.Domain.Entities.HandbookDisease", b =>
@@ -1055,6 +1243,11 @@ namespace Lavitree.Infrastructure.Migrations
                     b.Navigation("Decisions");
                 });
 
+            modelBuilder.Entity("Lavitree.Domain.Entities.ChatSession", b =>
+                {
+                    b.Navigation("Messages");
+                });
+
             modelBuilder.Entity("Lavitree.Domain.Entities.Disease", b =>
                 {
                     b.Navigation("DiagnosisRecords");
@@ -1098,7 +1291,11 @@ namespace Lavitree.Infrastructure.Migrations
 
             modelBuilder.Entity("Lavitree.Domain.Entities.User", b =>
                 {
+                    b.Navigation("ChatSessions");
+
                     b.Navigation("DiagnosisRecords");
+
+                    b.Navigation("FarmerProfile");
 
                     b.Navigation("Orders");
                 });

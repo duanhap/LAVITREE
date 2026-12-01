@@ -144,11 +144,14 @@ def test_02_internal_auth_and_tool_schema(client: TestClient):
         "lookup_disease_knowledge",
         "check_weather_risk",
         "query_pesticide_store",
-        "verify_phi_safety"
+        "verify_phi_safety",
+        "lookup_farmer_history",
     }
     pesticide = next(t for t in tool_list if t["name"] == "query_pesticide_store")
     assert "allowed_only" not in pesticide["inputSchema"]["properties"]
-    _ok("Đúng 4 tool; query_pesticide_store không cho LLM tắt bộ lọc thuốc cấm.")
+    farmer_hist = next(t for t in tool_list if t["name"] == "lookup_farmer_history")
+    assert "user_id" not in farmer_hist["inputSchema"]["properties"]
+    _ok("Đúng 5 tool; query_pesticide_store không tắt thuốc cấm và lookup_farmer_history không nhận user_id từ LLM.")
 
 
 def test_03_lookup_disease_knowledge():
@@ -366,10 +369,10 @@ def test_08_gemini_function_declarations():
     from google.genai import types
 
     decls = mcp_server.to_gemini_declarations()
-    assert len(decls) == 4
+    assert len(decls) == 5
     for d in decls:
         types.FunctionDeclaration(**d)
-    _ok("google-genai chấp nhận cả 4 khai báo (kiểm tra định dạng, không gọi Gemini).")
+    _ok("google-genai chấp nhận cả 5 khai báo (kiểm tra định dạng, không gọi Gemini).")
 
 
 def test_09_read_only_enforcement():

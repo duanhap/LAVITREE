@@ -274,6 +274,52 @@ Lưu trữ bài viết cẩm nang bệnh học chuyên sâu do Admin / Kỹ sư 
 
 - **Chỉ mục duy nhất**: `IX_HandbookDiseases_ClassCode` (UNIQUE), `IX_HandbookDiseases_DiseaseId` (UNIQUE).
 
+---
+
+### Nhóm 7: Bộ nhớ Hội thoại Bền vững & Hồ sơ Nông dân (`ChatSessions`, `ChatMessages`, `FarmerProfiles` — TASK-14)
+
+Phục vụ Persistent STM (lưu phiên chat qua khởi động lại / đa thiết bị cho người dùng đã đăng nhập; Khách vãng lai giữ nguyên trong RAM + `localStorage`), Context Compaction (`Summary`) và Farmer Profile LTM. Migration: `20261201185610_AddPersistentChatMemoryAndFarmerProfile`.
+
+#### Bảng `ChatSessions`
+| Cột (Column) | Kiểu dữ liệu | Ràng buộc | Mô tả |
+|---|---|---|---|
+| `Id` | `UUID` | PK | Khóa chính phiên chat |
+| `ConversationId` | `VARCHAR(100)` | NOT NULL, UNIQUE (when `IsDeleted = false`) | Mã `conversation_id` đồng bộ với Agent Service (`conv-...`) |
+| `UserId` | `UUID` | FK $\rightarrow$ Users (CASCADE), NOT NULL | Chủ sở hữu phiên chat (chống IDOR) |
+| `Title` | `VARCHAR(200)` | NOT NULL, DEFAULT `'Cuộc trò chuyện mới'` | Tiêu đề ngắn hiển thị trên thanh lịch sử |
+| `Summary` | `TEXT` | NULL | Bản tóm tắt ngữ cảnh có cấu trúc sau Context Compaction (bảo toàn ràng buộc PHI) |
+| `DiseaseCode` | `VARCHAR(100)` | NULL | Mã bệnh đang theo dõi trong phiên |
+| `Location` | `VARCHAR(120)` | NULL | Địa phương canh tác của phiên |
+| `HarvestDaysLeft` | `INT` | NULL | Số ngày đến kỳ thu hoạch bảo thủ nhất ghi nhận trong phiên |
+| `TurnCount` | `INT` | DEFAULT 0 | Tổng số lượt hỏi-đáp |
+| `LastMessageAt` | `TIMESTAMPTZ` | NOT NULL | Thời điểm tin nhắn cuối cùng |
+| `IsDeleted` | `BOOLEAN` | DEFAULT FALSE | Xóa mềm phiên chat |
+
+- **Chỉ mục**: `UX_ChatSessions_ConversationId` (UNIQUE WHERE `"IsDeleted" = false`), `IX_ChatSessions_UserId_LastMessageAt`.
+
+#### Bảng `ChatMessages`
+| Cột (Column) | Kiểu dữ liệu | Ràng buộc | Mô tả |
+|---|---|---|---|
+| `Id` | `UUID` | PK | Khóa chính tin nhắn |
+| `ChatSessionId` | `UUID` | FK $\rightarrow$ ChatSessions (CASCADE), NOT NULL | Phiên hội thoại chứa tin nhắn |
+| `Role` | `VARCHAR(20)` | NOT NULL, CHECK (`'user'`, `'assistant'`) | Vai trò người gửi |
+| `Content` | `TEXT` | NOT NULL | Nội dung tin nhắn |
+| `MetadataJson` | `jsonb` | NULL | Lưu `trace_id`, `citations`, `reference_images`, `suggested_products`, `guardrail_triggered`, `is_offline_fallback` |
+| `SequenceNumber` | `INT` | NOT NULL | Thứ tự tin nhắn tăng dần trong phiên |
+
+- **Chỉ mục**: `IX_ChatMessages_Session_Seq` trên `("ChatSessionId", "SequenceNumber")`.
+
+#### Bảng `FarmerProfiles`
+| Cột (Column) | Kiểu dữ liệu | Ràng buộc | Mô tả |
+|---|---|---|---|
+| `Id` | `UUID` | PK | Khóa chính hồ sơ vườn |
+| `UserId` | `UUID` | FK $\rightarrow$ Users (CASCADE), UNIQUE (when `IsDeleted = false`) | Chủ hồ sơ vườn (1-1 với `Users`) |
+| `DefaultLocation` | `VARCHAR(120)` | NULL | Địa phương canh tác mặc định |
+| `PrimaryCropsJson` | `jsonb` | NOT NULL, DEFAULT `'[]'` | Mảng tên cây trồng chính (vd: `["Cà chua", "Khoai tây"]`) |
+| `IsVietGap` | `BOOLEAN` | DEFAULT FALSE | Canh tác theo tiêu chuẩn VietGAP |
+| `IsOrganic` | `BOOLEAN` | DEFAULT FALSE | Ưu tiên biện pháp hữu cơ / sinh học |
+| `FarmNotes` | `VARCHAR(500)` | NULL | Ghi chú thêm về quy mô / điều kiện vườn |
+
 ## 3. CHIẾN LƯỢC SEED DATA (NẠP DỮ LIỆU BAN ĐẦU)
 
 Khi khởi động hệ thống lần đầu:

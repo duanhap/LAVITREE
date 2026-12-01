@@ -89,6 +89,7 @@ public class MedicinesController : ControllerBase
             var query = _dbContext.Products
                 .Include(p => p.DiseaseProducts)
                     .ThenInclude(dp => dp.Disease)
+                        .ThenInclude(d => d.Plant)
                 .AsNoTracking()
                 .AsQueryable();
 
@@ -118,27 +119,45 @@ public class MedicinesController : ControllerBase
             if (dbProducts.Count > 0)
             {
                 var rulesByProduct = await LoadUsageRulesAsync(dbProducts.Select(p => p.Id));
-                items = dbProducts.Select(p => new MedicineItemDto
+                var trimmedDiseaseCode = string.IsNullOrWhiteSpace(diseaseCode) ? null : diseaseCode.Trim();
+                items = dbProducts.Select(p =>
                 {
-                    Id = p.Id,
-                    Name = p.Name,
-                    ActiveIngredient = p.ActiveIngredient,
-                    MedicineType = p.MedicineType,
-                    Price = p.Price,
-                    Unit = p.Unit ?? "Chai",
-                    DosageInstruction = p.DosageInstruction,
-                    PhiDays = p.PhiDays,
-                    IsAllowed = p.IsAllowed,
-                    RainResistant = p.RainResistant,
-                    StockQuantity = p.StockQuantity,
-                    Availability = p.Availability ?? "IN_STOCK",
-                    InfoSourceUrl = p.InfoSourceUrl,
-                    ImageUrl = FormatImageUrl(p.ImageUrl ?? ""),
-                    TargetDiseases = p.DiseaseProducts
-                        .Where(dp => dp.Disease != null)
-                        .Select(dp => dp.Disease.ClassCode)
-                        .ToList(),
-                    UsageProfile = BuildUsageView(p, rulesByProduct, p.DiseaseProducts.Select(dp => dp.Disease))
+                    ResolvedUsageView? resolvedUsage = null;
+                    if (trimmedDiseaseCode != null)
+                    {
+                        var matchedDisease = p.DiseaseProducts
+                            .Select(dp => dp.Disease)
+                            .FirstOrDefault(d => d != null && string.Equals(d.ClassCode, trimmedDiseaseCode, StringComparison.OrdinalIgnoreCase));
+                        if (matchedDisease != null)
+                        {
+                            var productRules = rulesByProduct.TryGetValue(p.Id, out var rList) ? rList : new List<ProductUsageRule>();
+                            resolvedUsage = UsageRuleResolver.ResolveForDisease(p, productRules, matchedDisease);
+                        }
+                    }
+
+                    return new MedicineItemDto
+                    {
+                        Id = p.Id,
+                        Name = p.Name,
+                        ActiveIngredient = p.ActiveIngredient,
+                        MedicineType = p.MedicineType,
+                        Price = p.Price,
+                        Unit = p.Unit ?? "Chai",
+                        DosageInstruction = p.DosageInstruction,
+                        PhiDays = p.PhiDays,
+                        IsAllowed = p.IsAllowed,
+                        RainResistant = p.RainResistant,
+                        StockQuantity = p.StockQuantity,
+                        Availability = p.Availability ?? "IN_STOCK",
+                        InfoSourceUrl = p.InfoSourceUrl,
+                        ImageUrl = FormatImageUrl(p.ImageUrl ?? ""),
+                        TargetDiseases = p.DiseaseProducts
+                            .Where(dp => dp.Disease != null)
+                            .Select(dp => dp.Disease.ClassCode)
+                            .ToList(),
+                        UsageProfile = BuildUsageView(p, rulesByProduct, p.DiseaseProducts.Select(dp => dp.Disease)),
+                        ResolvedUsage = resolvedUsage
+                    };
                 }).ToList();
             }
             else
@@ -383,6 +402,11 @@ public class MedicinesController : ControllerBase
         /// <summary>Phiếu bao bì + bản xem liều theo cây / bệnh (TASK-29).</summary>
         [JsonPropertyName("usage_profile")]
         public Lavitree.Application.DTOs.UsageProfileView? UsageProfile { get; set; }
+
+        /// <summary>Một liều duy nhất đã phân giải theo diseaseCode (chỉ xuất hiện khi có diseaseCode — TASK-32).</summary>
+        [JsonPropertyName("resolved_usage")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Lavitree.Application.DTOs.ResolvedUsageView? ResolvedUsage { get; set; }
     }
 
     public class UpdateMedicineDto

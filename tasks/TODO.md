@@ -126,10 +126,10 @@
   - Trách nhiệm: **Thành viên B**
   - Trạng thái: `[ ] PENDING`
   - Đầu ra: Chọn $\tau_{energy}$ theo phân vị thứ 5 trên tập A; đo từ chối nhầm $\le 5\%$ trên tập B và phát hiện OOD $\ge 80\%$ trên tập C; cập nhật `OOD_ENERGY_THRESHOLD` và đưa bảng số liệu vào chương đánh giá.
-- [ ] **TASK-14: Nâng cấp Hệ thống Bộ nhớ Tác tử Toàn diện (Persistent STM & LTM - Kế thừa DAY 17)** *(P2 - Chặng 4)*
+- [/] **TASK-14: Nâng cấp Hệ thống Bộ nhớ Tác tử Toàn diện (Persistent STM & LTM - Kế thừa DAY 17)** *(P2 - Chặng 4)*
   - Trách nhiệm: **Thành viên B** (Agent Memory) & **Thành viên A** (Database Schema)
-  - Trạng thái: `[ ] PENDING`
-  - Đầu ra: Lưu trữ phiên chat bền vững vào PostgreSQL (`ChatSessions` & `ChatMessages`), nén ngữ cảnh tự động (Context Compaction khi > 3000 tokens); Tool MCP `lookup_farmer_history` đọc `DiagnosisRecords` để theo dõi tiến trình hồi phục cây trồng; Quản lý hồ sơ dài hạn `FarmerProfile` (địa phương, cây trồng, tiêu chuẩn VietGAP). Chi tiết: `tasks/sprint-03/task-14-agent-persistent-memory.md`.
+  - Trạng thái: `[/] IN PROGRESS` *(Nhánh `feat/task-14-agent-persistent-memory`: xong toàn bộ code 3 tầng Core API + EF Core Migration + Agent Persistent Memory/Compaction/LTM Tool + Web Chat đồng bộ phiên & Hồ sơ vườn; `dotnet build` 0 lỗi, `npm run build` 0 lỗi, 96/96 `pytest` PASS; chờ áp migration DB thật & test thủ công 2 trình duyệt)*
+  - Đầu ra: Lưu trữ phiên chat bền vững vào PostgreSQL (`ChatSessions` & `ChatMessages`), nén ngữ cảnh tự động (Context Compaction khi > 6 lượt hoặc > 3000 tokens, bảo toàn `harvest_days_left` PHI); Tool MCP `lookup_farmer_history` (chống IDOR tuyệt đối, không nhận `user_id` từ LLM) đọc `DiagnosisRecords` & `FarmerProfiles` (địa phương, cây trồng chính, VietGAP/hữu cơ). Chi tiết: `tasks/sprint-03/task-14-agent-persistent-memory.md`.
 
 - [ ] **TASK-15: Nhập bài báo v2 — Dán cả trang, AI tự điền, ảnh triệu chứng, gợi ý vật tư**
   - Trách nhiệm: **Trưởng nhóm** (chia lại cho A/B sau nếu cần)
@@ -220,17 +220,17 @@
   - Nhánh Git: `feat/task-29-usage-rules-relational`
   - Đầu ra: Gắn SP / Bỏ qua / Xóa / Tạo SP chỉ tác động gợi ý cùng tên + cùng cây (Xóa không đụng LINKED/ADDED); form Tạo SP có Khung 1 (liều bao bì, Prompt 1) và Khung 2 (liều cây của bài, Prompt 2 + ô dán riêng); câu cho Lavi "Trên cây X: …" khi chưa có liều bao bì. Chi tiết: `tasks/sprint-03/task-31-suggestion-create-two-part-dosage.md`.
 
-- [ ] **TASK-32: Nối Trợ lý Lavi đọc Liều dùng chuẩn theo Cây trồng (`ProductUsageRules`) & Đơn vị tính (`Unit`)** *(P1 - Chặng 2b)*
+- [/] **TASK-32: Nối Trợ lý Lavi đọc Liều dùng chuẩn theo Cây trồng (`ProductUsageRules`) & Đơn vị tính (`Unit`)** *(P1 - Chặng 2b)*
   - Trách nhiệm: **Trưởng nhóm**
-  - Trạng thái: `[ ] PENDING`
+  - Trạng thái: `[/] IN PROGRESS` *(Code xong trên nhánh `feat/task-32-agent-crop-dosage-and-unit`, Core `dotnet build` 0 lỗi, agent pytest 54/54 + 23/23 PASS; chờ kiểm E2E với Core+DB thật & xác nhận commit)*
   - Đầu ra: `GET /api/v1/medicines/search?diseaseCode=` trả thêm `resolved_usage` (liều đã phân giải qua `UsageRuleResolver`: `DISEASE` → `PLANT` → `PACKAGE` → `NONE`), giữ nguyên các trường cũ; agent `PesticideItem` nhận `unit` + `resolved_usage` (hiện đang bị Pydantic bỏ rơi) và không còn loại cả danh sách khi bao bì rỗng; cập nhật MCP `query_pesticide_store`, guardrails và prompt Lavi. Chi tiết: `tasks/sprint-03/task-32-agent-crop-dosage-and-unit.md`.
 
-- [ ] **TASK-33: Chuẩn hóa Production RAG Pipeline (Contextual Enrichment, Intent Routing, Source Diversity & Reranking)** *(P0 - Chặng 2, kế thừa DAY18)*
+- [/] **TASK-33: Chuẩn hóa Production RAG Pipeline (Contextual Enrichment, Intent Routing, Source Diversity & Reranking)** *(P0 - Chặng 2, kế thừa DAY18)*
   - Trách nhiệm: **Trưởng nhóm**
-  - Trạng thái: `[ ] PENDING`
+  - Trạng thái: `[/] IN PROGRESS` *(Code xong trên nhánh `feat/task-33-production-rag-pipeline`, toàn bộ 83/83 test `agent-service` PASS gồm `test_rag_accuracy.py` 11/11 với `BAAI/bge-m3` thật; còn đo RAM/latency thật cho Cross-Encoder trên EC2 & chờ xác nhận commit)*
   - Đầu ra: Nâng cấp `backend/agent-service/app/rag/` thành pipeline 4 tầng: Contextual Prepend lúc đánh index (giữ nguyên văn citation Điều 25), đồng bộ tên cây/bệnh đủ 40 lớp, Intent Router boost đúng `unit_type`, Cross-Encoder Reranker + ngưỡng cắt rác cấu hình theo ngân sách RAM EC2, lọc đa dạng nguồn (`max_chunks_per_url`), xuất `rag_diagnostics` lên `/admin/observability`. Chi tiết: `tasks/sprint-03/task-33-production-rag-pipeline.md`.
 
-- [ ] **TASK-34: Hệ thống Đánh giá Định lượng RAG/Agent (Golden Dataset, RAGAS, LLM-as-a-Judge) & Bộ Kiểm thử Đối kháng (Adversarial Guardrails)** *(P1 - Chặng 3, kế thừa DAY14 & DAY24)*
+- [/] **TASK-34: Hệ thống Đánh giá Định lượng RAG/Agent (Golden Dataset, RAGAS, LLM-as-a-Judge) & Bộ Kiểm thử Đối kháng (Adversarial Guardrails)** *(P1 - Chặng 3, kế thừa DAY14 & DAY24)*
   - Trách nhiệm: **Trưởng nhóm**
-  - Trạng thái: `[ ] PENDING`
-  - Đầu ra: Xây dựng `backend/agent-service/eval/` gồm `golden_dataset.json` (30–50 câu trên tri thức thật), `adversarial_set.json` (15–20 ca bẫy thuốc cấm/PHI/injection), `clean_set.json`; chạy 3 pha tự động (Phase A RAGAS Baseline vs Production, Phase B LLM-as-a-Judge 4 tiêu chí, Phase C Adversarial Guardrail 100% block rate & FPR $\le 5\%$), xuất báo cáo thật kèm `failure_clusters.md`. Chi tiết: `tasks/sprint-03/task-34-rag-agent-evaluation-guardrails.md`.
+  - Trạng thái: `[/] IN PROGRESS` *(Nhánh `feat/task-34-eval-and-adversarial-guard`: xong toàn bộ code `eval/`, datasets nháp 30/18/10, `pytest` 54/54 PASS, Phase A Baseline vs Production thật với `BAAI/bge-m3` & Phase C deterministic 100% Block / 0% FPR; còn duyệt `reviewed_by` bởi thành viên nhóm và chạy `--live-agent --live-judge`)*
+  - Đầu ra: Xây dựng `backend/agent-service/eval/` gồm `golden_dataset.json` (30 câu trên tri thức thật), `adversarial_set.json` (18 ca bẫy thuốc cấm/PHI/injection/out-of-domain), `clean_set.json` (10 ca sạch); bổ sung chốt chặn rò rỉ system prompt trong `guardrails.py`; chạy 3 pha tự động (Phase A Retrieval Baseline vs Production, Phase B Rule + LLM-as-a-Judge 4 tiêu chí, Phase C Adversarial Guardrail 100% block rate & FPR $\le 5\%$), xuất báo cáo thật kèm `failure_clusters.md`. Chi tiết: `tasks/sprint-03/task-34-rag-agent-evaluation-guardrails.md`.

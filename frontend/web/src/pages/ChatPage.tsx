@@ -42,7 +42,15 @@ import { getResultStatus } from '@/features/diagnose/status';
 import type { DiagnoseResponse } from '@/features/diagnose/types';
 import { useAgentChat } from '@/features/chat/useAgentChat';
 import { ChatMessageItem } from '@/features/chat/ChatMessageItem';
-import { ChatSession, ChatMessage, ImageContext, ImageDiagnosisInfo } from '@/features/chat/types';
+import {
+  deleteServerSession,
+  fetchFarmerProfile,
+  fetchServerSessionDetail,
+  fetchServerSessions,
+  updateFarmerProfile,
+} from '@/features/chat/chatHistoryApi';
+import { ChatSession, ChatMessage, FarmerProfile, ImageContext, ImageDiagnosisInfo } from '@/features/chat/types';
+import { useAuth } from '@/context/AuthContext';
 import { apiClient } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import laviAvatarImg from '@/assets/brand/lavi-avatar-192.webp';
@@ -60,7 +68,17 @@ function readSavedLocation(): string {
 }
 
 export const ChatPage: React.FC = () => {
+  const { isAuthenticated } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [farmerProfile, setFarmerProfile] = useState<FarmerProfile>({
+    default_location: null,
+    primary_crops: [],
+    is_vietgap: false,
+    is_organic: false,
+    farm_notes: null,
+  });
+  const [cropsInput, setCropsInput] = useState('');
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
 
   // Ngữ cảnh bệnh từ URL query (?class_code=...)
   const rawClassCode = searchParams.get('class_code');
@@ -271,14 +289,75 @@ export const ChatPage: React.FC = () => {
     }
   }, [clearMessages]);
 
+  // TASK-14: Đồng bộ danh sách phiên chat bền vững & Hồ sơ vườn từ Core API cho tài khoản đã đăng nhập
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let cancelled = false;
+
+    fetchServerSessions(30)
+      .then(serverList => {
+        if (cancelled || serverList.length === 0) return;
+        setSessions(prev => {
+          const byId = new Map<string, ChatSession>();
+          for (const srv of serverList) {
+            const localMatch = prev.find(p => p.id === srv.id);
+            byId.set(srv.id, {
+              ...srv,
+              messages: localMatch?.messages?.length ? localMatch.messages : srv.messages,
+            });
+          }
+          for (const local of prev) {
+            if (!byId.has(local.id)) {
+              byId.set(local.id, local);
+            }
+          }
+          return Array.from(byId.values()).sort(
+            (a, b) => new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime()
+          );
+        });
+      })
+      .catch(err => {
+        console.warn('[ChatPage] Không thể nạp danh sách phiên chat từ server (dùng bộ nhớ cục bộ):', err);
+      });
+
+    fetchFarmerProfile()
+      .then(profile => {
+        if (cancelled) return;
+        setFarmerProfile(profile);
+        setCropsInput((profile.primary_crops || []).join(', '));
+        if (profile.default_location) {
+          setContextParams(prev => (prev.location ? prev : { ...prev, location: profile.default_location || '' }));
+        }
+      })
+      .catch(err => {
+        console.warn('[ChatPage] Không thể nạp hồ sơ vườn:', err);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, setContextParams]);
+
   // Hành động: Chọn xem một cuộc trò chuyện cũ trong Lịch sử
   const handleSelectSession = useCallback(
-    (session: ChatSession) => {
+    async (session: ChatSession) => {
       if (session.id === activeSessionId) return;
       setActiveSessionId(session.id);
+
+      if (isAuthenticated && session.fromServer && session.messages.length === 0) {
+        try {
+          const hydrated = await fetchServerSessionDetail(session.id);
+          setSessions(prev => prev.map(s => (s.id === hydrated.id ? hydrated : s)));
+          loadSession(hydrated);
+          return;
+        } catch (err) {
+          console.warn('[ChatPage] Không thể tải nội dung phiên chat từ server:', err);
+          toast.error('Không tải được lịch sử tin nhắn của phiên này từ máy chủ.');
+        }
+      }
       loadSession(session);
     },
-    [activeSessionId, loadSession]
+    [activeSessionId, isAuthenticated, loadSession]
   );
 
   // Hành động: Xóa một phiên trò chuyện
@@ -289,9 +368,41 @@ export const ChatPage: React.FC = () => {
       if (activeSessionId === sessionId) {
         handleNewChat();
       }
+      if (isAuthenticated) {
+        deleteServerSession(sessionId).catch(err => {
+          console.warn('[ChatPage] Xóa phiên chat trên server thất bại:', err);
+        });
+      }
     },
-    [activeSessionId, handleNewChat]
+    [activeSessionId, handleNewChat, isAuthenticated]
   );
+
+  // Hành động: Lưu hồ sơ vườn dài hạn (TASK-14 Farmer LTM Profile)
+  const handleSaveFarmerProfile = useCallback(async () => {
+    if (!isAuthenticated || isSavingProfile) return;
+    setIsSavingProfile(true);
+    try {
+      const crops = cropsInput
+        .split(',')
+        .map(c => c.trim())
+        .filter(Boolean)
+        .slice(0, 20);
+      const saved = await updateFarmerProfile({
+        default_location: contextParams.location.trim() || null,
+        primary_crops: crops,
+        is_vietgap: farmerProfile.is_vietgap,
+        is_organic: farmerProfile.is_organic,
+        farm_notes: farmerProfile.farm_notes,
+      });
+      setFarmerProfile(saved);
+      setCropsInput((saved.primary_crops || []).join(', '));
+      toast.success('Đã lưu hồ sơ vườn để Lavi tự động nhớ cho các phiên tư vấn sau.');
+    } catch {
+      toast.error('Không lưu được hồ sơ vườn lúc này. Vui lòng thử lại.');
+    } finally {
+      setIsSavingProfile(false);
+    }
+  }, [contextParams.location, cropsInput, farmerProfile, isAuthenticated, isSavingProfile]);
 
   // Hành động: Xóa toàn bộ lịch sử trò chuyện
   const handleClearAllSessions = useCallback(() => {
@@ -758,7 +869,8 @@ export const ChatPage: React.FC = () => {
                     <div className="min-w-0 flex-1">
                       <p className="truncate leading-tight text-xs">{s.title || 'Cuộc trò chuyện'}</p>
                       <span className="text-[10px] text-muted-foreground/70 mt-0.5 block">
-                        {dateFormatted} lúc {timeFormatted} · {s.messages.length} tin
+                        {dateFormatted} lúc {timeFormatted} ·{' '}
+                        {s.messages.length > 0 ? s.messages.length : (s.turnCount || 0) * 2} tin
                       </span>
                     </div>
                   </div>
@@ -937,6 +1049,55 @@ export const ChatPage: React.FC = () => {
                   </Button>
                 </div>
               </div>
+
+              {isAuthenticated && (
+                <div className="sm:col-span-2 pt-3 border-t border-border/70 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                  <div className="flex-1 space-y-2">
+                    <Label className="text-[11px] text-muted-foreground font-medium block">
+                      Hồ sơ vườn dài hạn (cây trồng chính, cách nhau bởi dấu phẩy):
+                    </Label>
+                    <Input
+                      value={cropsInput}
+                      maxLength={200}
+                      onChange={e => setCropsInput(e.target.value)}
+                      placeholder="VD: Cà chua, Khoai tây, Ớt chuông"
+                      className="h-8 text-xs bg-background"
+                    />
+                    <div className="flex flex-wrap items-center gap-4 pt-0.5">
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer text-foreground/90">
+                        <input
+                          type="checkbox"
+                          checked={farmerProfile.is_vietgap}
+                          onChange={e =>
+                            setFarmerProfile(prev => ({ ...prev, is_vietgap: e.target.checked }))
+                          }
+                          className="rounded border-border accent-emerald-600"
+                        />
+                        <span>Canh tác theo VietGAP</span>
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer text-foreground/90">
+                        <input
+                          type="checkbox"
+                          checked={farmerProfile.is_organic}
+                          onChange={e =>
+                            setFarmerProfile(prev => ({ ...prev, is_organic: e.target.checked }))
+                          }
+                          className="rounded border-border accent-emerald-600"
+                        />
+                        <span>Ưu tiên Hữu cơ / Sinh học</span>
+                      </label>
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    onClick={handleSaveFarmerProfile}
+                    disabled={isSavingProfile}
+                    className="h-8 text-xs bg-emerald-600 hover:bg-emerald-700 text-white shrink-0"
+                  >
+                    {isSavingProfile ? 'Đang lưu...' : 'Lưu hồ sơ vườn'}
+                  </Button>
+                </div>
+              )}
             </div>
           </div>
         )}

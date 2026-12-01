@@ -1,0 +1,285 @@
+"""
+Bộ kiểm thử nghiệm thu toàn diện cho TASK-32:
+1. `PesticideItem` nhận đầy đủ `unit` (`Chai`/`Gói`/`Bao`/`m³`...) và `resolved_usage`
+   (`DISEASE` | `PLANT` | `PACKAGE` | `NONE`), không bị Pydantic bỏ rơi.
+2. Sản phẩm chỉ có liều cây (`resolved_usage.scope = "PLANT"`, bao bì `dosage_instruction = ""` hoặc `null`)
+   KHÔNG làm ném `ConnectionError` cho cả danh sách.
+3. Giữ nguyên hành vi fail-closed: thiếu `phi_days` cho thuốc (không phải vật tư canh tác) vẫn bị từ chối.
+4. `react_agent` + `strip_unsourced_dosage` công nhận liều trong `resolved_usage` là liều có nguồn,
+   KHÔNG xóa nhầm liều theo cây/bệnh của Lavi khi liều bao bì rỗng hoặc khác.
+5. `PromptRegistry` đăng ký sẵn `v1.1` (Crop-Aware Dosage & Unit) bên cạnh `v1.0` và rollback được.
+"""
+
+import os
+import sys
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import httpx
+
+current_dir = os.path.dirname(os.path.abspath(__file__))
+if current_dir not in sys.path:
+    sys.path.insert(0, current_dir)
+
+from app.agent.gemini_client import gemini_client
+from app.agent.react_agent import react_agent
+from app.agent.resilience import circuit_breaker
+from app.mcp import tools
+from app.mcp.schema import MCPCallResponse, PesticideItem
+from app.observability.prompt_registry import PromptRegistry
+
+
+class MockPart:
+    def __init__(self, function_call=None, text=None):
+        self.function_call = function_call
+        self.text = text
+
+
+class MockFunctionCall:
+    def __init__(self, name, args):
+        self.name = name
+        self.args = args
+
+
+class MockGenAIResponse:
+    def __init__(self, parts):
+        self.candidates = [SimpleNamespace(content=SimpleNamespace(parts=parts))]
+
+
+def _fake_core_response(payload):
+    transport = httpx.MockTransport(lambda _req: httpx.Response(200, json=payload))
+    return patch("app.mcp.client._shared_client", httpx.Client(transport=transport))
+
+
+class Task32CropDosageAndUnitTests(unittest.TestCase):
+    def setUp(self):
+        circuit_breaker.reset()
+
+    def test_01_pesticide_item_preserves_unit_and_all_four_resolved_scopes(self):
+        payload = {
+            "total": 4,
+            "disease_code": "Tomato___Late_blight",
+            "is_fallback": False,
+            "items": [
+                {
+                    "id": 1,
+                    "name": "Thuốc đặc trị Mốc sương A",
+                    "active_ingredient": "Azoxystrobin",
+                    "medicine_type": "Hóa học",
+                    "price": 120000,
+                    "unit": "Chai",
+                    "dosage_instruction": "Pha 20ml/16L (bao bì)",
+                    "phi_days": 7,
+                    "is_allowed": True,
+                    "resolved_usage": {
+                        "scope": "DISEASE",
+                        "plant_name": "Cà chua",
+                        "dosage_instruction": "Pha 25ml cho bình 25L, phun ướt đều mặt dưới lá.",
+                        "dose_text": "25 ml / bình 25 lít",
+                        "method": "Phun qua lá",
+                        "time_of_day": ["Sáng sớm", "Chiều mát"],
+                        "source_url": "https://example.org/label-a",
+                        "is_verified": True,
+                    },
+                },
+                {
+                    "id": 2,
+                    "name": "Trichoderma Bacillus",
+                    "active_ingredient": "Trichoderma spp.",
+                    "medicine_type": "Sinh học",
+                    "price": 85000,
+                    "unit": "Gói",
+                    "dosage_instruction": "",  # Bao bì trống nhưng có liều cây!
+                    "phi_days": 0,
+                    "is_allowed": True,
+                    "resolved_usage": {
+                        "scope": "PLANT",
+                        "plant_name": "Cà chua",
+                        "dosage_instruction": "Pha 40g cho bình 25L, tưới gốc định kỳ 7-10 ngày.",
+                        "dose_text": "40 g / bình 25 lít",
+                        "method": "Tưới gốc",
+                        "is_verified": True,
+                    },
+                },
+                {
+                    "id": 3,
+                    "name": "Vôi bột nông nghiệp",
+                    "active_ingredient": "CaO",
+                    "medicine_type": "Vật tư canh tác",
+                    "price": 150000,
+                    "unit": "Bao",
+                    "dosage_instruction": "Rắc 30kg/1000m2 trước khi làm đất.",
+                    "phi_days": None,
+                    "is_allowed": True,
+                    "resolved_usage": {
+                        "scope": "PACKAGE",
+                        "plant_name": "Cà chua",
+                        "dosage_instruction": "Rắc 30kg/1000m2 trước khi làm đất.",
+                        "is_verified": False,
+                    },
+                },
+                {
+                    "id": 4,
+                    "name": "Giá thể xử lý đất",
+                    "active_ingredient": "Than bùn hữu cơ",
+                    "medicine_type": "Vật tư canh tác",
+                    "price": 450000,
+                    "unit": "m³",
+                    "dosage_instruction": None,  # null từ DB không làm vỡ cả list
+                    "phi_days": None,
+                    "is_allowed": True,
+                    "resolved_usage": {
+                        "scope": "NONE",
+                        "plant_name": "Cà chua",
+                        "is_verified": False,
+                    },
+                },
+            ],
+        }
+
+        with _fake_core_response(payload):
+            res = tools.query_pesticide_store(disease_code="Tomato___Late_blight")
+
+        self.assertEqual(res["total"], 4)
+        by_id = {item["id"]: item for item in res["items"]}
+
+        self.assertEqual(by_id[1]["unit"], "Chai")
+        self.assertEqual(by_id[1]["resolved_usage"]["scope"], "DISEASE")
+        self.assertEqual(by_id[1]["resolved_usage"]["dose_text"], "25 ml / bình 25 lít")
+
+        self.assertEqual(by_id[2]["unit"], "Gói")
+        self.assertEqual(by_id[2]["dosage_instruction"], "")
+        self.assertEqual(by_id[2]["resolved_usage"]["scope"], "PLANT")
+        self.assertIn("40g cho bình 25L", by_id[2]["resolved_usage"]["dosage_instruction"])
+
+        self.assertEqual(by_id[3]["unit"], "Bao")
+        self.assertEqual(by_id[3]["resolved_usage"]["scope"], "PACKAGE")
+
+        self.assertEqual(by_id[4]["unit"], "m³")
+        self.assertEqual(by_id[4]["dosage_instruction"], "")
+        self.assertEqual(by_id[4]["resolved_usage"]["scope"], "NONE")
+
+    def test_02_missing_phi_still_fails_closed_for_pesticide(self):
+        payload = {
+            "total": 1,
+            "items": [
+                {
+                    "id": 9,
+                    "name": "Thuốc thiếu PHI",
+                    "medicine_type": "Hóa học",
+                    "price": 50000,
+                    "unit": "Chai",
+                    "dosage_instruction": "",
+                    "phi_days": None,
+                    "is_allowed": True,
+                    "resolved_usage": {
+                        "scope": "PLANT",
+                        "dosage_instruction": "Pha 10ml/16L",
+                    },
+                }
+            ],
+        }
+        with _fake_core_response(payload):
+            with self.assertRaises(ConnectionError):
+                tools.query_pesticide_store(disease_code="Tomato___Late_blight")
+
+    def test_03_default_unit_when_legacy_payload_omits_unit(self):
+        item = PesticideItem.model_validate(
+            {
+                "id": 10,
+                "name": "Legacy Med",
+                "medicine_type": "Hóa học",
+                "price": 10000,
+                "dosage_instruction": "Pha 20g/16L",
+                "phi_days": 7,
+                "is_allowed": True,
+            }
+        )
+        self.assertEqual(item.unit, "Chai")
+        self.assertIsNone(item.resolved_usage)
+
+    @patch.object(gemini_client, "is_available", return_value=True)
+    @patch.object(gemini_client, "call_react_turn")
+    @patch("app.agent.react_agent.mcp_server.call_tool")
+    def test_04_strip_unsourced_dosage_accepts_resolved_plant_dosage(
+        self, mock_tool, mock_react, _mock_avail
+    ):
+        """
+        Khi sản phẩm có liều bao bì rỗng nhưng có resolved_usage.scope='PLANT' (40g/25L),
+        post-filter strip_unsourced_dosage KHÔNG được xóa câu liều 40g/25L trong câu trả lời của Lavi.
+        """
+        mock_tool.return_value = MCPCallResponse(
+            tool="query_pesticide_store",
+            result={
+                "total": 1,
+                "disease_code": "Tomato___Late_blight",
+                "is_fallback": False,
+                "items": [
+                    {
+                        "id": 3,
+                        "name": "Trichoderma Bacillus",
+                        "active_ingredient": "Trichoderma spp.",
+                        "medicine_type": "Sinh học",
+                        "price": 85000,
+                        "unit": "Gói",
+                        "dosage_instruction": "",
+                        "phi_days": 0,
+                        "is_allowed": True,
+                        "availability": "IN_STOCK",
+                        "resolved_usage": {
+                            "scope": "PLANT",
+                            "plant_name": "Cà chua",
+                            "dosage_instruction": "Pha 40g cho bình 25L, tưới gốc cho cây cà chua.",
+                            "dose_text": "40g / bình 25L",
+                            "method": "Tưới gốc",
+                            "is_verified": True,
+                        },
+                    }
+                ],
+            },
+        )
+        mock_react.side_effect = [
+            MockGenAIResponse(
+                [
+                    MockPart(
+                        text="Kiểm tra kho thuốc sinh học cho cà chua",
+                        function_call=MockFunctionCall(
+                            "query_pesticide_store", {"disease_code": "Tomato___Late_blight"}
+                        ),
+                    )
+                ]
+            ),
+            MockGenAIResponse(
+                [
+                    MockPart(
+                        text="Bạn có thể dùng Trichoderma Bacillus (đơn vị: Gói, PHI = 0 ngày). "
+                        "Liều dùng cho cây cà chua: pha 40g cho bình 25L để tưới gốc."
+                    )
+                ]
+            ),
+        ]
+
+        res = react_agent.run(
+            message="Cà chua bị mốc sương, 2 ngày nữa thu hoạch, dùng chế phẩm gì?",
+            disease_code="Tomato___Late_blight",
+            harvest_days_left=2,
+        )
+        self.assertIn("40g", res.final_answer)
+        self.assertIn("25L", res.final_answer)
+        self.assertIn("Gói", res.final_answer)
+
+    def test_05_prompt_registry_includes_v1_1_crop_dosage_rules(self):
+        reg = PromptRegistry()
+        v11 = reg.get("v1.1")
+        self.assertIsNotNone(v11)
+        self.assertIn("resolved_usage", v11.content)
+        self.assertIn("DISEASE", v11.content)
+        self.assertIn("PLANT", v11.content)
+        self.assertIn("unit", v11.content)
+        # v1.0 vẫn nguyên vẹn để rollback
+        self.assertIsNotNone(reg.get("v1.0"))
+
+
+if __name__ == "__main__":
+    unittest.main()

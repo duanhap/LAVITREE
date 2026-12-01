@@ -242,6 +242,28 @@ class MCPServer:
             handler=tools.verify_phi_safety
         )
 
+        # Tool 5: lookup_farmer_history (TASK-14 Episodic & Profile LTM — Read-Only, no user_id arg)
+        self.register_tool(
+            name="lookup_farmer_history",
+            description=(
+                "Tra cứu lịch sử các lần chẩn đoán ảnh lá gần nhất và hồ sơ vườn (địa phương mặc định, cây trồng chính, "
+                "VietGAP/hữu cơ) của CHÍNH người dùng đang đăng nhập để theo dõi tiến trình hồi phục cây trồng. "
+                "Không cần truyền user_id vì hệ thống tự gắn từ phiên đăng nhập."
+            ),
+            properties={
+                "limit": ToolParameterProperty(
+                    type="integer",
+                    description="Số ca chẩn đoán gần nhất cần xem (từ 1 đến 10, mặc định 5)."
+                ),
+                "include_profile": ToolParameterProperty(
+                    type="boolean",
+                    description="Có lấy kèm hồ sơ vườn dài hạn của nông dân hay không (mặc định True)."
+                )
+            },
+            required=[],
+            handler=tools.lookup_farmer_history
+        )
+
 
 # Singleton instance của MCP Server
 mcp_server = MCPServer()

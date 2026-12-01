@@ -8,7 +8,7 @@ from typing import Any, AsyncGenerator, Dict, Generator, List, Optional, Tuple
 from dataclasses import dataclass, field
 
 from app.observability.prompt_registry import prompt_registry
-from app.agent.memory import stm_memory
+from app.agent.memory import extract_user_id_from_owner, stm_memory
 from app.agent.guardrails import (
     DRAFT_RECOMMENDATION_TAG,
     HARVEST_BEFORE_PHI_VIOLATION,
@@ -24,6 +24,7 @@ from app.agent.trace_logger import trace_logger, clean_payload_for_client
 from app.agent.product_cards import build_suggested_products
 from app.mcp.server import mcp_server
 from app.mcp.schema import MCPCallResponse
+from app.mcp.tools import reset_authenticated_user_id, set_authenticated_user_id
 
 logger = logging.getLogger("agent.react")
 
@@ -248,20 +249,30 @@ class ReActAgent:
         trace_id = f"tr-{uuid.uuid4().hex[:12]}"
         yield ("trace_start", {"trace_id": trace_id, "conversation_id": conv_id, "status": "thinking"})
 
+        auth_user_id = extract_user_id_from_owner(owner_id)
+        session_ctx = stm_memory.get_session_context(conv_id, owner_id=owner_id)
+
         # Nguyên tắc bảo thủ: Nếu trong tin nhắn có số ngày thu hoạch nhỏ hơn ô nhập, ưu tiên số nhỏ hơn.
-        # Không rõ ngày thu hoạch thì giữ None: các chốt chặn coi như thu hoạch ngay và ghi đúng là "chưa rõ".
+        # Nếu lượt này không nhập lại ngày thu hoạch, kế thừa từ bộ nhớ phiên (kể cả sau Context Compaction).
         text_harvest_days = extract_harvest_days_from_text(message)
         effective_harvest_days = harvest_days_left
+        if effective_harvest_days is None and text_harvest_days is None:
+            effective_harvest_days = session_ctx.get("harvest_days_left")
         if text_harvest_days is not None:
             if effective_harvest_days is None or text_harvest_days < effective_harvest_days:
                 logger.info(f"[ReActAgent] Detected shorter harvest window in text ({text_harvest_days}d vs {effective_harvest_days}d). Using conservative window.")
                 effective_harvest_days = text_harvest_days
 
+        effective_location = location or session_ctx.get("location")
+        effective_disease = disease_code or session_ctx.get("disease_code")
+
         active_prompt = prompt_registry.get_active()
         context = dict(
-            message=message, conv_id=conv_id, trace_id=trace_id, disease_code=disease_code,
-            location=location, harvest_days=effective_harvest_days, owner_id=owner_id, start_time=start_time,
+            message=message, conv_id=conv_id, trace_id=trace_id, disease_code=effective_disease,
+            location=effective_location, harvest_days=effective_harvest_days, owner_id=owner_id, start_time=start_time,
+            auth_user_id=auth_user_id,
             image_context=image_context,
+            session_ctx=session_ctx,
             prompt_version=active_prompt.version,
             system_prompt=active_prompt.content,
             model_name=gemini_client.model_name,
@@ -302,7 +313,21 @@ class ReActAgent:
             harvest_days_left=context["harvest_days"],
             user_query=context["message"]
         )
-        stm_memory.add_turn(context["conv_id"], context["message"], offline_result["final_answer"], owner_id=context["owner_id"])
+        stm_memory.record_turn(
+            context["conv_id"],
+            context["message"],
+            offline_result["final_answer"],
+            owner_id=context["owner_id"],
+            disease_code=context["disease_code"],
+            location=context["location"],
+            harvest_days_left=context["harvest_days"],
+            assistant_metadata={
+                "trace_id": context["trace_id"],
+                "citations": offline_result.get("citations", []),
+                "guardrail_triggered": offline_result.get("guardrail_triggered"),
+                "is_offline_fallback": True,
+            },
+        )
         elapsed_ms = (time.perf_counter() - context["start_time"]) * 1000.0
         final_steps = steps + [
             AgentStep(
@@ -355,13 +380,19 @@ class ReActAgent:
         total_tokens: Optional[int] = None
 
         # 2. CHUẨN BỊ NGỮ CẢNH HỘI THOẠI & PROMPT
-        history = stm_memory.get_history(conv_id)
+        session_ctx = context.get("session_ctx") or stm_memory.get_session_context(conv_id, owner_id=context.get("owner_id"))
+        history = session_ctx.get("history") or []
+        memory_summary = session_ctx.get("summary")
         tools_decl = mcp_server.to_gemini_declarations()
 
         context_lines = [
             f"BỐI CẢNH CA BỆNH:",
             f"- Câu hỏi của Nông dân: '{message}'",
         ]
+        if memory_summary:
+            context_lines.append("")
+            context_lines.append(memory_summary)
+            context_lines.append("")
         if disease_code:
             context_lines.append(f"- Mã bệnh chẩn đoán: {disease_code}")
         if location:
@@ -523,7 +554,12 @@ class ReActAgent:
                             },
                         )
                     else:
-                        tool_resp = mcp_server.call_tool(fn_name, fn_args)
+                        # Gắn ContextVar user_id đồng bộ ngay quanh call_tool (không bắc qua yield/asyncio.to_thread)
+                        user_ctx_token = set_authenticated_user_id(context.get("auth_user_id"))
+                        try:
+                            tool_resp = mcp_server.call_tool(fn_name, fn_args)
+                        finally:
+                            reset_authenticated_user_id(user_ctx_token)
                     tool_duration = (time.perf_counter() - tool_start) * 1000.0
 
                     # KIỂM SOÁT SỰ CỐ CORE API / MCP UPSTREAM
@@ -663,11 +699,18 @@ class ReActAgent:
             user_query=message
         )
 
-        # Liều lượng phải có trong tài liệu đã tra, kho thuốc đã lọc hoặc câu trả lời đã qua kiểm ở lượt trước
+        # Liều lượng phải có trong tài liệu đã tra, kho thuốc đã lọc (gồm resolved_usage theo cây/bệnh) hoặc lượt trước
         evidence_texts = [str(citation.get("full_text", "")) for citation in collected_citations.values()]
-        evidence_texts += [
-            f"{med.get('dosage_instruction', '')} {med.get('active_ingredient', '')}" for med in allowed_medicines
-        ]
+        for med in allowed_medicines:
+            parts = [str(med.get("dosage_instruction", "")), str(med.get("active_ingredient", ""))]
+            resolved = med.get("resolved_usage")
+            if isinstance(resolved, dict):
+                parts.extend([
+                    str(resolved.get("dosage_instruction") or ""),
+                    str(resolved.get("dose_text") or ""),
+                    str(resolved.get("method") or ""),
+                ])
+            evidence_texts.append(" ".join(p for p in parts if p))
         evidence_texts += [turn["content"] for turn in history if turn["role"] == "assistant"]
         final_answer_text = strip_unsourced_dosage(final_answer_text, evidence_texts)
 
@@ -684,8 +727,29 @@ class ReActAgent:
             guardrail_blocked=is_guardrail_blocked
         )
 
-        # Lưu lượt hội thoại mới vào bộ nhớ ngắn hạn STM
-        stm_memory.add_turn(conv_id, message, final_answer_text, owner_id=context["owner_id"])
+        # Lưu lượt hội thoại mới vào bộ nhớ STM + Persistent PostgreSQL (và tự động nén nếu dài)
+        guardrail_code = HARVEST_BEFORE_PHI_VIOLATION if PHI_WARNING_TITLE in final_answer_text else None
+        client_citations = [
+            {key: value for key, value in citation.items() if key != "full_text"}
+            for citation in collected_citations.values()
+        ]
+        stm_memory.record_turn(
+            conv_id,
+            message,
+            final_answer_text,
+            owner_id=context["owner_id"],
+            disease_code=disease_code or image_disease_code,
+            location=location,
+            harvest_days_left=effective_harvest_days,
+            assistant_metadata={
+                "trace_id": context["trace_id"],
+                "citations": client_citations,
+                "reference_images": collected_reference_images,
+                "suggested_products": suggested_products,
+                "guardrail_triggered": guardrail_code,
+                "is_offline_fallback": False,
+            },
+        )
 
         # Ghi nhận thành công sau cả lượt: Gemini sống nhưng Core sập vẫn phải làm Circuit Breaker mở
         circuit_breaker.record_success()

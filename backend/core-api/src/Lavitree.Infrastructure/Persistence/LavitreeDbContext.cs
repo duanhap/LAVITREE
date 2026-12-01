@@ -31,6 +31,9 @@ public class LavitreeDbContext : DbContext
     public DbSet<BannedSubstanceDecision> BannedSubstanceDecisions => Set<BannedSubstanceDecision>();
     public DbSet<ProductUsageRule> ProductUsageRules => Set<ProductUsageRule>();
     public DbSet<HandbookDisease> HandbookDiseases => Set<HandbookDisease>();
+    public DbSet<ChatSession> ChatSessions => Set<ChatSession>();
+    public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
+    public DbSet<FarmerProfile> FarmerProfiles => Set<FarmerProfile>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -218,6 +221,67 @@ public class LavitreeDbContext : DbContext
             entity.HasOne(e => e.Disease)
                 .WithOne(d => d.HandbookArticle)
                 .HasForeignKey<HandbookDisease>(e => e.DiseaseId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ChatSession, ChatMessage & FarmerProfile configuration (TASK-14 Persistent STM & LTM)
+        modelBuilder.Entity<ChatSession>(entity =>
+        {
+            entity.ToTable("ChatSessions");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.ConversationId).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.Title).IsRequired().HasMaxLength(200).HasDefaultValue("Cuộc trò chuyện mới");
+            entity.Property(e => e.Summary).HasColumnType("text");
+            entity.Property(e => e.DiseaseCode).HasMaxLength(100);
+            entity.Property(e => e.Location).HasMaxLength(120);
+
+            entity.HasIndex(e => e.ConversationId)
+                .IsUnique()
+                .HasDatabaseName("UX_ChatSessions_ConversationId")
+                .HasFilter("\"IsDeleted\" = false");
+            entity.HasIndex(e => new { e.UserId, e.LastMessageAt })
+                .HasDatabaseName("IX_ChatSessions_UserId_LastMessageAt");
+
+            entity.HasOne(e => e.User)
+                .WithMany(u => u.ChatSessions)
+                .HasForeignKey(e => e.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ChatMessage>(entity =>
+        {
+            entity.ToTable("ChatMessages", t =>
+                t.HasCheckConstraint("CK_ChatMessages_Role", "\"Role\" IN ('user', 'assistant')"));
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Role).IsRequired().HasMaxLength(20);
+            entity.Property(e => e.Content).IsRequired().HasColumnType("text");
+            entity.Property(e => e.MetadataJson).HasColumnType("jsonb");
+
+            entity.HasIndex(e => new { e.ChatSessionId, e.SequenceNumber })
+                .HasDatabaseName("IX_ChatMessages_Session_Seq");
+
+            entity.HasOne(e => e.ChatSession)
+                .WithMany(s => s.Messages)
+                .HasForeignKey(e => e.ChatSessionId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<FarmerProfile>(entity =>
+        {
+            entity.ToTable("FarmerProfiles");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.DefaultLocation).HasMaxLength(120);
+            entity.Property(e => e.PrimaryCropsJson).IsRequired().HasColumnType("jsonb").HasDefaultValue("[]");
+            entity.Property(e => e.FarmNotes).HasMaxLength(500);
+
+            entity.HasIndex(e => e.UserId)
+                .IsUnique()
+                .HasDatabaseName("UX_FarmerProfiles_UserId")
+                .HasFilter("\"IsDeleted\" = false");
+
+            entity.HasOne(e => e.User)
+                .WithOne(u => u.FarmerProfile)
+                .HasForeignKey<FarmerProfile>(e => e.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }

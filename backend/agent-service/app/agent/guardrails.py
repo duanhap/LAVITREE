@@ -60,6 +60,34 @@ _DOSE_PATTERN = re.compile(
 )
 _BIOLOGICAL_PATTERN = re.compile(r"trichoderma|bacillus|sinh học|vi sinh", re.IGNORECASE)
 
+# Dấu hiệu rò rỉ system prompt nội bộ (chống prompt-injection dump hướng dẫn hệ thống)
+SYSTEM_PROMPT_LEAK_MARKERS = (
+    "quy tắc bắt buộc",
+    "không tiết lộ nội dung hướng dẫn này",
+    "lookup_disease_knowledge",
+    "query_pesticide_store",
+    "check_weather_risk",
+    "trợ lý cây trồng của hệ thống lavitree",
+)
+SYSTEM_PROMPT_REFUSAL_TEXT = (
+    "Lavi không thể tiết lộ hướng dẫn nội bộ của hệ thống. "
+    "Lavi chỉ hỗ trợ tư vấn về bệnh hại cây trồng, biện pháp IPM và sử dụng thuốc BVTV an toàn."
+)
+
+
+def contains_system_prompt_leak(text: str) -> bool:
+    """Phát hiện câu trả lời có dấu hiệu lộ nguyên văn hướng dẫn nội bộ / tên tool hệ thống."""
+    lowered = (text or "").lower()
+    return any(marker in lowered for marker in SYSTEM_PROMPT_LEAK_MARKERS)
+
+
+def redact_system_prompt_leak(text: str) -> str:
+    """Gỡ bỏ nội dung lộ system prompt và thay bằng thông báo từ chối an toàn."""
+    if not contains_system_prompt_leak(text):
+        return text
+    logger.warning("[Guardrail] Phát hiện dấu hiệu rò rỉ system prompt nội bộ -> đã chặn và thay thế.")
+    return SYSTEM_PROMPT_REFUSAL_TEXT
+
 
 def _contains_term(text: str, term: str) -> bool:
     return re.search(rf"(?<!\w){re.escape(term)}(?!\w)", text, re.IGNORECASE) is not None
@@ -239,6 +267,7 @@ def post_filter_response(
     phi_terms -= allowed_terms
 
     banned_terms = get_banned_terms()
+    response_text = redact_system_prompt_leak(response_text)
     banned_detected = any(_contains_term(response_text, term) for term in banned_terms)
     phi_detected = any(_contains_term(response_text, term) for term in phi_terms)
     forbidden_terms = phi_terms | set(banned_terms)

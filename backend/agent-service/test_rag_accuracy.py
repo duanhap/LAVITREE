@@ -27,15 +27,18 @@ if hasattr(sys.stdout, "reconfigure"):
 current_dir = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, current_dir)
 
-# Cấu hình biến môi trường kiểm thử (trước khi import app)
+# Biến môi trường kiểm thử: conftest.py chỉ áp TEST_ENV trong lúc các test của file này chạy
+# rồi khôi phục, để không ghi đè / bị ghi đè bởi file test khác khi chạy chung.
 TEST_DATA_DIR = tempfile.mkdtemp(prefix="lavitree_rag_test_")
 TEST_SECRET = "test_internal_secret_key_32chars_ok"
-os.environ["RAG_DATA_DIR"] = TEST_DATA_DIR
-os.environ["INTERNAL_API_SECRET"] = TEST_SECRET
-os.environ["RAG_ALLOW_CSV_FALLBACK"] = "1"
-os.environ["TRANSFORMERS_OFFLINE"] = "1"
-os.environ["HF_HUB_OFFLINE"] = "1"
-os.environ.pop("AGENT_DB_URL", None)
+TEST_ENV = {
+    "RAG_DATA_DIR": TEST_DATA_DIR,
+    "INTERNAL_API_SECRET": TEST_SECRET,
+    "RAG_ALLOW_CSV_FALLBACK": "1",
+    "TRANSFORMERS_OFFLINE": "1",
+    "HF_HUB_OFFLINE": "1",
+    "AGENT_DB_URL": None,
+}
 
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
@@ -307,7 +310,8 @@ def _label_with_gemini_text(client: TestClient, text):
 def test_08_label_paragraphs():
     print("\n--- 8. LABEL-PARAGRAPHS: VALIDATION, GUARDRAIL, LOI GEMINI ---", flush=True)
     for build in (
-        lambda: ParagraphItem(id="P1", text="A" * 2001),
+        # Hạn mức 5000 ký tự/đoạn theo api-contracts.md mục 4.4 (TASK-15-R44), không còn là 2000
+        lambda: ParagraphItem(id="P1", text="A" * 5001),
         lambda: LabelParagraphsRequest(model_class="m", paragraphs=[ParagraphItem(id=f"P{i}", text="a") for i in range(201)]),
     ):
         try:
@@ -315,7 +319,8 @@ def test_08_label_paragraphs():
             assert False, "Input quá tải phải bị chặn"
         except ValidationError:
             pass
-    _ok("Chặn đoạn > 2000 ký tự và > 200 đoạn")
+    ParagraphItem(id="P1", text="A" * 5000)  # đúng hạn mức vẫn hợp lệ
+    _ok("Chặn đoạn > 5000 ký tự và > 200 đoạn")
 
     client = TestClient(app, raise_server_exceptions=False)
     injected = json.dumps([
@@ -492,7 +497,12 @@ def test_11_bm25_restored_from_disk_without_pickle():
 
 if __name__ == "__main__":
     print("BO KIEM THU TASK-06 HYBRID RAG", flush=True)
+    import pytest
+    from conftest import apply_module_test_env
+
     tests = [value for name, value in sorted(globals().items()) if name.startswith("test_")]
-    for test in tests:
-        test()
+    with pytest.MonkeyPatch.context() as _mp:
+        apply_module_test_env(sys.modules[__name__], _mp)
+        for test in tests:
+            test()
     print(f"\nKET LUAN: {len(tests)}/{len(tests)} BO TEST PASS", flush=True)

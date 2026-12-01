@@ -167,3 +167,114 @@ class CoreApiClient:
         except Exception as e:
             logger.warning(f"Could not fetch symptom images for {model_class}: {e}")
         return []
+
+    # =========================================================================
+    # TASK-14: Persistent STM (ChatSessions) & Farmer LTM (Diagnosis / Profile)
+    # =========================================================================
+
+    def _internal_headers(self) -> Dict[str, str]:
+        secret = os.environ.get("INTERNAL_API_SECRET")
+        return {"X-Internal-Key": secret} if secret else {}
+
+    def fetch_chat_session(
+        self,
+        conversation_id: str,
+        user_id: Optional[str] = None,
+        recent_messages: int = 20,
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Đọc phiên chat bền vững từ Core API (/api/v1/internal/chat/sessions/{conversationId}).
+        - 404: trả None (phiên mới chưa lưu).
+        - 403: ném PermissionError (chống IDOR khi phiên thuộc user khác).
+        - Lỗi mạng / 5xx: ném ConnectionError để caller fallback sang RAM.
+        """
+        url = f"{self.base_url}/api/v1/internal/chat/sessions/{conversation_id}"
+        params: Dict[str, Any] = {"recentMessages": recent_messages}
+        if user_id:
+            params["userId"] = user_id
+        try:
+            resp = _shared_client.get(
+                url,
+                params=params,
+                headers=self._internal_headers(),
+                timeout=min(self.timeout, 1.5),
+            )
+        except httpx.RequestError as e:
+            raise ConnectionError(f"Core API unreachable at chat session lookup: {type(e).__name__}") from e
+
+        if resp.status_code == 404:
+            return None
+        if resp.status_code == 403:
+            raise PermissionError("Conversation belongs to another user.")
+        if resp.status_code != 200:
+            raise ConnectionError(f"Core API chat session lookup failed with HTTP {resp.status_code}")
+
+        try:
+            data = resp.json()
+        except ValueError as e:
+            raise ConnectionError("Core API chat session returned invalid JSON") from e
+        return data if isinstance(data, dict) else None
+
+    def append_chat_turn(
+        self,
+        conversation_id: str,
+        user_id: str,
+        user_message: str,
+        agent_response: str,
+        title: Optional[str] = None,
+        summary: Optional[str] = None,
+        disease_code: Optional[str] = None,
+        location: Optional[str] = None,
+        harvest_days_left: Optional[int] = None,
+        assistant_metadata: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """Ghi nhận 1 lượt hội thoại (+ bản tóm tắt nén nếu có) vào Core API PostgreSQL."""
+        url = f"{self.base_url}/api/v1/internal/chat/sessions/{conversation_id}/turns"
+        payload: Dict[str, Any] = {
+            "user_id": user_id,
+            "user_message": user_message,
+            "agent_response": agent_response,
+            "title": title,
+            "summary": summary,
+            "disease_code": disease_code,
+            "location": location,
+            "harvest_days_left": harvest_days_left,
+            "assistant_metadata": assistant_metadata,
+        }
+        try:
+            resp = _shared_client.post(
+                url,
+                json=payload,
+                headers=self._internal_headers(),
+                timeout=min(self.timeout, 1.5),
+            )
+        except httpx.RequestError as e:
+            raise ConnectionError(f"Core API unreachable when persisting chat turn: {type(e).__name__}") from e
+
+        if resp.status_code == 403:
+            raise PermissionError("Cannot append turn to another user's conversation.")
+        if resp.status_code != 200:
+            raise ConnectionError(f"Core API persist chat turn failed with HTTP {resp.status_code}")
+
+        try:
+            return resp.json()
+        except ValueError as e:
+            raise ConnectionError("Core API persist chat turn returned invalid JSON") from e
+
+    def fetch_farmer_diagnosis_history(self, user_id: str, limit: int = 5) -> List[Dict[str, Any]]:
+        """Đọc tối đa 10 ca chẩn đoán ảnh gần nhất của chính user_id từ Core API."""
+        data = self._get_json(
+            f"/api/v1/internal/farmers/{user_id}/diagnosis-history",
+            {"limit": max(1, min(10, int(limit)))},
+        )
+        records = data.get("records")
+        if not isinstance(records, list):
+            raise ConnectionError("Core API farmer diagnosis history missing records list")
+        return records
+
+    def fetch_farmer_profile(self, user_id: str) -> Optional[Dict[str, Any]]:
+        """Đọc hồ sơ vườn (FarmerProfile) của chính user_id từ Core API."""
+        data = self._get_json(f"/api/v1/internal/farmers/{user_id}/profile", {})
+        if not data.get("exists", False):
+            return None
+        return data
