@@ -56,7 +56,8 @@ def lookup_disease_knowledge(
             full_text=c.text,  # Toàn văn bằng chứng khoa học cho LLM suy luận, bảo toàn liều lượng pha
             unit_type=c.unit_type,
             is_verbatim=c.is_verbatim,
-            rrf_score=c.rrf_score
+            rrf_score=c.rrf_score,
+            rerank_score=c.rerank_score
         )
         for c in rag_result.top_chunks
     ]

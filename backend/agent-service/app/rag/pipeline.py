@@ -19,8 +19,18 @@ from app.rag.schema import (
     SegmentArticleResponse
 )
 from app.rag.bm25_retriever import BM25Retriever
+from app.rag.config import (
+    is_diversity_enabled,
+    is_enrichment_enabled,
+    is_intent_boost_enabled,
+    is_reranker_enabled,
+    max_chunks_per_source,
+    retrieval_candidate_k,
+)
+from app.rag.hybrid_fusion import HybridFusionRRF, apply_source_diversity
+from app.rag.intent_router import classify_query_intent
+from app.rag.reranker import CrossEncoderReranker
 from app.rag.vector_retriever import VectorRetriever, rag_data_dir
-from app.rag.hybrid_fusion import HybridFusionRRF
 
 logger = logging.getLogger("rag.pipeline")
 
@@ -66,15 +76,6 @@ ALL_38_MODEL_CLASSES = {
     "Soybean___healthy",
     "Orange___healthy",
     "Squash___healthy"
-}
-
-# Bản đồ tên tiếng Việt của 5 bệnh demo hạt nhân
-DISEASE_NAME_MAP = {
-    "Tomato___Late_blight": "Bệnh Mốc sương cà chua",
-    "Tomato___Early_blight": "Bệnh Đốm vòng cà chua",
-    "Tomato___Target_Spot": "Bệnh Đốm mục tiêu cà chua",
-    "Pepper,_bell___Bacterial_spot": "Bệnh Đốm vi khuẩn trên ớt",
-    "Corn_(maize)___Common_rust_" : "Bệnh Gỉ sắt ngô"
 }
 
 VALID_UNIT_TYPES = {"SYMPTOMS", "CAUSE_CONDITIONS", "PREVENTION", "TREATMENT", "SUMMARY"}
@@ -205,14 +206,39 @@ def _filter_metadata(
 
 class HybridRagPipeline:
     """
-    Facade API cấp cao cho toàn bộ hệ thống Hybrid RAG.
-    Cung cấp giao diện duy nhất cho FastMCP Tool và Webhooks nội bộ.
+    Facade API cấp cao cho hệ thống Production RAG 4 tầng (TASK-33):
+    1. Contextual Prepend Enrichment (giữ nguyên văn evidence_text Điều 25 Luật SHTT)
+    2. Query Intent Router + Hybrid BM25/Dense Vector RRF
+    3. Cross-Encoder Reranking + Score Threshold
+    4. Two-Pass Source Diversity & Structured Diagnostics
     """
-    def __init__(self):
+    def __init__(self, reranker: Optional[CrossEncoderReranker] = None):
         self.bm25_records_file = os.path.join(rag_data_dir(), "bm25_records.json")
         self.vector_retriever = VectorRetriever()
         self.bm25_retriever: Optional[BM25Retriever] = None
+        self.reranker: CrossEncoderReranker = reranker or CrossEncoderReranker()
+        self._disease_name_map: Dict[str, str] = {}
         self._load_cached_bm25()
+
+    @staticmethod
+    def _build_disease_name_map(records: List[KnowledgeRecord]) -> Dict[str, str]:
+        mapping: Dict[str, str] = {}
+        for rec in records:
+            code = (rec.model_class or "").strip()
+            name = (rec.disease_name or "").strip()
+            if code and name and code not in mapping:
+                mapping[code] = name
+        return mapping
+
+    def _resolve_disease_name(self, disease_code: Optional[str], chunks: Optional[List[Any]] = None) -> str:
+        if disease_code and disease_code in self._disease_name_map:
+            return self._disease_name_map[disease_code]
+        if chunks:
+            for chunk in chunks:
+                name = (getattr(chunk, "disease_name", "") or "").strip()
+                if name:
+                    return name
+        return disease_code or ""
 
     def _load_cached_bm25(self):
         """Dựng lại BM25 từ bản ghi đã lưu. Dùng JSON thay pickle để file trên volume không thể chạy code."""
@@ -224,7 +250,10 @@ class HybridRagPipeline:
             bm25 = BM25Retriever()
             bm25.fit(records)
             self.bm25_retriever = bm25
-            logger.info(f"Loaded BM25 index from disk ({len(records)} records).")
+            self._disease_name_map = self._build_disease_name_map(records)
+            logger.info(
+                f"Loaded BM25 index from disk ({len(records)} records, enrichment={bm25.enrichment_enabled})."
+            )
         except Exception as e:
             logger.warning(f"Could not load BM25 records, waiting for next reindex: {e}")
 
@@ -237,8 +266,9 @@ class HybridRagPipeline:
         if not records:
             logger.warning("Reindex with 0 approved records: the knowledge index will be empty.")
 
+        enrichment_on = is_enrichment_enabled()
         new_bm25 = BM25Retriever()
-        new_bm25.fit(records)
+        new_bm25.fit(records, enriched=enrichment_on)
 
         os.makedirs(os.path.dirname(self.bm25_records_file), exist_ok=True)
         tmp_file = f"{self.bm25_records_file}.tmp"
@@ -249,8 +279,12 @@ class HybridRagPipeline:
 
         os.replace(tmp_file, self.bm25_records_file)
         self.bm25_retriever = new_bm25
+        self._disease_name_map = self._build_disease_name_map(records)
 
-        logger.info(f"Successfully reindexed {indexed_count} documents for both Vector and BM25.")
+        logger.info(
+            f"Successfully reindexed {indexed_count} documents for both Vector and BM25 "
+            f"(RAG_ENRICHMENT_ENABLED={enrichment_on})."
+        )
         return indexed_count
 
     def lookup_disease_knowledge(
@@ -260,39 +294,111 @@ class HybridRagPipeline:
         top_k: int = 4
     ) -> RetrievalResult:
         """
-        Tra cứu tri thức theo mã bệnh và ngữ cảnh câu hỏi, hợp nhất BM25 + ChromaDB qua RRF (k=60).
+        Tra cứu tri thức qua Production RAG 4 tầng (TASK-33).
         Có disease_code mà chưa có bài duyệt thì trả rỗng, không lấy bài của bệnh khác để trích dẫn.
         """
-        disease_name = DISEASE_NAME_MAP.get(disease_code, disease_code or "")
+        disease_name = self._resolve_disease_name(disease_code)
         search_query = query if query and query.strip() else disease_name
         if not search_query:
             return RetrievalResult(disease_code=disease_code or "", disease_name=disease_name)
+
+        enrichment_on = is_enrichment_enabled()
+        intent_boost_on = is_intent_boost_enabled()
+        reranker_on = is_reranker_enabled()
+        diversity_on = is_diversity_enabled()
+
+        intent = classify_query_intent(search_query)
+        candidate_k = max(top_k * 3, retrieval_candidate_k()) if (reranker_on or diversity_on) else (top_k * 2)
 
         bm25_res = []
         if self.bm25_retriever:
             bm25_res = self.bm25_retriever.search(
                 query=search_query,
                 disease_code=disease_code,
-                top_k=top_k * 2
+                top_k=candidate_k
             )
 
         vector_res = self.vector_retriever.search(
             query=search_query,
             disease_code=disease_code,
-            top_k=top_k * 2
+            top_k=candidate_k
         )
 
-        top_chunks = HybridFusionRRF.fuse(
+        fused_chunks = HybridFusionRRF.fuse(
             bm25_results=bm25_res,
             vector_results=vector_res,
             query=search_query,
-            top_k=top_k
+            top_k=candidate_k,
+            intent=intent,
+            apply_intent_boost=intent_boost_on,
+            apply_diversity=False,
         )
+
+        rerank_meta: Dict[str, Any] = {
+            "reranker_status": "disabled",
+            "reranker_model": self.reranker.model_name,
+            "reranker_latency_ms": 0.0,
+            "filtered_below_threshold": 0,
+            "low_confidence_retrieval": False,
+        }
+        ranked_chunks = fused_chunks
+        if reranker_on and fused_chunks:
+            ranked_chunks, rerank_meta = self.reranker.rerank(
+                query=search_query,
+                chunks=fused_chunks,
+                disease_code=disease_code,
+                enriched=enrichment_on,
+            )
+
+        diversity_deduped = 0
+        if diversity_on and ranked_chunks:
+            final_chunks, diversity_deduped = apply_source_diversity(
+                ranked_chunks,
+                top_k=top_k,
+                max_per_source=max_chunks_per_source(),
+            )
+        else:
+            final_chunks = ranked_chunks[:top_k]
+
+        resolved_name = self._resolve_disease_name(disease_code, final_chunks)
+        diagnostics: Dict[str, Any] = {
+            "flags": {
+                "enrichment_enabled": enrichment_on,
+                "intent_boost_enabled": intent_boost_on,
+                "reranker_enabled": reranker_on,
+                "diversity_enabled": diversity_on,
+            },
+            "detected_intents": list(intent.target_unit_types),
+            "is_chemical_focus": intent.is_chemical_focus,
+            "bm25_candidates": len(bm25_res),
+            "vector_candidates": len(vector_res),
+            "fused_candidates": len(fused_chunks),
+            "reranker_enabled": reranker_on,
+            "reranker_status": rerank_meta.get("reranker_status"),
+            "reranker_model": rerank_meta.get("reranker_model"),
+            "reranker_latency_ms": rerank_meta.get("reranker_latency_ms", 0.0),
+            "filtered_below_threshold": rerank_meta.get("filtered_below_threshold", 0),
+            "diversity_deduped": diversity_deduped,
+            "final_chunks": [
+                {
+                    "source_id": c.source_id,
+                    "unit_type": c.unit_type,
+                    "bm25_rank": c.bm25_rank,
+                    "vector_rank": c.vector_rank,
+                    "rrf_score": c.rrf_score,
+                    "rerank_score": c.rerank_score,
+                    "source_url": c.source_url,
+                }
+                for c in final_chunks
+            ],
+        }
 
         return RetrievalResult(
             disease_code=disease_code or "",
-            disease_name=disease_name,
-            top_chunks=top_chunks
+            disease_name=resolved_name,
+            top_chunks=final_chunks,
+            low_confidence_retrieval=bool(rerank_meta.get("low_confidence_retrieval", False)),
+            diagnostics=diagnostics,
         )
 
     def label_paragraphs(

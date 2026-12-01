@@ -225,9 +225,9 @@
   - Trạng thái: `[ ] PENDING`
   - Đầu ra: `GET /api/v1/medicines/search?diseaseCode=` trả thêm `resolved_usage` (liều đã phân giải qua `UsageRuleResolver`: `DISEASE` → `PLANT` → `PACKAGE` → `NONE`), giữ nguyên các trường cũ; agent `PesticideItem` nhận `unit` + `resolved_usage` (hiện đang bị Pydantic bỏ rơi) và không còn loại cả danh sách khi bao bì rỗng; cập nhật MCP `query_pesticide_store`, guardrails và prompt Lavi. Chi tiết: `tasks/sprint-03/task-32-agent-crop-dosage-and-unit.md`.
 
-- [ ] **TASK-33: Chuẩn hóa Production RAG Pipeline (Contextual Enrichment, Intent Routing, Source Diversity & Reranking)** *(P0 - Chặng 2, kế thừa DAY18)*
+- [/] **TASK-33: Chuẩn hóa Production RAG Pipeline (Contextual Enrichment, Intent Routing, Source Diversity & Reranking)** *(P0 - Chặng 2, kế thừa DAY18)*
   - Trách nhiệm: **Trưởng nhóm**
-  - Trạng thái: `[ ] PENDING`
+  - Trạng thái: `[/] IN PROGRESS` *(Code xong trên nhánh `feat/task-33-production-rag-pipeline`, toàn bộ 83/83 test `agent-service` PASS gồm `test_rag_accuracy.py` 11/11 với `BAAI/bge-m3` thật; còn đo RAM/latency thật cho Cross-Encoder trên EC2 & chờ xác nhận commit)*
   - Đầu ra: Nâng cấp `backend/agent-service/app/rag/` thành pipeline 4 tầng: Contextual Prepend lúc đánh index (giữ nguyên văn citation Điều 25), đồng bộ tên cây/bệnh đủ 40 lớp, Intent Router boost đúng `unit_type`, Cross-Encoder Reranker + ngưỡng cắt rác cấu hình theo ngân sách RAM EC2, lọc đa dạng nguồn (`max_chunks_per_url`), xuất `rag_diagnostics` lên `/admin/observability`. Chi tiết: `tasks/sprint-03/task-33-production-rag-pipeline.md`.
 
 - [ ] **TASK-34: Hệ thống Đánh giá Định lượng RAG/Agent (Golden Dataset, RAGAS, LLM-as-a-Judge) & Bộ Kiểm thử Đối kháng (Adversarial Guardrails)** *(P1 - Chặng 3, kế thừa DAY14 & DAY24)*

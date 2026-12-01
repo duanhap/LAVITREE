@@ -2,6 +2,8 @@ import os
 import logging
 from typing import List, Tuple, Optional
 import chromadb
+from app.rag.config import is_enrichment_enabled
+from app.rag.enrichment import build_indexed_text
 from app.rag.schema import KnowledgeRecord
 
 logger = logging.getLogger("rag.vector")
@@ -87,11 +89,13 @@ class VectorRetriever:
         )
         self.index_compatible = self._is_compatible(self.collection)
 
-    def _collection_metadata(self) -> dict:
+    def _collection_metadata(self, enriched: Optional[bool] = None) -> dict:
+        use_enrichment = is_enrichment_enabled() if enriched is None else enriched
         return {
             "hnsw:space": "cosine",
             "model_name": self.embedding_fn.model_name,
-            "dimension": self.embedding_fn.dimension
+            "dimension": self.embedding_fn.dimension,
+            "enrichment_enabled": str(use_enrichment).lower(),
         }
 
     def _is_compatible(self, collection) -> bool:
@@ -153,9 +157,10 @@ class VectorRetriever:
         except Exception:
             pass
 
+        use_enrichment = is_enrichment_enabled()
         target_collection = self.client.create_collection(
             name=target_collection_name,
-            metadata=self._collection_metadata()
+            metadata=self._collection_metadata(enriched=use_enrichment)
         )
 
         try:
@@ -165,8 +170,8 @@ class VectorRetriever:
                 metadatas = []
 
                 for r in records:
-                    # Kỹ thuật Contextual Prepending: Ghép rõ tên loài cây và tên bệnh
-                    doc_text = f"Cây {r.plant_name} - {r.disease_name} ({r.model_class}): {r.evidence_text}"
+                    # Tầng 1: Contextual Prepending (TASK-33) - không làm thay đổi raw_evidence trích dẫn
+                    doc_text = build_indexed_text(r, enriched=use_enrichment)
                     ids.append(r.id)
                     documents.append(doc_text)
                     metadatas.append({

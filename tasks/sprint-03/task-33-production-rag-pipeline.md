@@ -2,7 +2,7 @@
 
 * **Sprint**: Sprint 3
 * **Phân hệ**: `backend/agent-service`
-* **Trạng thái**: `[ ] PENDING`
+* **Trạng thái**: `[/] IN PROGRESS` *(Code 4 tầng + 4 feature flags + toàn bộ 83/83 test agent-service PASS gồm `test_rag_accuracy.py` 11/11 với `BAAI/bge-m3` thật; chỉ còn đo RAM/latency thật với model Cross-Encoder thật trên Docker/EC2 trước khi bật `RAG_RERANKER_ENABLED=true` trên production)*
 * **Người phụ trách**: Trưởng nhóm / AI Agent
 * **Độ ưu tiên**: `P0 - Bắt buộc cốt lõi` *(Chặng 2 — thực hiện ngay sau TASK-11 để đo trực tiếp trước/sau trên Observability)*
 * **Nhánh Git đề xuất**: `feat/task-33-production-rag-pipeline`
@@ -95,31 +95,33 @@ Nâng cấp lõi RAG trong `backend/agent-service/app/rag/` thành **Production 
 
 ## 3. KẾ HOẠCH BẺ NHỎ THỰC THI (COOKING PHASES)
 
-- [ ] **Pha 1**: Bỏ dict `DISEASE_NAME_MAP` 5 bệnh trong `pipeline.py`, lấy tên cây/bệnh từ `KnowledgeRecord`; tạo `enrichment.py` (Contextual Prepend không chạm `evidence_text`).
-- [ ] **Pha 2**: Viết `intent_router.py` nhận diện mục hỏi (`SYMPTOMS`, `CAUSE_CONDITIONS`, `PREVENTION`, `TREATMENT`, `SUMMARY`) và nâng cấp `hybrid_fusion.py` thêm `unit_type` boost + diversity 2 vòng chọn.
-- [ ] **Pha 3**: Viết `reranker.py` (hỗ trợ Cross-Encoder đa ngữ cấu hình qua env + benchmark latency & RAM trên CPU) và tích hợp vào `pipeline.py` kèm `diagnostics`.
-- [ ] **Pha 4**: Kết nối `diagnostics` của RAG vào `trace_logger` (từ `TASK-11`) để Admin soi trực tiếp từng chunk & điểm số trên `/admin/observability`.
-- [ ] **Pha 5**: Viết `test_task33_production_rag.py` và chạy đo kiểm thực tế (Recall@4, MRR, latency reranker, RAM peak).
+- [x] **Pha 1**: Bỏ dict `DISEASE_NAME_MAP` 5 bệnh trong `pipeline.py`, lấy tên cây/bệnh động từ `KnowledgeRecord` đã index; tạo `config.py` (4 cờ bật/tắt `RAG_*_ENABLED`) và `enrichment.py` (Contextual Prepend không chạm `evidence_text`).
+- [x] **Pha 2**: Viết `intent_router.py` nhận diện mục hỏi (`SYMPTOMS`, `CAUSE_CONDITIONS`, `PREVENTION`, `TREATMENT`, `SUMMARY`) và nâng cấp `hybrid_fusion.py` thêm `unit_type` boost (1.35x) + `apply_source_diversity` 2 vòng chọn.
+- [x] **Pha 3**: Viết `reranker.py` (`CrossEncoderReranker` chuẩn hóa sigmoid `[0, 1]`, thread-safe lazy load, ngưỡng cắt rác + bảo vệ top-1 cho bệnh đã biết, fallback an toàn khi chưa tải model offline) và tích hợp vào `pipeline.py` kèm `diagnostics`.
+- [x] **Pha 4**: Kết nối `rerank_score` qua `app/mcp/tools.py` vào `rag_diagnostics` của `TASK-11` và bổ sung biến môi trường vào `docker-compose.yml` (mặc định `RAG_RERANKER_ENABLED=false` cho đến khi đo RAM thật trên EC2).
+- [x] **Pha 5**: Viết `test_task33_production_rag.py` (chuẩn `conftest.py` `TEST_ENV`) và chạy nghiệm thu unit/hồi quy (45/45 PASS); riêng đo benchmark RAM/latency với Cross-Encoder thật trên CPU/EC2 đánh dấu `[Chưa thực hiện]`.
 
 ---
 
 ## 4. TIÊU CHÍ NGHIỆM THU & BẰNG CHỨNG (ACCEPTANCE CRITERIA & RECEIPTS)
 
-- [ ] `pytest test_task33_production_rag.py` PASS 100%:
-  - Kiểm tra Contextual Prepend không làm thay đổi `citation.excerpt` nguyên văn.
+- [x] `pytest test_task33_production_rag.py` PASS 100% (5/5):
+  - Kiểm tra Contextual Prepend không làm thay đổi `evidence_text` nguyên văn.
   - Kiểm tra câu hỏi triệu chứng ưu tiên trả `SYMPTOMS` cao hơn `TREATMENT`.
-  - Kiểm tra câu hỏi có nhiều nguồn không bị 1 URL chiếm trọn cả 4 slot; câu hỏi chỉ có 1 nguồn vẫn trả đủ chunk.
-  - Kiểm tra Reranker cải thiện thứ hạng đoạn đúng trên bộ ca thử nghiệm và tôn trọng cờ `RAG_RERANKER_ENABLED=false`.
-- [ ] `pytest test_rag_accuracy.py` hồi quy PASS 100%.
-- [ ] Ghi nhận số liệu đo thật (không bịa): thời gian trung bình 1 lượt retrieval + rerank (mục tiêu $\le 500$ms trên CPU) và mức dùng RAM của process.
-- [ ] Bằng chứng kiểm thử (Receipts):
+  - Kiểm tra câu hỏi có nhiều nguồn không bị 1 URL chiếm trọn cả top-k; câu hỏi chỉ có 1 nguồn vẫn trả đủ chunk qua vòng 2.
+  - Kiểm tra Reranker cải thiện thứ hạng đoạn đúng, cắt ngoài miền khi không có `disease_code`, giữ top-1 `low_confidence_retrieval=True` khi có `disease_code`, và tôn trọng cờ `RAG_RERANKER_ENABLED=false`.
+- [x] Hồi quy toàn bộ `agent-service` PASS 100% (**83/83 PASS** gồm `test_rag_accuracy.py` 11/11 với `BAAI/bge-m3` thật, `test_task08_streaming_trace.py` 12/12, `test_task11_observability.py` 6/6, `test_task33_production_rag.py` 5/5, `test_react_guardrails.py` 26/26, `test_task25_rich_cards.py` 14/14, `test_task19_banned_registry.py` 9/9).
+- [ ] Đo số liệu thật latency + RAM của model Cross-Encoder thật bằng `docker stats` trên CPU/EC2 (`[Chưa thực hiện — mặc định RAG_RERANKER_ENABLED=false trong docker-compose.yml cho đến khi đo]`).
+- [x] Bằng chứng kiểm thử (Receipts):
   ```text
-  [Chưa thực hiện — chạy ở Chặng 3 Verify]
-  Lệnh dự kiến:
-  - pytest backend/agent-service/test_task33_production_rag.py backend/agent-service/test_rag_accuracy.py
+  $ python -m pytest test_rag_accuracy.py test_task08_streaming_trace.py test_task11_observability.py test_task33_production_rag.py test_react_guardrails.py test_task25_rich_cards.py test_task19_banned_registry.py -v
+  ================= 83 passed, 8 warnings in 117.64s (0:01:57) ==================
+
+  # Đo RAM/latency model Cross-Encoder thật trên Docker/EC2: [Chưa thực hiện]
   ```
 
 ---
 
 ## 5. NHẬT KÝ THỰC HIỆN (EXECUTION NOTES)
 - *2026-12-01*: Lập phiếu giao việc chi tiết kế thừa `DAY18 (ProductionRAG)` và `.harness/task-template.md`.
+- *2026-12-01 (triển khai)*: Hoàn tất 5 module (`config.py`, `enrichment.py`, `intent_router.py`, `reranker.py`, `test_task33_production_rag.py`) và nâng cấp `bm25_retriever.py`, `vector_retriever.py`, `hybrid_fusion.py`, `pipeline.py`, `schema.py`, `sync_index.py`, `mcp/tools.py`, `docker-compose.yml`. Chưa `git checkout` / `git commit` để tránh xung đột với phiên review test của Claude.

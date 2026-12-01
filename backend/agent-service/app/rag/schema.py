@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 class KnowledgeRecord(BaseModel):
@@ -28,16 +28,21 @@ class RetrievalChunk(BaseModel):
     unit_type: str = "SUMMARY"
     is_verbatim: bool = False
     rrf_score: float = 0.0
+    rerank_score: Optional[float] = None
+    bm25_rank: Optional[int] = None
+    vector_rank: Optional[int] = None
 
 class RetrievalResult(BaseModel):
     """Kết quả trả về chuẩn của Facade RAG phục vụ FastMCP Tool lookup_disease_knowledge."""
     disease_code: str
     disease_name: str
     top_chunks: List[RetrievalChunk] = Field(default_factory=list)
+    low_confidence_retrieval: bool = False
+    diagnostics: Optional[Dict[str, Any]] = None
 
 class ParagraphItem(BaseModel):
     id: str = Field(..., min_length=1, max_length=50, description="Mã định danh đoạn trích")
-    text: str = Field(..., min_length=1, max_length=10000, description="Nội dung văn bản đoạn trích (tối đa 10000 ký tự)")
+    text: str = Field(..., min_length=1, max_length=5000, description="Nội dung văn bản đoạn trích (tối đa 5000 ký tự, khớp bộ lọc của Core)")
 
 class MentionItem(BaseModel):
     text: str = Field(..., max_length=200, description="Cụm từ nguyên văn xuất hiện trong đoạn")

@@ -45,6 +45,13 @@ def load_records_from_postgres(db_url: str, demo_only: bool = False) -> List[Kno
         if demo_only and model_class not in DEMO_DISEASE_CODES:
             continue
         
+        if not (plant_name and plant_name.strip()) or not (disease_name and disease_name.strip()):
+            logger.warning(
+                "Approved KnowledgeSource %s (%s) missing PlantName or DiseaseName.",
+                r_id,
+                model_class,
+            )
+
         records.append(
             KnowledgeRecord(
                 id=str(r_id),

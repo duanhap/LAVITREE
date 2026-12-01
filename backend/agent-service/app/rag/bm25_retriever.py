@@ -1,6 +1,8 @@
 import re
 import math
 from typing import List, Dict, Tuple, Optional
+from app.rag.config import is_enrichment_enabled
+from app.rag.enrichment import build_indexed_text
 from app.rag.schema import KnowledgeRecord
 
 class SimpleVietnameseTokenizer:
@@ -32,19 +34,22 @@ class BM25Retriever:
         self.avg_doc_len: float = 0.0
         self.doc_freqs: Dict[str, int] = {}
         self.idf: Dict[str, float] = {}
+        self.enrichment_enabled: bool = is_enrichment_enabled()
 
-    def fit(self, records: List[KnowledgeRecord]) -> None:
+    def fit(self, records: List[KnowledgeRecord], enriched: Optional[bool] = None) -> None:
         """Nạp danh sách bản ghi tri thức và xây dựng chỉ mục nghịch đảo BM25."""
         self.records = records
         self.doc_len = []
         self.doc_token_counts = []
         self.doc_freqs = {}
         self.idf = {}
+        use_enrichment = is_enrichment_enabled() if enriched is None else enriched
+        self.enrichment_enabled = use_enrichment
         n_docs = len(records)
 
         for record in records:
-            # Lập chỉ mục trên nội dung tổng hợp gồm: tên cây, tên bệnh, mã bệnh và trích đoạn bằng chứng
-            full_searchable_text = f"{record.plant_name} {record.disease_name} {record.model_class} {record.source_title} {record.evidence_text}"
+            # Lập chỉ mục trên nội dung có ngữ cảnh (Contextual Prepend nếu bật), không sửa evidence_text gốc
+            full_searchable_text = build_indexed_text(record, enriched=use_enrichment)
             tokens = SimpleVietnameseTokenizer.tokenize(full_searchable_text)
             self.doc_len.append(len(tokens))
 
