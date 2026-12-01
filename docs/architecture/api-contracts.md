@@ -1605,7 +1605,7 @@ Trả `{ dry_run, results: [{ common_name, aliases, category, status, message, e
 ---
 
 ### 4.5. `/api/v1/mcp/*` (Danh mục & Thực thi Công cụ MCP Nội bộ)
-*Lớp dispatcher REST + JSON Schema cho 4 công cụ chỉ đọc. Không phải giao thức MCP JSON-RPC.*
+*Lớp dispatcher REST + JSON Schema cho 5 công cụ chỉ đọc (`lookup_disease_knowledge`, `check_weather_risk`, `query_pesticide_store`, `verify_phi_safety`, `lookup_farmer_history`). Không phải giao thức MCP JSON-RPC.*
 - **Network Scope & Headers**: giống Mục 4.3 (chỉ trong mạng Docker, bắt buộc `X-Internal-Key`, sai hoặc thiếu thì `401`).
 - **`GET /api/v1/mcp/tools`**: trả `{"tools": [{"name", "description", "inputSchema"}]}`.
 - **`POST /api/v1/mcp/tools/{tool_name}`**: body `{"arguments": {...}}`, trả `{"tool", "is_error", "result", "error_code", "error_message", "execution_time_ms"}`.
@@ -1615,3 +1615,18 @@ Trả `{ dry_run, results: [{ common_name, aliases, category, status, message, e
   - `503`: Core API lỗi, không kết nối được hoặc trả dữ liệu thiếu/sai. Tool không tự tạo dữ liệu thay thế; ReAct Loop (TASK-07) dựa vào lỗi này để chuyển sang phác đồ ngoại tuyến.
   - `500`: lỗi nội bộ khác.
 - **`query_pesticide_store`** luôn chỉ trả thuốc được cấp phép; không có tham số để lấy thuốc cấm.
+- **`lookup_farmer_history`** *(TASK-14)* chỉ nhận `limit` (1–10) và `include_profile` (bool); **tuyệt đối không nhận `user_id` từ LLM** (Agent tự gắn `user_id` từ JWT `UserContext` qua `ContextVar` để chống IDOR tuyệt đối).
+
+---
+
+### 4.6. Bộ nhớ Hội thoại Bền vững & Hồ sơ Nông dân (TASK-14 — Core API)
+- **Public User Routes (`[Authorize]`, lọc tuyệt đối theo `UserId` từ JWT claims)**:
+  - `GET /api/v1/chat/sessions?limit=30`: Danh sách phiên chat chưa xóa mềm của chính user, sắp xếp `LastMessageAt DESC`.
+  - `GET /api/v1/chat/sessions/{conversationId}`: Chi tiết phiên chat kèm `messages` theo thứ tự `SequenceNumber` (trả `404` nếu không tồn tại hoặc thuộc user khác).
+  - `DELETE /api/v1/chat/sessions/{conversationId}`: Xóa mềm phiên chat của chính user (`404` nếu không thuộc quyền sở hữu).
+  - `GET /api/v1/chat/profile` & `PUT /api/v1/chat/profile`: Đọc / cập nhật `FarmerProfile` (`default_location`, `primary_crops`, `is_vietgap`, `is_organic`, `farm_notes`).
+- **Internal Agent Routes (bắt buộc `X-Internal-Key` so khớp constant-time; chặn `404` tại `nginx.conf` ngoài Internet)**:
+  - `GET /api/v1/internal/chat/sessions/{conversationId}?userId={guid}`: Đọc phiên + bản tóm tắt nén cho `agent-service` (`403` nếu sai chủ sở hữu).
+  - `POST /api/v1/internal/chat/sessions/{conversationId}/turns`: Ghi 1 lượt `user` + `assistant`, cập nhật `summary`, `harvest_days_left`, `assistant_metadata` (`403` nếu ghi vào phiên của user khác).
+  - `GET /api/v1/internal/farmers/{userId}/diagnosis-history?limit=5`: Đọc tối đa 10 `DiagnosisRecords` gần nhất của `userId`.
+  - `GET /api/v1/internal/farmers/{userId}/profile`: Đọc `FarmerProfile` của `userId`.

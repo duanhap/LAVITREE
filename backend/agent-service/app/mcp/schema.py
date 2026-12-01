@@ -190,3 +190,53 @@ class VerifyPhiSafetyOutput(BaseModel):
     risk_level: Literal["SAFE", "CRITICAL_VIOLATION", "NOT_APPLICABLE"]
     message: str
     guardrail_code: Optional[str] = None
+
+
+# ==============================================================================
+# 6. Tool 5: lookup_farmer_history (TASK-14 Episodic & Profile LTM - Read-Only)
+# ==============================================================================
+
+class LookupFarmerHistoryInput(BaseModel):
+    """
+    Chống IDOR tuyệt đối: tuyệt đối KHÔNG khai báo `user_id` trong schema cho LLM.
+    Agent tự lấy `user_id` từ JWT UserContext đã xác thực qua ContextVar.
+    """
+    limit: int = Field(
+        default=5,
+        ge=1,
+        le=10,
+        description="Số ca chẩn đoán ảnh gần nhất cần xem (từ 1 đến 10, mặc định 5)."
+    )
+    include_profile: bool = Field(
+        default=True,
+        description="Có kèm thông tin hồ sơ vườn (địa phương mặc định, cây trồng chính, tiêu chuẩn VietGAP/hữu cơ) hay không."
+    )
+
+
+class FarmerDiagnosisItem(BaseModel):
+    diagnosis_id: str
+    diagnosed_at: str
+    class_code: str
+    disease_name: str
+    plant_name: str
+    confidence: float
+    is_uncertain: bool = False
+    recovery_status: Optional[str] = None
+    notes: Optional[str] = None
+    requires_expert: bool = False
+
+
+class FarmerProfileView(BaseModel):
+    default_location: Optional[str] = None
+    primary_crops: List[str] = Field(default_factory=list)
+    is_vietgap: bool = False
+    is_organic: bool = False
+    farm_notes: Optional[str] = None
+
+
+class LookupFarmerHistoryOutput(BaseModel):
+    is_authenticated: bool
+    total_diagnoses: int = 0
+    records: List[FarmerDiagnosisItem] = Field(default_factory=list)
+    profile: Optional[FarmerProfileView] = None
+    note: Optional[str] = None

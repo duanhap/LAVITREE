@@ -107,6 +107,15 @@ export interface ChatContextParams {
   current_disease_code: string | null;
 }
 
+export interface FarmerProfile {
+  default_location: string | null;
+  primary_crops: string[];
+  is_vietgap: boolean;
+  is_organic: boolean;
+  farm_notes: string | null;
+  updated_at?: string | null;
+}
+
 export interface ChatSession {
   id: string; // conversation_id
   title: string;
@@ -114,4 +123,8 @@ export interface ChatSession {
   updatedAt: string;
   messages: ChatMessage[];
   contextParams: ChatContextParams;
+  /** true nếu phiên được nạp từ Core API PostgreSQL (TASK-14) */
+  fromServer?: boolean;
+  turnCount?: number;
+  summary?: string | null;
 }

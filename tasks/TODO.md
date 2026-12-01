@@ -126,10 +126,10 @@
   - Trách nhiệm: **Thành viên B**
   - Trạng thái: `[ ] PENDING`
   - Đầu ra: Chọn $\tau_{energy}$ theo phân vị thứ 5 trên tập A; đo từ chối nhầm $\le 5\%$ trên tập B và phát hiện OOD $\ge 80\%$ trên tập C; cập nhật `OOD_ENERGY_THRESHOLD` và đưa bảng số liệu vào chương đánh giá.
-- [ ] **TASK-14: Nâng cấp Hệ thống Bộ nhớ Tác tử Toàn diện (Persistent STM & LTM - Kế thừa DAY 17)** *(P2 - Chặng 4)*
+- [/] **TASK-14: Nâng cấp Hệ thống Bộ nhớ Tác tử Toàn diện (Persistent STM & LTM - Kế thừa DAY 17)** *(P2 - Chặng 4)*
   - Trách nhiệm: **Thành viên B** (Agent Memory) & **Thành viên A** (Database Schema)
-  - Trạng thái: `[ ] PENDING`
-  - Đầu ra: Lưu trữ phiên chat bền vững vào PostgreSQL (`ChatSessions` & `ChatMessages`), nén ngữ cảnh tự động (Context Compaction khi > 3000 tokens); Tool MCP `lookup_farmer_history` đọc `DiagnosisRecords` để theo dõi tiến trình hồi phục cây trồng; Quản lý hồ sơ dài hạn `FarmerProfile` (địa phương, cây trồng, tiêu chuẩn VietGAP). Chi tiết: `tasks/sprint-03/task-14-agent-persistent-memory.md`.
+  - Trạng thái: `[/] IN PROGRESS` *(Nhánh `feat/task-14-agent-persistent-memory`: xong toàn bộ code 3 tầng Core API + EF Core Migration + Agent Persistent Memory/Compaction/LTM Tool + Web Chat đồng bộ phiên & Hồ sơ vườn; `dotnet build` 0 lỗi, `npm run build` 0 lỗi, 96/96 `pytest` PASS; chờ áp migration DB thật & test thủ công 2 trình duyệt)*
+  - Đầu ra: Lưu trữ phiên chat bền vững vào PostgreSQL (`ChatSessions` & `ChatMessages`), nén ngữ cảnh tự động (Context Compaction khi > 6 lượt hoặc > 3000 tokens, bảo toàn `harvest_days_left` PHI); Tool MCP `lookup_farmer_history` (chống IDOR tuyệt đối, không nhận `user_id` từ LLM) đọc `DiagnosisRecords` & `FarmerProfiles` (địa phương, cây trồng chính, VietGAP/hữu cơ). Chi tiết: `tasks/sprint-03/task-14-agent-persistent-memory.md`.
 
 - [ ] **TASK-15: Nhập bài báo v2 — Dán cả trang, AI tự điền, ảnh triệu chứng, gợi ý vật tư**
   - Trách nhiệm: **Trưởng nhóm** (chia lại cho A/B sau nếu cần)

@@ -16,4 +16,6 @@ public class User : BaseEntity
     // Navigation
     public ICollection<DiagnosisRecord> DiagnosisRecords { get; set; } = new List<DiagnosisRecord>();
     public ICollection<Order> Orders { get; set; } = new List<Order>();
+    public ICollection<ChatSession> ChatSessions { get; set; } = new List<ChatSession>();
+    public FarmerProfile? FarmerProfile { get; set; }
 }

@@ -44,6 +44,7 @@ TEST_ENV = {
     "JWT_ISSUER": None,
     "JWT_AUDIENCE": None,
     "TRACE_EXPORT_DIR": TRACE_DIR,
+    "PERSISTENT_MEMORY_ENABLED": "false",
 }
 
 import json

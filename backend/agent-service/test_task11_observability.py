@@ -45,6 +45,7 @@ TEST_ENV = {
     "JWT_ISSUER": None,
     "JWT_AUDIENCE": None,
     "TRACE_EXPORT_DIR": tempfile.mkdtemp(prefix="lavitree_task11_wf_"),
+    "PERSISTENT_MEMORY_ENABLED": "false",
 }
 
 import jwt
@@ -77,7 +78,7 @@ from app.agent.trace_logger import trace_logger
 from app.mcp.schema import MCPCallResponse
 from app.observability.metrics import compute_observability_summary
 from app.observability.pii import redact_payload, redact_pii
-from app.observability.prompt_registry import PromptRegistry, PromptVersion
+from app.observability.prompt_registry import DEFAULT_PROMPT_VERSION, PromptRegistry, PromptVersion
 from app.observability.trace_store import TraceStore, observability_dir
 
 
@@ -130,27 +131,27 @@ class Task11ObservabilityUnitTests(unittest.TestCase):
 
     def test_prompt_registry_versioning_and_rollback(self):
         reg = PromptRegistry()
-        self.assertEqual(reg.active_version_id(), "v1.0")
+        self.assertEqual(reg.active_version_id(), DEFAULT_PROMPT_VERSION)
         reg.register(
             PromptVersion(
-                version="v1.1",
+                version="v1.9-test",
                 name="Test Candidate",
                 description="Prompt thử nghiệm",
                 created_at="2026-12-01",
-                content="Test prompt v1.1",
+                content="Test prompt v1.9-test",
                 temperature_default=0.3,
             )
         )
-        reg.set_active("v1.1")
-        self.assertEqual(reg.get_active().version, "v1.1")
+        reg.set_active("v1.9-test")
+        self.assertEqual(reg.get_active().version, "v1.9-test")
         # Rollback
         reg.set_active("v1.0")
         self.assertEqual(reg.get_active().version, "v1.0")
 
-        # Unknown env version falls back safely to v1.0
+        # Unknown env version falls back safely to DEFAULT_PROMPT_VERSION
         reg.reset_override()
         with patch.dict(os.environ, {"ACTIVE_PROMPT_VERSION": "v999-missing"}):
-            self.assertEqual(reg.active_version_id(), "v1.0")
+            self.assertEqual(reg.active_version_id(), DEFAULT_PROMPT_VERSION)
 
     def test_trace_store_persistence_and_pruning(self):
         tmp_dir = tempfile.mkdtemp(prefix="lavitree_store_test_")
@@ -385,7 +386,7 @@ class Task11ObservabilityApiTests(unittest.TestCase):
         item = list_data["items"][0]
         self.assertNotIn("0912345678", item["query_preview"])
         self.assertIn("[REDACTED_PHONE]", item["query_preview"])
-        self.assertEqual(item["prompt_version"], "v1.0")
+        self.assertEqual(item["prompt_version"], DEFAULT_PROMPT_VERSION)
         self.assertEqual(item["input_tokens"], 1000)
         self.assertEqual(item["output_tokens"], 140)
         self.assertEqual(item["total_tokens"], 1140)
@@ -407,7 +408,7 @@ class Task11ObservabilityApiTests(unittest.TestCase):
         sum_data = sum_resp.json()
         self.assertEqual(sum_data["kpis"]["total_requests"], 1)
         self.assertEqual(sum_data["kpis"]["total_tokens"], 1140)
-        self.assertEqual(sum_data["active_prompt_version"], "v1.0")
+        self.assertEqual(sum_data["active_prompt_version"], DEFAULT_PROMPT_VERSION)
 
 
 if __name__ == "__main__":

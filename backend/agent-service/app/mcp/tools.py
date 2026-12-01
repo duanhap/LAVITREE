@@ -1,10 +1,15 @@
+import contextvars
 import logging
 from typing import Any, Dict, Optional
 
 from app.mcp.schema import (
     CitationChunk,
+    FarmerDiagnosisItem,
+    FarmerProfileView,
     LookupDiseaseKnowledgeInput,
     LookupDiseaseKnowledgeOutput,
+    LookupFarmerHistoryInput,
+    LookupFarmerHistoryOutput,
     CheckWeatherRiskInput,
     CheckWeatherRiskOutput,
     QueryPesticideStoreInput,
@@ -16,6 +21,24 @@ from app.mcp.client import CoreApiClient
 from app.rag.pipeline import get_rag_pipeline
 
 logger = logging.getLogger("mcp.tools")
+
+# ContextVar giữ user_id ĐÃ XÁC THỰC (JWT) của phiên hiện tại — tuyệt đối không nhận user_id từ LLM (TASK-14 chống IDOR)
+_authenticated_user_id_ctx: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar(
+    "lavitree_authenticated_user_id",
+    default=None,
+)
+
+
+def set_authenticated_user_id(user_id: Optional[str]) -> contextvars.Token:
+    return _authenticated_user_id_ctx.set(user_id)
+
+
+def reset_authenticated_user_id(token: contextvars.Token) -> None:
+    _authenticated_user_id_ctx.reset(token)
+
+
+def get_authenticated_user_id() -> Optional[str]:
+    return _authenticated_user_id_ctx.get()
 
 
 # ==============================================================================
@@ -192,4 +215,76 @@ def verify_phi_safety(
             )
         )
 
+    return output.model_dump()
+
+
+# ==============================================================================
+# TOOL 5: lookup_farmer_history (TASK-14 Episodic & Profile LTM - Read-Only)
+# ==============================================================================
+
+def lookup_farmer_history(
+    limit: int = 5,
+    include_profile: bool = True
+) -> Dict[str, Any]:
+    """
+    Tra cứu tối đa 10 ca chẩn đoán ảnh gần nhất (DiagnosisRecords) và hồ sơ vườn (FarmerProfile)
+    của CHÍNH nông dân đang đăng nhập.
+    Bảo mật chống IDOR: `user_id` chỉ lấy từ ContextVar đã xác thực JWT, không có trong tham số LLM.
+    """
+    valid_input = LookupFarmerHistoryInput(
+        limit=limit,
+        include_profile=include_profile
+    )
+
+    user_id = get_authenticated_user_id()
+    if not user_id:
+        output = LookupFarmerHistoryOutput(
+            is_authenticated=False,
+            total_diagnoses=0,
+            records=[],
+            profile=None,
+            note="Người dùng hiện là khách vãng lai chưa đăng nhập nên chưa có lịch sử chẩn đoán lưu trên hệ thống."
+        )
+        return output.model_dump()
+
+    client = CoreApiClient()
+    raw_records = client.fetch_farmer_diagnosis_history(user_id=user_id, limit=valid_input.limit)
+    records = [
+        FarmerDiagnosisItem(
+            diagnosis_id=str(item.get("diagnosis_id", "")),
+            diagnosed_at=str(item.get("diagnosed_at", "")),
+            class_code=str(item.get("class_code", "")),
+            disease_name=str(item.get("disease_name", "")),
+            plant_name=str(item.get("plant_name", "")),
+            confidence=float(item.get("confidence", 0.0)),
+            is_uncertain=bool(item.get("is_uncertain", False)),
+            recovery_status=item.get("recovery_status"),
+            notes=item.get("notes"),
+            requires_expert=bool(item.get("requires_expert", False)),
+        )
+        for item in raw_records
+    ]
+
+    profile_view: Optional[FarmerProfileView] = None
+    if valid_input.include_profile:
+        try:
+            raw_profile = client.fetch_farmer_profile(user_id=user_id)
+            if raw_profile:
+                profile_view = FarmerProfileView(
+                    default_location=raw_profile.get("default_location"),
+                    primary_crops=list(raw_profile.get("primary_crops") or []),
+                    is_vietgap=bool(raw_profile.get("is_vietgap", False)),
+                    is_organic=bool(raw_profile.get("is_organic", False)),
+                    farm_notes=raw_profile.get("farm_notes"),
+                )
+        except Exception as exc:
+            logger.warning(f"Could not fetch farmer profile for LTM tool: {type(exc).__name__}")
+
+    output = LookupFarmerHistoryOutput(
+        is_authenticated=True,
+        total_diagnoses=len(records),
+        records=records,
+        profile=profile_view,
+        note=None if records else "Tài khoản chưa có lịch sử chẩn đoán ảnh nào trên hệ thống."
+    )
     return output.model_dump()

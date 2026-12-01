@@ -200,7 +200,20 @@ def validate_conversation_owner(conversation_id: str, user_ctx: UserContext) -> 
     if not conversation_id:
         return
 
-    owner = stm_memory.get_owner(conversation_id)
+    try:
+        owner = stm_memory.get_owner_persistent(conversation_id, requester_user_id=user_ctx.user_id)
+    except PermissionError:
+        if user_ctx.role == "ADMIN":
+            return
+        logger.warning(
+            f"[Auth] Forbidden persistent IDOR access: Conversation '{conversation_id}' "
+            f"does not belong to '{user_ctx.owner_key}'"
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Bạn không có quyền truy cập phiên hội thoại này."
+        )
+
     if owner is not None:
         if owner != user_ctx.owner_key and user_ctx.role != "ADMIN":
             logger.warning(
