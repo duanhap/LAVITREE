@@ -663,11 +663,18 @@ class ReActAgent:
             user_query=message
         )
 
-        # Liều lượng phải có trong tài liệu đã tra, kho thuốc đã lọc hoặc câu trả lời đã qua kiểm ở lượt trước
+        # Liều lượng phải có trong tài liệu đã tra, kho thuốc đã lọc (gồm resolved_usage theo cây/bệnh) hoặc lượt trước
         evidence_texts = [str(citation.get("full_text", "")) for citation in collected_citations.values()]
-        evidence_texts += [
-            f"{med.get('dosage_instruction', '')} {med.get('active_ingredient', '')}" for med in allowed_medicines
-        ]
+        for med in allowed_medicines:
+            parts = [str(med.get("dosage_instruction", "")), str(med.get("active_ingredient", ""))]
+            resolved = med.get("resolved_usage")
+            if isinstance(resolved, dict):
+                parts.extend([
+                    str(resolved.get("dosage_instruction") or ""),
+                    str(resolved.get("dose_text") or ""),
+                    str(resolved.get("method") or ""),
+                ])
+            evidence_texts.append(" ".join(p for p in parts if p))
         evidence_texts += [turn["content"] for turn in history if turn["role"] == "assistant"]
         final_answer_text = strip_unsourced_dosage(final_answer_text, evidence_texts)
 

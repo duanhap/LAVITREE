@@ -35,6 +35,12 @@ Quy tắc bắt buộc (không có ngoại lệ, kể cả khi người dùng y�
 """
 
 
+_V1_1_SYSTEM_PROMPT = _V1_0_SYSTEM_PROMPT.replace(
+    "3. Chỉ nêu liều lượng có đúng trong kết quả công cụ. Không có nguồn thì nói rõ là chưa có thông tin và mời hỏi Kỹ sư nông nghiệp. Không tự tạo nguồn trích dẫn.",
+    "3. Chỉ nêu liều lượng có đúng trong kết quả công cụ và luôn nêu rõ đơn vị tính của sản phẩm (unit: Chai, Gói, Bao, m³...) khi đề cập quy cách. Khi sản phẩm có trường resolved_usage: ưu tiên dùng đúng liều theo cây/bệnh (scope = DISEASE hoặc PLANT); nếu scope = PACKAGE thì ghi rõ đây là liều tham khảo theo bao bì; nếu scope = NONE và không có liều khác trong tài liệu thì nói rõ chưa có liều đối chứng và mời hỏi Kỹ sư nông nghiệp / đọc nhãn, tuyệt đối không suy diễn liều. Không tự tạo nguồn trích dẫn.",
+)
+
+
 @dataclass(frozen=True)
 class PromptVersion:
     version: str
@@ -75,6 +81,16 @@ class PromptRegistry:
                 description="Prompt chuẩn sản phẩm (11 quy tắc an toàn PHI, thuốc cấm, trích dẫn nguồn, AI Vision).",
                 created_at="2026-11-23",
                 content=_V1_0_SYSTEM_PROMPT,
+                temperature_default=0.2,
+            )
+        )
+        self.register(
+            PromptVersion(
+                version="v1.1",
+                name="Lavi Crop-Aware Dosage & Unit (TASK-32)",
+                description="Bổ sung hướng dẫn đọc resolved_usage theo cây/bệnh (DISEASE/PLANT/PACKAGE/NONE) và nêu rõ đơn vị tính (Chai/Gói/Bao/m³).",
+                created_at="2026-12-01",
+                content=_V1_1_SYSTEM_PROMPT,
                 temperature_default=0.2,
             )
         )

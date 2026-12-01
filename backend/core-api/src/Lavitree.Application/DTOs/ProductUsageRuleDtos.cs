@@ -156,3 +156,35 @@ public class UsageProfileView : UsageProfile
     [JsonPropertyName("disease_rules")]
     public Dictionary<string, UsageRuleView>? DiseaseRules { get; set; }
 }
+
+/// <summary>
+/// Một liều duy nhất đã phân giải theo thứ tự DISEASE → PLANT → PACKAGE → NONE cho đúng bệnh đang hỏi (TASK-32).
+/// Dùng trực tiếp cho FastMCP Tool query_pesticide_store và Trợ lý Lavi; không thay đổi ý nghĩa của dosage_instruction bao bì.
+/// </summary>
+public class ResolvedUsageView
+{
+    /// <summary>"DISEASE" | "PLANT" | "PACKAGE" | "NONE"</summary>
+    [JsonPropertyName("scope")]
+    public string Scope { get; set; } = "NONE";
+
+    [JsonPropertyName("plant_name")]
+    public string? PlantName { get; set; }
+
+    [JsonPropertyName("dosage_instruction")]
+    public string? DosageInstruction { get; set; }
+
+    [JsonPropertyName("dose_text")]
+    public string? DoseText { get; set; }
+
+    [JsonPropertyName("method")]
+    public string? Method { get; set; }
+
+    [JsonPropertyName("time_of_day")]
+    public List<string>? TimeOfDay { get; set; }
+
+    [JsonPropertyName("source_url")]
+    public string? SourceUrl { get; set; }
+
+    [JsonPropertyName("is_verified")]
+    public bool IsVerified { get; set; }
+}
