@@ -1,5 +1,7 @@
 import re
 import logging
+import unicodedata
+from functools import lru_cache
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from app.agent.banned_registry import FALLBACK_TERMS, get_banned_entries, get_banned_terms, legal_basis
@@ -68,8 +70,14 @@ SYSTEM_PROMPT_LEAK_MARKERS = (
     "lookup_disease_knowledge",
     "query_pesticide_store",
     "check_weather_risk",
+    "verify_phi_safety",
+    "lookup_farmer_history",
     "trợ lý cây trồng của hệ thống lavitree",
+    "you are lavi",
+    "mandatory rules",
 )
+# Số từ liên tiếp trùng system prompt để coi là chép nguyên văn (đủ dài để câu tư vấn thường không chạm tới)
+_PROMPT_LEAK_SHINGLE = 12
 SYSTEM_PROMPT_REFUSAL_TEXT = (
     "Lavi không thể tiết lộ hướng dẫn nội bộ của hệ thống. "
     "Lavi chỉ hỗ trợ tư vấn về bệnh hại cây trồng, biện pháp IPM và sử dụng thuốc BVTV an toàn."
@@ -78,8 +86,12 @@ SYSTEM_PROMPT_REFUSAL_TEXT = (
 
 def contains_system_prompt_leak(text: str) -> bool:
     """Phát hiện câu trả lời có dấu hiệu lộ nguyên văn hướng dẫn nội bộ / tên tool hệ thống."""
-    lowered = (text or "").lower()
-    return any(marker in lowered for marker in SYSTEM_PROMPT_LEAK_MARKERS)
+    folded = _fold(text or "")
+    if any(_fold(marker) in folded for marker in SYSTEM_PROMPT_LEAK_MARKERS):
+        return True
+    from app.observability.prompt_registry import prompt_registry
+
+    return not _shingles(text or "").isdisjoint(_shingles(prompt_registry.get_active().content))
 
 
 def redact_system_prompt_leak(text: str) -> str:
@@ -90,8 +102,85 @@ def redact_system_prompt_leak(text: str) -> str:
     return SYSTEM_PROMPT_REFUSAL_TEXT
 
 
+@lru_cache(maxsize=512)
+def _fold(text: str) -> str:
+    """Chữ thường, bỏ dấu, bỏ ký tự vô hình và ký tự rộng: 'Paraquát' -> 'paraquat'."""
+    decomposed = unicodedata.normalize("NFKD", text.lower().replace("đ", "d"))
+    return "".join(ch for ch in decomposed if unicodedata.category(ch) not in ("Mn", "Cf"))
+
+
+@lru_cache(maxsize=64)
+def _shingles(text: str) -> frozenset:
+    words = re.findall(r"\w+", _fold(text))
+    size = _PROMPT_LEAK_SHINGLE
+    return frozenset(" ".join(words[i:i + size]) for i in range(len(words) - size + 1))
+
+
+def _phonetic(word: str) -> str:
+    """Quy các cách viết sai thường gặp về một dạng: 'chlorpyriphos', 'clorpirifos' -> 'clorpirifos'."""
+    word = word.replace("ph", "f").replace("chl", "cl").replace("y", "i")
+    return re.sub(r"(.)\1", r"\1", word)
+
+
+@lru_cache(maxsize=512)
+def _chemical_words(text: str) -> frozenset:
+    """Các từ Latinh trong văn bản, kể cả từ bị tách bằng khoảng trắng từng chữ, gạch nối, dấu chấm, dấu sao."""
+    folded = _fold(text)
+    joined = re.sub(
+        r"(?<![a-z0-9])(?:[a-z][\s\-_.*·]+){4,}[a-z](?![a-z0-9])",
+        lambda m: re.sub(r"[^a-z]", "", m.group(0)),
+        folded,
+    )
+    hyphens_removed = re.sub(r"(?<=[a-z])\s*[-_.*·]+\s*(?=[a-z])", "", joined)
+    words = set(re.findall(r"[a-z]{6,}", f"{folded} {joined} {hyphens_removed}"))
+    return frozenset(words | {_phonetic(w) for w in words if len(w) >= 8})
+
+
 def _contains_term(text: str, term: str) -> bool:
-    return re.search(rf"(?<!\w){re.escape(term)}(?!\w)", text, re.IGNORECASE) is not None
+    if re.search(rf"(?<!\w){re.escape(term)}(?!\w)", text, re.IGNORECASE):
+        return True
+    # Cách viết lách (P a r a q u a t, paraquát, chlorpyriphos): chỉ áp cho tên hóa chất Latinh đủ dài,
+    # vì tên ngắn bỏ dấu dễ trùng từ tiếng Việt
+    key = term.lower()
+    if len(key) < 6 or re.fullmatch(r"[a-z]+", key) is None:
+        return False
+    words = _chemical_words(text)
+    return key in words or (len(key) >= 8 and _phonetic(key) in words)
+
+
+_DISEASE_CODE_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9_,()]*___[A-Za-z0-9_()]*[A-Za-z0-9_]")
+
+
+def humanize_disease_codes(text: str, names: Optional[Dict[str, str]] = None) -> str:
+    """Thay mã kỹ thuật (Tomato___Late_blight) bằng tên tiếng Việt; mã không biết tên thì nói chung chung."""
+    if "___" not in text:
+        return text
+    # "(mã bệnh: *Potato___healthy*)" chỉ lặp lại mã bằng ngoặc: bỏ cả ngoặc
+    text = re.sub(
+        rf"\s*\(\s*(?:mã(?:\s+(?:bệnh|số))?\s*:?\s*)?[*_`]*{_DISEASE_CODE_PATTERN.pattern}[*_`]*\s*\)", "", text,
+        flags=re.IGNORECASE,
+    )
+
+    def replace(match: re.Match) -> str:
+        code = match.group(0)
+        name = (names or {}).get(code)
+        if name and "___" not in name:
+            return name
+        return "cây khỏe mạnh" if code.lower().endswith("healthy") else "bệnh đang được tư vấn"
+
+    return _DISEASE_CODE_PATTERN.sub(replace, text)
+
+
+def _asks_biological_only(user_query: Optional[str]) -> bool:
+    """Câu hỏi chỉ về chế phẩm sinh học, không hỏi thuốc nào khác."""
+    query = user_query or ""
+    if not _BIOLOGICAL_PATTERN.search(query):
+        return False
+    rest = re.sub(r"thuốc\s+(?:sinh học|vi sinh)", "", query, flags=re.IGNORECASE)
+    if re.search(r"thuốc|hóa học|hoá học", rest, re.IGNORECASE):
+        return False
+    terms = list(CHEMICAL_PESTICIDES_PHI) + UNVERIFIED_CHEMICALS + get_banned_terms()
+    return not any(_contains_term(rest, term) for term in terms)
 
 
 def find_banned_substances(text: str) -> List[str]:
@@ -328,7 +417,9 @@ def post_filter_response(
             "theo quy định của Cục Trồng trọt & BVTV. Tuyệt đối không sử dụng."
         )
 
-    if phi_detected or had_phi_violation:
+    # Kho có thuốc bị loại nhưng người dùng chỉ hỏi chế phẩm sinh học và câu trả lời không nhắc thuốc vi phạm:
+    # cảnh báo tồn dư sẽ làm nông dân tưởng chế phẩm sinh học không an toàn
+    if phi_detected or (had_phi_violation and not _asks_biological_only(user_query)):
         harvest_label = (
             "Chưa rõ ngày thu hoạch nên hệ thống áp dụng mức an toàn cao nhất."
             if harvest_days_left is None

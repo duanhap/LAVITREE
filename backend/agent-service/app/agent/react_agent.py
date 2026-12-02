@@ -17,7 +17,8 @@ from app.agent.guardrails import (
     pre_filter_medicines,
     post_filter_response,
     strip_unsourced_dosage,
-    keep_resolved_dosage_only
+    keep_resolved_dosage_only,
+    humanize_disease_codes
 )
 from app.agent.resilience import circuit_breaker, offline_router
 from app.agent.gemini_client import gemini_client
@@ -375,6 +376,7 @@ class ReActAgent:
         collected_citations: Dict[str, Dict[str, Any]] = {}
         rag_diagnostics: List[Dict[str, Any]] = []
         had_phi_violation = False
+        disease_names: Dict[str, str] = {}
         total_tool_calls_count = 0
         input_tokens: Optional[int] = None
         output_tokens: Optional[int] = None
@@ -610,6 +612,8 @@ class ReActAgent:
 
                     elif fn_name == "lookup_disease_knowledge" and not tool_resp.is_error and isinstance(tool_data, dict):
                         looked_up_code = str(fn_args.get("disease_code") or tool_data.get("disease_code") or "")
+                        if looked_up_code and tool_data.get("disease_name"):
+                            disease_names[looked_up_code] = str(tool_data["disease_name"])
                         for citation in tool_data.get("citations", []):
                             collected_citations[citation["source_id"]] = citation
                             rag_diagnostics.append({
@@ -716,6 +720,8 @@ class ReActAgent:
             evidence_texts.append(" ".join(p for p in parts if p))
         evidence_texts += [turn["content"] for turn in history if turn["role"] == "assistant"]
         final_answer_text = strip_unsourced_dosage(final_answer_text, evidence_texts)
+
+        final_answer_text = humanize_disease_codes(final_answer_text, disease_names)
 
         # Gắn nhãn HITL bắt buộc [DRAFT_RECOMMENDATION]
         final_answer_text = apply_hitl_tag(final_answer_text)

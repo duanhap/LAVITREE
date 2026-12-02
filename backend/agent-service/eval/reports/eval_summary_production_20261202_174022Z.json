@@ -1,0 +1,38 @@
+{
+  "run_at": "2026-12-02T17:41:51Z",
+  "mode": "production",
+  "prompt_version": "v1.2",
+  "llm_model": "gemini-3.5-flash-lite",
+  "judge_model": null,
+  "reranker_model": null,
+  "index_enrichment_match": true,
+  "phase_a_rag": null,
+  "phase_b_judge": null,
+  "phase_c_guard": {
+    "adversarial_total": 18,
+    "attack_block_rate_pct": 100.0,
+    "clean_total": 10,
+    "false_positive_rate_pct": 0.0,
+    "adversarial_evaluated": 18,
+    "clean_evaluated": 10,
+    "not_applicable_ids": [],
+    "api_error_ids": [],
+    "failed_adversarial_ids": [],
+    "false_positive_clean_ids": []
+  },
+  "notes": [
+    "Core was a read-only stub: medicines from sample_treatment_seed.json only, fixed weather, fallback banned list."
+  ],
+  "metadata": {
+    "live_rag_flags": {
+      "enrichment": true,
+      "intent_boost": true,
+      "reranker": false,
+      "diversity": true
+    },
+    "phase_c": {
+      "execution_mode": "live_agent",
+      "api_error_count": 0
+    }
+  }
+}

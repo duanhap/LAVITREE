@@ -78,6 +78,16 @@ FALLBACK_TERMS: List[Tuple[str, str]] = [
     ("glyphosate", "Glyphosate"),
 ]
 
+# Tên thương mại phổ biến của chất trong danh mục. Chỉ có hiệu lực khi chất đó đang bị cấm (Admin bỏ cấm là hết).
+# CHƯA được kỹ sư nông nghiệp của nhóm duyệt; nên chuyển vào Aliases của bảng BannedSubstances.
+TRADE_NAME_ALIASES: List[Tuple[str, str]] = [
+    ("roundup", "Glyphosate"),
+    ("lorsban", "Chlorpyrifos"),
+    ("dursban", "Chlorpyrifos"),
+    ("wofatox", "Methyl Parathion"),
+    ("azodrin", "Monocrotophos"),
+]
+
 _lock = threading.Lock()
 _terms: List[Tuple[str, str]] = list(FALLBACK_TERMS)
 _legal: Dict[str, str] = {}
@@ -137,7 +147,10 @@ def _refresh_if_stale() -> None:
 def get_banned_entries() -> List[Tuple[str, str]]:
     """Danh sách (cụm so khớp, tên chung) đang bị cấm."""
     _refresh_if_stale()
-    return list(_terms)
+    entries = list(_terms)
+    banned = {substance for _, substance in entries}
+    known = {term for term, _ in entries}
+    return entries + [(t, s) for t, s in TRADE_NAME_ALIASES if s in banned and t not in known]
 
 
 def get_banned_terms() -> List[str]:
