@@ -193,6 +193,10 @@ export function useAgentChat(options: UseAgentChatOptions = {}) {
             );
           }
 
+          if (response.status === 410) {
+            throw new Error(errDetail);
+          }
+
           if (response.status === 422) {
             throw new Error(errDetail || 'Dữ liệu câu hỏi không hợp lệ (vượt 2000 ký tự).');
           }

@@ -27,6 +27,7 @@ TEST_ENV = {
 from app.agent.auth import UserContext, validate_conversation_owner
 from app.agent.guardrails import PHI_WARNING_TITLE
 from app.agent.memory import (
+    ConversationDeletedError,
     ShortTermMemory,
     compact_turns_to_summary,
     estimate_tokens,
@@ -419,3 +420,142 @@ class TestFarmerLtmToolAndReActIntegration:
         assert reg.get_active().version == "v1.0"
         assert extract_user_id_from_owner("user:abc-123") == "abc-123"
         assert extract_user_id_from_owner("guest:127.0.0.1") is None
+
+
+class TestTask14Regressions:
+    """Các lỗi phát hiện khi rà soát TASK-14 (nhớ sai, lộ phiên, ghi lại nội dung đã xóa)."""
+
+    USER = "66666666-6666-6666-6666-666666666666"
+    OWNER = f"user:{USER}"
+
+    @pytest.fixture()
+    def core(self, monkeypatch):
+        fake = FakeCoreMemoryBackend()
+        monkeypatch.setattr(stm_memory, "_core_client_factory", lambda: fake)
+        stm_memory.clear("conv-reg")
+        yield fake
+        stm_memory.clear("conv-reg")
+
+    @staticmethod
+    def _ctx(user_id, role="FARMER"):
+        return UserContext(
+            user_id=user_id, email=None, role=role if user_id else "GUEST", is_guest=not user_id, client_ip="9.9.9.9"
+        )
+
+    def test_harvest_days_count_down_in_context_and_summary(self, monkeypatch):
+        import app.agent.memory as memory_module
+
+        mem = ShortTermMemory(max_turns=3, ttl_seconds=10**9, core_client_factory=FakeCoreMemoryBackend)
+        for i in range(7):
+            mem.record_turn("c", f"câu {i}", "ok", owner_id=self.OWNER, harvest_days_left=20 if i == 0 else None)
+        real_time = memory_module.time.time
+        monkeypatch.setattr(memory_module.time, "time", lambda: real_time() + 18 * 86400)
+        ctx = mem.get_session_context("c", self.OWNER)
+        assert ctx["harvest_days_left"] == 2
+        assert "còn 2 ngày thu hoạch" in ctx["summary"]
+        monkeypatch.setattr(memory_module.time, "time", lambda: real_time() + 40 * 86400)
+        assert mem.get_session_context("c", self.OWNER)["harvest_days_left"] == 0
+
+    def test_hydrate_does_not_repeat_compacted_turns(self):
+        fake = FakeCoreMemoryBackend()
+        mem = ShortTermMemory(max_turns=3, core_client_factory=lambda: fake)
+        for i in range(8):
+            mem.record_turn("c", f"câu {i}", "ok", owner_id=self.OWNER)
+        ctx = ShortTermMemory(core_client_factory=lambda: fake).get_session_context("c", self.OWNER)
+        assert [h["content"] for h in ctx["history"] if h["role"] == "user"] == ["câu 4", "câu 5", "câu 6", "câu 7"]
+        assert "câu 3" in ctx["summary"] and "câu 4" not in ctx["summary"]
+
+    def test_compacted_count_accumulates(self):
+        mem = ShortTermMemory(max_turns=3, core_client_factory=FakeCoreMemoryBackend)
+        for i in range(11):
+            mem.record_turn("c", f"câu {i}", "ok", owner_id=self.OWNER)
+        assert "- Số lượt đã nén: 8" in mem.get_session_context("c", self.OWNER)["summary"]
+
+    def test_guest_cannot_squat_user_conversation(self, core):
+        core.append_chat_turn("conv-reg", self.USER, "câu hỏi", "trả lời")
+        with pytest.raises(HTTPException) as exc:
+            validate_conversation_owner("conv-reg", self._ctx(None))
+        assert exc.value.status_code == 403
+        validate_conversation_owner("conv-reg", self._ctx(self.USER))
+        assert len(stm_memory.get_history("conv-reg")) == 2
+
+    def test_owner_recovers_session_squatted_while_core_was_down(self, core):
+        core.append_chat_turn("conv-reg", self.USER, "câu hỏi", "trả lời")
+        core.fail_mode = True
+        validate_conversation_owner("conv-reg", self._ctx(None))
+        stm_memory.record_turn("conv-reg", "khách", "ok", owner_id=self._ctx(None).owner_key)
+        core.fail_mode = False
+        validate_conversation_owner("conv-reg", self._ctx(self.USER))
+        assert [h["content"] for h in stm_memory.get_history("conv-reg")] == ["câu hỏi", "trả lời"]
+
+    def test_other_user_cannot_take_over_ram_session(self, core):
+        stm_memory.record_turn("conv-reg", "câu hỏi", "trả lời", owner_id=self.OWNER)
+        for ctx in (self._ctx("77777777-7777-7777-7777-777777777777"), self._ctx(None)):
+            with pytest.raises(HTTPException) as exc:
+                validate_conversation_owner("conv-reg", ctx)
+            assert exc.value.status_code == 403
+        assert stm_memory.get_owner("conv-reg") == self.OWNER
+
+    @pytest.mark.parametrize("owner_in_ram", [True, False])
+    def test_admin_neither_reads_nor_pollutes_owner_session(self, core, owner_in_ram):
+        stm_memory.record_turn("conv-reg", "bí mật", "trả lời", owner_id=self.OWNER)
+        if not owner_in_ram:
+            stm_memory.clear("conv-reg")
+        admin = self._ctx("88888888-8888-8888-8888-888888888888", "ADMIN")
+        validate_conversation_owner("conv-reg", admin)
+        assert stm_memory.get_session_context("conv-reg", admin.owner_key)["history"] == []
+        stm_memory.record_turn("conv-reg", "admin hỏi", "ok", owner_id=admin.owner_key)
+        validate_conversation_owner("conv-reg", self._ctx(self.USER))
+        history = stm_memory.get_session_context("conv-reg", self.OWNER)["history"]
+        assert [h["content"] for h in history] == ["bí mật", "trả lời"]
+
+    def test_deleted_conversation_is_never_written_back(self, core, monkeypatch):
+        stm_memory.record_turn("conv-reg", "bí mật", "ok", owner_id=self.OWNER)
+
+        def gone(*_args, **_kwargs):
+            raise ConversationDeletedError()
+
+        monkeypatch.setattr(core, "append_chat_turn", gone)
+        monkeypatch.setattr(core, "fetch_chat_session", gone)
+        assert stm_memory.record_turn("conv-reg", "tiếp", "ok", owner_id=self.OWNER)["persisted"] is False
+        assert stm_memory.get_history("conv-reg") == []
+        assert stm_memory.get_session_context("conv-reg", self.OWNER)["history"] == []
+        for ctx in (self._ctx(self.USER), self._ctx(None)):
+            with pytest.raises(HTTPException) as exc:
+                validate_conversation_owner("conv-reg", ctx)
+            assert exc.value.status_code == 410
+
+    @pytest.mark.parametrize("method", ["fetch", "append"])
+    def test_client_maps_410(self, monkeypatch, method):
+        import httpx
+        import app.mcp.client as client_module
+
+        transport = httpx.MockTransport(lambda request: httpx.Response(410))
+        monkeypatch.setattr(client_module, "_shared_client", httpx.Client(transport=transport))
+        client = client_module.CoreApiClient(base_url="http://core.test")
+        with pytest.raises(ConversationDeletedError):
+            if method == "fetch":
+                client.fetch_chat_session("c", "u")
+            else:
+                client.append_chat_turn("c", "u", "a", "b")
+
+    def test_owner_check_runs_off_event_loop(self, monkeypatch):
+        import threading
+        from fastapi.testclient import TestClient
+        import app.main as main_module
+
+        loop_thread, check_thread = [], []
+
+        def fake_user(_req):
+            loop_thread.append(threading.get_ident())
+            return self._ctx(None)
+
+        def fake_check(*_args):
+            check_thread.append(threading.get_ident())
+            raise HTTPException(status_code=410, detail="đã bị xóa")
+
+        monkeypatch.setattr(main_module, "get_user_context", fake_user)
+        monkeypatch.setattr(main_module, "validate_conversation_owner", fake_check)
+        resp = TestClient(main_module.app).post("/api/v1/agent/chat", json={"message": "xin chào"})
+        assert resp.status_code == 410
+        assert check_thread[0] != loop_thread[0]

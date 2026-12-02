@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import apiClient, { TOKEN_STORAGE_KEY } from '@/lib/api-client';
+import { clearAccountChatStorage } from '@/features/chat/chatStorage';
 
 export type UserRole = 'ADMIN' | 'FARMER';
 
@@ -152,6 +153,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {
       // ignore
     }
+    clearAccountChatStorage();
     setToken(null);
     setUser(null);
   }, []);

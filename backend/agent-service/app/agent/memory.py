@@ -22,7 +22,10 @@ import re
 import threading
 import time
 from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
+
+from app.errors import ConversationDeletedError
 
 logger = logging.getLogger("agent.memory")
 
@@ -35,6 +38,20 @@ _MEDICINE_SIGNAL_RE = re.compile(
     r"\b(ridomil|antracol|score|aliette|mancozeb|metalaxyl|propineb|azoxystrobin|trichoderma|bacillus|paraquat|chlorpyrifos|glyphosate|vôi bột)\b",
     re.IGNORECASE,
 )
+
+
+_VN_TZ = timezone(timedelta(hours=7))
+_HARVEST_LINE_RE = re.compile(r"^(- Ràng buộc thu hoạch \(PHI\): còn )\d+( ngày thu hoạch)", re.MULTILINE)
+_COMPACTED_COUNT_RE = re.compile(r"^- Số lượt đã nén: (\d+)$", re.MULTILINE)
+
+
+def _today_vn() -> date:
+    return datetime.fromtimestamp(time.time(), _VN_TZ).date()
+
+
+def _compacted_turn_count(summary: Optional[str]) -> int:
+    match = _COMPACTED_COUNT_RE.search(summary or "")
+    return int(match.group(1)) if match else 0
 
 
 def is_persistent_memory_enabled() -> bool:
@@ -137,7 +154,9 @@ def compact_turns_to_summary(
         a_short = " ".join(turn.agent_response.split())[:130]
         digests.append(f"- Lượt cũ {idx}: Hỏi '{u_short}' -> Đáp '{a_short}'")
 
-    lines: List[str] = ["[TÓM TẮT NGỮ CẢNH ĐÃ NÉN]"]
+    # Ghi số lượt đã nén ngay đầu để không bị cắt ở giới hạn độ dài; dùng khi nạp lại để khỏi lặp lượt
+    compacted_count = _compacted_turn_count(existing_summary) + len(turns_to_compact)
+    lines: List[str] = ["[TÓM TẮT NGỮ CẢNH ĐÃ NÉN]", f"- Số lượt đã nén: {compacted_count}"]
     if disease_code:
         lines.append(f"- Mã bệnh đang theo dõi: {disease_code}")
     if location:
@@ -178,9 +197,27 @@ class InactivitySession:
         self.summary: Optional[str] = None
         self.disease_code: Optional[str] = None
         self.location: Optional[str] = None
-        self.harvest_days_left: Optional[int] = None
+        self._harvest_date: Optional[date] = None
         self.hydrated_from_db: bool = False
         self.last_accessed_at = time.time()
+
+    @property
+    def harvest_days_left(self) -> Optional[int]:
+        """Lưu NGÀY thu hoạch rồi tính lại số ngày, để "còn 20 ngày" tự giảm theo thời gian."""
+        if self._harvest_date is None:
+            return None
+        return max(0, (self._harvest_date - _today_vn()).days)
+
+    @harvest_days_left.setter
+    def harvest_days_left(self, days: Optional[int]) -> None:
+        self._harvest_date = None if days is None else _today_vn() + timedelta(days=max(0, min(int(days), 3650)))
+
+    def current_summary(self) -> Optional[str]:
+        """Bản tóm tắt với số ngày thu hoạch của hôm nay."""
+        days = self.harvest_days_left
+        if not self.summary or days is None:
+            return self.summary
+        return _HARVEST_LINE_RE.sub(rf"\g<1>{days}\g<2>", self.summary)
 
     def add_turn(self, user_message: str, agent_response: str) -> None:
         self.turns.append(ConversationTurn(user_message=user_message, agent_response=agent_response))
@@ -269,31 +306,38 @@ class ShortTermMemory:
     ) -> Optional[str]:
         """
         Kiểm tra chủ sở hữu cả trong RAM lẫn PostgreSQL (chống IDOR sau khi restart container).
-        Ném PermissionError nếu phiên đã tồn tại trong PostgreSQL nhưng thuộc về user khác.
+        - Khách cũng được kiểm tra với Core để không chiếm mã phiên của user sau khi restart.
+        - RAM ghi chủ khác nhưng Core xác nhận phiên thuộc người gọi -> tin Core.
+        Ném PermissionError nếu phiên thuộc user khác, ConversationDeletedError nếu phiên đã bị xóa.
         """
         ram_owner = self.get_owner(conversation_id)
-        if ram_owner is not None:
+        if ram_owner is not None and (not requester_user_id or ram_owner == f"user:{requester_user_id}"):
             return ram_owner
 
-        if not conversation_id or not requester_user_id or not is_persistent_memory_enabled():
-            return None
+        if not conversation_id or not is_persistent_memory_enabled():
+            return ram_owner
 
         try:
             data = self._get_core_client().fetch_chat_session(
                 conversation_id=conversation_id,
                 user_id=requester_user_id,
+                recent_messages=20 if requester_user_id else 2,
             )
+        except ConversationDeletedError:
+            self.clear(conversation_id)
+            raise
         except PermissionError:
             raise
         except Exception as exc:
             logger.warning(f"[Memory] Core API owner check failed (fallback RAM): {type(exc).__name__}")
-            return None
+            return ram_owner
 
         if data and data.get("user_id"):
             owner_key = f"user:{data['user_id']}"
-            self._hydrate_session_from_payload(conversation_id, owner_key, data)
+            if requester_user_id and owner_key == f"user:{requester_user_id}":
+                self._hydrate_session_from_payload(conversation_id, owner_key, data)
             return owner_key
-        return None
+        return ram_owner
 
     def _hydrate_session_from_payload(
         self,
@@ -320,7 +364,8 @@ class ShortTermMemory:
                 del self._sessions[oldest_cid]
 
             session = self._sessions.get(conversation_id)
-            if session is None:
+            # Phiên RAM của chủ khác (vd khách đăng ký trước) phải bị thay, không được trộn nội dung
+            if session is None or session.owner_id not in (None, owner_id):
                 session = InactivitySession(
                     conversation_id=conversation_id,
                     max_turns=max(self._max_turns, compact_turn_threshold() + 2),
@@ -335,7 +380,14 @@ class ShortTermMemory:
             session.location = payload.get("location")
             if payload.get("harvest_days_left") is not None:
                 session.harvest_days_left = int(payload["harvest_days_left"])
-            session.turns = turns[-max(keep_recent_turns_count(), compact_turn_threshold()):]
+            keep = max(keep_recent_turns_count(), compact_turn_threshold())
+            compacted_count = _compacted_turn_count(session.summary)
+            turn_count = payload.get("turn_count")
+            if compacted_count and isinstance(turn_count, int):
+                # Lượt đã nằm trong tóm tắt thì không nạp nguyên văn lần nữa
+                remaining = turn_count - compacted_count
+                keep = min(keep, remaining) if remaining > 0 else keep_recent_turns_count()
+            session.turns = turns[-keep:]
             session.hydrated_from_db = True
             session.last_accessed_at = time.time()
             return session
@@ -350,15 +402,16 @@ class ShortTermMemory:
         `history`, `summary`, `harvest_days_left`, `disease_code`, `location`, `hydrated_from_db`.
         Nếu phiên của user đăng nhập chưa có trong RAM -> tự nạp từ PostgreSQL qua Core API.
         """
+        empty: Dict[str, Any] = {
+            "history": [],
+            "summary": None,
+            "harvest_days_left": None,
+            "disease_code": None,
+            "location": None,
+            "hydrated_from_db": False,
+        }
         if not conversation_id:
-            return {
-                "history": [],
-                "summary": None,
-                "harvest_days_left": None,
-                "disease_code": None,
-                "location": None,
-                "hydrated_from_db": False,
-            }
+            return empty
 
         user_id = extract_user_id_from_owner(owner_id)
         needs_hydrate = False
@@ -376,29 +429,27 @@ class ShortTermMemory:
                 )
                 if data:
                     self._hydrate_session_from_payload(conversation_id, owner_id or f"user:{user_id}", data)
+            except ConversationDeletedError:
+                self.clear(conversation_id)
+                return empty
             except PermissionError:
-                raise
+                # Admin mở phiên của người khác: vẫn hỏi được nhưng không đọc nội dung của chủ phiên
+                logger.warning(f"[Memory] Session '{conversation_id}' belongs to another user; using empty context.")
+                return empty
             except Exception as exc:
                 logger.warning(f"[Memory] Could not hydrate persistent session '{conversation_id}' (fallback RAM): {type(exc).__name__}")
 
         with self._lock:
             session = self._sessions.get(conversation_id)
-            if not session:
-                return {
-                    "history": [],
-                    "summary": None,
-                    "harvest_days_left": None,
-                    "disease_code": None,
-                    "location": None,
-                    "hydrated_from_db": False,
-                }
+            if not session or (owner_id and session.owner_id not in (None, owner_id)):
+                return empty
             history: List[Dict[str, str]] = []
             for t in session.get_turns():
                 history.append({"role": "user", "content": t.user_message})
                 history.append({"role": "assistant", "content": t.agent_response})
             return {
                 "history": history,
-                "summary": session.summary,
+                "summary": session.current_summary(),
                 "harvest_days_left": session.harvest_days_left,
                 "disease_code": session.disease_code,
                 "location": session.location,
@@ -473,6 +524,9 @@ class ShortTermMemory:
                 del self._sessions[oldest_cid]
 
             session = self._sessions.get(conversation_id)
+            if session is not None and owner_id and session.owner_id not in (None, owner_id):
+                logger.warning(f"[Memory] Skip recording turn: session '{conversation_id}' belongs to another owner.")
+                return {"compacted": False, "persisted": False, "summary": None, "harvest_days_left": harvest_days_left}
             if session is None:
                 session = InactivitySession(
                     conversation_id=conversation_id,
@@ -526,7 +580,7 @@ class ShortTermMemory:
                 # Guest giữ rolling window nhẹ trong RAM
                 session.turns = session.turns[-self._max_turns:]
 
-            summary_to_save = session.summary
+            summary_to_save = session.current_summary()
             resolved_harvest = session.harvest_days_left
             resolved_disease = session.disease_code
             resolved_location = session.location
@@ -546,6 +600,10 @@ class ShortTermMemory:
                     assistant_metadata=assistant_metadata,
                 )
                 persisted = True
+            except (ConversationDeletedError, PermissionError) as exc:
+                # Phiên đã xóa hoặc của người khác: bỏ luôn bản RAM để nội dung không bị ghi lại về sau
+                self.clear(conversation_id)
+                logger.warning(f"[Memory] Core API rejected turn for '{conversation_id}': {type(exc).__name__}")
             except Exception as exc:
                 logger.warning(
                     f"[Memory] Failed to persist chat turn for '{conversation_id}' to Core API (kept in RAM): {type(exc).__name__}"

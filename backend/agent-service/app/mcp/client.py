@@ -5,6 +5,7 @@ from typing import Any, Dict, List, Optional
 import httpx
 from pydantic import ValidationError
 
+from app.errors import ConversationDeletedError
 from app.mcp.schema import (
     CheckWeatherRiskOutput,
     PesticideItem,
@@ -199,6 +200,7 @@ class CoreApiClient:
         """
         Đọc phiên chat bền vững từ Core API (/api/v1/internal/chat/sessions/{conversationId}).
         - 404: trả None (phiên mới chưa lưu).
+        - 410: ném ConversationDeletedError (phiên đã bị xóa).
         - 403: ném PermissionError (chống IDOR khi phiên thuộc user khác).
         - Lỗi mạng / 5xx: ném ConnectionError để caller fallback sang RAM.
         """
@@ -218,6 +220,8 @@ class CoreApiClient:
 
         if resp.status_code == 404:
             return None
+        if resp.status_code == 410:
+            raise ConversationDeletedError("Conversation was deleted by its owner.")
         if resp.status_code == 403:
             raise PermissionError("Conversation belongs to another user.")
         if resp.status_code != 200:
@@ -265,6 +269,8 @@ class CoreApiClient:
         except httpx.RequestError as e:
             raise ConnectionError(f"Core API unreachable when persisting chat turn: {type(e).__name__}") from e
 
+        if resp.status_code == 410:
+            raise ConversationDeletedError("Conversation was deleted by its owner.")
         if resp.status_code == 403:
             raise PermissionError("Cannot append turn to another user's conversation.")
         if resp.status_code != 200:

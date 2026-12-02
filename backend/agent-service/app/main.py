@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Literal, Optional, AsyncGenerator, List, Dict, Any
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -256,7 +257,8 @@ async def chat_agent(request: ChatRequest, req: Request):
 
     # Quản lý conversation_id (kiểm tra quyền trước khi trừ lượt hỏi của khách)
     conv_id = request.conversation_id or f"conv-{uuid.uuid4().hex[:12]}"
-    validate_conversation_owner(conv_id, user_ctx)
+    # Hàm này gọi HTTP đồng bộ sang Core: chạy trong thread để không chặn event loop
+    await run_in_threadpool(validate_conversation_owner, conv_id, user_ctx)
     enforce_guest_quota(user_ctx)
 
     return StreamingResponse(

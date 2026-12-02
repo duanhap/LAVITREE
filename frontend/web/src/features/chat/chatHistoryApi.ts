@@ -46,6 +46,8 @@ function mapSummaryToSession(dto: ServerSessionSummaryDto): ChatSession {
       harvest_days_left: dto.harvest_days_left ?? null,
       current_disease_code: dto.disease_code || null,
     },
+    // Core đã trừ số ngày đến thời điểm trả lời
+    harvestAsOf: new Date().toISOString(),
     fromServer: true,
     turnCount: dto.turn_count,
     summary: dto.summary ?? null,

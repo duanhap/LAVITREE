@@ -101,3 +101,4 @@
 ## 5. NHẬT KÝ THỰC HIỆN (EXECUTION NOTES)
 - *2026-12-01*: Tạo phiếu giao việc chi tiết cho `TASK-14` kế thừa `DAY17 (Memory)` và `.harness/task-template.md`.
 - *2026-12-01*: Hoàn thành triển khai full-stack Core API + Agent Service + Web trên nhánh `feat/task-14-agent-persistent-memory`. Khi chạy hồi quy `test_task08_streaming_trace.py`, phát hiện và xử lý triệt để lỗi `ContextVar` vượt ranh giới `asyncio.to_thread` trong `ReActAgent.run_stream()` bằng cách gắn/reset `authenticated_user_id` đồng bộ trực tiếp quanh `mcp_server.call_tool(...)`. Toàn bộ 96/96 test `agent-service`, `dotnet build` (0 lỗi) và `npm run build` (0 lỗi) đều PASS.
+- *2026-12-03*: Sửa 8 lỗi sau rà soát (ngày thu hoạch đóng băng, nội dung đã xóa bị ghi lại, khách chiếm mã, phiên Admin, lặp lượt khi nạp lại, máy dùng chung, chặn event loop, ghi đồng thời). Chi tiết và phần chưa kiểm: WORKLOG cùng ngày.

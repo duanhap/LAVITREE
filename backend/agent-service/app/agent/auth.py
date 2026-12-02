@@ -7,7 +7,7 @@ from typing import Dict, List, Optional
 from dataclasses import dataclass
 from fastapi import Request, HTTPException, status
 
-from app.agent.memory import stm_memory
+from app.agent.memory import ConversationDeletedError, stm_memory
 
 logger = logging.getLogger("agent.auth")
 
@@ -202,6 +202,11 @@ def validate_conversation_owner(conversation_id: str, user_ctx: UserContext) -> 
 
     try:
         owner = stm_memory.get_owner_persistent(conversation_id, requester_user_id=user_ctx.user_id)
+    except ConversationDeletedError:
+        raise HTTPException(
+            status_code=status.HTTP_410_GONE,
+            detail="Cuộc trò chuyện này đã bị xóa, hãy tạo cuộc trò chuyện mới."
+        )
     except PermissionError:
         if user_ctx.role == "ADMIN":
             return
