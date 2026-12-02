@@ -1318,7 +1318,7 @@ Trả `{ dry_run, results: [{ common_name, aliases, category, status, message, e
   ```
   - `conversation_id`: (string, optional). Nếu Client không gửi, Server Agent tự sinh `UUIDv4` mới và trả về ngay trong sự kiện `trace_start`.
   - `image_context`: (object, optional - TASK-25). Ngữ cảnh ảnh lá cây do AI Vision (`/api/v1/diagnose`) phân tích trước đó, giúp Agent nắm chắc độ tin cậy và không trả lời bịa.
-  - Giới hạn độ dài (vượt thì `422`): `message` 1–2000 ký tự, `conversation_id` ≤ 64, `location` ≤ 120, `current_disease_code` ≤ 100, `harvest_days_left` từ 0 đến 3650.
+  - Giới hạn độ dài (vượt thì `422`): `message` 1–2000 ký tự, `conversation_id` ≤ 64 và chỉ gồm chữ cái không dấu, số, `-`, `_` (chống path traversal khi gọi Core), `location` ≤ 120, `current_disease_code` ≤ 100, `harvest_days_left` từ 0 đến 3650.
   - `harvest_days_left`: (int, optional). Nếu Client bỏ trống (null/omitted), Agent mặc định giả định tình huống cận thu hoạch an toàn nhất ($DaysToHarvest = 0 \rightarrow$ chặn toàn bộ thuốc hóa học) và gắn câu hỏi yêu cầu nông dân xác nhận lại số ngày dự kiến thu hoạch trong câu trả lời.
 
 - **Streaming Response (`text/event-stream`)**:

@@ -90,7 +90,8 @@ class ImageContext(BaseModel):
 
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=2000)
-    conversation_id: Optional[str] = Field(None, max_length=64)
+    # Giá trị này được ghép vào URL nội bộ gọi Core: chỉ nhận ký tự an toàn (chống path traversal)
+    conversation_id: Optional[str] = Field(None, max_length=64, pattern=r"^[A-Za-z0-9_-]*$")
     location: Optional[str] = Field(None, max_length=120)
     harvest_days_left: Optional[int] = Field(None, ge=0, le=3650)
     current_disease_code: Optional[str] = Field(None, max_length=100)

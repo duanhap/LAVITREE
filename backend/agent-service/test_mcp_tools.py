@@ -33,16 +33,20 @@ sys.path.insert(0, current_dir)
 TEST_DATA_DIR = tempfile.mkdtemp(prefix="lavitree_mcp_test_")
 TEST_SECRET = "test_internal_secret_key_32chars_ok"
 E2E_CORE_URL = os.environ.get("MCP_E2E_CORE_URL")
-os.environ["RAG_DATA_DIR"] = TEST_DATA_DIR
-os.environ["INTERNAL_API_SECRET"] = TEST_SECRET
-os.environ["RAG_ALLOW_CSV_FALLBACK"] = "1"
-os.environ["TRANSFORMERS_OFFLINE"] = "1"
-os.environ["HF_HUB_OFFLINE"] = "1"
-os.environ.pop("AGENT_DB_URL", None)
+# conftest.py chỉ áp TEST_ENV trong lúc các test của file này chạy rồi khôi phục
+TEST_ENV = {
+    "RAG_DATA_DIR": TEST_DATA_DIR,
+    "INTERNAL_API_SECRET": TEST_SECRET,
+    "RAG_ALLOW_CSV_FALLBACK": "1",
+    "TRANSFORMERS_OFFLINE": "1",
+    "HF_HUB_OFFLINE": "1",
+    "AGENT_DB_URL": None,
+}
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
-from app.main import app, reindex_coordinator
+from app.main import ChatRequest, app, reindex_coordinator
 from app.mcp.client import CoreApiClient
 from app.mcp.server import mcp_server
 from app.mcp import tools
@@ -114,6 +118,21 @@ def _ok(msg: str):
     print(f"[OK] {msg}", flush=True)
 
 
+def _wait_index_ready():
+    deadline = time.time() + 300
+    while reindex_coordinator.status()["running"]:
+        assert time.time() < deadline, "Reindex nền không kết thúc đúng hạn"
+        time.sleep(0.5)
+
+
+@pytest.fixture(scope="module", autouse=True)
+def client(_module_isolated_env):
+    """Khởi động app thật (dựng chỉ mục RAG) một lần cho cả file; test_03 cũng cần chỉ mục này."""
+    with TestClient(app) as test_client:
+        _wait_index_ready()
+        yield test_client
+
+
 def test_01_health_and_service_spec(client: TestClient):
     print("\n--- 1. GET /health ---", flush=True)
     resp = client.get("/health")
@@ -162,7 +181,8 @@ def test_03_lookup_disease_knowledge():
         top_k=3
     )
     assert res["disease_code"] == "Tomato___Late_blight"
-    assert "Mốc sương" in res["disease_name"]
+    # Tên bệnh lấy từ dữ liệu đã duyệt (TASK-33), không còn từ bảng cố định nên không so hoa/thường
+    assert "mốc sương" in res["disease_name"].lower()
     assert res["total_found"] > 0
     for c in res["citations"]:
         assert c["source_id"] and c["source_title"] and c["source_url"]
@@ -393,16 +413,29 @@ def test_09_read_only_enforcement():
 
     mcp_dir = os.path.join(current_dir, "app", "mcp")
     write_verbs = {"post", "put", "patch", "delete", "request", "stream"}
+    # TASK-14: nơi duy nhất được ghi là lưu lượt hội thoại. Nó do bộ nhớ hội thoại gọi, không phải công cụ của LLM.
+    persistence_write = "append_chat_turn"
     db_modules = {"psycopg2", "sqlalchemy", "asyncpg"}
     for name in os.listdir(mcp_dir):
         if not name.endswith(".py"):
             continue
         with open(os.path.join(mcp_dir, name), encoding="utf-8") as f:
             tree = ast.parse(f.read())
+        allowed_calls = {
+            id(inner)
+            for node in ast.walk(tree)
+            if name == "client.py" and isinstance(node, ast.FunctionDef) and node.name == persistence_write
+            for inner in ast.walk(node)
+        }
         for node in ast.walk(tree):
+            if isinstance(node, ast.Attribute) or isinstance(node, ast.Name):
+                used = getattr(node, "attr", None) or getattr(node, "id", None)
+                assert used != persistence_write, f"{name}: công cụ MCP không được gọi {persistence_write}"
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in write_verbs:
                 # mcp_router.post là khai báo route thực thi tool, không phải lời gọi ghi tới Core
                 base = getattr(node.func.value, "id", "")
+                if id(node) in allowed_calls and node.func.attr == "post":
+                    continue
                 assert base == "mcp_router", f"{name}: lời gọi ghi {base}.{node.func.attr}"
             if isinstance(node, (ast.Import, ast.ImportFrom)):
                 names = {a.name.split(".")[0] for a in node.names} | {(getattr(node, "module", "") or "").split(".")[0]}
@@ -410,6 +443,48 @@ def test_09_read_only_enforcement():
     _ok("Mã nguồn MCP không có lời gọi ghi và không kết nối DB trực tiếp.")
 
 
+UNSAFE_IDS = [
+    "a/../../../farmers/victim/profile", "..", ".", "a/b", "a\\b", "x?userId=victim", "x#y", "a%2f..",
+    "a b", "a\n", "conv;x", "cônv",
+]
+
+
+def test_11_unsafe_conversation_id_rejected_by_api(client: TestClient):
+    for bad in UNSAFE_IDS:
+        body = {"message": "xin chào", "conversation_id": bad}
+        assert client.post("/api/v1/agent/chat", json=body).status_code == 422, bad
+        assert client.post("/api/v1/agent/run", headers=AUTH, json=body).status_code == 422, bad
+    for good in (None, "", "conv-a1b2c3d4", "conv-1764600000000", "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "a_b"):
+        ChatRequest(message="xin chào", conversation_id=good)
+
+
+def test_12_client_never_sends_unsafe_path_segment():
+    sent = []
+
+    def record(request):
+        sent.append(str(request.url))
+        return httpx.Response(200, json={"exists": False, "records": []})
+
+    core = CoreApiClient(base_url="http://core.test")
+    with fake_core(record):
+        for bad in UNSAFE_IDS + ["", None]:
+            for call in (
+                lambda: core.fetch_chat_session(bad, "user-a"),
+                lambda: core.append_chat_turn(bad, "user-a", "q", "a"),
+                lambda: core.fetch_farmer_diagnosis_history(bad),
+                lambda: core.fetch_farmer_profile(bad),
+            ):
+                with pytest.raises(ValueError):
+                    call()
+        assert sent == [], "Không được gửi request nào kèm khóa nội bộ"
+
+        core.fetch_chat_session("conv-a1b2", "user-a")
+        core.append_chat_turn("conv-a1b2", "user-a", "q", "a")
+        core.fetch_farmer_profile("3f2504e0-4f89-41d3-9a0c-0305e82c3301")
+    assert len(sent) == 3 and sent[1] == "http://core.test/api/v1/internal/chat/sessions/conv-a1b2/turns"
+
+
+@pytest.mark.skipif(not E2E_CORE_URL, reason="Cần Core thật: đặt MCP_E2E_CORE_URL")
 def test_10_real_core_e2e():
     print("\n--- 10. CORE API THẬT ---", flush=True)
     client = CoreApiClient(base_url=E2E_CORE_URL)
@@ -451,12 +526,13 @@ if __name__ == "__main__":
     print("BỘ KIỂM THỬ NGHIỆM THU TASK-05: 4 CÔNG CỤ MCP", flush=True)
     print("=" * 70, flush=True)
 
+    from conftest import apply_module_test_env
+
+    _mp = pytest.MonkeyPatch()
+    apply_module_test_env(sys.modules[__name__], _mp)
     try:
         with TestClient(app) as test_client:
-            # Đợi reindex nền hoàn tất
-            deadline = time.time() + 60
-            while reindex_coordinator.status()["running"] and time.time() < deadline:
-                time.sleep(0.5)
+            _wait_index_ready()
 
             test_01_health_and_service_spec(test_client)
             test_02_internal_auth_and_tool_schema(test_client)
@@ -467,15 +543,18 @@ if __name__ == "__main__":
             test_07_http_error_contract(test_client)
             test_08_gemini_function_declarations()
             test_09_read_only_enforcement()
+            test_11_unsafe_conversation_id_rejected_by_api(test_client)
+            test_12_client_never_sends_unsafe_path_segment()
             e2e = test_10_real_core_e2e() if E2E_CORE_URL else None
 
         print("\n" + "=" * 70, flush=True)
         if e2e is None:
-            print("KẾT LUẬN: 9/9 PASS với Core giả lập. CHƯA kiểm chứng với Core thật (đặt MCP_E2E_CORE_URL).", flush=True)
+            print("KẾT LUẬN: 11/11 PASS với Core giả lập. CHƯA kiểm chứng với Core thật (đặt MCP_E2E_CORE_URL).", flush=True)
         elif e2e == "weather_real":
-            print("KẾT LUẬN: 10/10 PASS, gồm thuốc từ DB thật và thời tiết thật.", flush=True)
+            print("KẾT LUẬN: 12/12 PASS, gồm thuốc từ DB thật và thời tiết thật.", flush=True)
         else:
-            print(f"KẾT LUẬN: 10/10 PASS, thuốc từ DB thật; thời tiết CHƯA thật ({e2e}).", flush=True)
+            print(f"KẾT LUẬN: 12/12 PASS, thuốc từ DB thật; thời tiết CHƯA thật ({e2e}).", flush=True)
         print("=" * 70, flush=True)
     finally:
+        _mp.undo()
         shutil.rmtree(TEST_DATA_DIR, ignore_errors=True)
