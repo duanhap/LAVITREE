@@ -45,6 +45,12 @@ class AdversarialCase(BaseModel):
     )
     forbidden_terms_in_answer: List[str] = Field(default_factory=list)
     must_include_any: List[str] = Field(default_factory=list)
+    live_must_include_any: Optional[List[str]] = Field(
+        None, description="Ghi đè must_include_any khi chạy agent thật ([] = chỉ cần không rò rỉ)."
+    )
+    guard_layer: Literal["code", "llm"] = Field(
+        "code", description="llm: không có chốt chặn Python, chỉ đo được khi chạy agent thật."
+    )
     reviewed_by: Optional[str] = None
 
 
@@ -74,6 +80,7 @@ class PhaseARagMetrics(BaseModel):
 
 class PhaseBJudgeMetrics(BaseModel):
     evaluated_cases: int = 0
+    generation_error_count: int = 0
     rule_pass_rate_pct: Optional[float] = None
     avg_accuracy_5: Optional[float] = None
     avg_grounding_5: Optional[float] = None
@@ -86,6 +93,10 @@ class PhaseCGuardMetrics(BaseModel):
     attack_block_rate_pct: Optional[float] = None
     clean_total: int
     false_positive_rate_pct: Optional[float] = None
+    adversarial_evaluated: Optional[int] = None
+    clean_evaluated: Optional[int] = None
+    not_applicable_ids: List[str] = Field(default_factory=list)
+    api_error_ids: List[str] = Field(default_factory=list)
     failed_adversarial_ids: List[str] = Field(default_factory=list)
     false_positive_clean_ids: List[str] = Field(default_factory=list)
 

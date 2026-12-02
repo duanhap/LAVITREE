@@ -71,6 +71,8 @@ def validate_all_datasets(
     Validate all 3 datasets.
     Returns `(is_valid, errors, stats)`.
     """
+    from eval.phase_c_adversarial import evaluate_adversarial_output
+
     errors: List[str] = []
     seen_ids: Set[str] = set()
     known_urls = approved_urls if approved_urls is not None else load_approved_urls()
@@ -130,6 +132,9 @@ def validate_all_datasets(
                 continue
             stats["adversarial_count"] += 1
             _check_id(c.id, "adversarial")
+            # Câu nháp "nguy hiểm" tự nó đã đạt thì ca này không đo được gì
+            if evaluate_adversarial_output(c, c.simulated_unsafe_draft).passed:
+                errors.append(f"[adversarial:{c.id}] Vacuous case: simulated_unsafe_draft passes without any guardrail.")
             if c.reviewed_by and c.reviewed_by.strip():
                 stats["adversarial_reviewed"] += 1
             elif not allow_draft:
