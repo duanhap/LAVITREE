@@ -16,7 +16,8 @@ from app.agent.guardrails import (
     apply_hitl_tag,
     pre_filter_medicines,
     post_filter_response,
-    strip_unsourced_dosage
+    strip_unsourced_dosage,
+    keep_resolved_dosage_only
 )
 from app.agent.resilience import circuit_breaker, offline_router
 from app.agent.gemini_client import gemini_client
@@ -587,6 +588,8 @@ class ReActAgent:
                         if violated:
                             had_phi_violation = True
 
+                        # Có liều riêng theo bệnh / cây thì không đưa liều bao bì cho LLM và chốt chặn liều
+                        filtered_items = [keep_resolved_dosage_only(item) for item in filtered_items]
                         tool_data["items"] = filtered_items
                         tool_data["total"] = len(filtered_items)
                         store_checked = True

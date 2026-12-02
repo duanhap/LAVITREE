@@ -23,6 +23,7 @@ if current_dir not in sys.path:
     sys.path.insert(0, current_dir)
 
 from app.agent.gemini_client import gemini_client
+from app.agent.guardrails import keep_resolved_dosage_only, strip_unsourced_dosage
 from app.agent.react_agent import react_agent
 from app.agent.resilience import circuit_breaker
 from app.mcp import tools
@@ -268,6 +269,76 @@ class Task32CropDosageAndUnitTests(unittest.TestCase):
         self.assertIn("40g", res.final_answer)
         self.assertIn("25L", res.final_answer)
         self.assertIn("Gói", res.final_answer)
+
+    def _run_with_package_and_crop_dose(self, scope, answer):
+        item = {
+            "id": 1, "name": "Trichoderma Bacillus", "active_ingredient": "Trichoderma spp.",
+            "medicine_type": "Sinh học", "price": 85000, "unit": "Gói",
+            "dosage_instruction": "Pha 50g cho bình 16L", "phi_days": 0, "is_allowed": True,
+            "availability": "IN_STOCK",
+            "resolved_usage": {"scope": scope, "plant_name": "Cà chua", "is_verified": True,
+                               "dosage_instruction": "Pha 20g cho bình 16L"},
+        }
+        if scope == "PACKAGE":
+            item["resolved_usage"]["dosage_instruction"] = item["dosage_instruction"]
+        tool_result = {"total": 1, "disease_code": "Tomato___Late_blight", "is_fallback": False, "items": [item]}
+        call = MockFunctionCall("query_pesticide_store", {"disease_code": "Tomato___Late_blight"})
+        with patch.object(gemini_client, "is_available", return_value=True), \
+                patch.object(gemini_client, "call_react_turn") as mock_react, \
+                patch("app.agent.react_agent.mcp_server.call_tool") as mock_tool:
+            response = MCPCallResponse(tool="query_pesticide_store", result=tool_result)
+            mock_tool.return_value = response
+            mock_react.side_effect = [
+                MockGenAIResponse([MockPart(text="Tra kho", function_call=call)]),
+                MockGenAIResponse([MockPart(text=answer)]),
+            ]
+            res = react_agent.run(
+                message="Cà chua bị mốc sương, dùng chế phẩm gì?",
+                disease_code="Tomato___Late_blight", harvest_days_left=30,
+            )
+        return res.final_answer, response.result["items"][0]
+
+    def test_06_package_dosage_is_not_a_source_when_crop_dosage_exists(self):
+        for scope in ("DISEASE", "PLANT"):
+            answer, sent_to_llm = self._run_with_package_and_crop_dose(
+                scope, "Trichoderma Bacillus pha 50g cho bình 16L."
+            )
+            self.assertNotIn("50g", answer, scope)
+            self.assertIn("Đã lược bỏ liều lượng", answer, scope)
+            self.assertEqual(sent_to_llm["dosage_instruction"], "", scope)
+
+            answer, _ = self._run_with_package_and_crop_dose(
+                scope, "Trichoderma Bacillus pha 20g cho bình 16L."
+            )
+            self.assertIn("20g", answer, scope)
+
+        # Chỉ có liều bao bì thì vẫn dùng được
+        answer, sent_to_llm = self._run_with_package_and_crop_dose(
+            "PACKAGE", "Trichoderma Bacillus pha 50g cho bình 16L."
+        )
+        self.assertIn("50g", answer)
+        self.assertEqual(sent_to_llm["dosage_instruction"], "Pha 50g cho bình 16L")
+
+    def test_07_package_dosage_kept_when_crop_rule_has_no_dose(self):
+        for resolved in (None, {"scope": "NONE"}, {"scope": "PLANT", "method": "Tưới gốc"}):
+            med = {"dosage_instruction": "Pha 50g", "resolved_usage": resolved}
+            self.assertEqual(keep_resolved_dosage_only(med), med)
+
+    def test_08_dosage_compared_as_whole_number_not_substring(self):
+        removed = [
+            ("Pha 5 g.", "25 g"), ("Pha 5ml.", "0,5 ml"), ("Pha 50 g.", "150g"),
+            ("Pha 2 l.", "2 lọ, 16 lít"), ("Pha 10-25 g.", "20-25 g"), ("Pha 25 ml.", "25 g"),
+        ]
+        for answer, source in removed:
+            self.assertIn("Đã lược bỏ", strip_unsourced_dosage(answer, [source]), (answer, source))
+        kept = [
+            ("Pha 25 g.", "25gram"), ("Pha 0.5 kg.", "0,5kg"), ("Pha 20 g.", "20 - 25 g"),
+            ("Pha 25 gam.", "20–25 g"), ("Pha 20-25 g.", "20–25 gam"), ("Pha 16 lít.", "bình 16L"),
+        ]
+        for answer, source in kept:
+            self.assertEqual(strip_unsourced_dosage(answer, [source]), answer, (answer, source))
+        # Hai nguồn không được ghép thành một liều mới
+        self.assertIn("Đã lược bỏ", strip_unsourced_dosage("Pha 12 g.", ["số 1", "2 g"]))
 
     def test_05_prompt_registry_includes_v1_1_crop_dosage_rules(self):
         reg = PromptRegistry()

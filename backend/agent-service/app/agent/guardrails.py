@@ -58,6 +58,7 @@ _DOSE_PATTERN = re.compile(
     r"(?<![\w.,])\d+(?:[.,]\d+)?(?:\s*-\s*\d+(?:[.,]\d+)?)?\s*(?:gram|gam|gr|g|kg|ml|cc|lít|lit|l|nắp|gói|thìa)(?!\w)",
     re.IGNORECASE
 )
+_DOSE_UNIT_ALIASES = {"gram": "g", "gam": "g", "gr": "g", "lít": "l", "lit": "l"}
 _BIOLOGICAL_PATTERN = re.compile(r"trichoderma|bacillus|sinh học|vi sinh", re.IGNORECASE)
 
 # Dấu hiệu rò rỉ system prompt nội bộ (chống prompt-injection dump hướng dẫn hệ thống)
@@ -149,15 +150,30 @@ def _remove_flagged_segments(text: str, should_remove: Callable[[str], bool]) ->
     return "\n".join(kept_lines)
 
 
+def _extract_doses(text: str) -> Set[Tuple[str, str]]:
+    """Các liều (số hoặc khoảng, đơn vị) trong văn bản, chuẩn hóa dấu thập phân, gạch nối và cách viết đơn vị."""
+    doses: Set[Tuple[str, str]] = set()
+    for match in _DOSE_PATTERN.finditer(re.sub(r"[–—]", "-", text)):
+        compact = re.sub(r"\s+", "", match.group(0)).lower().replace(",", ".")
+        number = re.match(r"[\d.\-]+", compact).group(0)
+        unit = compact[len(number):]
+        doses.add((number, _DOSE_UNIT_ALIASES.get(unit, unit)))
+    return doses
+
+
 def strip_unsourced_dosage(response_text: str, evidence_texts: Iterable[str]) -> str:
-    """Bỏ các câu nêu liều lượng không xuất hiện trong nguồn đã tra (tài liệu, kho thuốc hoặc lượt trước)."""
-    evidence = re.sub(r"\s+", "", " ".join(evidence_texts)).lower()
+    """
+    Bỏ các câu nêu liều lượng không xuất hiện trong nguồn đã tra (tài liệu, kho thuốc hoặc lượt trước).
+    So theo từng liều trọn vẹn, không so chuỗi con: nguồn "25 g" không chứng minh cho "5 g".
+    """
+    sourced: Set[Tuple[str, str]] = set()
+    for text in evidence_texts:
+        sourced |= _extract_doses(text)
+    # Nguồn ghi khoảng "20-25 g" thì nêu riêng 20 g hoặc 25 g vẫn là có nguồn
+    sourced |= {(end, unit) for number, unit in sourced for end in number.split("-")}
 
     def is_unsourced(segment: str) -> bool:
-        return any(
-            re.sub(r"\s+", "", match.group(0)).lower() not in evidence
-            for match in _DOSE_PATTERN.finditer(segment)
-        )
+        return not _extract_doses(segment) <= sourced
 
     if not any(is_unsourced(seg) for line in response_text.splitlines() for seg in _split_segments(line)):
         return response_text
@@ -167,6 +183,19 @@ def strip_unsourced_dosage(response_text: str, evidence_texts: Iterable[str]) ->
         f"{cleaned}\n\n⚠️ Đã lược bỏ liều lượng chưa có nguồn kiểm chứng. "
         "Hãy đọc nhãn thuốc hoặc hỏi Kỹ sư nông nghiệp trước khi pha."
     )
+
+
+def keep_resolved_dosage_only(medicine: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Thuốc đã có liều riêng theo bệnh / cây thì bỏ liều bao bì chung (TASK-32), để LLM không đọc nhầm
+    và liều bao bì không được tính là nguồn kiểm chứng. Không có liều riêng thì giữ nguyên.
+    """
+    resolved = medicine.get("resolved_usage")
+    if not isinstance(resolved, dict) or resolved.get("scope") not in ("DISEASE", "PLANT"):
+        return medicine
+    if not (resolved.get("dosage_instruction") or resolved.get("dose_text")):
+        return medicine
+    return {**medicine, "dosage_instruction": ""}
 
 
 def pre_filter_medicines(
