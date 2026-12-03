@@ -230,35 +230,29 @@ def test_04_unapprove_last_record_empties_index():
     _ok("Không còn bài duyệt thì RAG không còn gì để trích dẫn")
 
 
-def test_05_recall_at_3_unfiltered_and_latency():
-    print("\n--- 5. RECALL@3 KHONG LOC THEO disease_code & DO TRE ---", flush=True)
+def test_05_recall_at_3_unfiltered():
+    # Độ trễ (<= 200ms) phụ thuộc tải máy nên đo riêng ở test_rag_latency_perf.py
+    print("\n--- 5. RECALL@3 KHONG LOC THEO disease_code ---", flush=True)
     _full_recall_index()
     pipeline = get_rag_pipeline()
-    pipeline.vector_retriever.search("warmup", top_k=2)
 
     total, hits = 0, 0
-    latencies = []
     for case in BENCHMARK_CASES:
         for query in case["queries"]:
             total += 1
-            started = time.perf_counter()
             chunks = HybridFusionRRF.fuse(
                 pipeline.bm25_retriever.search(query, top_k=6),
                 pipeline.vector_retriever.search(query, top_k=6),
                 query,
                 top_k=3,
             )
-            latencies.append((time.perf_counter() - started) * 1000)
             hit = any(c.model_class == case["disease_code"] for c in chunks)
             hits += hit
             print(f"  {'[HIT] ' if hit else '[MISS]'} {query[:55]} -> {case['disease_name']}", flush=True)
 
     recall = hits / total * 100
-    avg_latency = sum(latencies) / len(latencies)
     print(f"[REPORT] Recall@3 khong loc: {hits}/{total} = {recall:.1f}% (muc tieu >= 90%)", flush=True)
-    print(f"[REPORT] Do tre trung binh: {avg_latency:.1f}ms (muc tieu <= 200ms)", flush=True)
     assert recall >= 90.0, f"Recall@3 ({recall:.1f}%) dưới 90%"
-    assert avg_latency <= 200.0, f"Độ trễ ({avg_latency:.1f}ms) vượt 200ms"
 
 
 def test_06_no_foreign_disease_citation():

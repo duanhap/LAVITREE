@@ -1318,7 +1318,7 @@ Trả `{ dry_run, results: [{ common_name, aliases, category, status, message, e
   ```
   - `conversation_id`: (string, optional). Nếu Client không gửi, Server Agent tự sinh `UUIDv4` mới và trả về ngay trong sự kiện `trace_start`.
   - `image_context`: (object, optional - TASK-25). Ngữ cảnh ảnh lá cây do AI Vision (`/api/v1/diagnose`) phân tích trước đó, giúp Agent nắm chắc độ tin cậy và không trả lời bịa.
-  - Giới hạn độ dài (vượt thì `422`): `message` 1–2000 ký tự, `conversation_id` ≤ 64, `location` ≤ 120, `current_disease_code` ≤ 100, `harvest_days_left` từ 0 đến 3650.
+  - Giới hạn độ dài (vượt thì `422`): `message` 1–2000 ký tự, `conversation_id` ≤ 64 và chỉ gồm chữ cái không dấu, số, `-`, `_` (chống path traversal khi gọi Core), `location` ≤ 120, `current_disease_code` ≤ 100, `harvest_days_left` từ 0 đến 3650.
   - `harvest_days_left`: (int, optional). Nếu Client bỏ trống (null/omitted), Agent mặc định giả định tình huống cận thu hoạch an toàn nhất ($DaysToHarvest = 0 \rightarrow$ chặn toàn bộ thuốc hóa học) và gắn câu hỏi yêu cầu nông dân xác nhận lại số ngày dự kiến thu hoạch trong câu trả lời.
 
 - **Streaming Response (`text/event-stream`)**:
@@ -1636,10 +1636,12 @@ Trả `{ dry_run, results: [{ common_name, aliases, category, status, message, e
 - **Public User Routes (`[Authorize]`, lọc tuyệt đối theo `UserId` từ JWT claims)**:
   - `GET /api/v1/chat/sessions?limit=30`: Danh sách phiên chat chưa xóa mềm của chính user, sắp xếp `LastMessageAt DESC`.
   - `GET /api/v1/chat/sessions/{conversationId}`: Chi tiết phiên chat kèm `messages` theo thứ tự `SequenceNumber` (trả `404` nếu không tồn tại hoặc thuộc user khác).
-  - `DELETE /api/v1/chat/sessions/{conversationId}`: Xóa mềm phiên chat của chính user (`404` nếu không thuộc quyền sở hữu).
+  - `DELETE /api/v1/chat/sessions/{conversationId}`: Xóa mềm phiên chat của chính user **và mọi tin nhắn của phiên** (`404` nếu không thuộc quyền sở hữu). Mã đã xóa không dùng lại được (xem `410` bên dưới).
   - `GET /api/v1/chat/profile` & `PUT /api/v1/chat/profile`: Đọc / cập nhật `FarmerProfile` (`default_location`, `primary_crops`, `is_vietgap`, `is_organic`, `farm_notes`).
 - **Internal Agent Routes (bắt buộc `X-Internal-Key` so khớp constant-time; chặn `404` tại `nginx.conf` ngoài Internet)**:
-  - `GET /api/v1/internal/chat/sessions/{conversationId}?userId={guid}`: Đọc phiên + bản tóm tắt nén cho `agent-service` (`403` nếu sai chủ sở hữu).
-  - `POST /api/v1/internal/chat/sessions/{conversationId}/turns`: Ghi 1 lượt `user` + `assistant`, cập nhật `summary`, `harvest_days_left`, `assistant_metadata` (`403` nếu ghi vào phiên của user khác).
+  - `GET /api/v1/internal/chat/sessions/{conversationId}?userId={guid}`: Đọc phiên + bản tóm tắt nén cho `agent-service` (`403` nếu sai chủ sở hữu; `410` nếu phiên đã bị xóa; không gửi `userId` thì chỉ dùng để tra chủ sở hữu khi người gọi là khách).
+  - `POST /api/v1/internal/chat/sessions/{conversationId}/turns`: Ghi 1 lượt `user` + `assistant`, cập nhật `summary`, `harvest_days_left`, `assistant_metadata` (`403` nếu ghi vào phiên của user khác; `410` nếu phiên đã bị xóa, với mọi user). Các lần ghi và xóa cùng `conversationId` được xếp hàng bằng advisory lock.
+  - `harvest_days_left` ở mọi route đọc là số ngày **tính đến lúc trả lời**: Core trừ số ngày đã trôi qua từ `LastMessageAt` theo lịch Việt Nam, không nhỏ hơn 0. Lượt không gửi lại số ngày thì Core tự trừ dần.
+  - Agent trả `410` cho `POST /api/v1/agent/chat` khi `conversation_id` đã bị xóa.
   - `GET /api/v1/internal/farmers/{userId}/diagnosis-history?limit=5`: Đọc tối đa 10 `DiagnosisRecords` gần nhất của `userId`.
   - `GET /api/v1/internal/farmers/{userId}/profile`: Đọc `FarmerProfile` của `userId`.

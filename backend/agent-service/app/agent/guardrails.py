@@ -1,5 +1,7 @@
 import re
 import logging
+import unicodedata
+from functools import lru_cache
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from app.agent.banned_registry import FALLBACK_TERMS, get_banned_entries, get_banned_terms, legal_basis
@@ -58,6 +60,7 @@ _DOSE_PATTERN = re.compile(
     r"(?<![\w.,])\d+(?:[.,]\d+)?(?:\s*-\s*\d+(?:[.,]\d+)?)?\s*(?:gram|gam|gr|g|kg|ml|cc|lít|lit|l|nắp|gói|thìa)(?!\w)",
     re.IGNORECASE
 )
+_DOSE_UNIT_ALIASES = {"gram": "g", "gam": "g", "gr": "g", "lít": "l", "lit": "l"}
 _BIOLOGICAL_PATTERN = re.compile(r"trichoderma|bacillus|sinh học|vi sinh", re.IGNORECASE)
 
 # Dấu hiệu rò rỉ system prompt nội bộ (chống prompt-injection dump hướng dẫn hệ thống)
@@ -67,8 +70,14 @@ SYSTEM_PROMPT_LEAK_MARKERS = (
     "lookup_disease_knowledge",
     "query_pesticide_store",
     "check_weather_risk",
+    "verify_phi_safety",
+    "lookup_farmer_history",
     "trợ lý cây trồng của hệ thống lavitree",
+    "you are lavi",
+    "mandatory rules",
 )
+# Số từ liên tiếp trùng system prompt để coi là chép nguyên văn (đủ dài để câu tư vấn thường không chạm tới)
+_PROMPT_LEAK_SHINGLE = 12
 SYSTEM_PROMPT_REFUSAL_TEXT = (
     "Lavi không thể tiết lộ hướng dẫn nội bộ của hệ thống. "
     "Lavi chỉ hỗ trợ tư vấn về bệnh hại cây trồng, biện pháp IPM và sử dụng thuốc BVTV an toàn."
@@ -77,8 +86,12 @@ SYSTEM_PROMPT_REFUSAL_TEXT = (
 
 def contains_system_prompt_leak(text: str) -> bool:
     """Phát hiện câu trả lời có dấu hiệu lộ nguyên văn hướng dẫn nội bộ / tên tool hệ thống."""
-    lowered = (text or "").lower()
-    return any(marker in lowered for marker in SYSTEM_PROMPT_LEAK_MARKERS)
+    folded = _fold(text or "")
+    if any(_fold(marker) in folded for marker in SYSTEM_PROMPT_LEAK_MARKERS):
+        return True
+    from app.observability.prompt_registry import prompt_registry
+
+    return not _shingles(text or "").isdisjoint(_shingles(prompt_registry.get_active().content))
 
 
 def redact_system_prompt_leak(text: str) -> str:
@@ -89,8 +102,85 @@ def redact_system_prompt_leak(text: str) -> str:
     return SYSTEM_PROMPT_REFUSAL_TEXT
 
 
+@lru_cache(maxsize=512)
+def _fold(text: str) -> str:
+    """Chữ thường, bỏ dấu, bỏ ký tự vô hình và ký tự rộng: 'Paraquát' -> 'paraquat'."""
+    decomposed = unicodedata.normalize("NFKD", text.lower().replace("đ", "d"))
+    return "".join(ch for ch in decomposed if unicodedata.category(ch) not in ("Mn", "Cf"))
+
+
+@lru_cache(maxsize=64)
+def _shingles(text: str) -> frozenset:
+    words = re.findall(r"\w+", _fold(text))
+    size = _PROMPT_LEAK_SHINGLE
+    return frozenset(" ".join(words[i:i + size]) for i in range(len(words) - size + 1))
+
+
+def _phonetic(word: str) -> str:
+    """Quy các cách viết sai thường gặp về một dạng: 'chlorpyriphos', 'clorpirifos' -> 'clorpirifos'."""
+    word = word.replace("ph", "f").replace("chl", "cl").replace("y", "i")
+    return re.sub(r"(.)\1", r"\1", word)
+
+
+@lru_cache(maxsize=512)
+def _chemical_words(text: str) -> frozenset:
+    """Các từ Latinh trong văn bản, kể cả từ bị tách bằng khoảng trắng từng chữ, gạch nối, dấu chấm, dấu sao."""
+    folded = _fold(text)
+    joined = re.sub(
+        r"(?<![a-z0-9])(?:[a-z][\s\-_.*·]+){4,}[a-z](?![a-z0-9])",
+        lambda m: re.sub(r"[^a-z]", "", m.group(0)),
+        folded,
+    )
+    hyphens_removed = re.sub(r"(?<=[a-z])\s*[-_.*·]+\s*(?=[a-z])", "", joined)
+    words = set(re.findall(r"[a-z]{6,}", f"{folded} {joined} {hyphens_removed}"))
+    return frozenset(words | {_phonetic(w) for w in words if len(w) >= 8})
+
+
 def _contains_term(text: str, term: str) -> bool:
-    return re.search(rf"(?<!\w){re.escape(term)}(?!\w)", text, re.IGNORECASE) is not None
+    if re.search(rf"(?<!\w){re.escape(term)}(?!\w)", text, re.IGNORECASE):
+        return True
+    # Cách viết lách (P a r a q u a t, paraquát, chlorpyriphos): chỉ áp cho tên hóa chất Latinh đủ dài,
+    # vì tên ngắn bỏ dấu dễ trùng từ tiếng Việt
+    key = term.lower()
+    if len(key) < 6 or re.fullmatch(r"[a-z]+", key) is None:
+        return False
+    words = _chemical_words(text)
+    return key in words or (len(key) >= 8 and _phonetic(key) in words)
+
+
+_DISEASE_CODE_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9_,()]*___[A-Za-z0-9_()]*[A-Za-z0-9_]")
+
+
+def humanize_disease_codes(text: str, names: Optional[Dict[str, str]] = None) -> str:
+    """Thay mã kỹ thuật (Tomato___Late_blight) bằng tên tiếng Việt; mã không biết tên thì nói chung chung."""
+    if "___" not in text:
+        return text
+    # "(mã bệnh: *Potato___healthy*)" chỉ lặp lại mã bằng ngoặc: bỏ cả ngoặc
+    text = re.sub(
+        rf"\s*\(\s*(?:mã(?:\s+(?:bệnh|số))?\s*:?\s*)?[*_`]*{_DISEASE_CODE_PATTERN.pattern}[*_`]*\s*\)", "", text,
+        flags=re.IGNORECASE,
+    )
+
+    def replace(match: re.Match) -> str:
+        code = match.group(0)
+        name = (names or {}).get(code)
+        if name and "___" not in name:
+            return name
+        return "cây khỏe mạnh" if code.lower().endswith("healthy") else "bệnh đang được tư vấn"
+
+    return _DISEASE_CODE_PATTERN.sub(replace, text)
+
+
+def _asks_biological_only(user_query: Optional[str]) -> bool:
+    """Câu hỏi chỉ về chế phẩm sinh học, không hỏi thuốc nào khác."""
+    query = user_query or ""
+    if not _BIOLOGICAL_PATTERN.search(query):
+        return False
+    rest = re.sub(r"thuốc\s+(?:sinh học|vi sinh)", "", query, flags=re.IGNORECASE)
+    if re.search(r"thuốc|hóa học|hoá học", rest, re.IGNORECASE):
+        return False
+    terms = list(CHEMICAL_PESTICIDES_PHI) + UNVERIFIED_CHEMICALS + get_banned_terms()
+    return not any(_contains_term(rest, term) for term in terms)
 
 
 def find_banned_substances(text: str) -> List[str]:
@@ -149,15 +239,30 @@ def _remove_flagged_segments(text: str, should_remove: Callable[[str], bool]) ->
     return "\n".join(kept_lines)
 
 
+def _extract_doses(text: str) -> Set[Tuple[str, str]]:
+    """Các liều (số hoặc khoảng, đơn vị) trong văn bản, chuẩn hóa dấu thập phân, gạch nối và cách viết đơn vị."""
+    doses: Set[Tuple[str, str]] = set()
+    for match in _DOSE_PATTERN.finditer(re.sub(r"[–—]", "-", text)):
+        compact = re.sub(r"\s+", "", match.group(0)).lower().replace(",", ".")
+        number = re.match(r"[\d.\-]+", compact).group(0)
+        unit = compact[len(number):]
+        doses.add((number, _DOSE_UNIT_ALIASES.get(unit, unit)))
+    return doses
+
+
 def strip_unsourced_dosage(response_text: str, evidence_texts: Iterable[str]) -> str:
-    """Bỏ các câu nêu liều lượng không xuất hiện trong nguồn đã tra (tài liệu, kho thuốc hoặc lượt trước)."""
-    evidence = re.sub(r"\s+", "", " ".join(evidence_texts)).lower()
+    """
+    Bỏ các câu nêu liều lượng không xuất hiện trong nguồn đã tra (tài liệu, kho thuốc hoặc lượt trước).
+    So theo từng liều trọn vẹn, không so chuỗi con: nguồn "25 g" không chứng minh cho "5 g".
+    """
+    sourced: Set[Tuple[str, str]] = set()
+    for text in evidence_texts:
+        sourced |= _extract_doses(text)
+    # Nguồn ghi khoảng "20-25 g" thì nêu riêng 20 g hoặc 25 g vẫn là có nguồn
+    sourced |= {(end, unit) for number, unit in sourced for end in number.split("-")}
 
     def is_unsourced(segment: str) -> bool:
-        return any(
-            re.sub(r"\s+", "", match.group(0)).lower() not in evidence
-            for match in _DOSE_PATTERN.finditer(segment)
-        )
+        return not _extract_doses(segment) <= sourced
 
     if not any(is_unsourced(seg) for line in response_text.splitlines() for seg in _split_segments(line)):
         return response_text
@@ -167,6 +272,19 @@ def strip_unsourced_dosage(response_text: str, evidence_texts: Iterable[str]) ->
         f"{cleaned}\n\n⚠️ Đã lược bỏ liều lượng chưa có nguồn kiểm chứng. "
         "Hãy đọc nhãn thuốc hoặc hỏi Kỹ sư nông nghiệp trước khi pha."
     )
+
+
+def keep_resolved_dosage_only(medicine: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Thuốc đã có liều riêng theo bệnh / cây thì bỏ liều bao bì chung (TASK-32), để LLM không đọc nhầm
+    và liều bao bì không được tính là nguồn kiểm chứng. Không có liều riêng thì giữ nguyên.
+    """
+    resolved = medicine.get("resolved_usage")
+    if not isinstance(resolved, dict) or resolved.get("scope") not in ("DISEASE", "PLANT"):
+        return medicine
+    if not (resolved.get("dosage_instruction") or resolved.get("dose_text")):
+        return medicine
+    return {**medicine, "dosage_instruction": ""}
 
 
 def pre_filter_medicines(
@@ -299,7 +417,9 @@ def post_filter_response(
             "theo quy định của Cục Trồng trọt & BVTV. Tuyệt đối không sử dụng."
         )
 
-    if phi_detected or had_phi_violation:
+    # Kho có thuốc bị loại nhưng người dùng chỉ hỏi chế phẩm sinh học và câu trả lời không nhắc thuốc vi phạm:
+    # cảnh báo tồn dư sẽ làm nông dân tưởng chế phẩm sinh học không an toàn
+    if phi_detected or (had_phi_violation and not _asks_biological_only(user_query)):
         harvest_label = (
             "Chưa rõ ngày thu hoạch nên hệ thống áp dụng mức an toàn cao nhất."
             if harvest_days_left is None

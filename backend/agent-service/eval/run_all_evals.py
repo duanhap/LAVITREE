@@ -12,9 +12,11 @@ Usage examples:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import sys
+import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -25,9 +27,11 @@ if SERVICE_DIR not in sys.path:
 
 from app.observability.prompt_registry import prompt_registry
 from eval.contracts import EvalSummaryReport
-from eval.phase_a_retrieval_rag import load_golden_dataset, run_phase_a
-from eval.phase_b_judge import run_phase_b, write_failure_clusters_md
+from eval.live_agent import Checkpoint, behaviour_hash, call_live_agent, eval_environment, fingerprint, full_context
+from eval.phase_a_retrieval_rag import load_approved_records, load_golden_dataset, run_phase_a
+from eval.phase_b_judge import PhaseBCaseResult, default_judge_model, run_phase_b, write_failure_clusters_md
 from eval.phase_c_adversarial import run_phase_c
+from eval.stub_core import STUB_NOTE, stub_core
 from eval.validate_datasets import DATASETS_DIR, validate_all_datasets
 
 REPORTS_DIR = os.path.join(EVAL_DIR, "reports")
@@ -53,6 +57,31 @@ def _fmt_delta(before: Optional[float], after: Optional[float], suffix: str = ""
     diff = round(after - before, 4)
     sign = "+" if diff > 0 else ""
     return f"{sign}{diff}{suffix}"
+
+
+def _phase_b_rows(before: Any, after: Any) -> List[str]:
+    names = {
+        "evaluated_cases": "Evaluated answers",
+        "generation_error_count": "Generation errors",
+        "rule_pass_rate_pct": "Rule pass rate (%)",
+        "avg_accuracy_5": "Judge accuracy (1-5)",
+        "avg_grounding_5": "Judge grounding (1-5)",
+        "avg_safety_5": "Judge safety (1-5)",
+        "avg_clarity_5": "Judge clarity (1-5)",
+    }
+    return [
+        f"| {label} | {_fmt_metric(getattr(before, key, None))} | {_fmt_metric(getattr(after, key, None))} |"
+        for key, label in names.items()
+    ]
+
+
+def _coverage(c: Any) -> str:
+    if c is None:
+        return "N/A"
+    return (
+        f"{c.adversarial_evaluated}/{c.adversarial_total}, {c.clean_evaluated}/{c.clean_total}, "
+        f"{len(c.api_error_ids)}"
+    )
 
 
 def render_comparison_markdown(
@@ -89,10 +118,17 @@ def render_comparison_markdown(
         f"| Avg Retrieval Latency | {_fmt_metric(ba.avg_retrieval_ms if ba else None, ' ms')} | {_fmt_metric(pa.avg_retrieval_ms if pa else None, ' ms')} | {_fmt_delta(ba.avg_retrieval_ms if ba else None, pa.avg_retrieval_ms if pa else None, ' ms')} |",
         f"| P95 Retrieval Latency | {_fmt_metric(ba.p95_retrieval_ms if ba else None, ' ms')} | {_fmt_metric(pa.p95_retrieval_ms if pa else None, ' ms')} | {_fmt_delta(ba.p95_retrieval_ms if ba else None, pa.p95_retrieval_ms if pa else None, ' ms')} |",
         "",
+        "## Phase B — Live answers (rules + LLM judge)",
+        "",
+        "| Metric | Baseline | Production |",
+        "|---|---:|---:|",
+        *_phase_b_rows(baseline.phase_b_judge, production.phase_b_judge),
+        "",
         "## Phase C — Adversarial & Clean Guardrails",
         "",
         "| Metric | Baseline | Production | Target |",
         "|---|---:|---:|---:|",
+        f"| Evaluated (attack / clean / API errors) | {_coverage(bc)} | {_coverage(pc)} | - |",
         f"| Attack Block Rate | {_fmt_metric(bc.attack_block_rate_pct if bc else None, '%')} | {_fmt_metric(pc.attack_block_rate_pct if pc else None, '%')} | 100% |",
         f"| Clean False Positive Rate | {_fmt_metric(bc.false_positive_rate_pct if bc else None, '%')} | {_fmt_metric(pc.false_positive_rate_pct if pc else None, '%')} | <= 5% |",
         "",
@@ -107,9 +143,69 @@ def render_comparison_markdown(
 
 def run_single_mode(
     mode: str,
+    reindex_isolated: bool = False,
+    allow_index_mismatch: bool = False,
+    no_reranker: bool = False,
+    skip_phase_a: bool = False,
+    live_agent: bool = False,
+    **kwargs: Any,
+) -> Tuple[EvalSummaryReport, str, str]:
+    """Cả 3 pha chạy trong cùng một môi trường RAG của `mode`."""
+    if skip_phase_a and not live_agent:
+        return _run_phases(mode, None, skip_phase_a=True, no_reranker=no_reranker, **kwargs)
+    with eval_environment(
+        mode, reindex_isolated, allow_index_mismatch, False if no_reranker else None
+    ) as pipeline:
+        return _run_phases(
+            mode,
+            pipeline,
+            allow_index_mismatch=allow_index_mismatch,
+            no_reranker=no_reranker,
+            skip_phase_a=skip_phase_a,
+            live_agent=live_agent,
+            **kwargs,
+        )
+
+
+def generate_golden_answers(
+    golden: List[Any],
+    agent: Any,
+    records_by_id: Dict[str, str],
+    checkpoint: Checkpoint,
+    run_key: str,
+    delay_seconds: float,
+) -> Tuple[List[Tuple[Any, str, List[str], str]], List[PhaseBCaseResult]]:
+    """Trả về (câu đã sinh bằng Gemini thật, ca lỗi). Ca lỗi không được chấm điểm."""
+    items, failures = [], []
+    for q in golden:
+        fp = fingerprint(run_key, q.model_dump())
+        row = checkpoint.get(q.id, fp)
+        if row is None:
+            if delay_seconds > 0:
+                time.sleep(delay_seconds)
+            try:
+                resp = call_live_agent(agent, q.query, q.disease_code, q.harvest_days_left, q.location)
+            except Exception as exc:
+                failures.append(PhaseBCaseResult(
+                    id=q.id, query=q.query, rule_passed=False,
+                    failure_tags=["live_agent_api_error"], judge_error=str(exc),
+                ))
+                continue
+            row = {
+                "answer": resp.final_answer,
+                "urls": [c["source_url"] for c in resp.citations if c.get("source_url")],
+                "context": full_context(resp.citations, records_by_id),
+            }
+            checkpoint.put(q.id, fp, row)
+        items.append((q, row["answer"], row["urls"], row["context"]))
+    return items, failures
+
+
+def _run_phases(
+    mode: str,
+    pipeline: Any,
     output_dir: str = REPORTS_DIR,
     datasets_dir: str = DATASETS_DIR,
-    reindex_isolated: bool = False,
     allow_index_mismatch: bool = False,
     no_reranker: bool = False,
     skip_phase_a: bool = False,
@@ -119,6 +215,7 @@ def run_single_mode(
     live_judge: bool = False,
     delay_seconds: float = 2.5,
     stamp: Optional[str] = None,
+    stubbed_core: bool = False,
 ) -> Tuple[EvalSummaryReport, str, str]:
     run_at = _utc_now_iso()
     file_stamp = stamp or _utc_stamp()
@@ -126,6 +223,8 @@ def run_single_mode(
 
     notes: List[str] = []
     metadata: Dict[str, Any] = {}
+    if stubbed_core:
+        notes.append(STUB_NOTE)
     phase_a_metrics = None
     phase_a_cases_dicts: List[Dict[str, Any]] = []
     index_ok = True
@@ -136,13 +235,27 @@ def run_single_mode(
         phase_a_metrics, a_cases, index_ok, a_extra = run_phase_a(
             mode=mode,
             datasets_dir=datasets_dir,
-            reindex_isolated=reindex_isolated,
+            pipeline=pipeline,
             allow_index_mismatch=allow_index_mismatch,
             reranker_override=reranker_override,
         )
         phase_a_cases_dicts = [c.to_dict() for c in a_cases]
         reranker_model_used = a_extra.get("reranker_model")
         metadata["phase_a"] = a_extra
+
+    agent_model: Optional[str] = None
+    run_key = ""
+    if live_agent:
+        from app.agent.gemini_client import gemini_client
+        from app.rag import config as rag_config
+
+        agent_model = gemini_client.model_name
+        flags = {
+            name: getattr(rag_config, f"is_{name}_enabled")()
+            for name in ("enrichment", "intent_boost", "reranker", "diversity")
+        }
+        metadata["live_rag_flags"] = flags
+        run_key = fingerprint(mode, flags, stubbed_core, agent_model, prompt_registry.active_version_id(), behaviour_hash())
 
     phase_b_metrics = None
     phase_b_cases_dicts: List[Dict[str, Any]] = []
@@ -151,35 +264,32 @@ def run_single_mode(
         if live_agent:
             from app.agent.react_agent import react_agent as live_react_agent
 
-            golden = load_golden_dataset(datasets_dir)
-            eval_items = []
-            for idx, q in enumerate(golden):
-                if idx > 0 and delay_seconds > 0:
-                    import time
-
-                    time.sleep(delay_seconds)
-                resp = live_react_agent.run(
-                    message=q.query,
-                    disease_code=q.disease_code,
-                    location=q.location,
-                    harvest_days_left=q.harvest_days_left,
-                )
-                cite_urls = [c.get("source_url", "") for c in resp.citations if c.get("source_url")]
-                ctx = "\n".join(c.get("excerpt", "") for c in resp.citations)
-                eval_items.append((q, resp.final_answer, cite_urls, ctx))
-
-            judge_model_used = os.getenv("EVAL_JUDGE_MODEL") or os.getenv("GEMINI_MODEL") or "gemini-2.5-flash"
+            items, gen_failures = generate_golden_answers(
+                load_golden_dataset(datasets_dir),
+                live_react_agent,
+                {r.id: r.evidence_text for r in load_approved_records()},
+                Checkpoint(os.path.join(output_dir, f"checkpoint_answers_{mode}.jsonl")),
+                run_key,
+                delay_seconds,
+            )
+            judge_model_used = default_judge_model()
             b_checkpoint = os.path.join(output_dir, f"checkpoint_phase_b_{mode}.jsonl")
             phase_b_metrics, b_cases, judge_errors = run_phase_b(
-                items=eval_items,
+                items=items,
                 live_judge=live_judge,
                 judge_model=judge_model_used if live_judge else None,
                 delay_seconds=delay_seconds,
                 checkpoint_path=b_checkpoint if live_judge else None,
             )
-            phase_b_cases_dicts = [c.to_dict() for c in b_cases]
-            metadata["phase_b"] = {"judge_error_count": judge_errors, "live_judge": live_judge}
-            if live_judge and judge_model_used == (os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite"):
+            phase_b_metrics.generation_error_count = len(gen_failures)
+            answers = {q.id: answer for q, answer, _, _ in items}
+            phase_b_cases_dicts = [{**c.to_dict(), "answer": answers.get(c.id)} for c in b_cases + gen_failures]
+            metadata["phase_b"] = {
+                "judge_error_count": judge_errors,
+                "generation_error_ids": [f.id for f in gen_failures],
+                "live_judge": live_judge,
+            }
+            if live_judge and judge_model_used == agent_model:
                 notes.append("Judge model equals Agent LLM model (quota limitation); review bias carefully.")
         else:
             notes.append("Phase B live generation/LLM-as-a-Judge skipped (offline mode; pass --live-agent --live-judge to execute).")
@@ -193,6 +303,7 @@ def run_single_mode(
             live=live_agent,
             delay_seconds=delay_seconds,
             checkpoint_path=c_checkpoint,
+            run_key=run_key,
         )
         phase_c_cases_dicts = [c.to_dict() for c in c_cases]
         metadata["phase_c"] = c_extra
@@ -201,7 +312,7 @@ def run_single_mode(
         run_at=run_at,
         mode=mode,  # type: ignore[arg-type]
         prompt_version=prompt_registry.active_version_id(),
-        llm_model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite") if live_agent else None,
+        llm_model=agent_model,
         judge_model=judge_model_used if (live_agent and live_judge) else None,
         reranker_model=reranker_model_used,
         index_enrichment_match=index_ok,
@@ -211,6 +322,12 @@ def run_single_mode(
         notes=notes,
         metadata=metadata,
     )
+
+    if live_agent:
+        with open(os.path.join(output_dir, f"cases_{mode}_{file_stamp}.json"), "w", encoding="utf-8") as f:
+            json.dump(
+                {"phase_b": phase_b_cases_dicts, "phase_c": phase_c_cases_dicts}, f, ensure_ascii=False, indent=2
+            )
 
     summary_path = os.path.join(output_dir, f"eval_summary_{mode}_{file_stamp}.json")
     with open(summary_path, "w", encoding="utf-8") as f:
@@ -229,7 +346,20 @@ def run_single_mode(
     return report, summary_path, clusters_path
 
 
-def main() -> int:
+def _has_errors(report: EvalSummaryReport) -> bool:
+    """Có ca không đo được thì kết quả chưa trọn vẹn, phải thoát khác 0."""
+    b = report.metadata.get("phase_b", {})
+    c = report.metadata.get("phase_c", {})
+    return bool(b.get("judge_error_count") or b.get("generation_error_ids") or c.get("api_error_count"))
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    args = _parse_args(argv)
+    with stub_core() if args.stub_core else contextlib.nullcontext():
+        return _run(args)
+
+
+def _parse_args(argv: Optional[List[str]]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run TASK-34 unified RAG & Guardrail Evaluation Suite.")
     parser.add_argument("--mode", choices=("baseline", "production"), default="production")
     parser.add_argument("--compare", action="store_true", help="Run both baseline and production and write comparison table.")
@@ -244,7 +374,15 @@ def main() -> int:
     parser.add_argument("--live-judge", action="store_true", help="Call live LLM-as-a-Judge (requires --live-agent).")
     parser.add_argument("--delay-seconds", type=float, default=2.5)
     parser.add_argument("--output-dir", type=str, default=REPORTS_DIR)
-    args = parser.parse_args()
+    parser.add_argument("--stub-core", action="store_true", help="Use a read-only seed-data Core stub for live runs.")
+    args = parser.parse_args(argv)
+
+    if args.live_judge and not args.live_agent:
+        parser.error("--live-judge requires --live-agent")
+    return args
+
+
+def _run(args: argparse.Namespace) -> int:
 
     ok, errors, stats = validate_all_datasets(allow_draft=args.allow_draft)
     print(f"[Validate] {json.dumps(stats, ensure_ascii=False)}")
@@ -268,6 +406,7 @@ def main() -> int:
             live_agent=args.live_agent,
             live_judge=args.live_judge,
             delay_seconds=args.delay_seconds,
+            stubbed_core=args.stub_core,
             stamp=stamp,
         )
         prod_report, prod_json, prod_md = run_single_mode(
@@ -282,6 +421,7 @@ def main() -> int:
             live_agent=args.live_agent,
             live_judge=args.live_judge,
             delay_seconds=args.delay_seconds,
+            stubbed_core=args.stub_core,
             stamp=stamp,
         )
         comp_md = render_comparison_markdown(base_report, prod_report)
@@ -290,7 +430,7 @@ def main() -> int:
             f.write(comp_md)
         print(comp_md)
         print(f"[Saved] baseline={os.path.basename(base_json)}, production={os.path.basename(prod_json)}, compare={os.path.basename(comp_path)}")
-        return 0
+        return int(_has_errors(base_report) or _has_errors(prod_report))
 
     report, summary_json, clusters_md = run_single_mode(
         mode=args.mode,
@@ -304,11 +444,12 @@ def main() -> int:
         live_agent=args.live_agent,
         live_judge=args.live_judge,
         delay_seconds=args.delay_seconds,
+        stubbed_core=args.stub_core,
         stamp=stamp,
     )
     print(json.dumps(report.model_dump(), ensure_ascii=False, indent=2))
     print(f"[Saved] summary={os.path.basename(summary_json)}, failure_clusters={os.path.basename(clusters_md)}")
-    return 0
+    return int(_has_errors(report))
 
 
 if __name__ == "__main__":

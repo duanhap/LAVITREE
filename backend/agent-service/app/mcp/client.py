@@ -1,9 +1,11 @@
 import os
+import re
 import logging
 from typing import Any, Dict, List, Optional
 import httpx
 from pydantic import ValidationError
 
+from app.errors import ConversationDeletedError
 from app.mcp.schema import (
     CheckWeatherRiskOutput,
     PesticideItem,
@@ -31,6 +33,19 @@ def _is_safe_image_url(url: str) -> bool:
     if url.startswith("/") and not url.startswith("//"):
         return True
     return lowered.startswith(_LOCAL_HTTP_PREFIXES)
+
+
+_SAFE_PATH_SEGMENT = re.compile(r"[A-Za-z0-9_-]{1,100}")
+
+
+def _path_segment(value: str) -> str:
+    """
+    Chỉ cho ghép vào URL nội bộ giá trị không thể đổi đường dẫn. Từ chối thay vì mã hóa URL,
+    vì quote("..") vẫn là ".." và httpx sẽ chuẩn hóa sang endpoint khác (kèm khóa nội bộ).
+    """
+    if not isinstance(value, str) or not _SAFE_PATH_SEGMENT.fullmatch(value):
+        raise ValueError("Unsafe identifier for internal Core API path.")
+    return value
 
 
 class CoreApiClient:
@@ -185,10 +200,11 @@ class CoreApiClient:
         """
         Đọc phiên chat bền vững từ Core API (/api/v1/internal/chat/sessions/{conversationId}).
         - 404: trả None (phiên mới chưa lưu).
+        - 410: ném ConversationDeletedError (phiên đã bị xóa).
         - 403: ném PermissionError (chống IDOR khi phiên thuộc user khác).
         - Lỗi mạng / 5xx: ném ConnectionError để caller fallback sang RAM.
         """
-        url = f"{self.base_url}/api/v1/internal/chat/sessions/{conversation_id}"
+        url = f"{self.base_url}/api/v1/internal/chat/sessions/{_path_segment(conversation_id)}"
         params: Dict[str, Any] = {"recentMessages": recent_messages}
         if user_id:
             params["userId"] = user_id
@@ -204,6 +220,8 @@ class CoreApiClient:
 
         if resp.status_code == 404:
             return None
+        if resp.status_code == 410:
+            raise ConversationDeletedError("Conversation was deleted by its owner.")
         if resp.status_code == 403:
             raise PermissionError("Conversation belongs to another user.")
         if resp.status_code != 200:
@@ -229,7 +247,7 @@ class CoreApiClient:
         assistant_metadata: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Ghi nhận 1 lượt hội thoại (+ bản tóm tắt nén nếu có) vào Core API PostgreSQL."""
-        url = f"{self.base_url}/api/v1/internal/chat/sessions/{conversation_id}/turns"
+        url = f"{self.base_url}/api/v1/internal/chat/sessions/{_path_segment(conversation_id)}/turns"
         payload: Dict[str, Any] = {
             "user_id": user_id,
             "user_message": user_message,
@@ -251,6 +269,8 @@ class CoreApiClient:
         except httpx.RequestError as e:
             raise ConnectionError(f"Core API unreachable when persisting chat turn: {type(e).__name__}") from e
 
+        if resp.status_code == 410:
+            raise ConversationDeletedError("Conversation was deleted by its owner.")
         if resp.status_code == 403:
             raise PermissionError("Cannot append turn to another user's conversation.")
         if resp.status_code != 200:
@@ -264,7 +284,7 @@ class CoreApiClient:
     def fetch_farmer_diagnosis_history(self, user_id: str, limit: int = 5) -> List[Dict[str, Any]]:
         """Đọc tối đa 10 ca chẩn đoán ảnh gần nhất của chính user_id từ Core API."""
         data = self._get_json(
-            f"/api/v1/internal/farmers/{user_id}/diagnosis-history",
+            f"/api/v1/internal/farmers/{_path_segment(user_id)}/diagnosis-history",
             {"limit": max(1, min(10, int(limit)))},
         )
         records = data.get("records")
@@ -274,7 +294,7 @@ class CoreApiClient:
 
     def fetch_farmer_profile(self, user_id: str) -> Optional[Dict[str, Any]]:
         """Đọc hồ sơ vườn (FarmerProfile) của chính user_id từ Core API."""
-        data = self._get_json(f"/api/v1/internal/farmers/{user_id}/profile", {})
+        data = self._get_json(f"/api/v1/internal/farmers/{_path_segment(user_id)}/profile", {})
         if not data.get("exists", False):
             return None
         return data

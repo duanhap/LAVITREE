@@ -49,6 +49,13 @@ import {
   fetchServerSessions,
   updateFarmerProfile,
 } from '@/features/chat/chatHistoryApi';
+import {
+  LOCATION_STORAGE_KEY,
+  ageHarvestDays,
+  readStoredSessions,
+  removeFromGuestStorage,
+  sessionsStorageKey,
+} from '@/features/chat/chatStorage';
 import { ChatSession, ChatMessage, FarmerProfile, ImageContext, ImageDiagnosisInfo } from '@/features/chat/types';
 import { useAuth } from '@/context/AuthContext';
 import { apiClient } from '@/lib/api-client';
@@ -56,8 +63,6 @@ import { cn } from '@/lib/utils';
 import laviAvatarImg from '@/assets/brand/lavi-avatar-192.webp';
 import lavi3dImg from '@/assets/brand/lavi-3d-happy-720.webp';
 
-const SESSIONS_STORAGE_KEY = 'lavitree_chat_sessions_v2';
-const LOCATION_STORAGE_KEY = 'lavitree_garden_location';
 
 function readSavedLocation(): string {
   try {
@@ -67,8 +72,16 @@ function readSavedLocation(): string {
   }
 }
 
+// Đổi tài khoản (đăng nhập, đăng xuất) thì dựng lại trang: tin nhắn và lịch sử của người trước không còn trong bộ nhớ
 export const ChatPage: React.FC = () => {
-  const { isAuthenticated } = useAuth();
+  const { user, isLoading } = useAuth();
+  if (isLoading) return null;
+  const userId = user?.id ?? null;
+  return <ChatPageContent key={userId ?? 'guest'} userId={userId} />;
+};
+
+const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
+  const isAuthenticated = userId !== null;
   const [searchParams, setSearchParams] = useSearchParams();
   const [farmerProfile, setFarmerProfile] = useState<FarmerProfile>({
     default_location: null,
@@ -91,26 +104,7 @@ export const ChatPage: React.FC = () => {
   const [showGardenSettings, setShowGardenSettings] = useState(false);
 
   // Quản lý danh sách các phiên trò chuyện (Chat Sessions History)
-  const [sessions, setSessions] = useState<ChatSession[]>(() => {
-    try {
-      const saved = localStorage.getItem(SESSIONS_STORAGE_KEY);
-      if (!saved) return [];
-      const parsed: ChatSession[] = JSON.parse(saved);
-      // TASK-25: Dọn dẹp triệt để các URL dạng data: (base64) hoặc blob: cũ làm tràn bộ nhớ 5MB
-      return parsed.map(s => ({
-        ...s,
-        messages: (s.messages || []).map(m => {
-          if (m.image_url?.startsWith('data:') || m.image_url?.startsWith('blob:')) {
-            const { image_url, ...rest } = m;
-            return rest as ChatMessage;
-          }
-          return m;
-        }),
-      }));
-    } catch {
-      return [];
-    }
-  });
+  const [sessions, setSessions] = useState<ChatSession[]>(() => readStoredSessions(userId));
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
 
   const {
@@ -157,7 +151,7 @@ export const ChatPage: React.FC = () => {
       let droppedOldSessions = false;
       for (;;) {
         try {
-          localStorage.setItem(SESSIONS_STORAGE_KEY, JSON.stringify(toSave));
+          localStorage.setItem(sessionsStorageKey(userId), JSON.stringify(toSave));
           break;
         } catch (err) {
           if (toSave.length <= 1) throw err;
@@ -179,7 +173,7 @@ export const ChatPage: React.FC = () => {
         toast.error('Không lưu được lịch sử trò chuyện vào trình duyệt (bộ nhớ đầy).');
       }
     }
-  }, [sessions]);
+  }, [sessions, userId]);
 
   // Cập nhật session hiện tại khi messages hoặc conversationId thay đổi
   useEffect(() => {
@@ -201,6 +195,7 @@ export const ChatPage: React.FC = () => {
           ...updated[existingIdx],
           messages,
           contextParams,
+          harvestAsOf: now,
           updatedAt: now,
           title: updated[existingIdx].title || title,
         };
@@ -296,7 +291,9 @@ export const ChatPage: React.FC = () => {
 
     fetchServerSessions(30)
       .then(serverList => {
-        if (cancelled || serverList.length === 0) return;
+        if (cancelled) return;
+        removeFromGuestStorage(serverList.map(s => s.id));
+        if (serverList.length === 0) return;
         setSessions(prev => {
           const byId = new Map<string, ChatSession>();
           for (const srv of serverList) {
@@ -355,7 +352,7 @@ export const ChatPage: React.FC = () => {
           toast.error('Không tải được lịch sử tin nhắn của phiên này từ máy chủ.');
         }
       }
-      loadSession(session);
+      loadSession(ageHarvestDays(session));
     },
     [activeSessionId, isAuthenticated, loadSession]
   );
@@ -370,7 +367,10 @@ export const ChatPage: React.FC = () => {
       }
       if (isAuthenticated) {
         deleteServerSession(sessionId).catch(err => {
+          // 404: phiên chưa từng được lưu trên máy chủ
+          if (err?.response?.status === 404) return;
           console.warn('[ChatPage] Xóa phiên chat trên server thất bại:', err);
+          toast.error('Chưa xóa được cuộc trò chuyện trên máy chủ, hãy thử lại.');
         });
       }
     },
@@ -404,13 +404,26 @@ export const ChatPage: React.FC = () => {
     }
   }, [contextParams.location, cropsInput, farmerProfile, isAuthenticated, isSavingProfile]);
 
-  // Hành động: Xóa toàn bộ lịch sử trò chuyện
-  const handleClearAllSessions = useCallback(() => {
-    if (window.confirm('Bạn có chắc muốn xóa toàn bộ lịch sử các cuộc trò chuyện?')) {
-      setSessions([]);
-      handleNewChat();
+  // Hành động: Xóa toàn bộ lịch sử trò chuyện (tài khoản đã đăng nhập: xóa cả trên máy chủ)
+  const handleClearAllSessions = useCallback(async () => {
+    if (!window.confirm('Bạn có chắc muốn xóa toàn bộ lịch sử các cuộc trò chuyện?')) return;
+    setSessions([]);
+    handleNewChat();
+    if (!isAuthenticated) return;
+    try {
+      // Máy chủ trả tối đa 100 phiên mỗi lần: lặp đến khi hết
+      for (let batch = 0; batch < 20; batch += 1) {
+        const remaining = await fetchServerSessions(100);
+        if (remaining.length === 0) return;
+        for (const session of remaining) {
+          await deleteServerSession(session.id);
+        }
+      }
+    } catch (err) {
+      console.warn('[ChatPage] Xóa lịch sử trên server thất bại:', err);
+      toast.error('Chưa xóa hết lịch sử trên máy chủ, hãy thử lại.');
     }
-  }, [handleNewChat]);
+  }, [handleNewChat, isAuthenticated]);
 
   // Xóa ngữ cảnh bệnh khi bấm nút X
   const handleClearDiseaseContext = () => {

@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Lavitree.Domain.Common;
 using Lavitree.Domain.Entities;
 using Lavitree.Infrastructure.Persistence;
 
@@ -85,6 +86,15 @@ public class ChatHistoryController : ControllerBase
         return null;
     }
 
+    /// <summary>Khóa theo conversation_id đến hết transaction: ghi lượt và xóa phiên không chen nhau.</summary>
+    private Task LockConversationAsync(string conversationId, CancellationToken ct) =>
+        _dbContext.Database.ExecuteSqlAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({conversationId}, 0))", ct);
+
+    /// <summary>Phiên đã xóa thì mã đó không được dùng lại (kể cả bởi người khác).</summary>
+    private Task<bool> IsDeletedConversationAsync(string conversationId, CancellationToken ct) =>
+        _dbContext.ChatSessions.AsNoTracking().AnyAsync(s => s.IsDeleted && s.ConversationId == conversationId, ct);
+
     private static List<string> ParsePrimaryCrops(string? json)
     {
         if (string.IsNullOrWhiteSpace(json)) return new List<string>();
@@ -123,6 +133,7 @@ public class ChatHistoryController : ControllerBase
         if (userId == null) return Unauthorized(new { detail = "Không xác định được tài khoản." });
 
         var safeLimit = Math.Clamp(limit, 1, 100);
+        var now = DateTime.UtcNow;
         var sessions = await _dbContext.ChatSessions
             .AsNoTracking()
             .Where(s => !s.IsDeleted && s.UserId == userId.Value)
@@ -135,7 +146,7 @@ public class ChatHistoryController : ControllerBase
                 summary = s.Summary,
                 disease_code = s.DiseaseCode,
                 location = s.Location,
-                harvest_days_left = s.HarvestDaysLeft,
+                harvest_days_left = HarvestCountdown.Remaining(s.HarvestDaysLeft, s.LastMessageAt, now),
                 turn_count = s.TurnCount,
                 created_at = s.CreatedAt,
                 updated_at = s.UpdatedAt ?? s.LastMessageAt,
@@ -172,7 +183,7 @@ public class ChatHistoryController : ControllerBase
             summary = session.Summary,
             disease_code = session.DiseaseCode,
             location = session.Location,
-            harvest_days_left = session.HarvestDaysLeft,
+            harvest_days_left = HarvestCountdown.Remaining(session.HarvestDaysLeft, session.LastMessageAt, DateTime.UtcNow),
             turn_count = session.TurnCount,
             created_at = session.CreatedAt,
             updated_at = session.UpdatedAt ?? session.LastMessageAt,
@@ -196,6 +207,9 @@ public class ChatHistoryController : ControllerBase
         var userId = GetAuthenticatedUserId();
         if (userId == null) return Unauthorized(new { detail = "Không xác định được tài khoản." });
 
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(ct);
+        await LockConversationAsync(conversationId, ct);
+
         var session = await _dbContext.ChatSessions
             .FirstOrDefaultAsync(
                 s => !s.IsDeleted && s.ConversationId == conversationId && s.UserId == userId.Value,
@@ -208,6 +222,12 @@ public class ChatHistoryController : ControllerBase
 
         session.IsDeleted = true;
         await _dbContext.SaveChangesAsync(ct);
+        await _dbContext.ChatMessages
+            .Where(m => m.ChatSessionId == session.Id && !m.IsDeleted)
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(m => m.IsDeleted, true)
+                .SetProperty(m => m.UpdatedAt, DateTime.UtcNow), ct);
+        await transaction.CommitAsync(ct);
         return Ok(new { deleted = true, conversation_id = conversationId });
     }
 
@@ -327,6 +347,10 @@ public class ChatHistoryController : ControllerBase
 
         if (session == null)
         {
+            if (await IsDeletedConversationAsync(conversationId, ct))
+            {
+                return StatusCode(StatusCodes.Status410Gone, new { detail = "Conversation was deleted." });
+            }
             return NotFound(new { detail = "Session not found." });
         }
 
@@ -362,7 +386,7 @@ public class ChatHistoryController : ControllerBase
             summary = session.Summary,
             disease_code = session.DiseaseCode,
             location = session.Location,
-            harvest_days_left = session.HarvestDaysLeft,
+            harvest_days_left = HarvestCountdown.Remaining(session.HarvestDaysLeft, session.LastMessageAt, DateTime.UtcNow),
             turn_count = session.TurnCount,
             messages
         });
@@ -390,8 +414,16 @@ public class ChatHistoryController : ControllerBase
             return BadRequest(new { detail = "user_message and agent_response are required." });
         }
 
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(ct);
+        await LockConversationAsync(conversationId, ct);
+
         var session = await _dbContext.ChatSessions
             .FirstOrDefaultAsync(s => !s.IsDeleted && s.ConversationId == conversationId, ct);
+
+        if (session == null && await IsDeletedConversationAsync(conversationId, ct))
+        {
+            return StatusCode(StatusCodes.Status410Gone, new { detail = "Conversation was deleted." });
+        }
 
         if (session != null && session.UserId != payload.UserId)
         {
@@ -433,7 +465,9 @@ public class ChatHistoryController : ControllerBase
             if (payload.Summary != null) session.Summary = payload.Summary;
             if (!string.IsNullOrWhiteSpace(payload.DiseaseCode)) session.DiseaseCode = payload.DiseaseCode;
             if (!string.IsNullOrWhiteSpace(payload.Location)) session.Location = payload.Location;
-            if (payload.HarvestDaysLeft.HasValue) session.HarvestDaysLeft = payload.HarvestDaysLeft;
+            // LastMessageAt là mốc của số ngày: lượt không gửi lại số ngày thì phải trừ dần trước khi dời mốc
+            session.HarvestDaysLeft = payload.HarvestDaysLeft
+                ?? HarvestCountdown.Remaining(session.HarvestDaysLeft, session.LastMessageAt, now);
             session.LastMessageAt = now;
         }
 
@@ -466,6 +500,7 @@ public class ChatHistoryController : ControllerBase
 
         session.TurnCount += 1;
         await _dbContext.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
 
         return Ok(new
         {
