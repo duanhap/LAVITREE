@@ -532,8 +532,9 @@ Body giữ nguyên `{ product_id, dosage_instruction?, usage_profile?, source_ur
 ---
 
 ### 3.4.1. `GET /api/v1/diseases` (Danh mục Sổ tay Bệnh học & Cây trồng)
-*Phục vụ màn hình W-07 Sổ tay Bệnh học 14 loài cây & 40 danh mục chẩn đoán chuẩn Khuyến nông*
-- **Query Params**: `plantId` (GUID/int, optional), `search` (string, optional)
+*Phục vụ màn hình W-02 / M-06 Sổ tay Bệnh học 14 loài cây & 40 mục chẩn đoán chuẩn Khuyến nông (38 lớp AI + 2 lớp sổ tay bổ trợ, gồm cả lớp cây khỏe)*
+- **Query Params**: `plantId` (int, optional), `keyword` (string, optional — lọc theo tên tiếng Việt hoặc mã lớp)
+- *(Lưu ý tuần tự hóa)*: `DiseasesController` hiện trả đối tượng ẩn danh dạng **camelCase** (`id`, `classCode`, `plantName`, `commonNameVi`, `pathogenType`, `pathogenName`, `approvedKnowledgeCount`, `handbookStatus`, `severityLevel`, `symptoms`, `prevention`). Client nên đọc linh hoạt cả camelCase và snake_case.
 - **Response Body (`200 OK`)**:
   ```json
   [
@@ -1304,15 +1305,15 @@ Trả `{ dry_run, results: [{ common_name, aliases, category, status, message, e
     "harvest_days_left": 2,
     "current_disease_code": "Tomato___Late_blight",
     "image_context": {
+      "class_code": "Tomato___Late_blight",
       "disease_name": "Bệnh mốc sương",
       "plant_name": "Cà chua",
       "confidence": 0.88,
-      "status": "definite",
+      "is_uncertain": false,
+      "confusion_group": null,
       "top3": [
-        { "disease_name": "Bệnh mốc sương", "confidence": 0.88 }
-      ],
-      "minio_url": "http://localhost:9000/lavitree-diagnoses/a1b2c3d4_orig.jpg",
-      "has_gradcam": true
+        { "class_code": "Tomato___Late_blight", "disease_name": "Bệnh mốc sương", "confidence": 0.88 }
+      ]
     }
   }
   ```

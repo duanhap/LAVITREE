@@ -38,11 +38,16 @@
 
 | Mã | Màn hình | Sprint | Ghi chú |
 |---|---|---|---|
-| M-01 | Trang chủ | S2 · A04 | Nút lớn "Khám lá" + lối tắt Sổ tay / Trợ lý |
-| M-02 | Chụp ảnh (CameraX + khung ngắm 15–20cm) | S2 · A04 | FEAT-01: cảnh báo ảnh tối / rung mờ trước khi gửi |
-| M-03 | Kết quả chẩn đoán | S2 · A04 | Cùng quy tắc với W-01 (mục 4) |
-| M-04 | Trợ lý (Chat SSE) | S2 khung · S3 nối thật | Cùng quy tắc với W-04 |
-| M-05 | Lịch sử · Sổ tay · Tài khoản | S3 · TASK-10 | — |
+| M-01 | Trang chủ (Hub Khám lá) | S2 · A04 · S3 · TASK-10 | Nút lớn "Khám lá" + lối tắt Sổ tay / Trợ lý / Cửa hàng / Tài khoản |
+| M-02 | Chụp ảnh (CameraX + khung ngắm 15–20cm) | S2 · A04 · S3 · TASK-10 | FEAT-01: cảnh báo ảnh tối / rung mờ trước khi gửi; chọn ảnh qua Photo Picker |
+| M-03 | Kết quả chẩn đoán | S2 · A04 · S3 · TASK-10 | Cùng quy tắc 8 khối với W-01 (mục 4) + gửi chuyên gia |
+| M-04 | Trợ lý (Chat SSE + Phiên chat + Hồ sơ vườn) | S2 khung · S3 · TASK-10 (PR 2) | Cùng quy tắc với W-04, hỗ trợ đính kèm ảnh lá, thẻ sản phẩm & ảnh tham khảo |
+| M-05 | Tài khoản (Khách / Đã đăng nhập) | S3 · TASK-10 (PR 1) | Hồ sơ `/auth/me`, lối tắt Lịch sử / Đơn hàng / Đăng xuất |
+| M-06 | Đăng nhập & Đăng ký | S3 · TASK-10 (PR 1) | Lưu JWT mã hóa Android Keystore, chế độ Khách rõ ràng |
+| M-07 | Sổ tay bệnh học & Chi tiết bệnh | S3 · TASK-10 (PR 3) | 14 loài cây / 40 mục; ưu tiên Cẩm nang biên tập + fallback đoạn trích |
+| M-08 | Lịch sử khám lá & Chi tiết ca khám | S3 · TASK-10 (PR 3) | Yêu cầu đăng nhập; xem kết luận chuyên gia, hỏi Lavi |
+| M-09 | Cửa hàng vật tư & Chi tiết sản phẩm | S3 · TASK-10 (PR 3) | Hiển thị đơn vị tính `unit`, liều theo cây `resolved_usage`, căn cứ bài báo |
+| M-10 | Giỏ hàng, Đặt hàng (COD) & Đơn hàng của tôi | S3 · TASK-10 (PR 3) | Validation SĐT VN, tự hủy đơn `PENDING` |
 
 Android không có màn hình Admin.
 

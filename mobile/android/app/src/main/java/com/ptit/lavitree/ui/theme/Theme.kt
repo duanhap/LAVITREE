@@ -9,7 +9,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 // =========================================================================
-// 4 MÀU TRẠNG THÁI CHẨN ĐOÁN CHO ANDROID (SSOT: ui-ux.md mục 2, 4 & 11)
+// 4 MÀU TRẠNG THÁI + MÀU THƯƠNG HIỆU LAVITREE (SSOT: ui-ux.md mục 2, 4 & 11)
 // =========================================================================
 @Immutable
 data class LavitreeStatusColors(
@@ -22,7 +22,10 @@ data class LavitreeStatusColors(
     val statusOod: Color = LavitreeStatusOod,
     val statusOodBg: Color = LavitreeStatusOodBg,
     val info: Color = LavitreeInfo,
-    val infoBg: Color = LavitreeInfoBg
+    val infoBg: Color = LavitreeInfoBg,
+    val brandMint: Color = LavitreeBrandMint,
+    val brandMintSoft: Color = LavitreeBrandMintSoft,
+    val brandGlow: Color = LavitreeBrandGlow
 )
 
 val LocalLavitreeStatusColors = staticCompositionLocalOf { LavitreeStatusColors() }
@@ -42,13 +45,14 @@ private val LavitreeLightColorScheme = lightColorScheme(
     background = LavitreeBackground,
     onBackground = LavitreeForeground,
     outline = LavitreeBorder,
+    outlineVariant = LavitreeBorder,
     error = LavitreeDestructive,
     onError = Color.White
 )
 
 @Composable
 fun LavitreeTheme(
-    // Tắt dynamic color và dark mode cho Sprint 2 để tối ưu khả năng đọc ngoài trời nắng (ui-ux.md mục 2 & 11)
+    // Tắt dynamic color và dark mode để tối ưu khả năng đọc dưới trời nắng (ui-ux.md mục 2 & 11)
     statusColors: LavitreeStatusColors = LavitreeStatusColors(),
     content: @Composable () -> Unit
 ) {

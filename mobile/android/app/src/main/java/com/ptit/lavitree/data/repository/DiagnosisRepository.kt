@@ -1,0 +1,73 @@
+package com.ptit.lavitree.data.repository
+
+import com.ptit.lavitree.data.api.LavitreeApiService
+import com.ptit.lavitree.data.model.ApiErrorParser
+import com.ptit.lavitree.data.model.AppResult
+import com.ptit.lavitree.data.model.DiagnosisResponse
+import com.ptit.lavitree.data.model.RequestExpertRequest
+import com.ptit.lavitree.data.model.RequestExpertResponse
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.File
+
+/**
+ * Repository cho luồng Khám lá (`POST /api/v1/diagnose`) và gửi chuyên gia thẩm định.
+ */
+class DiagnosisRepository(
+    private val apiService: LavitreeApiService
+) {
+    suspend fun diagnoseLeaf(
+        preparedImageFile: File,
+        notes: String? = null
+    ): AppResult<DiagnosisResponse> = withContext(Dispatchers.IO) {
+        try {
+            val imageBody = preparedImageFile.asRequestBody("image/jpeg".toMediaTypeOrNull())
+            val imagePart = MultipartBody.Part.createFormData("image", preparedImageFile.name, imageBody)
+            val notesBody = notes?.trim()?.takeIf { it.isNotEmpty() }
+                ?.toRequestBody("text/plain; charset=utf-8".toMediaTypeOrNull())
+
+            val response = apiService.scanLeaf(image = imagePart, notes = notesBody)
+            val body = response.body()
+            if (response.isSuccessful && body != null) {
+                AppResult.Success(body)
+            } else {
+                val errText = response.errorBody()?.string()
+                AppResult.Error(
+                    message = ApiErrorParser.parseHttpError(response.code(), errText),
+                    httpCode = response.code()
+                )
+            }
+        } catch (t: Throwable) {
+            AppResult.Error(ApiErrorParser.parseException(t))
+        }
+    }
+
+    suspend fun requestExpertReview(
+        diagnosisId: String,
+        farmerNotes: String?
+    ): AppResult<RequestExpertResponse> = withContext(Dispatchers.IO) {
+        try {
+            val cleanNotes = farmerNotes?.trim()?.takeIf { it.isNotEmpty() }
+            val response = apiService.requestExpertReview(
+                diagnosisId = diagnosisId,
+                request = RequestExpertRequest(farmerNotes = cleanNotes)
+            )
+            val body = response.body()
+            if (response.isSuccessful && body != null) {
+                AppResult.Success(body)
+            } else {
+                val errText = response.errorBody()?.string()
+                AppResult.Error(
+                    message = ApiErrorParser.parseHttpError(response.code(), errText),
+                    httpCode = response.code()
+                )
+            }
+        } catch (t: Throwable) {
+            AppResult.Error(ApiErrorParser.parseException(t))
+        }
+    }
+}

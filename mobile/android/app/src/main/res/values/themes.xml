@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.Lavitree" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:statusBarColor">#1B5E20</item>
+        <item name="android:statusBarColor">#2E6B3F</item>
     </style>
 </resources>
