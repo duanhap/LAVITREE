@@ -3,10 +3,12 @@ package com.ptit.lavitree.di
 import android.content.Context
 import coil.ImageLoader
 import com.ptit.lavitree.BuildConfig
+import com.ptit.lavitree.data.api.AgentSseClient
 import com.ptit.lavitree.data.api.ApiClient
 import com.ptit.lavitree.data.local.CartStorage
 import com.ptit.lavitree.data.local.TokenStorage
 import com.ptit.lavitree.data.repository.AuthRepository
+import com.ptit.lavitree.data.repository.ChatRepository
 import com.ptit.lavitree.data.repository.DiagnosisRepository
 
 /**
@@ -33,6 +35,16 @@ class AppContainer(context: Context) {
     )
 
     val diagnosisRepository: DiagnosisRepository = DiagnosisRepository(
+        apiService = apiClient.service
+    )
+
+    val agentSseClient: AgentSseClient = AgentSseClient(
+        baseUrl = BuildConfig.API_BASE_URL,
+        sseOkHttpClient = apiClient.sseOkHttpClient
+    )
+
+    val chatRepository: ChatRepository = ChatRepository(
+        agentSseClient = agentSseClient,
         apiService = apiClient.service
     )
 
