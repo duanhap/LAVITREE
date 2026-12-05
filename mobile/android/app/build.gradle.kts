@@ -85,10 +85,11 @@ dependencies {
     // Image loading (Coil)
     implementation("io.coil-kt:coil-compose:2.6.0")
 
-    // Networking (Retrofit & OkHttp)
+    // Networking (Retrofit & OkHttp + SSE)
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.retrofit2:converter-gson:2.11.0")
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
+    implementation("com.squareup.okhttp3:okhttp-sse:4.12.0")
 
     // CameraX (Lavitree Leaf Capture & Viewfinder)
     val cameraxVersion = "1.3.3"
@@ -102,6 +103,11 @@ dependencies {
 
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.0")
+
+    // Unit Testing (JVM)
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.0")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
