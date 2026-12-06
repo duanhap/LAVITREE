@@ -92,7 +92,10 @@ def is_eligible_for_cache(
     image_context: Optional[Dict[str, Any]],
     tools_called: Iterable[str],
     is_offline_fallback: bool,
+    plan_id: Optional[str] = None,
 ) -> bool:
+    if plan_id:
+        return False
     if history:
         return False
     if image_context is not None:

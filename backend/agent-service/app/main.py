@@ -96,6 +96,12 @@ class ChatRequest(BaseModel):
     location: Optional[str] = Field(None, max_length=120)
     harvest_days_left: Optional[int] = Field(None, ge=0, le=3650)
     current_disease_code: Optional[str] = Field(None, max_length=100)
+    # TASK-38: ID kế hoạch chăm vườn (UUID). Agent tự đọc từ Core theo user đã xác thực, không tin payload kế hoạch từ client.
+    plan_id: Optional[str] = Field(
+        None,
+        max_length=64,
+        pattern=r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    )
     image_context: Optional[ImageContext] = None
 
 class ReindexRequest(BaseModel):
@@ -213,7 +219,8 @@ async def stream_react_chat(
         location=request.location,
         harvest_days_left=request.harvest_days_left,
         owner_id=owner_id,
-        image_context=img_ctx_dict
+        image_context=img_ctx_dict,
+        plan_id=request.plan_id
     ):
         yield f"event: {event_name}\ndata: {json.dumps(event_data, ensure_ascii=False)}\n\n"
 
@@ -238,7 +245,8 @@ def run_agent_turn(request: ChatRequest):
         disease_code=effective_disease,
         location=request.location,
         harvest_days_left=request.harvest_days_left,
-        image_context=img_ctx_dict
+        image_context=img_ctx_dict,
+        plan_id=request.plan_id
     )
     return response.to_dict()
 

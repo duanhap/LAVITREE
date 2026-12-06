@@ -15,6 +15,9 @@ import {
   X,
   PanelLeftClose,
   PanelLeft,
+  PanelRight,
+  PanelRightClose,
+  CalendarCheck2,
   HelpCircle,
   ShieldCheck,
   RotateCcw,
@@ -36,6 +39,10 @@ import {
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/dialog';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { CarePlanPanel } from '@/features/carePlans/CarePlanPanel';
+import { useCarePlans } from '@/features/carePlans/useCarePlans';
+import type { CarePlan } from '@/features/carePlans/types';
 import LeafCropper from '@/features/diagnose/components/LeafCropper';
 import { prepareImageForUpload } from '@/features/diagnose/prepare-image';
 import { getResultStatus } from '@/features/diagnose/status';
@@ -67,6 +74,17 @@ import { cn } from '@/lib/utils';
 import laviAvatarImg from '@/assets/brand/lavi-avatar-192.webp';
 import lavi3dImg from '@/assets/brand/lavi-3d-happy-720.webp';
 
+
+const CARE_PLAN_PANEL_STORAGE_KEY = 'lavitree_care_plan_panel_open';
+
+function readSavedCarePlanPanelOpen(): boolean {
+  try {
+    const raw = localStorage.getItem(CARE_PLAN_PANEL_STORAGE_KEY);
+    return raw === null ? true : raw === 'true';
+  } catch {
+    return true;
+  }
+}
 
 function readSavedLocation(): string {
   try {
@@ -104,9 +122,30 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     rawClassCode && /^[A-Za-z0-9_(),. -]{1,100}$/.test(rawClassCode) ? rawClassCode : null;
   const [diseaseNameVi, setDiseaseNameVi] = useState<string | null>(null);
 
-  // Giao diện: Thu gọn / mở rộng sidebar lịch sử & bảng cài đặt vườn
+  // Giao diện: Thu gọn / mở rộng sidebar lịch sử, bảng cài đặt vườn & khung Kế hoạch chăm vườn (TASK-38)
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [showGardenSettings, setShowGardenSettings] = useState(false);
+  const [isCarePlanPanelOpen, setIsCarePlanPanelOpen] = useState<boolean>(() => readSavedCarePlanPanelOpen());
+  const [isMobilePlanSheetOpen, setIsMobilePlanSheetOpen] = useState(false);
+  const [activePlanId, setActivePlanId] = useState<string | null>(null);
+
+  const carePlans = useCarePlans(isAuthenticated);
+  const activePlan = carePlans.plans.find(p => p.id === activePlanId) || null;
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CARE_PLAN_PANEL_STORAGE_KEY, String(isCarePlanPanelOpen));
+    } catch {
+      // ignore
+    }
+  }, [isCarePlanPanelOpen]);
+
+  // Nếu kế hoạch đang chọn bị xóa (từ tab khác hoặc sau khi refresh), tự xóa chip đang chọn
+  useEffect(() => {
+    if (activePlanId && !carePlans.loading && !carePlans.plans.some(p => p.id === activePlanId)) {
+      setActivePlanId(null);
+    }
+  }, [activePlanId, carePlans.loading, carePlans.plans]);
 
   // Quản lý danh sách các phiên trò chuyện (Chat Sessions History)
   const [sessions, setSessions] = useState<ChatSession[]>(() => readStoredSessions(userId));
@@ -201,6 +240,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
           messages,
           contextParams,
           harvestAsOf: now,
+          activePlanId,
           updatedAt: now,
           title: updated[existingIdx].title || title,
         };
@@ -220,11 +260,12 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
         updatedAt: now,
         messages,
         contextParams,
+        activePlanId,
       };
 
       return [newSession, ...prevSessions];
     });
-  }, [messages, conversationId, activeSessionId, contextParams]);
+  }, [messages, conversationId, activeSessionId, contextParams, activePlanId]);
 
   // Tra cứu tên bệnh tiếng Việt khi có class_code từ URL (BUG-81)
   useEffect(() => {
@@ -283,6 +324,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
   const handleNewChat = useCallback(() => {
     clearMessages();
     setActiveSessionId(null);
+    setActivePlanId(null);
     setInputMessage('');
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
@@ -345,11 +387,12 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     async (session: ChatSession) => {
       if (session.id === activeSessionId) return;
       setActiveSessionId(session.id);
+      setActivePlanId(session.activePlanId ?? null);
 
       if (isAuthenticated && session.fromServer && session.messages.length === 0) {
         try {
           const hydrated = await fetchServerSessionDetail(session.id);
-          setSessions(prev => prev.map(s => (s.id === hydrated.id ? hydrated : s)));
+          setSessions(prev => prev.map(s => (s.id === hydrated.id ? { ...hydrated, activePlanId: session.activePlanId ?? null } : s)));
           loadSession(hydrated);
           return;
         } catch (err) {
@@ -361,6 +404,19 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     },
     [activeSessionId, isAuthenticated, loadSession]
   );
+
+  // TASK-38: Bấm chip "Thiếu: ..." trên kế hoạch -> chọn kế hoạch và điền sẵn câu hỏi (không tự gửi)
+  const handleClickMissingPlanField = useCallback((plan: CarePlan, field: string) => {
+    setActivePlanId(plan.id);
+    const promptMap: Record<string, string> = {
+      harvest_date: `Giúp mình xác định ngày thu hoạch cho ${plan.title}`,
+      location: `Giúp mình cập nhật địa điểm canh tác cho ${plan.title}`,
+      plant: `Giúp mình xác định loài cây trồng phù hợp cho ${plan.title}`,
+    };
+    setInputMessage(promptMap[field] || `Giúp mình bổ sung thông tin còn thiếu cho ${plan.title}`);
+    setIsMobilePlanSheetOpen(false);
+    focusInput();
+  }, []);
 
   // Hành động: Xóa một phiên trò chuyện
   const handleDeleteSession = useCallback(
@@ -791,10 +847,14 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
         setIsAnalyzingImage(false);
         sendMessage(
           textToSend,
-          { current_disease_code: result.class_code },
+          {
+            current_disease_code: result.class_code,
+            ...(activePlan && !activePlan.harvest_date ? { harvest_days_left: null } : {}),
+          },
           storedImageUrl,
           imageContext,
-          imageDiagnosis
+          imageDiagnosis,
+          activePlan?.id || null
         );
       } catch (err: any) {
         console.error('Lỗi khi chẩn đoán ảnh trước khi chat:', err);
@@ -817,7 +877,9 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     } else {
       // TRƯỜNG HỢP CHAT TEXT BÌNH THƯỜNG
       const textToSend = inputMessage.trim();
-      sendMessage(textToSend);
+      const planOverride =
+        activePlan && !activePlan.harvest_date ? { harvest_days_left: null } : undefined;
+      sendMessage(textToSend, planOverride, undefined, undefined, undefined, activePlan?.id || null);
       setInputMessage('');
     }
 
@@ -837,7 +899,9 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
   const handleQuickQuestion = (question: string) => {
     if (isStreaming) return;
     stickToBottomRef.current = true;
-    sendMessage(question);
+    const planOverride =
+      activePlan && !activePlan.harvest_date ? { harvest_days_left: null } : undefined;
+    sendMessage(question, planOverride, undefined, undefined, undefined, activePlan?.id || null);
     focusInput();
   };
 
@@ -1037,6 +1101,43 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
               <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-600" />
               <span className="hidden sm:inline">Ngữ cảnh vườn</span>
               {showGardenSettings ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+            </Button>
+
+            {/* Nút bật/tắt Kế hoạch chăm vườn: desktop (lg+) mở khung phải, màn hình nhỏ mở bottom sheet */}
+            <Button
+              variant={isCarePlanPanelOpen ? 'secondary' : 'outline'}
+              size="sm"
+              onClick={() => setIsCarePlanPanelOpen(prev => !prev)}
+              aria-label={isCarePlanPanelOpen ? 'Ẩn khung Kế hoạch chăm vườn' : 'Mở khung Kế hoạch chăm vườn'}
+              className="hidden lg:inline-flex text-xs h-8 gap-1.5 border-border"
+            >
+              {isCarePlanPanelOpen ? (
+                <PanelRightClose className="w-3.5 h-3.5 text-primary" />
+              ) : (
+                <PanelRight className="w-3.5 h-3.5 text-primary" />
+              )}
+              <span>Kế hoạch</span>
+              {isAuthenticated && carePlans.plans.length > 0 && (
+                <Badge variant="secondary" className="text-[10px] px-1 py-0 h-4">
+                  {carePlans.plans.length}
+                </Badge>
+              )}
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setIsMobilePlanSheetOpen(true)}
+              aria-label="Mở Kế hoạch chăm vườn"
+              className="lg:hidden text-xs h-8 gap-1.5 border-border bg-card hover:bg-muted text-foreground"
+            >
+              <CalendarCheck2 className="w-3.5 h-3.5 text-primary" />
+              <span>Kế hoạch</span>
+              {isAuthenticated && carePlans.plans.length > 0 && (
+                <Badge variant="secondary" className="text-[10px] px-1 py-0 h-4">
+                  {carePlans.plans.length}
+                </Badge>
+              )}
             </Button>
 
             {/* Nút tạo chat mới tiện lợi trên Header */}
@@ -1260,6 +1361,27 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
         {/* ========================================================================= */}
         <div className="shrink-0 p-3 sm:p-4 bg-background border-t border-border/80">
           <div className="max-w-3xl sm:max-w-4xl mx-auto w-full">
+            {/* Chip Kế hoạch chăm vườn đang hỏi (TASK-38) */}
+            {activePlan && (
+              <div className="mb-2 flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border border-primary/30 bg-primary/5 text-xs text-foreground">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <CalendarCheck2 className="w-3.5 h-3.5 text-primary shrink-0" />
+                  <span className="truncate">
+                    Đang hỏi về: <strong>{activePlan.title}</strong>
+                    {activePlan.last_safe_spray_date ? ` · Hạn cuối phun: ${activePlan.last_safe_spray_date}` : ''}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActivePlanId(null)}
+                  aria-label="Bỏ chọn kế hoạch đang hỏi"
+                  className="p-0.5 rounded text-muted-foreground hover:text-foreground focus:outline-hidden focus:ring-2 focus:ring-ring shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
             {/* Ảnh đính kèm xem trước nếu người dùng vừa chọn ảnh */}
             {attachedImage && (
               <div className="mb-2 flex items-center gap-2.5 p-2 bg-card border border-emerald-300 dark:border-emerald-800 rounded-xl shadow-xs w-fit max-w-full animate-in fade-in zoom-in-95">
@@ -1444,6 +1566,69 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
           </div>
         </div>
       </section>
+
+      {/* ========================================================================= */}
+      {/* 3. KHUNG KẾ HOẠCH CHĂM VƯỜN BÊN PHẢI (DESKTOP lg+ 340px, TOGGLEABLE) */}
+      {/* ========================================================================= */}
+      {isCarePlanPanelOpen && (
+        <aside
+          aria-label="Khung Kế hoạch chăm vườn"
+          className="hidden lg:flex flex-col w-[340px] shrink-0 h-full border-l border-border bg-card/95"
+        >
+          <CarePlanPanel
+            isAuthenticated={isAuthenticated}
+            plans={carePlans.plans}
+            loading={carePlans.loading}
+            activePlanId={activePlanId}
+            plants={carePlans.plants}
+            diseases={carePlans.diseases}
+            medicines={carePlans.medicines}
+            onRefresh={carePlans.refresh}
+            onSelectPlanForChat={plan => setActivePlanId(plan ? plan.id : null)}
+            onClickMissingField={handleClickMissingPlanField}
+            onCreatePlan={carePlans.handleCreate}
+            onUpdatePlan={carePlans.handleUpdate}
+            onDeletePlan={carePlans.handleDelete}
+            onAddStep={carePlans.handleAddStep}
+            onToggleStep={(planId, step) =>
+              carePlans.handleToggleStepStatus(planId, step.id, step.status)
+            }
+            onDeleteStep={carePlans.handleDeleteStep}
+          />
+        </aside>
+      )}
+
+      {/* SHEET KẾ HOẠCH CHĂM VƯỜN CHO MÀN HÌNH NHỎ (< lg) */}
+      <Sheet open={isMobilePlanSheetOpen} onOpenChange={setIsMobilePlanSheetOpen}>
+        <SheetContent side="bottom" className="h-[82vh] p-0 flex flex-col">
+          <SheetHeader className="sr-only">
+            <SheetTitle>Kế hoạch chăm vườn</SheetTitle>
+          </SheetHeader>
+          <CarePlanPanel
+            isAuthenticated={isAuthenticated}
+            plans={carePlans.plans}
+            loading={carePlans.loading}
+            activePlanId={activePlanId}
+            plants={carePlans.plants}
+            diseases={carePlans.diseases}
+            medicines={carePlans.medicines}
+            onRefresh={carePlans.refresh}
+            onSelectPlanForChat={plan => {
+              setActivePlanId(plan ? plan.id : null);
+              if (plan) setIsMobilePlanSheetOpen(false);
+            }}
+            onClickMissingField={handleClickMissingPlanField}
+            onCreatePlan={carePlans.handleCreate}
+            onUpdatePlan={carePlans.handleUpdate}
+            onDeletePlan={carePlans.handleDelete}
+            onAddStep={carePlans.handleAddStep}
+            onToggleStep={(planId, step) =>
+              carePlans.handleToggleStepStatus(planId, step.id, step.status)
+            }
+            onDeleteStep={carePlans.handleDeleteStep}
+          />
+        </SheetContent>
+      </Sheet>
 
       {/* POPUP CẮT & CĂN CHỈNH ẢNH LÁ (LeafCropper Modal) */}
       <Dialog

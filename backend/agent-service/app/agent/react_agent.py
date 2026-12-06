@@ -29,11 +29,13 @@ from app.agent.response_cache import (
 from app.agent.gemini_client import gemini_client
 from app.agent.trace_logger import trace_logger, clean_payload_for_client
 from app.agent.product_cards import build_suggested_products
+from app.mcp.client import CoreApiClient
 from app.mcp.server import mcp_server
 from app.mcp.schema import MCPCallResponse
 from app.mcp.tools import reset_authenticated_user_id, set_authenticated_user_id
 
 logger = logging.getLogger("agent.react")
+core_api_client = CoreApiClient()
 
 MAX_TOOLS_PER_TURN = 3
 MAX_TOTAL_TOOL_CALLS = 8
@@ -193,9 +195,10 @@ class ReActAgent:
         location: Optional[str] = None,
         harvest_days_left: Optional[int] = None,
         owner_id: Optional[str] = None,
-        image_context: Optional[Dict[str, Any]] = None
+        image_context: Optional[Dict[str, Any]] = None,
+        plan_id: Optional[str] = None
     ) -> AgentResponse:
-        events = self._events(message, conversation_id, disease_code, location, harvest_days_left, owner_id, image_context)
+        events = self._events(message, conversation_id, disease_code, location, harvest_days_left, owner_id, image_context, plan_id)
         while True:
             done, value = _advance(events)
             if done:
@@ -209,13 +212,14 @@ class ReActAgent:
         location: Optional[str] = None,
         harvest_days_left: Optional[int] = None,
         owner_id: Optional[str] = None,
-        image_context: Optional[Dict[str, Any]] = None
+        image_context: Optional[Dict[str, Any]] = None,
+        plan_id: Optional[str] = None
     ) -> AsyncGenerator[AgentEvent, None]:
         """
         Streaming SSE chuẩn api-contracts.md Mục 4.1: trace_start, thought, action, observation phát ngay khi có.
         Token 'delta' chỉ được cắt từ câu trả lời SAU KHI đã qua toàn bộ chốt chặn hậu kiểm.
         """
-        events = self._events(message, conversation_id, disease_code, location, harvest_days_left, owner_id, image_context)
+        events = self._events(message, conversation_id, disease_code, location, harvest_days_left, owner_id, image_context, plan_id)
         while True:
             # Gemini và MCP là lời gọi chặn: chạy ở luồng khác để không làm đứng các luồng SSE khác
             done, value = await asyncio.to_thread(_advance, events)
@@ -249,7 +253,8 @@ class ReActAgent:
         location: Optional[str],
         harvest_days_left: Optional[int],
         owner_id: Optional[str],
-        image_context: Optional[Dict[str, Any]] = None
+        image_context: Optional[Dict[str, Any]] = None,
+        plan_id: Optional[str] = None
     ) -> Generator[AgentEvent, None, AgentResponse]:
         start_time = time.perf_counter()
         conv_id = conversation_id or f"conv-{uuid.uuid4().hex[:12]}"
@@ -259,19 +264,50 @@ class ReActAgent:
         auth_user_id = extract_user_id_from_owner(owner_id)
         session_ctx = stm_memory.get_session_context(conv_id, owner_id=owner_id)
 
-        # Nguyên tắc bảo thủ: Nếu trong tin nhắn có số ngày thu hoạch nhỏ hơn ô nhập, ưu tiên số nhỏ hơn.
-        # Nếu lượt này không nhập lại ngày thu hoạch, kế thừa từ bộ nhớ phiên (kể cả sau Context Compaction).
+        # TASK-38: Nếu user đã đăng nhập gửi kèm plan_id, Agent tự đọc kế hoạch từ Core (chống tin dữ liệu client).
+        # Khách vãng lai (auth_user_id is None) hoặc kế hoạch không tồn tại -> bỏ qua plan_id, không báo lỗi.
+        care_plan: Optional[Dict[str, Any]] = None
+        resolved_plan_id: Optional[str] = None
+        if plan_id and auth_user_id:
+            care_plan = core_api_client.fetch_farmer_care_plan(auth_user_id, plan_id)
+            if care_plan is not None:
+                resolved_plan_id = str(care_plan.get("id") or plan_id)
+
+        plan_harvest_days: Optional[int] = None
+        if care_plan is not None and care_plan.get("days_to_harvest") is not None:
+            try:
+                plan_harvest_days = max(0, int(care_plan["days_to_harvest"]))
+            except (TypeError, ValueError):
+                plan_harvest_days = None
+
+        # Thứ tự ưu tiên ngữ cảnh PHI (TASK-38 mục 2.3):
+        # days_to_harvest của kế hoạch > harvest_days_left trong request > giá trị trong phiên.
+        # Khi ĐANG CHỌN kế hoạch, kế hoạch là nguồn duy nhất: kế hoạch chưa có ngày thu hoạch thì để trống
+        # (coi như sắp thu hoạch), KHÔNG lấy số ngày của thanh ngữ cảnh chung / phiên vốn có thể thuộc lô khác.
+        # Vẫn giữ nguyên tắc bảo thủ nếu câu chat hiện tại nêu số ngày thu hoạch ngắn hơn.
         text_harvest_days = extract_harvest_days_from_text(message)
-        effective_harvest_days = harvest_days_left
-        if effective_harvest_days is None and text_harvest_days is None:
+        if care_plan is not None:
+            effective_harvest_days: Optional[int] = plan_harvest_days
+        elif harvest_days_left is not None:
+            effective_harvest_days = harvest_days_left
+        elif text_harvest_days is None:
             effective_harvest_days = session_ctx.get("harvest_days_left")
+        else:
+            effective_harvest_days = None
+
         if text_harvest_days is not None:
             if effective_harvest_days is None or text_harvest_days < effective_harvest_days:
                 logger.info(f"[ReActAgent] Detected shorter harvest window in text ({text_harvest_days}d vs {effective_harvest_days}d). Using conservative window.")
                 effective_harvest_days = text_harvest_days
 
-        effective_location = location or session_ctx.get("location")
-        effective_disease = disease_code or session_ctx.get("disease_code")
+        plan_location = (care_plan.get("location") or "").strip() if care_plan else ""
+        plan_disease = (care_plan.get("disease_code") or "").strip() if care_plan else ""
+        if care_plan is not None:
+            # Kế hoạch thiếu địa điểm thì để trống để Lavi hỏi lại (tránh tra thời tiết nhầm vùng của lô khác)
+            effective_location = plan_location or None
+        else:
+            effective_location = location or session_ctx.get("location")
+        effective_disease = plan_disease or disease_code or session_ctx.get("disease_code")
 
         active_prompt = prompt_registry.get_active()
         cache_key = build_phi_safe_cache_key(
@@ -288,14 +324,17 @@ class ReActAgent:
             auth_user_id=auth_user_id,
             image_context=image_context,
             session_ctx=session_ctx,
+            care_plan=care_plan,
+            plan_id=resolved_plan_id,
+            requested_plan_id=plan_id,
             cache_key=cache_key,
             prompt_version=active_prompt.version,
             system_prompt=active_prompt.content,
             model_name=gemini_client.model_name,
         )
 
-        # 0. KIỂM TRA PHI-SAFE RESPONSE CACHE (TASK-36 / DAY25 — chỉ áp dụng lượt đầu thuần tri thức, không ảnh)
-        if not (session_ctx.get("history") or []) and image_context is None:
+        # 0. KIỂM TRA PHI-SAFE RESPONSE CACHE (TASK-36 / TASK-38: lượt có plan_id TUYỆT ĐỐI không được cache)
+        if not plan_id and not (session_ctx.get("history") or []) and image_context is None:
             cached = response_cache.get(cache_key)
             if cached is not None:
                 return (yield from self._cache_hit_events(context, cached))
@@ -418,6 +457,7 @@ class ReActAgent:
             harvest_days_left=context["harvest_days"],
             assistant_metadata={
                 "trace_id": context["trace_id"],
+                "plan_id": context.get("plan_id"),
                 "disease_code": context["disease_code"],
                 "location": context["location"],
                 "harvest_days_left": context["harvest_days"],
@@ -502,6 +542,68 @@ class ReActAgent:
             context_lines.append(f"- Số ngày dự kiến đến kỳ thu hoạch: {effective_harvest_days} ngày")
         else:
             context_lines.append(f"- Số ngày thu hoạch: Không rõ (BẮT BUỘC COI NHƯ SẮP THU HOẠCH - KHÔNG DÙNG THUỐC HÓA HỌC)")
+
+        care_plan = context.get("care_plan")
+        if care_plan and isinstance(care_plan, dict):
+            context_lines.append("")
+            context_lines.append("[KẾ HOẠCH CHĂM VƯỜN ĐANG CHỌN]")
+            context_lines.append(f"- Tên kế hoạch: {care_plan.get('title') or '(Chưa đặt tên)'}")
+            if care_plan.get("plant_name"):
+                context_lines.append(f"- Cây trồng: {care_plan.get('plant_name')}")
+            if care_plan.get("disease_name_vi") or care_plan.get("disease_code"):
+                dis_label = care_plan.get("disease_name_vi") or care_plan.get("disease_code")
+                context_lines.append(f"- Bệnh đang theo dõi: {dis_label}")
+            if care_plan.get("location"):
+                context_lines.append(f"- Địa điểm lô/vườn: {care_plan.get('location')}")
+            if care_plan.get("harvest_date"):
+                dth = care_plan.get("days_to_harvest")
+                dth_str = f" (còn {dth} ngày)" if dth is not None else ""
+                context_lines.append(f"- Ngày thu hoạch dự kiến: {care_plan.get('harvest_date')}{dth_str}")
+            else:
+                context_lines.append("- Ngày thu hoạch dự kiến: Chưa có (áp dụng an toàn tối đa — không gợi ý thuốc hóa học)")
+            if care_plan.get("last_safe_spray_date"):
+                context_lines.append(
+                    f"- Ngày cuối được phun thuốc an toàn (theo PHI lớn nhất {care_plan.get('max_phi_days')} ngày): "
+                    f"{care_plan.get('last_safe_spray_date')}"
+                )
+
+            pending_steps = [
+                st for st in (care_plan.get("steps") or [])
+                if isinstance(st, dict) and str(st.get("status", "TODO")).upper() not in ("DONE", "SKIPPED")
+            ][:15]
+            if pending_steps:
+                context_lines.append("- Các bước chưa hoàn thành:")
+                for st in pending_steps:
+                    dt = st.get("scheduled_date") or "chưa đặt ngày"
+                    st_type = st.get("step_type") or "CULTURAL"
+                    prod_part = ""
+                    if st.get("product_name"):
+                        phi_part = f", PHI {st.get('product_phi_days')} ngày" if st.get("product_phi_days") is not None else ""
+                        disallowed_part = " [KHÔNG CÒN ĐƯỢC PHÉP - CẤM KHUYÊN DÙNG]" if st.get("product_is_allowed") is False else ""
+                        prod_part = f" | Thuốc: {st.get('product_name')}{phi_part}{disallowed_part}"
+                    context_lines.append(f"  + [{dt}] ({st_type}) {st.get('title', '')}{prod_part}")
+
+            phi_warnings = care_plan.get("phi_warnings") or []
+            if phi_warnings:
+                context_lines.append("- Cảnh báo an toàn hiện có trên kế hoạch:")
+                for w in phi_warnings[:5]:
+                    if isinstance(w, dict) and w.get("message"):
+                        context_lines.append(f"  * {w['message']}")
+                context_lines.append("  -> TUYỆT ĐỐI không khuyên dùng các thuốc đã bị cảnh báo không còn được phép.")
+
+            missing = care_plan.get("missing_fields") or []
+            if missing:
+                missing_vi = {
+                    "harvest_date": "ngày thu hoạch",
+                    "location": "địa điểm canh tác",
+                    "plant": "loài cây trồng",
+                }
+                missing_labels = [missing_vi.get(str(m), str(m)) for m in missing]
+                context_lines.append(f"- Thông tin còn thiếu trong kế hoạch: {', '.join(missing_labels)}")
+                context_lines.append(
+                    "- HƯỚNG DẪN BẮT BUỘC: Hãy hỏi lại nông dân các thông tin còn thiếu ở trên và nhắc họ "
+                    "có thể tự cập nhật trực tiếp trong khung Kế hoạch chăm vườn (Lavi không tự chỉnh sửa kế hoạch)."
+                )
 
         img_ctx = context.get("image_context")
         if img_ctx and isinstance(img_ctx, dict):
@@ -851,6 +953,7 @@ class ReActAgent:
             harvest_days_left=effective_harvest_days,
             assistant_metadata={
                 "trace_id": context["trace_id"],
+                "plan_id": context.get("plan_id"),
                 "disease_code": disease_code or image_disease_code,
                 "location": location,
                 "harvest_days_left": effective_harvest_days,
@@ -863,13 +966,14 @@ class ReActAgent:
             },
         )
 
-        # Lưu bộ nhớ đệm an toàn PHI nếu câu hỏi đủ điều kiện thuần tri thức (TASK-36 / DAY25)
+        # Lưu bộ nhớ đệm an toàn PHI nếu câu hỏi đủ điều kiện thuần tri thức (TASK-36 / TASK-38: không cache khi có plan_id)
         cache_key = context.get("cache_key")
         if cache_key and is_eligible_for_cache(
             history=history,
             image_context=img_ctx,
             tools_called=tools_called_in_turn,
             is_offline_fallback=False,
+            plan_id=context.get("requested_plan_id"),
         ):
             response_cache.put(
                 key=cache_key,

@@ -35,6 +35,8 @@ public class LavitreeDbContext : DbContext
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
     public DbSet<FarmerProfile> FarmerProfiles => Set<FarmerProfile>();
     public DbSet<ChatPlanApproval> ChatPlanApprovals => Set<ChatPlanApproval>();
+    public DbSet<CarePlan> CarePlans => Set<CarePlan>();
+    public DbSet<CarePlanStep> CarePlanSteps => Set<CarePlanStep>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -323,6 +325,64 @@ public class LavitreeDbContext : DbContext
             entity.HasOne(e => e.ReviewedByUser)
                 .WithMany()
                 .HasForeignKey(e => e.ReviewedByUserId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // TASK-38: CarePlans & CarePlanSteps (Kế hoạch chăm vườn riêng của nông dân)
+        modelBuilder.Entity<CarePlan>(entity =>
+        {
+            entity.ToTable("CarePlans", t =>
+                t.HasCheckConstraint("CK_CarePlans_Status", "\"Status\" IN ('ACTIVE', 'DONE', 'ARCHIVED')"));
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Title).IsRequired().HasMaxLength(120);
+            entity.Property(e => e.DiseaseCode).HasMaxLength(100);
+            entity.Property(e => e.Location).HasMaxLength(120);
+            entity.Property(e => e.HarvestDate).HasColumnType("date");
+            entity.Property(e => e.Status).IsRequired().HasMaxLength(20).HasDefaultValue("ACTIVE");
+            entity.Property(e => e.Notes).HasMaxLength(1000);
+            entity.Property(e => e.LastConversationId).HasMaxLength(100);
+            entity.Property(e => e.RowVersion).IsRowVersion();
+
+            entity.HasIndex(e => new { e.UserId, e.Status, e.UpdatedAt })
+                .HasDatabaseName("IX_CarePlans_User_Status_UpdatedAt");
+
+            entity.HasOne(e => e.User)
+                .WithMany()
+                .HasForeignKey(e => e.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(e => e.Plant)
+                .WithMany()
+                .HasForeignKey(e => e.PlantId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<CarePlanStep>(entity =>
+        {
+            entity.ToTable("CarePlanSteps", t =>
+            {
+                t.HasCheckConstraint("CK_CarePlanSteps_StepType", "\"StepType\" IN ('SPRAY', 'CULTURAL', 'RECHECK', 'HARVEST', 'NOTE')");
+                t.HasCheckConstraint("CK_CarePlanSteps_Status", "\"Status\" IN ('TODO', 'DONE', 'SKIPPED')");
+            });
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.StepType).IsRequired().HasMaxLength(20).HasDefaultValue("CULTURAL");
+            entity.Property(e => e.Title).IsRequired().HasMaxLength(200);
+            entity.Property(e => e.ScheduledDate).HasColumnType("date");
+            entity.Property(e => e.DosageText).HasMaxLength(300);
+            entity.Property(e => e.Status).IsRequired().HasMaxLength(20).HasDefaultValue("TODO");
+            entity.Property(e => e.Notes).HasMaxLength(500);
+
+            entity.HasIndex(e => new { e.CarePlanId, e.StepOrder })
+                .HasDatabaseName("IX_CarePlanSteps_Plan_Order");
+
+            entity.HasOne(e => e.CarePlan)
+                .WithMany(p => p.Steps)
+                .HasForeignKey(e => e.CarePlanId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(e => e.Product)
+                .WithMany()
+                .HasForeignKey(e => e.ProductId)
                 .OnDelete(DeleteBehavior.SetNull);
         });
     }
