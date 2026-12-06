@@ -30,6 +30,7 @@ import com.ptit.lavitree.ui.screens.result.DiagnosisResultScreen
 import com.ptit.lavitree.ui.screens.scan.ScanScreen
 import com.ptit.lavitree.ui.theme.LavitreeTheme
 import com.ptit.lavitree.viewmodel.AuthViewModel
+import com.ptit.lavitree.viewmodel.ChatViewModel
 import com.ptit.lavitree.viewmodel.DiagnoseViewModel
 
 @Composable
@@ -45,6 +46,13 @@ fun LavitreeApp(container: AppContainer) {
     val diagnoseViewModel: DiagnoseViewModel = viewModel(
         factory = DiagnoseViewModel.Factory(
             diagnosisRepository = container.diagnosisRepository
+        )
+    )
+    val chatViewModel: ChatViewModel = viewModel(
+        factory = ChatViewModel.Factory(
+            chatRepository = container.chatRepository,
+            diagnosisRepository = container.diagnosisRepository,
+            authRepository = container.authRepository
         )
     )
 
@@ -174,8 +182,13 @@ fun LavitreeApp(container: AppContainer) {
                         val code = entry.arguments?.getString("diseaseCode").orEmpty()
                         val name = entry.arguments?.getString("diseaseName").orEmpty()
                         ChatScreen(
+                            chatViewModel = chatViewModel,
+                            isAuthenticated = authState.isAuthenticated,
                             initialDiseaseCode = code.ifBlank { null },
-                            initialDiseaseName = name.ifBlank { null }
+                            initialDiseaseName = name.ifBlank { null },
+                            resolveMediaUrl = { url -> container.apiClient.resolveMediaUrl(url) },
+                            onNavigateToLogin = { navController.navigate(Routes.login(Routes.CHAT)) },
+                            onNavigateToStore = { _ -> navigateToTab(Routes.STORE) }
                         )
                     }
 

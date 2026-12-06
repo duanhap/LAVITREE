@@ -2,7 +2,7 @@
 
 * **Sprint**: Sprint 3
 * **Phân hệ**: `mobile/android`
-* **Trạng thái**: `[/] IN PROGRESS` *(PR 1: Pha 1–2 đã xong mã nguồn + build + unit test 20/20 PASS, dừng chờ review; PR 2 Pha 3 & PR 3 Pha 4–5 chưa làm)*
+* **Trạng thái**: `[/] IN PROGRESS` *(PR 1 đã mở tại PR #85; PR 2 Pha 3 đã xong mã nguồn + build + unit test 23/23 PASS, dừng chờ review; PR 3 Pha 4–5 chưa làm)*
 * **Người phụ trách**: Thành viên A / AI Agent
 * **Độ ưu tiên**: `P0 - Bắt buộc cốt lõi`
 * **Nhánh Git**: `feat/task-10-android-native-app`, tách thẳng từ `origin/main` (PR #83 và #84 đã merge):
@@ -183,7 +183,7 @@ mobile/android/app/src/main/java/com/ptit/lavitree/
   - Xây dựng `CameraViewfinder.kt` (xin quyền Camera lúc chạy, CameraX `PreviewView` + `ImageCapture`, khung ngắm 15–20cm, đèn flash, nút chụp & fallback Gallery — đóng BUG-102).
   - Làm mới `HomeScreen.kt` (đóng BUG-103) và `ScanScreen.kt` kết nối `DiagnoseViewModel` + `DiagnosisRepository` (có ô ghi chú tùy chọn).
   - Viết lại `DiagnosisResultScreen.kt` đúng tuyệt đối thứ tự 8 khối trong `screens.md` Mục 4: câu miễn trừ → `ResultStatusBadge` + cảnh báo → Top-1 & Top-3 → `ImageCompareSlider` (ảnh gốc ↔ Grad-CAM) → phác đồ IPM N bước + nhãn cách ly → Vật tư gợi ý (ẩn nếu khỏe mạnh, thu gọn nếu `uncertain`) → Nguồn kiểm chứng → nút *"Hỏi Lavi về bệnh này"* (truyền `classCode` + tên bệnh), *"Xem trong Sổ tay"*, *"Nhờ chuyên gia thẩm định"* (`POST /api/v1/diagnose/{id}/request-expert`) & *"Khám ảnh khác"*.
-- [ ] **Pha 3 — Trợ lý AI Lavi trên Mobile (Streaming SSE, Rich Cards, Persistent Sessions & Hồ sơ vườn)**:
+- [x] **Pha 3 — Trợ lý AI Lavi trên Mobile (Streaming SSE, Rich Cards, Persistent Sessions & Hồ sơ vườn)** *(xong trong PR 2)*:
   - Xây dựng `AgentSseClient.kt` đọc stream `POST /api/v1/agent/chat` với nút **Dừng** (`Call.cancel()`), đóng BUG-108.
   - Xây dựng `ChatViewModel.kt` & `ChatRepository.kt`: bước suy luận (`ReasoningSteps` thu gọn), banner chữ `[DRAFT_RECOMMENDATION]` (không có nút tạo đơn vì `draft_order` luôn `null`), cảnh báo đỏ PHI đặt **trên** câu trả lời, nhãn ngoại tuyến `[Đang dùng hướng dẫn lưu sẵn]`, trích dẫn nguồn gọn có mở liên kết, thẻ sản phẩm gợi ý (`suggested_products` bấm mở chi tiết sản phẩm), ảnh triệu chứng minh họa (`reference_images` có phóng to & ghi nguồn).
   - Hỗ trợ đính kèm ảnh lá trong Chat (đi qua `ImagePreparation` → `POST /api/v1/diagnose` → gắn `image_context`; chặn gọi Agent nếu OOD/lỗi).
@@ -254,6 +254,23 @@ mobile/android/app/src/main/java/com/ptit/lavitree/
 
   # 4. Kiểm tra Emulator / thiết bị:
   - Thư mục AVD cục bộ hiện trống (0 AVD); chưa chạy E2E trên Emulator/máy thật -> [Chưa thực hiện].
+
+  # 5. Nghiệm thu PR 2 (Pha 3 — nhánh feat/task-10-android-chat):
+  .\gradlew.bat testDebugUnitTest assembleDebug --no-daemon
+  > Task :app:compileDebugKotlin
+  > Task :app:assembleDebug
+  > Task :app:compileDebugUnitTestKotlin
+  > Task :app:testDebugUnitTest
+  BUILD SUCCESSFUL in 1m 9s
+  45 actionable tasks: 11 executed, 34 up-to-date
+
+  # Chi tiết JUnit XML PR 2 (23/23 PASS, 0 failures, 0 errors):
+  - AgentSseParserTest:      tests="3" skipped="0" failures="0" errors="0" (0.395s)
+  - AuthInterceptorTest:     tests="4" skipped="0" failures="0" errors="0" (0.025s)
+  - DiagnosisStatusTest:     tests="6" skipped="0" failures="0" errors="0" (0.003s)
+  - FormatAndValidationTest: tests="7" skipped="0" failures="0" errors="0" (0.013s)
+  - ImageQualityCheckerTest: tests="3" skipped="0" failures="0" errors="0" (0.004s)
+  => Kiểm tra tĩnh PR 2: 0 Color(0x ngoài Color.kt, 0 printStackTrace(), 0 ___ trong UI screens, 0 secret hardcode.
   ```
 
 ---
@@ -261,4 +278,5 @@ mobile/android/app/src/main/java/com/ptit/lavitree/
 ## 5. NHẬT KÝ THỰC HIỆN (EXECUTION NOTES)
 - *03/12/2026*: Khảo sát xong toàn bộ tài liệu SSOT (`screens.md`, `ui-ux.md`, `api-contracts.md`), mã nguồn Android hiện có (`mobile/android/`), Web Portal (`frontend/web/src/`) và đối chiếu trực tiếp các Controller của Core API & Agent Service. Lập phiếu giao việc `tasks/sprint-03/task-10-android-native-app.md` chờ duyệt trước khi tách nhánh và viết mã.
 - *03/12/2026 (review)*: Claude đối chiếu phiếu với code `origin/main`, sửa: cách tách nhánh, chia 3 PR, `image_context`, lưu/gửi JWT, FEAT-01, SSE timeout + 403, tham số `/diseases`, 38 lớp / 40 mục, DB test cho E2E. Chưa build hoặc chạy Android ở bước review.
-- *05/12/2026 (PR 1 — Pha 1–2)*: Tách nhánh `feat/task-10-android-native-app` trực tiếp từ `origin/main` (`323947f`), giữ nguyên không đụng file migration `20261201185610_*`. Hoàn thiện Pha 1–2 + cập nhật `docs/spec/screens.md` và `docs/architecture/api-contracts.md` + 20/20 unit test PASS + `assembleDebug` & `assembleRelease` (`lintVitalRelease`) BUILD SUCCESSFUL. Emulator/máy thật E2E chưa thực hiện do máy chưa có AVD và chưa khởi chạy stack DB test cục bộ. Dừng chờ review trước khi commit/push.
+- *05/12/2026 (PR 1 — Pha 1–2)*: Tách nhánh `feat/task-10-android-native-app` trực tiếp từ `origin/main` (`323947f`), giữ nguyên không đụng file migration `20261201185610_*`. Hoàn thiện Pha 1–2 + cập nhật `docs/spec/screens.md` và `docs/architecture/api-contracts.md` + 20/20 unit test PASS + `assembleDebug` & `assembleRelease` (`lintVitalRelease`) BUILD SUCCESSFUL. Đã commit (`6109497`), push và mở PR #85 theo xác nhận người dùng.
+- *05/12/2026 (PR 2 — Pha 3)*: Tách nhánh `feat/task-10-android-chat` trên nền PR 1, hoàn thiện Trợ lý AI Lavi (SSE streaming + nút Dừng + bước suy luận + cảnh báo đỏ PHI trên câu trả lời + banner `[DRAFT_RECOMMENDATION]` + nhãn ngoại tuyến + trích dẫn + thẻ sản phẩm + ảnh minh họa + đính kèm ảnh lá qua `/diagnose` → `image_context` + đồng bộ `/api/v1/chat/sessions` & `/api/v1/chat/profile`). Unit test 23/23 PASS, `assembleDebug` BUILD SUCCESSFUL, kiểm tra tĩnh sạch 100%. Dừng chờ review trước khi commit/push PR 2.
