@@ -6,9 +6,6 @@ import {
   Plus,
   MessageSquare,
   Trash2,
-  SlidersHorizontal,
-  ChevronDown,
-  ChevronUp,
   MapPin,
   Calendar,
   Sprout,
@@ -40,6 +37,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { CarePlanPanel } from '@/features/carePlans/CarePlanPanel';
 import { useCarePlans } from '@/features/carePlans/useCarePlans';
 import type { CarePlan } from '@/features/carePlans/types';
@@ -124,7 +122,8 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
 
   // Giao diện: Thu gọn / mở rộng sidebar lịch sử, bảng cài đặt vườn & khung Kế hoạch chăm vườn (TASK-38)
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
-  const [showGardenSettings, setShowGardenSettings] = useState(false);
+  // Khung phải gồm 2 tab: Kế hoạch chăm vườn & Ngữ cảnh vườn (thay cho bảng xổ xuống ở header)
+  const [rightPanelTab, setRightPanelTab] = useState<'plans' | 'garden'>('plans');
   const [isCarePlanPanelOpen, setIsCarePlanPanelOpen] = useState<boolean>(() => readSavedCarePlanPanelOpen());
   const [isMobilePlanSheetOpen, setIsMobilePlanSheetOpen] = useState(false);
   const [activePlanId, setActivePlanId] = useState<string | null>(null);
@@ -924,6 +923,148 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
       weatherQuestion,
     ];
 
+  // Ngữ cảnh vườn (địa phương, số ngày đến thu hoạch, hồ sơ vườn dài hạn): hiển thị trong tab của khung phải.
+  // Khi đang chọn một kế hoạch, Agent chỉ dùng ngày thu hoạch & địa điểm của kế hoạch (TASK-38) nên 2 ô nhanh bị khóa.
+  const gardenContextSection = (
+    <div className="p-4 text-xs space-y-3 overflow-y-auto">
+      {activePlan && (
+        <p className="rounded-lg border border-border bg-muted/60 px-3 py-2 text-[11px] text-muted-foreground">
+          Đang hỏi theo kế hoạch <strong className="text-foreground">{activePlan.title}</strong>: Lavi dùng ngày thu hoạch
+          và địa điểm của kế hoạch. Bỏ chọn kế hoạch để dùng 2 ô bên dưới.
+        </p>
+      )}
+        <div className="grid grid-cols-1 gap-4">
+          <div>
+            <Label className="text-[11px] text-muted-foreground flex items-center gap-1.5 mb-1.5 font-medium">
+              <MapPin className="w-3.5 h-3.5 text-emerald-600" />
+              Địa phương canh tác (để kiểm tra dự báo mưa rửa trôi thuốc):
+            </Label>
+            <Input
+              value={contextParams.location}
+              maxLength={120}
+              onChange={e =>
+                setContextParams(prev => ({ ...prev, location: e.target.value.slice(0, 120) }))
+              }
+              placeholder="VD: Đức Trọng, Lâm Đồng"
+              disabled={Boolean(activePlan)}
+              className="h-8 text-xs bg-background"
+            />
+          </div>
+
+          <div>
+            <Label className="text-[11px] text-muted-foreground flex items-center gap-1.5 mb-1.5 font-medium">
+              <Calendar className="w-3.5 h-3.5 text-emerald-600" />
+              Số ngày dự kiến đến kỳ thu hoạch (để kiểm tra PHI):
+            </Label>
+            <div className="flex gap-2">
+              <Input
+                type="number"
+                min="0"
+                max="3650"
+                value={
+                  contextParams.harvest_days_left === null
+                    ? ''
+                    : contextParams.harvest_days_left
+                }
+                onChange={e => {
+                  const parsed = e.target.value === '' ? NaN : parseInt(e.target.value, 10);
+                  const val = Number.isNaN(parsed) ? null : Math.min(3650, Math.max(0, parsed));
+                  setContextParams(prev => ({ ...prev, harvest_days_left: val }));
+                }}
+                placeholder="Chưa rõ (áp dụng an toàn nhất)"
+                disabled={Boolean(activePlan)}
+                className="h-8 text-xs bg-background"
+              />
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setContextParams(prev => ({ ...prev, harvest_days_left: 3 }))}
+                disabled={Boolean(activePlan)}
+                className="h-8 text-xs shrink-0 bg-background"
+              >
+                Gần hái (3 ngày)
+              </Button>
+            </div>
+          </div>
+
+          {isAuthenticated && (
+            <div className="pt-3 border-t border-border/70 flex flex-col gap-3">
+              <div className="flex-1 space-y-2">
+                <Label className="text-[11px] text-muted-foreground font-medium block">
+                  Hồ sơ vườn dài hạn (cây trồng chính, cách nhau bởi dấu phẩy):
+                </Label>
+                <Input
+                  value={cropsInput}
+                  maxLength={200}
+                  onChange={e => setCropsInput(e.target.value)}
+                  placeholder="VD: Cà chua, Khoai tây, Ớt chuông"
+                  className="h-8 text-xs bg-background"
+                />
+                <div className="flex flex-wrap items-center gap-4 pt-0.5">
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer text-foreground/90">
+                    <input
+                      type="checkbox"
+                      checked={farmerProfile.is_vietgap}
+                      onChange={e =>
+                        setFarmerProfile(prev => ({ ...prev, is_vietgap: e.target.checked }))
+                      }
+                      className="rounded border-border accent-emerald-600"
+                    />
+                    <span>Canh tác theo VietGAP</span>
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer text-foreground/90">
+                    <input
+                      type="checkbox"
+                      checked={farmerProfile.is_organic}
+                      onChange={e =>
+                        setFarmerProfile(prev => ({ ...prev, is_organic: e.target.checked }))
+                      }
+                      className="rounded border-border accent-emerald-600"
+                    />
+                    <span>Ưu tiên Hữu cơ / Sinh học</span>
+                  </label>
+                </div>
+              </div>
+              <Button
+                size="sm"
+                onClick={handleSaveFarmerProfile}
+                disabled={isSavingProfile}
+                className="h-8 text-xs bg-emerald-600 hover:bg-emerald-700 text-white self-end"
+              >
+                {isSavingProfile ? 'Đang lưu...' : 'Lưu hồ sơ vườn'}
+              </Button>
+            </div>
+          )}
+        </div>
+    </div>
+  );
+
+  // Khung phải (desktop) và Sheet (mobile) dùng chung bố cục 2 tab
+  const renderRightPanelTabs = (planPanel: React.ReactNode, tabsListClassName = '') => (
+    <Tabs
+      value={rightPanelTab}
+      onValueChange={value => setRightPanelTab(value as 'plans' | 'garden')}
+      className="flex flex-col h-full min-h-0"
+    >
+      <TabsList className={`grid grid-cols-2 m-2 mb-0 h-10 shrink-0 ${tabsListClassName}`}>
+        <TabsTrigger value="plans" className="text-xs gap-1.5">
+          <CalendarCheck2 className="w-3.5 h-3.5" />
+          Kế hoạch
+        </TabsTrigger>
+        <TabsTrigger value="garden" className="text-xs gap-1.5">
+          <MapPin className="w-3.5 h-3.5" />
+          Ngữ cảnh vườn
+        </TabsTrigger>
+      </TabsList>
+      <TabsContent value="plans" className="flex-1 min-h-0 mt-2 data-[state=inactive]:hidden">
+        {planPanel}
+      </TabsContent>
+      <TabsContent value="garden" className="flex-1 min-h-0 mt-0 overflow-y-auto data-[state=inactive]:hidden">
+        {gardenContextSection}
+      </TabsContent>
+    </Tabs>
+  );
+
   return (
     <div className="flex h-full w-full overflow-hidden bg-background">
       {/* ========================================================================= */}
@@ -1065,6 +1206,19 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
                 <PanelLeft className="w-5 h-5 text-emerald-700" />
               </Button>
             )}
+            {/* Sidebar đã có nút tạo chat mới; chỉ hiện nút gọn khi sidebar đang thu gọn */}
+            {!isSidebarOpen && (
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={handleNewChat}
+                className="h-9 w-9 text-muted-foreground hover:text-foreground shrink-0 rounded-xl"
+                title="Tạo cuộc trò chuyện mới"
+                aria-label="Tạo cuộc trò chuyện mới"
+              >
+                <Plus className="w-5 h-5 text-emerald-700" />
+              </Button>
+            )}
 
             <div className="relative shrink-0">
               <img
@@ -1091,24 +1245,12 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {/* Nút bật cài đặt Vườn */}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setShowGardenSettings(!showGardenSettings)}
-              className="text-xs h-8 gap-1.5 border-border bg-card hover:bg-muted text-foreground"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-600" />
-              <span className="hidden sm:inline">Ngữ cảnh vườn</span>
-              {showGardenSettings ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-            </Button>
-
             {/* Nút bật/tắt Kế hoạch chăm vườn: desktop (lg+) mở khung phải, màn hình nhỏ mở bottom sheet */}
             <Button
               variant={isCarePlanPanelOpen ? 'secondary' : 'outline'}
               size="sm"
               onClick={() => setIsCarePlanPanelOpen(prev => !prev)}
-              aria-label={isCarePlanPanelOpen ? 'Ẩn khung Kế hoạch chăm vườn' : 'Mở khung Kế hoạch chăm vườn'}
+              aria-label={isCarePlanPanelOpen ? 'Ẩn khung Vườn & Kế hoạch' : 'Mở khung Vườn & Kế hoạch'}
               className="hidden lg:inline-flex text-xs h-8 gap-1.5 border-border"
             >
               {isCarePlanPanelOpen ? (
@@ -1116,7 +1258,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
               ) : (
                 <PanelRight className="w-3.5 h-3.5 text-primary" />
               )}
-              <span>Kế hoạch</span>
+              <span>Vườn & Kế hoạch</span>
               {isAuthenticated && carePlans.plans.length > 0 && (
                 <Badge variant="secondary" className="text-[10px] px-1 py-0 h-4">
                   {carePlans.plans.length}
@@ -1128,11 +1270,11 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
               variant="outline"
               size="sm"
               onClick={() => setIsMobilePlanSheetOpen(true)}
-              aria-label="Mở Kế hoạch chăm vườn"
+              aria-label="Mở khung Vườn & Kế hoạch"
               className="lg:hidden text-xs h-8 gap-1.5 border-border bg-card hover:bg-muted text-foreground"
             >
               <CalendarCheck2 className="w-3.5 h-3.5 text-primary" />
-              <span>Kế hoạch</span>
+              <span className="hidden sm:inline">Vườn & Kế hoạch</span>
               {isAuthenticated && carePlans.plans.length > 0 && (
                 <Badge variant="secondary" className="text-[10px] px-1 py-0 h-4">
                   {carePlans.plans.length}
@@ -1140,17 +1282,6 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
               )}
             </Button>
 
-            {/* Nút tạo chat mới tiện lợi trên Header */}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleNewChat}
-              className="text-xs h-8 gap-1 border-border bg-card hover:bg-muted text-foreground"
-              title="Tạo cuộc trò chuyện mới"
-            >
-              <Plus className="w-3.5 h-3.5 text-emerald-600" />
-              <span className="hidden md:inline">Chat mới</span>
-            </Button>
           </div>
         </header>
 
@@ -1170,112 +1301,6 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
             >
               <X className="w-3.5 h-3.5" />
             </button>
-          </div>
-        )}
-
-        {/* Bảng tùy chỉnh Ngữ cảnh canh tác (Đóng/Mở linh hoạt) */}
-        {showGardenSettings && (
-          <div className="border-b border-border bg-card p-4 text-xs shrink-0 shadow-xs animate-in slide-in-from-top-2 duration-200">
-            <div className="max-w-4xl mx-auto grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <Label className="text-[11px] text-muted-foreground flex items-center gap-1.5 mb-1.5 font-medium">
-                  <MapPin className="w-3.5 h-3.5 text-emerald-600" />
-                  Địa phương canh tác (để kiểm tra dự báo mưa rửa trôi thuốc):
-                </Label>
-                <Input
-                  value={contextParams.location}
-                  maxLength={120}
-                  onChange={e =>
-                    setContextParams(prev => ({ ...prev, location: e.target.value.slice(0, 120) }))
-                  }
-                  placeholder="VD: Đức Trọng, Lâm Đồng"
-                  className="h-8 text-xs bg-background"
-                />
-              </div>
-
-              <div>
-                <Label className="text-[11px] text-muted-foreground flex items-center gap-1.5 mb-1.5 font-medium">
-                  <Calendar className="w-3.5 h-3.5 text-emerald-600" />
-                  Số ngày dự kiến đến kỳ thu hoạch (để kiểm tra PHI):
-                </Label>
-                <div className="flex gap-2">
-                  <Input
-                    type="number"
-                    min="0"
-                    max="3650"
-                    value={
-                      contextParams.harvest_days_left === null
-                        ? ''
-                        : contextParams.harvest_days_left
-                    }
-                    onChange={e => {
-                      const parsed = e.target.value === '' ? NaN : parseInt(e.target.value, 10);
-                      const val = Number.isNaN(parsed) ? null : Math.min(3650, Math.max(0, parsed));
-                      setContextParams(prev => ({ ...prev, harvest_days_left: val }));
-                    }}
-                    placeholder="Chưa rõ (áp dụng an toàn nhất)"
-                    className="h-8 text-xs bg-background"
-                  />
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setContextParams(prev => ({ ...prev, harvest_days_left: 3 }))}
-                    className="h-8 text-xs shrink-0 bg-background"
-                  >
-                    Gần hái (3 ngày)
-                  </Button>
-                </div>
-              </div>
-
-              {isAuthenticated && (
-                <div className="sm:col-span-2 pt-3 border-t border-border/70 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-                  <div className="flex-1 space-y-2">
-                    <Label className="text-[11px] text-muted-foreground font-medium block">
-                      Hồ sơ vườn dài hạn (cây trồng chính, cách nhau bởi dấu phẩy):
-                    </Label>
-                    <Input
-                      value={cropsInput}
-                      maxLength={200}
-                      onChange={e => setCropsInput(e.target.value)}
-                      placeholder="VD: Cà chua, Khoai tây, Ớt chuông"
-                      className="h-8 text-xs bg-background"
-                    />
-                    <div className="flex flex-wrap items-center gap-4 pt-0.5">
-                      <label className="inline-flex items-center gap-1.5 cursor-pointer text-foreground/90">
-                        <input
-                          type="checkbox"
-                          checked={farmerProfile.is_vietgap}
-                          onChange={e =>
-                            setFarmerProfile(prev => ({ ...prev, is_vietgap: e.target.checked }))
-                          }
-                          className="rounded border-border accent-emerald-600"
-                        />
-                        <span>Canh tác theo VietGAP</span>
-                      </label>
-                      <label className="inline-flex items-center gap-1.5 cursor-pointer text-foreground/90">
-                        <input
-                          type="checkbox"
-                          checked={farmerProfile.is_organic}
-                          onChange={e =>
-                            setFarmerProfile(prev => ({ ...prev, is_organic: e.target.checked }))
-                          }
-                          className="rounded border-border accent-emerald-600"
-                        />
-                        <span>Ưu tiên Hữu cơ / Sinh học</span>
-                      </label>
-                    </div>
-                  </div>
-                  <Button
-                    size="sm"
-                    onClick={handleSaveFarmerProfile}
-                    disabled={isSavingProfile}
-                    className="h-8 text-xs bg-emerald-600 hover:bg-emerald-700 text-white shrink-0"
-                  >
-                    {isSavingProfile ? 'Đang lưu...' : 'Lưu hồ sơ vườn'}
-                  </Button>
-                </div>
-              )}
-            </div>
           </div>
         )}
 
@@ -1572,9 +1597,10 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
       {/* ========================================================================= */}
       {isCarePlanPanelOpen && (
         <aside
-          aria-label="Khung Kế hoạch chăm vườn"
+          aria-label="Khung Vườn & Kế hoạch"
           className="hidden lg:flex flex-col w-[340px] shrink-0 h-full border-l border-border bg-card/95"
         >
+          {renderRightPanelTabs(
           <CarePlanPanel
             isAuthenticated={isAuthenticated}
             plans={carePlans.plans}
@@ -1595,6 +1621,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
             }
             onDeleteStep={carePlans.handleDeleteStep}
           />
+          )}
         </aside>
       )}
 
@@ -1602,8 +1629,9 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
       <Sheet open={isMobilePlanSheetOpen} onOpenChange={setIsMobilePlanSheetOpen}>
         <SheetContent side="bottom" className="h-[82vh] p-0 flex flex-col">
           <SheetHeader className="sr-only">
-            <SheetTitle>Kế hoạch chăm vườn</SheetTitle>
+            <SheetTitle>Vườn & Kế hoạch</SheetTitle>
           </SheetHeader>
+          {renderRightPanelTabs(
           <CarePlanPanel
             isAuthenticated={isAuthenticated}
             plans={carePlans.plans}
@@ -1626,7 +1654,9 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
               carePlans.handleToggleStepStatus(planId, step.id, step.status)
             }
             onDeleteStep={carePlans.handleDeleteStep}
-          />
+          />,
+            'mr-12' // chừa chỗ cho nút đóng (X) của Sheet
+          )}
         </SheetContent>
       </Sheet>
 
