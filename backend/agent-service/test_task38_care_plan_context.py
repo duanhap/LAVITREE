@@ -219,6 +219,69 @@ class TestTask38CarePlanContext:
         assert "KHÔNG CÒN ĐƯỢC PHÉP" in prompt
         assert "Thuốc Cũ X" in prompt
 
+    def test_selected_plan_without_harvest_or_location_does_not_fall_back_to_global_context(self):
+        """Kế hoạch đang chọn thiếu ngày thu hoạch/địa điểm: không lấy số ngày/địa điểm của thanh ngữ cảnh chung."""
+        circuit_breaker.reset()
+        agent = ReActAgent(max_iterations=3)
+        captured_prompts = []
+
+        def fake_gemini(**kwargs):
+            contents = kwargs.get("contents") or []
+            if contents:
+                captured_prompts.append(contents[-1]["parts"][0]["text"])
+            return _MockGeminiResp("Bạn cho mình biết ngày thu hoạch và địa điểm của lô này nhé.")
+
+        plan = _sample_care_plan(
+            days_to_harvest=None,
+            harvest_date=None,
+            last_safe_spray_date=None,
+            location=None,
+            missing_fields=["harvest_date", "location"],
+        )
+
+        with patch("app.agent.react_agent.core_api_client.fetch_farmer_care_plan", return_value=plan), \
+             patch("app.agent.react_agent.gemini_client.is_available", return_value=True), \
+             patch("app.agent.react_agent.gemini_client.call_react_turn", side_effect=fake_gemini):
+            agent.run(
+                message="Lô này phun thuốc được không?",
+                conversation_id="conv-plan-no-harvest",
+                location="Hà Nội",            # thanh ngữ cảnh chung: KHÔNG được dùng khi đang chọn kế hoạch
+                harvest_days_left=30,         # thanh ngữ cảnh chung: KHÔNG được dùng khi đang chọn kế hoạch
+                owner_id=f"user:{VALID_USER_UUID}",
+                plan_id=VALID_PLAN_UUID,
+            )
+
+        prompt = captured_prompts[0]
+        assert "30 ngày" not in prompt
+        assert "Hà Nội" not in prompt
+        assert "Số ngày thu hoạch: Không rõ" in prompt
+
+    def test_text_stated_shorter_harvest_still_wins_over_plan(self):
+        """Nguyên tắc bảo thủ: câu chat nêu số ngày ngắn hơn kế hoạch thì dùng số ngắn hơn."""
+        circuit_breaker.reset()
+        agent = ReActAgent(max_iterations=3)
+        captured_prompts = []
+
+        def fake_gemini(**kwargs):
+            contents = kwargs.get("contents") or []
+            if contents:
+                captured_prompts.append(contents[-1]["parts"][0]["text"])
+            return _MockGeminiResp("Còn 2 ngày thu hoạch thì không phun thuốc hóa học.")
+
+        plan = _sample_care_plan(days_to_harvest=20)
+
+        with patch("app.agent.react_agent.core_api_client.fetch_farmer_care_plan", return_value=plan), \
+             patch("app.agent.react_agent.gemini_client.is_available", return_value=True), \
+             patch("app.agent.react_agent.gemini_client.call_react_turn", side_effect=fake_gemini):
+            agent.run(
+                message="Còn 2 ngày nữa là thu hoạch, phun được không?",
+                conversation_id="conv-plan-text-shorter",
+                owner_id=f"user:{VALID_USER_UUID}",
+                plan_id=VALID_PLAN_UUID,
+            )
+
+        assert "Số ngày dự kiến đến kỳ thu hoạch: 2 ngày" in captured_prompts[0]
+
     def test_plan_id_turn_never_hits_or_populates_response_cache(self):
         circuit_breaker.reset()
         response_cache.invalidate(reason="test_task38")

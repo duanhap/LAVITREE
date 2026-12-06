@@ -282,9 +282,11 @@ class ReActAgent:
 
         # Thứ tự ưu tiên ngữ cảnh PHI (TASK-38 mục 2.3):
         # days_to_harvest của kế hoạch > harvest_days_left trong request > giá trị trong phiên.
+        # Khi ĐANG CHỌN kế hoạch, kế hoạch là nguồn duy nhất: kế hoạch chưa có ngày thu hoạch thì để trống
+        # (coi như sắp thu hoạch), KHÔNG lấy số ngày của thanh ngữ cảnh chung / phiên vốn có thể thuộc lô khác.
         # Vẫn giữ nguyên tắc bảo thủ nếu câu chat hiện tại nêu số ngày thu hoạch ngắn hơn.
         text_harvest_days = extract_harvest_days_from_text(message)
-        if plan_harvest_days is not None:
+        if care_plan is not None:
             effective_harvest_days: Optional[int] = plan_harvest_days
         elif harvest_days_left is not None:
             effective_harvest_days = harvest_days_left
@@ -300,7 +302,11 @@ class ReActAgent:
 
         plan_location = (care_plan.get("location") or "").strip() if care_plan else ""
         plan_disease = (care_plan.get("disease_code") or "").strip() if care_plan else ""
-        effective_location = plan_location or location or session_ctx.get("location")
+        if care_plan is not None:
+            # Kế hoạch thiếu địa điểm thì để trống để Lavi hỏi lại (tránh tra thời tiết nhầm vùng của lô khác)
+            effective_location = plan_location or None
+        else:
+            effective_location = location or session_ctx.get("location")
         effective_disease = plan_disease or disease_code or session_ctx.get("disease_code")
 
         active_prompt = prompt_registry.get_active()

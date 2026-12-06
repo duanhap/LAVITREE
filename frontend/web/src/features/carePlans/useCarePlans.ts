@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
   addCarePlanStep,
@@ -31,6 +31,10 @@ export function useCarePlans(isAuthenticated: boolean) {
   const [plants, setPlants] = useState<CarePlanPlantOption[]>([]);
   const [diseases, setDiseases] = useState<CarePlanDiseaseOption[]>([]);
   const [medicines, setMedicines] = useState<CarePlanMedicineOption[]>([]);
+  // Giữ bản kế hoạch mới nhất để gửi row_version (xmin) kèm mọi thao tác ghi bước
+  const plansRef = useRef<CarePlan[]>([]);
+  plansRef.current = plans;
+  const rowVersionOf = (planId: string) => plansRef.current.find((p) => p.id === planId)?.row_version;
 
   const refresh = useCallback(async () => {
     if (!isAuthenticated) {
@@ -102,33 +106,65 @@ export function useCarePlans(isAuthenticated: boolean) {
     toast.success('Đã xóa kế hoạch chăm vườn.');
   }, []);
 
-  const handleAddStep = useCallback(async (planId: string, payload: CreateCarePlanStepPayload) => {
-    const updated = await addCarePlanStep(planId, payload);
-    setPlans((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-    toast.success('Đã thêm bước vào kế hoạch.');
-    return updated;
-  }, []);
+  /** Kế hoạch đã đổi ở tab khác (409): báo người dùng và tải lại để có row_version mới. */
+  const handleStepConflict = useCallback(
+    async (err: unknown) => {
+      const parsed = extractCarePlanError(err);
+      if (parsed.status === 409) {
+        toast.warning(parsed.detail);
+        await refresh();
+      }
+      return parsed;
+    },
+    [refresh]
+  );
+
+  const handleAddStep = useCallback(
+    async (planId: string, payload: CreateCarePlanStepPayload) => {
+      try {
+        const updated = await addCarePlanStep(planId, { ...payload, row_version: rowVersionOf(planId) });
+        setPlans((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+        toast.success('Đã thêm bước vào kế hoạch.');
+        return updated;
+      } catch (err) {
+        await handleStepConflict(err);
+        throw err;
+      }
+    },
+    [handleStepConflict]
+  );
 
   const handleUpdateStep = useCallback(
     async (planId: string, stepId: string, payload: UpdateCarePlanStepPayload) => {
-      const updated = await updateCarePlanStep(planId, stepId, payload);
-      setPlans((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-      return updated;
+      try {
+        const updated = await updateCarePlanStep(planId, stepId, { ...payload, row_version: rowVersionOf(planId) });
+        setPlans((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+        return updated;
+      } catch (err) {
+        await handleStepConflict(err);
+        throw err;
+      }
     },
-    []
+    [handleStepConflict]
   );
 
   const handleToggleStepStatus = useCallback(
     async (planId: string, stepId: string, currentStatus: CarePlanStepStatus) => {
       const nextStatus: CarePlanStepStatus = currentStatus === 'DONE' ? 'TODO' : 'DONE';
       try {
-        const updated = await updateCarePlanStep(planId, stepId, { status: nextStatus });
+        const updated = await updateCarePlanStep(planId, stepId, {
+          status: nextStatus,
+          row_version: rowVersionOf(planId),
+        });
         setPlans((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
       } catch (err) {
-        toast.error(extractCarePlanError(err).detail);
+        const parsed = await handleStepConflict(err);
+        if (parsed.status !== 409) {
+          toast.error(parsed.detail);
+        }
       }
     },
-    []
+    [handleStepConflict]
   );
 
   const handleDeleteStep = useCallback(async (planId: string, stepId: string) => {

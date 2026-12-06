@@ -94,6 +94,14 @@ public class CarePlanValidator
         || BannedSubstanceRegistry.IsBanned(product.Name)
         || BannedSubstanceRegistry.IsBanned(product.ActiveIngredient);
 
+    /// <summary>
+    /// Thuốc BVTV (Hóa học / Sinh học...) bắt buộc có PHI. Chỉ "Vật tư canh tác" được phép để PhiDays = null.
+    /// Thiếu PHI KHÔNG được hiểu là 0 ngày (sẽ cho phun sát ngày thu hoạch).
+    /// </summary>
+    public static bool IsPhiUnknown(Product product) =>
+        !product.PhiDays.HasValue
+        && !string.Equals(product.MedicineType?.Trim(), "Vật tư canh tác", StringComparison.OrdinalIgnoreCase);
+
     public async Task ValidatePlanLimitAsync(Guid userId, CancellationToken ct)
     {
         var count = await _dbContext.CarePlans
@@ -212,6 +220,16 @@ public class CarePlanValidator
             return;
         }
 
+        // Thuốc (không phải vật tư canh tác) thiếu dữ liệu PHI: không được coi là PHI 0 ngày
+        if (IsPhiUnknown(product))
+        {
+            throw new CarePlanValidationException(
+                $"Thuốc '{product.Name}' chưa có dữ liệu thời gian cách ly (PHI) nên không thể lên lịch phun an toàn. " +
+                "Vui lòng chọn thuốc khác hoặc liên hệ Kỹ sư nông nghiệp.",
+                statusCode: 422,
+                field: "product_id");
+        }
+
         if (harvestDate.HasValue && scheduledDate.HasValue)
         {
             var phiDays = Math.Max(0, product.PhiDays ?? 0);
@@ -268,6 +286,9 @@ public class CarePlanValidator
         {
             if (!products.TryGetValue(step.ProductId!.Value, out var product))
                 continue;
+            // Thuốc thiếu PHI không kiểm tra được ở đây; ComputeDerivedMetrics báo PHI_UNKNOWN trên kế hoạch
+            if (IsPhiUnknown(product))
+                continue;
 
             var phiDays = Math.Max(0, product.PhiDays ?? 0);
             var lastSafe = newHarvestDate.Value.AddDays(-phiDays);
@@ -321,6 +342,7 @@ public class CarePlanValidator
             .ToList();
 
         int? maxPhiDays = null;
+        var hasUnknownPhi = false;
         var warnings = new List<CarePlanPhiWarningDto>();
 
         if (!plan.HarvestDate.HasValue && activeSpraySteps.Count > 0)
@@ -359,6 +381,20 @@ public class CarePlanValidator
                 });
             }
 
+            if (IsPhiUnknown(product))
+            {
+                hasUnknownPhi = true;
+                warnings.Add(new CarePlanPhiWarningDto
+                {
+                    Code = "PHI_UNKNOWN",
+                    StepId = step.Id,
+                    StepTitle = step.Title,
+                    ProductName = product.Name,
+                    Message = $"Thuốc \"{product.Name}\" ở bước \"{step.Title}\" chưa có dữ liệu thời gian cách ly (PHI) — không tính được ngày cuối được phun. Vui lòng đổi thuốc hoặc hỏi Kỹ sư."
+                });
+                continue;
+            }
+
             if (product.PhiDays.HasValue)
             {
                 var phi = Math.Max(0, product.PhiDays.Value);
@@ -388,7 +424,7 @@ public class CarePlanValidator
             }
         }
 
-        DateOnly? lastSafeSprayDate = (plan.HarvestDate.HasValue && maxPhiDays.HasValue)
+        DateOnly? lastSafeSprayDate = (plan.HarvestDate.HasValue && maxPhiDays.HasValue && !hasUnknownPhi)
             ? plan.HarvestDate.Value.AddDays(-maxPhiDays.Value)
             : null;
 

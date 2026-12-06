@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   TASK-38 Automated API E2E verification script against a local Core API + isolated local Postgres test DB.
   NEVER run against Supabase or production!
@@ -14,12 +14,22 @@
 #>
 param(
     [string]$BaseUrl = "http://127.0.0.1:5099",
-    [string]$InternalKey = "task38-local-internal-secret-0123456789",
+    # No secrets in repo: pass parameters or set env vars of the LOCAL test DB
+    [string]$InternalKey = $env:INTERNAL_API_SECRET,
     [string]$AdminEmail = "admin@lavitree.vn",
-    [string]$AdminPassword = "Task38LocalAdmin#2026"
+    [string]$AdminPassword = $env:ADMIN_INITIAL_PASSWORD
 )
 
 $ErrorActionPreference = "Stop"
+
+if ([string]::IsNullOrWhiteSpace($InternalKey) -or [string]::IsNullOrWhiteSpace($AdminPassword)) {
+    throw "Missing -InternalKey / -AdminPassword (or env INTERNAL_API_SECRET / ADMIN_INITIAL_PASSWORD) for the LOCAL test DB."
+}
+# Safety guard: this script creates real users/plans, so it may only target a local Core API
+$targetHost = ([Uri]$BaseUrl).Host
+if ($targetHost -notin @("127.0.0.1", "localhost", "::1", "[::1]")) {
+    throw "BaseUrl '$BaseUrl' is not a local host. This script must NEVER run against Supabase / production."
+}
 
 function Invoke-Api {
     param(

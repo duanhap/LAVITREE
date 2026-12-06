@@ -13,6 +13,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Lavitree.Application.DTOs;
+using Lavitree.Api.Security;
 using Lavitree.Infrastructure.Persistence;
 using Lavitree.Infrastructure.Services;
 
@@ -25,6 +26,7 @@ namespace Lavitree.Api.Controllers;
 /// - Internal route (/api/v1/internal/farmers/{userId}/care-plans/{planId}): chỉ cho Agent qua X-Internal-Key fail-closed.
 /// </summary>
 [ApiController]
+[ConcurrencyConflictFilter]
 public class CarePlansController : ControllerBase
 {
     private readonly CarePlanService _carePlanService;
@@ -51,35 +53,8 @@ public class CarePlansController : ControllerBase
         return Guid.TryParse(sub, out var guid) ? guid : null;
     }
 
-    private IActionResult? ValidateInternalKey()
-    {
-        var expected = Environment.GetEnvironmentVariable("INTERNAL_API_SECRET")
-            ?? _configuration["INTERNAL_API_SECRET"];
-        if (string.IsNullOrWhiteSpace(expected))
-        {
-            _logger.LogError("[CarePlans] INTERNAL_API_SECRET is not configured. Rejecting internal request (fail-closed).");
-            return StatusCode(StatusCodes.Status503ServiceUnavailable, new
-            {
-                detail = "Internal authentication secret is not configured."
-            });
-        }
-
-        if (!Request.Headers.TryGetValue("X-Internal-Key", out var providedValues))
-        {
-            return Unauthorized(new { detail = "Missing X-Internal-Key header." });
-        }
-
-        var provided = providedValues.ToString();
-        var expectedBytes = Encoding.UTF8.GetBytes(expected);
-        var providedBytes = Encoding.UTF8.GetBytes(provided);
-        if (expectedBytes.Length != providedBytes.Length
-            || !CryptographicOperations.FixedTimeEquals(expectedBytes, providedBytes))
-        {
-            return Unauthorized(new { detail = "Invalid X-Internal-Key." });
-        }
-
-        return null;
-    }
+    private IActionResult? ValidateInternalKey() =>
+        InternalApiKeyGuard.Validate(Request, _configuration, _logger, "CarePlans");
 
     private IActionResult MapValidationError(CarePlanValidationException ex) =>
         StatusCode(ex.StatusCode, new

@@ -16,6 +16,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Lavitree.Domain.Common;
 using Lavitree.Domain.Entities;
+using Lavitree.Api.Security;
 using Lavitree.Infrastructure.Persistence;
 
 namespace Lavitree.Api.Controllers;
@@ -56,35 +57,8 @@ public class ChatHistoryController : ControllerBase
         return Guid.TryParse(sub, out var guid) ? guid : null;
     }
 
-    private IActionResult? ValidateInternalKey()
-    {
-        var expected = Environment.GetEnvironmentVariable("INTERNAL_API_SECRET")
-            ?? _configuration["INTERNAL_API_SECRET"];
-        if (string.IsNullOrWhiteSpace(expected))
-        {
-            _logger.LogError("[ChatHistory] INTERNAL_API_SECRET is not configured. Rejecting internal request (fail-closed).");
-            return StatusCode(StatusCodes.Status503ServiceUnavailable, new
-            {
-                detail = "Internal authentication secret is not configured."
-            });
-        }
-
-        if (!Request.Headers.TryGetValue("X-Internal-Key", out var providedValues))
-        {
-            return Unauthorized(new { detail = "Missing X-Internal-Key header." });
-        }
-
-        var provided = providedValues.ToString();
-        var expectedBytes = Encoding.UTF8.GetBytes(expected);
-        var providedBytes = Encoding.UTF8.GetBytes(provided);
-        if (expectedBytes.Length != providedBytes.Length
-            || !CryptographicOperations.FixedTimeEquals(expectedBytes, providedBytes))
-        {
-            return Unauthorized(new { detail = "Invalid X-Internal-Key." });
-        }
-
-        return null;
-    }
+    private IActionResult? ValidateInternalKey() =>
+        InternalApiKeyGuard.Validate(Request, _configuration, _logger, "ChatHistory");
 
     /// <summary>Khóa theo conversation_id đến hết transaction: ghi lượt và xóa phiên không chen nhau.</summary>
     private Task LockConversationAsync(string conversationId, CancellationToken ct) =>

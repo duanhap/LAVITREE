@@ -273,3 +273,21 @@
 ## 5. NHẬT KÝ THỰC HIỆN
 - *06/12/2026 (Claude)*: Tạo phiếu MVP theo đề xuất "Kế hoạch chăm vườn" đã được người dùng duyệt. Các giai đoạn sau (Lavi tự đề xuất kế hoạch qua `plan_proposal`, kéo thả, cảnh báo thời tiết, `.ics`, kỹ sư duyệt kế hoạch, Android) sẽ có phiếu riêng.
 - *06/12/2026 (Antigravity)*: Hoàn tất triển khai toàn bộ TASK-38 MVP trên nhánh `feat/task-38-care-plan-panel` (tách từ `origin/main` `66e45b5`): Core (`CarePlan`/`CarePlanStep`, `CarePlanValidator`, `CarePlanService`, `CarePlansController`, migration `20261206092201_AddCarePlans`), Agent (`plan_id`, ưu tiên PHI, loại cache, metadata), Web (`features/carePlans/`, khung phải & mobile sheet trên `ChatPage.tsx`), script E2E `scripts/verify-task38-care-plans.ps1`, và kiểm thử thành công trên `postgres:16-alpine` cục bộ + 158/158 `pytest` + `dotnet build` 0 lỗi + Web build/test PASS. Chờ xác nhận trước khi commit.
+- *06/12/2026 (Claude review + sửa)*: Review commit `ca3c85a` rồi sửa trên cùng nhánh:
+  1. **PHI thiếu dữ liệu**: `CarePlanValidator` không còn coi `PhiDays = null` là 0 ngày. Thuốc không phải "Vật tư canh tác" mà thiếu PHI thì bị từ chối (422) khi lên lịch phun, và kế hoạch hiện cảnh báo `PHI_UNKNOWN`, không tính `last_safe_spray_date`. *Ghi chú: DB đã có CHECK `CK_Products_PhiDays_RequiredForMedicine` chặn đúng trường hợp này, nên đây là lớp bảo vệ dự phòng, không phải lỗi đang xảy ra.*
+  2. **Agent**: khi đang chọn kế hoạch, ngày thu hoạch và địa điểm chỉ lấy từ kế hoạch. Kế hoạch thiếu thì để trống, coi như sắp thu hoạch; không lấy từ thanh ngữ cảnh chung hay từ phiên. Quy tắc "câu chat nêu số ngày ngắn hơn" vẫn giữ. Thêm 2 test; test mới FAIL trên code cũ, PASS trên code mới.
+  3. **409 khi sửa đồng thời**: thêm `row_version` cho API thêm/sửa bước. `[ConcurrencyConflictFilter]` đổi `DbUpdateConcurrencyException` thành 409 cho mọi action, thay vì 500. Web gửi `row_version` khi thêm/sửa/đánh dấu bước, nhận 409 thì báo và tải lại.
+  4. **Bảo mật / tiện ích**:
+     - Gom kiểm tra `X-Internal-Key` vào `Security/InternalApiKeyGuard.cs`, dùng chung cho `CarePlansController` và `ChatHistoryController`.
+     - `scripts/verify-task38-care-plans.ps1` không còn mật khẩu/khóa mặc định (lấy từ tham số hoặc biến môi trường), và từ chối `BaseUrl` không phải máy cục bộ.
+     - Script được lưu UTF-8 có BOM. Trước đó Windows PowerShell 5.1 không parse được file (7 lỗi cú pháp do tiếng Việt).
+  - **Bằng chứng** (Core publish ra scratchpad ngoài repo, `postgres:16-alpine` tạm tại `127.0.0.1:15438`, đã xóa sau test; không chạm Supabase):
+    ```
+    pytest (11 file, gồm task38 8/8): 160 passed
+    dotnet build: 0 Warning(s), 0 Error(s)
+    npm run build: built; npm test: pass 10, fail 0
+    verify-task38-care-plans.ps1: STEP 1–7 PASS ("ALL TASK-38 CORE API E2E CHECKS PASSED 100%!")
+    Kiểm tra thêm: bước sửa/thêm với row_version cũ -> 409 (x2); row_version mới -> 200;
+      thuốc có PHI hợp lệ -> 201; route nội bộ thiếu/sai khóa -> 401 (CarePlans, ChatHistory)
+    ```
+  - Vẫn `[Chưa thực hiện]`: bấm thử trên trình duyệt, chạy với Gemini thật, test web cho `features/carePlans`.

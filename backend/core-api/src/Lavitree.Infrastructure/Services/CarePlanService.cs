@@ -143,10 +143,7 @@ public class CarePlanService
         if (plan == null) return null;
 
         // Xác thực concurrency token (xmin) từ client để phát hiện 2 tab cùng sửa -> 409 Conflict
-        if (req.RowVersion.HasValue)
-        {
-            _dbContext.Entry(plan).Property(p => p.RowVersion).OriginalValue = req.RowVersion.Value;
-        }
+        ApplyClientRowVersion(plan, req.RowVersion);
 
         if (req.Title != null)
         {
@@ -229,6 +226,7 @@ public class CarePlanService
             .FirstOrDefaultAsync(p => !p.IsDeleted && p.Id == planId && p.UserId == userId, ct);
 
         if (plan == null) return null;
+        ApplyClientRowVersion(plan, req.RowVersion);
 
         var activeSteps = plan.Steps.Where(s => !s.IsDeleted).ToList();
         CarePlanValidator.ValidateStepLimit(activeSteps.Count, 1);
@@ -258,6 +256,7 @@ public class CarePlanService
 
         var step = plan.Steps.FirstOrDefault(s => !s.IsDeleted && s.Id == stepId);
         if (step == null) return null;
+        ApplyClientRowVersion(plan, req.RowVersion);
 
         var nextTitle = req.Title != null ? req.Title.Trim() : step.Title;
         if (string.IsNullOrWhiteSpace(nextTitle) || nextTitle.Length > 200)
@@ -338,6 +337,19 @@ public class CarePlanService
         await _dbContext.SaveChangesAsync(ct);
 
         return (await GetByIdForUserAsync(userId, plan.Id, ct))!;
+    }
+
+    /// <summary>
+    /// Gắn phiên bản (xmin) client đã đọc làm giá trị gốc: nếu kế hoạch đã đổi ở tab khác,
+    /// SaveChanges ném DbUpdateConcurrencyException -> Controller trả 409.
+    /// Mọi thao tác ghi bước đều cập nhật plan.UpdatedAt nên dòng kế hoạch luôn được kiểm tra xmin.
+    /// </summary>
+    private void ApplyClientRowVersion(CarePlan plan, uint? rowVersion)
+    {
+        if (rowVersion.HasValue)
+        {
+            _dbContext.Entry(plan).Property(p => p.RowVersion).OriginalValue = rowVersion.Value;
+        }
     }
 
     private async Task<CarePlanStep> BuildValidatedStepAsync(

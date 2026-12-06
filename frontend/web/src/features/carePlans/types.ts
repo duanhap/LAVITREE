@@ -123,6 +123,8 @@ export interface CreateCarePlanStepPayload {
   dosage_text?: string | null;
   status?: CarePlanStepStatus;
   notes?: string | null;
+  /** Phiên bản (xmin) của kế hoạch chứa bước; server trả 409 nếu kế hoạch đã đổi ở tab khác. */
+  row_version?: number;
 }
 
 export interface UpdateCarePlanStepPayload {
@@ -136,4 +138,6 @@ export interface UpdateCarePlanStepPayload {
   dosage_text?: string | null;
   status?: CarePlanStepStatus;
   notes?: string | null;
+  /** Phiên bản (xmin) của kế hoạch chứa bước; server trả 409 nếu kế hoạch đã đổi ở tab khác. */
+  row_version?: number;
 }

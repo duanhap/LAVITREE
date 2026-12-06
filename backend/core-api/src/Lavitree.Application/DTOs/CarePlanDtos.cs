@@ -29,6 +29,10 @@ public class CreateCarePlanStepRequest
 
     [JsonPropertyName("notes")]
     public string? Notes { get; set; }
+
+    /// <summary>Phiên bản (xmin) của KẾ HOẠCH chứa bước, đọc từ GET trước đó; khác phiên bản hiện tại thì 409.</summary>
+    [JsonPropertyName("row_version")]
+    public uint? RowVersion { get; set; }
 }
 
 public class UpdateCarePlanStepRequest
@@ -62,6 +66,10 @@ public class UpdateCarePlanStepRequest
 
     [JsonPropertyName("notes")]
     public string? Notes { get; set; }
+
+    /// <summary>Phiên bản (xmin) của KẾ HOẠCH chứa bước, đọc từ GET trước đó; khác phiên bản hiện tại thì 409.</summary>
+    [JsonPropertyName("row_version")]
+    public uint? RowVersion { get; set; }
 }
 
 public class CreateCarePlanRequest
