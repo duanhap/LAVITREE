@@ -1,0 +1,311 @@
+using System;
+using System.Collections.Generic;
+using System.Text.Json.Serialization;
+
+namespace Lavitree.Application.DTOs;
+
+public class CreateCarePlanStepRequest
+{
+    [JsonPropertyName("step_order")]
+    public int? StepOrder { get; set; }
+
+    [JsonPropertyName("step_type")]
+    public string StepType { get; set; } = "CULTURAL";
+
+    [JsonPropertyName("title")]
+    public string Title { get; set; } = string.Empty;
+
+    [JsonPropertyName("scheduled_date")]
+    public DateOnly? ScheduledDate { get; set; }
+
+    [JsonPropertyName("product_id")]
+    public int? ProductId { get; set; }
+
+    [JsonPropertyName("dosage_text")]
+    public string? DosageText { get; set; }
+
+    [JsonPropertyName("status")]
+    public string? Status { get; set; }
+
+    [JsonPropertyName("notes")]
+    public string? Notes { get; set; }
+}
+
+public class UpdateCarePlanStepRequest
+{
+    [JsonPropertyName("step_order")]
+    public int? StepOrder { get; set; }
+
+    [JsonPropertyName("step_type")]
+    public string? StepType { get; set; }
+
+    [JsonPropertyName("title")]
+    public string? Title { get; set; }
+
+    [JsonPropertyName("scheduled_date")]
+    public DateOnly? ScheduledDate { get; set; }
+
+    [JsonPropertyName("clear_scheduled_date")]
+    public bool ClearScheduledDate { get; set; }
+
+    [JsonPropertyName("product_id")]
+    public int? ProductId { get; set; }
+
+    [JsonPropertyName("clear_product_id")]
+    public bool ClearProductId { get; set; }
+
+    [JsonPropertyName("dosage_text")]
+    public string? DosageText { get; set; }
+
+    [JsonPropertyName("status")]
+    public string? Status { get; set; }
+
+    [JsonPropertyName("notes")]
+    public string? Notes { get; set; }
+}
+
+public class CreateCarePlanRequest
+{
+    [JsonPropertyName("title")]
+    public string Title { get; set; } = string.Empty;
+
+    [JsonPropertyName("plant_id")]
+    public int? PlantId { get; set; }
+
+    [JsonPropertyName("disease_code")]
+    public string? DiseaseCode { get; set; }
+
+    [JsonPropertyName("location")]
+    public string? Location { get; set; }
+
+    [JsonPropertyName("harvest_date")]
+    public DateOnly? HarvestDate { get; set; }
+
+    [JsonPropertyName("notes")]
+    public string? Notes { get; set; }
+
+    [JsonPropertyName("last_conversation_id")]
+    public string? LastConversationId { get; set; }
+
+    [JsonPropertyName("steps")]
+    public List<CreateCarePlanStepRequest>? Steps { get; set; }
+}
+
+public class UpdateCarePlanRequest
+{
+    [JsonPropertyName("title")]
+    public string? Title { get; set; }
+
+    [JsonPropertyName("plant_id")]
+    public int? PlantId { get; set; }
+
+    [JsonPropertyName("clear_plant_id")]
+    public bool ClearPlantId { get; set; }
+
+    [JsonPropertyName("disease_code")]
+    public string? DiseaseCode { get; set; }
+
+    [JsonPropertyName("clear_disease_code")]
+    public bool ClearDiseaseCode { get; set; }
+
+    [JsonPropertyName("location")]
+    public string? Location { get; set; }
+
+    [JsonPropertyName("clear_location")]
+    public bool ClearLocation { get; set; }
+
+    [JsonPropertyName("harvest_date")]
+    public DateOnly? HarvestDate { get; set; }
+
+    [JsonPropertyName("clear_harvest_date")]
+    public bool ClearHarvestDate { get; set; }
+
+    [JsonPropertyName("status")]
+    public string? Status { get; set; }
+
+    [JsonPropertyName("notes")]
+    public string? Notes { get; set; }
+
+    [JsonPropertyName("last_conversation_id")]
+    public string? LastConversationId { get; set; }
+
+    /// <summary>Phiên bản concurrency token (xmin) đọc từ GET trước đó để phát hiện sửa đồng thời ở 2 tab (409).</summary>
+    [JsonPropertyName("row_version")]
+    public uint? RowVersion { get; set; }
+}
+
+public class CarePlanStepResponse
+{
+    [JsonPropertyName("id")]
+    public Guid Id { get; set; }
+
+    [JsonPropertyName("step_order")]
+    public int StepOrder { get; set; }
+
+    [JsonPropertyName("step_type")]
+    public string StepType { get; set; } = string.Empty;
+
+    [JsonPropertyName("title")]
+    public string Title { get; set; } = string.Empty;
+
+    [JsonPropertyName("scheduled_date")]
+    public DateOnly? ScheduledDate { get; set; }
+
+    [JsonPropertyName("product_id")]
+    public int? ProductId { get; set; }
+
+    [JsonPropertyName("product_name")]
+    public string? ProductName { get; set; }
+
+    [JsonPropertyName("product_phi_days")]
+    public int? ProductPhiDays { get; set; }
+
+    [JsonPropertyName("product_is_allowed")]
+    public bool? ProductIsAllowed { get; set; }
+
+    [JsonPropertyName("dosage_text")]
+    public string? DosageText { get; set; }
+
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = "TODO";
+
+    [JsonPropertyName("done_at")]
+    public DateTime? DoneAt { get; set; }
+
+    [JsonPropertyName("notes")]
+    public string? Notes { get; set; }
+}
+
+public class CarePlanPhiWarningDto
+{
+    [JsonPropertyName("code")]
+    public string Code { get; set; } = string.Empty;
+
+    [JsonPropertyName("step_id")]
+    public Guid? StepId { get; set; }
+
+    [JsonPropertyName("step_title")]
+    public string? StepTitle { get; set; }
+
+    [JsonPropertyName("product_name")]
+    public string? ProductName { get; set; }
+
+    [JsonPropertyName("scheduled_date")]
+    public DateOnly? ScheduledDate { get; set; }
+
+    [JsonPropertyName("phi_days")]
+    public int? PhiDays { get; set; }
+
+    [JsonPropertyName("last_safe_spray_date")]
+    public DateOnly? LastSafeSprayDate { get; set; }
+
+    [JsonPropertyName("message")]
+    public string Message { get; set; } = string.Empty;
+}
+
+public class CarePlanResponse
+{
+    [JsonPropertyName("id")]
+    public Guid Id { get; set; }
+
+    [JsonPropertyName("title")]
+    public string Title { get; set; } = string.Empty;
+
+    [JsonPropertyName("plant_id")]
+    public int? PlantId { get; set; }
+
+    [JsonPropertyName("plant_name")]
+    public string? PlantName { get; set; }
+
+    [JsonPropertyName("disease_code")]
+    public string? DiseaseCode { get; set; }
+
+    [JsonPropertyName("disease_name_vi")]
+    public string? DiseaseNameVi { get; set; }
+
+    [JsonPropertyName("location")]
+    public string? Location { get; set; }
+
+    [JsonPropertyName("harvest_date")]
+    public DateOnly? HarvestDate { get; set; }
+
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = "ACTIVE";
+
+    [JsonPropertyName("notes")]
+    public string? Notes { get; set; }
+
+    [JsonPropertyName("last_conversation_id")]
+    public string? LastConversationId { get; set; }
+
+    [JsonPropertyName("row_version")]
+    public uint RowVersion { get; set; }
+
+    // Các trường do Server tự tính (client không bao giờ được ghi đè)
+    [JsonPropertyName("days_to_harvest")]
+    public int? DaysToHarvest { get; set; }
+
+    [JsonPropertyName("max_phi_days")]
+    public int? MaxPhiDays { get; set; }
+
+    [JsonPropertyName("last_safe_spray_date")]
+    public DateOnly? LastSafeSprayDate { get; set; }
+
+    [JsonPropertyName("missing_fields")]
+    public List<string> MissingFields { get; set; } = new();
+
+    [JsonPropertyName("phi_warnings")]
+    public List<CarePlanPhiWarningDto> PhiWarnings { get; set; } = new();
+
+    [JsonPropertyName("steps")]
+    public List<CarePlanStepResponse> Steps { get; set; } = new();
+
+    [JsonPropertyName("created_at")]
+    public DateTime CreatedAt { get; set; }
+
+    [JsonPropertyName("updated_at")]
+    public DateTime UpdatedAt { get; set; }
+}
+
+public class CarePlanConflictingStepDto
+{
+    [JsonPropertyName("step_id")]
+    public Guid StepId { get; set; }
+
+    [JsonPropertyName("title")]
+    public string Title { get; set; } = string.Empty;
+
+    [JsonPropertyName("scheduled_date")]
+    public DateOnly? ScheduledDate { get; set; }
+
+    [JsonPropertyName("product_name")]
+    public string? ProductName { get; set; }
+
+    [JsonPropertyName("phi_days")]
+    public int PhiDays { get; set; }
+
+    [JsonPropertyName("last_safe_spray_date")]
+    public DateOnly LastSafeSprayDate { get; set; }
+}
+
+public class CarePlanValidationException : Exception
+{
+    public int StatusCode { get; }
+    public string? Field { get; }
+    public DateOnly? LastSafeSprayDate { get; }
+    public List<CarePlanConflictingStepDto>? ConflictingSteps { get; }
+
+    public CarePlanValidationException(
+        string message,
+        int statusCode = 422,
+        string? field = null,
+        DateOnly? lastSafeSprayDate = null,
+        List<CarePlanConflictingStepDto>? conflictingSteps = null)
+        : base(message)
+    {
+        StatusCode = statusCode;
+        Field = field;
+        LastSafeSprayDate = lastSafeSprayDate;
+        ConflictingSteps = conflictingSteps;
+    }
+}

@@ -1,0 +1,487 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
+using Lavitree.Application.DTOs;
+using Lavitree.Domain.Entities;
+using Lavitree.Infrastructure.Persistence;
+
+namespace Lavitree.Infrastructure.Services;
+
+/// <summary>
+/// TASK-38 (chuẩn bị điểm móc cho TASK-39 CarePlanRevisions):
+/// Toàn bộ thao tác đọc/ghi Kế hoạch chăm vườn đi qua service này.
+/// </summary>
+public class CarePlanService
+{
+    private readonly LavitreeDbContext _dbContext;
+    private readonly CarePlanValidator _validator;
+
+    public CarePlanService(LavitreeDbContext dbContext, CarePlanValidator validator)
+    {
+        _dbContext = dbContext;
+        _validator = validator;
+    }
+
+    public async Task<List<CarePlanResponse>> ListForUserAsync(
+        Guid userId,
+        string? statusFilter,
+        CancellationToken ct)
+    {
+        var query = _dbContext.CarePlans
+            .AsNoTracking()
+            .Include(p => p.Plant)
+            .Include(p => p.Steps.Where(s => !s.IsDeleted))
+                .ThenInclude(s => s.Product)
+            .Where(p => !p.IsDeleted && p.UserId == userId);
+
+        if (!string.IsNullOrWhiteSpace(statusFilter)
+            && !statusFilter.Equals("ALL", StringComparison.OrdinalIgnoreCase))
+        {
+            var normalizedStatus = CarePlanValidator.NormalizePlanStatus(statusFilter);
+            query = query.Where(p => p.Status == normalizedStatus);
+        }
+
+        var plans = await query
+            .OrderByDescending(p => p.UpdatedAt ?? p.CreatedAt)
+            .ToListAsync(ct);
+
+        return await MapManyAsync(plans, ct);
+    }
+
+    public async Task<CarePlanResponse?> GetByIdForUserAsync(
+        Guid userId,
+        Guid planId,
+        CancellationToken ct)
+    {
+        var plan = await _dbContext.CarePlans
+            .AsNoTracking()
+            .Include(p => p.Plant)
+            .Include(p => p.Steps.Where(s => !s.IsDeleted))
+                .ThenInclude(s => s.Product)
+            .FirstOrDefaultAsync(p => !p.IsDeleted && p.Id == planId && p.UserId == userId, ct);
+
+        if (plan == null) return null;
+        var mapped = await MapManyAsync(new List<CarePlan> { plan }, ct);
+        return mapped[0];
+    }
+
+    public async Task<CarePlanResponse> CreateAsync(
+        Guid userId,
+        CreateCarePlanRequest req,
+        CancellationToken ct)
+    {
+        var title = (req.Title ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(title) || title.Length > 120)
+        {
+            throw new CarePlanValidationException(
+                "Tên kế hoạch không được để trống và tối đa 120 ký tự.",
+                statusCode: 422,
+                field: "title");
+        }
+
+        await _validator.ValidatePlanLimitAsync(userId, ct);
+
+        var diseaseCode = string.IsNullOrWhiteSpace(req.DiseaseCode) ? null : req.DiseaseCode.Trim();
+        var plantId = req.PlantId;
+
+        // Tự suy PlantId từ Disease nếu người dùng chọn bệnh mà chưa chọn riêng loài cây
+        if (!plantId.HasValue && diseaseCode != null)
+        {
+            var matchedDisease = await _dbContext.Diseases
+                .AsNoTracking()
+                .FirstOrDefaultAsync(d => d.ClassCode == diseaseCode && !d.IsDeleted, ct);
+            if (matchedDisease != null)
+            {
+                plantId = matchedDisease.PlantId;
+            }
+        }
+
+        await _validator.ValidatePlantAndDiseaseAsync(plantId, diseaseCode, ct);
+
+        var incomingSteps = req.Steps ?? new List<CreateCarePlanStepRequest>();
+        CarePlanValidator.ValidateStepLimit(0, incomingSteps.Count);
+
+        var plan = new CarePlan
+        {
+            UserId = userId,
+            Title = title,
+            PlantId = plantId,
+            DiseaseCode = diseaseCode,
+            Location = TrimToNull(req.Location, 120),
+            HarvestDate = req.HarvestDate,
+            Status = "ACTIVE",
+            Notes = TrimToNull(req.Notes, 1000),
+            LastConversationId = TrimToNull(req.LastConversationId, 100),
+        };
+
+        var orderCounter = 1;
+        foreach (var stepReq in incomingSteps)
+        {
+            var step = await BuildValidatedStepAsync(plan, stepReq, orderCounter++, ct);
+            plan.Steps.Add(step);
+        }
+
+        _dbContext.CarePlans.Add(plan);
+        await _dbContext.SaveChangesAsync(ct);
+
+        return (await GetByIdForUserAsync(userId, plan.Id, ct))!;
+    }
+
+    public async Task<CarePlanResponse?> UpdateAsync(
+        Guid userId,
+        Guid planId,
+        UpdateCarePlanRequest req,
+        CancellationToken ct)
+    {
+        var plan = await _dbContext.CarePlans
+            .Include(p => p.Steps.Where(s => !s.IsDeleted))
+            .FirstOrDefaultAsync(p => !p.IsDeleted && p.Id == planId && p.UserId == userId, ct);
+
+        if (plan == null) return null;
+
+        // Xác thực concurrency token (xmin) từ client để phát hiện 2 tab cùng sửa -> 409 Conflict
+        if (req.RowVersion.HasValue)
+        {
+            _dbContext.Entry(plan).Property(p => p.RowVersion).OriginalValue = req.RowVersion.Value;
+        }
+
+        if (req.Title != null)
+        {
+            var title = req.Title.Trim();
+            if (string.IsNullOrWhiteSpace(title) || title.Length > 120)
+            {
+                throw new CarePlanValidationException(
+                    "Tên kế hoạch không được để trống và tối đa 120 ký tự.",
+                    statusCode: 422,
+                    field: "title");
+            }
+            plan.Title = title;
+        }
+
+        if (req.ClearPlantId) plan.PlantId = null;
+        else if (req.PlantId.HasValue) plan.PlantId = req.PlantId.Value;
+
+        if (req.ClearDiseaseCode) plan.DiseaseCode = null;
+        else if (req.DiseaseCode != null) plan.DiseaseCode = TrimToNull(req.DiseaseCode, 100);
+
+        if (req.ClearLocation) plan.Location = null;
+        else if (req.Location != null) plan.Location = TrimToNull(req.Location, 120);
+
+        if (req.Notes != null) plan.Notes = TrimToNull(req.Notes, 1000);
+        if (req.LastConversationId != null) plan.LastConversationId = TrimToNull(req.LastConversationId, 100);
+
+        if (req.Status != null)
+        {
+            plan.Status = CarePlanValidator.NormalizePlanStatus(req.Status);
+        }
+
+        await _validator.ValidatePlantAndDiseaseAsync(plan.PlantId, plan.DiseaseCode, ct);
+
+        DateOnly? nextHarvestDate = plan.HarvestDate;
+        var harvestChanged = false;
+        if (req.ClearHarvestDate)
+        {
+            nextHarvestDate = null;
+            harvestChanged = true;
+        }
+        else if (req.HarvestDate.HasValue)
+        {
+            nextHarvestDate = req.HarvestDate.Value;
+            harvestChanged = true;
+        }
+
+        if (harvestChanged)
+        {
+            await _validator.ValidateHarvestDateChangeAsync(plan, nextHarvestDate, ct);
+            plan.HarvestDate = nextHarvestDate;
+        }
+
+        plan.UpdatedAt = DateTime.UtcNow;
+        await _dbContext.SaveChangesAsync(ct);
+
+        return (await GetByIdForUserAsync(userId, plan.Id, ct))!;
+    }
+
+    public async Task<bool> SoftDeleteAsync(Guid userId, Guid planId, CancellationToken ct)
+    {
+        var plan = await _dbContext.CarePlans
+            .FirstOrDefaultAsync(p => !p.IsDeleted && p.Id == planId && p.UserId == userId, ct);
+
+        if (plan == null) return false;
+
+        plan.IsDeleted = true;
+        plan.UpdatedAt = DateTime.UtcNow;
+        await _dbContext.SaveChangesAsync(ct);
+        return true;
+    }
+
+    public async Task<CarePlanResponse?> AddStepAsync(
+        Guid userId,
+        Guid planId,
+        CreateCarePlanStepRequest req,
+        CancellationToken ct)
+    {
+        var plan = await _dbContext.CarePlans
+            .Include(p => p.Steps.Where(s => !s.IsDeleted))
+            .FirstOrDefaultAsync(p => !p.IsDeleted && p.Id == planId && p.UserId == userId, ct);
+
+        if (plan == null) return null;
+
+        var activeSteps = plan.Steps.Where(s => !s.IsDeleted).ToList();
+        CarePlanValidator.ValidateStepLimit(activeSteps.Count, 1);
+
+        var nextOrder = activeSteps.Count > 0 ? activeSteps.Max(s => s.StepOrder) + 1 : 1;
+        var step = await BuildValidatedStepAsync(plan, req, nextOrder, ct);
+
+        _dbContext.CarePlanSteps.Add(step);
+        plan.UpdatedAt = DateTime.UtcNow;
+        await _dbContext.SaveChangesAsync(ct);
+
+        return (await GetByIdForUserAsync(userId, plan.Id, ct))!;
+    }
+
+    public async Task<CarePlanResponse?> UpdateStepAsync(
+        Guid userId,
+        Guid planId,
+        Guid stepId,
+        UpdateCarePlanStepRequest req,
+        CancellationToken ct)
+    {
+        var plan = await _dbContext.CarePlans
+            .Include(p => p.Steps.Where(s => !s.IsDeleted))
+            .FirstOrDefaultAsync(p => !p.IsDeleted && p.Id == planId && p.UserId == userId, ct);
+
+        if (plan == null) return null;
+
+        var step = plan.Steps.FirstOrDefault(s => !s.IsDeleted && s.Id == stepId);
+        if (step == null) return null;
+
+        var nextTitle = req.Title != null ? req.Title.Trim() : step.Title;
+        if (string.IsNullOrWhiteSpace(nextTitle) || nextTitle.Length > 200)
+        {
+            throw new CarePlanValidationException(
+                "Tên bước thực hiện không được để trống và tối đa 200 ký tự.",
+                statusCode: 422,
+                field: "title");
+        }
+
+        var nextType = req.StepType != null
+            ? CarePlanValidator.NormalizeStepType(req.StepType)
+            : step.StepType;
+
+        var nextStatus = req.Status != null
+            ? CarePlanValidator.NormalizeStepStatus(req.Status)
+            : step.Status;
+
+        var nextDate = req.ClearScheduledDate
+            ? null
+            : (req.ScheduledDate ?? step.ScheduledDate);
+
+        var nextProductId = req.ClearProductId
+            ? null
+            : (req.ProductId ?? step.ProductId);
+
+        if (!string.Equals(nextType, "SPRAY", StringComparison.OrdinalIgnoreCase) && req.StepType != null && !req.ProductId.HasValue)
+        {
+            nextProductId = null;
+        }
+
+        await _validator.ValidateStepWriteAsync(
+            nextType,
+            nextStatus,
+            plan.HarvestDate,
+            nextDate,
+            nextProductId,
+            ct);
+
+        step.Title = nextTitle;
+        step.StepType = nextType;
+        step.ScheduledDate = nextDate;
+        step.ProductId = nextProductId;
+        if (req.StepOrder.HasValue) step.StepOrder = Math.Max(1, req.StepOrder.Value);
+        if (req.DosageText != null) step.DosageText = TrimToNull(req.DosageText, 300);
+        if (req.Notes != null) step.Notes = TrimToNull(req.Notes, 500);
+
+        if (!string.Equals(step.Status, nextStatus, StringComparison.OrdinalIgnoreCase))
+        {
+            step.Status = nextStatus;
+            step.DoneAt = nextStatus == "DONE" ? DateTime.UtcNow : null;
+        }
+
+        plan.UpdatedAt = DateTime.UtcNow;
+        await _dbContext.SaveChangesAsync(ct);
+
+        return (await GetByIdForUserAsync(userId, plan.Id, ct))!;
+    }
+
+    public async Task<CarePlanResponse?> DeleteStepAsync(
+        Guid userId,
+        Guid planId,
+        Guid stepId,
+        CancellationToken ct)
+    {
+        var plan = await _dbContext.CarePlans
+            .Include(p => p.Steps.Where(s => !s.IsDeleted))
+            .FirstOrDefaultAsync(p => !p.IsDeleted && p.Id == planId && p.UserId == userId, ct);
+
+        if (plan == null) return null;
+
+        var step = plan.Steps.FirstOrDefault(s => !s.IsDeleted && s.Id == stepId);
+        if (step == null) return null;
+
+        step.IsDeleted = true;
+        step.UpdatedAt = DateTime.UtcNow;
+        plan.UpdatedAt = DateTime.UtcNow;
+        await _dbContext.SaveChangesAsync(ct);
+
+        return (await GetByIdForUserAsync(userId, plan.Id, ct))!;
+    }
+
+    private async Task<CarePlanStep> BuildValidatedStepAsync(
+        CarePlan plan,
+        CreateCarePlanStepRequest req,
+        int defaultOrder,
+        CancellationToken ct)
+    {
+        var title = (req.Title ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(title) || title.Length > 200)
+        {
+            throw new CarePlanValidationException(
+                "Tên bước thực hiện không được để trống và tối đa 200 ký tự.",
+                statusCode: 422,
+                field: "title");
+        }
+
+        var stepType = CarePlanValidator.NormalizeStepType(req.StepType);
+        var stepStatus = CarePlanValidator.NormalizeStepStatus(req.Status);
+
+        await _validator.ValidateStepWriteAsync(
+            stepType,
+            stepStatus,
+            plan.HarvestDate,
+            req.ScheduledDate,
+            req.ProductId,
+            ct);
+
+        return new CarePlanStep
+        {
+            CarePlanId = plan.Id,
+            StepOrder = req.StepOrder.HasValue ? Math.Max(1, req.StepOrder.Value) : defaultOrder,
+            StepType = stepType,
+            Title = title,
+            ScheduledDate = req.ScheduledDate,
+            ProductId = req.ProductId,
+            DosageText = TrimToNull(req.DosageText, 300),
+            Status = stepStatus,
+            DoneAt = stepStatus == "DONE" ? DateTime.UtcNow : null,
+            Notes = TrimToNull(req.Notes, 500)
+        };
+    }
+
+    private async Task<List<CarePlanResponse>> MapManyAsync(List<CarePlan> plans, CancellationToken ct)
+    {
+        if (plans.Count == 0) return new List<CarePlanResponse>();
+
+        var diseaseCodes = plans
+            .Select(p => p.DiseaseCode)
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Distinct()
+            .ToList();
+
+        var diseaseMap = diseaseCodes.Count > 0
+            ? await _dbContext.Diseases
+                .AsNoTracking()
+                .Where(d => diseaseCodes.Contains(d.ClassCode))
+                .ToDictionaryAsync(d => d.ClassCode, d => d.CommonNameVi, ct)
+            : new Dictionary<string, string>();
+
+        var productIds = plans
+            .SelectMany(p => p.Steps)
+            .Where(s => !s.IsDeleted && s.ProductId.HasValue)
+            .Select(s => s.ProductId!.Value)
+            .Distinct()
+            .ToList();
+
+        var productsById = productIds.Count > 0
+            ? await _dbContext.Products
+                .AsNoTracking()
+                .Where(p => productIds.Contains(p.Id))
+                .ToDictionaryAsync(p => p.Id, ct)
+            : new Dictionary<int, Product>();
+
+        var todayVn = CarePlanValidator.TodayVn();
+        var results = new List<CarePlanResponse>(plans.Count);
+
+        foreach (var plan in plans)
+        {
+            var (daysToHarvest, maxPhiDays, lastSafeSprayDate, missingFields, phiWarnings) =
+                CarePlanValidator.ComputeDerivedMetrics(plan, productsById, todayVn);
+
+            var activeSteps = plan.Steps
+                .Where(s => !s.IsDeleted)
+                .OrderBy(s => s.StepOrder)
+                .ThenBy(s => s.CreatedAt)
+                .Select(s =>
+                {
+                    Product? prod = null;
+                    if (s.ProductId.HasValue)
+                    {
+                        productsById.TryGetValue(s.ProductId.Value, out prod);
+                    }
+                    return new CarePlanStepResponse
+                    {
+                        Id = s.Id,
+                        StepOrder = s.StepOrder,
+                        StepType = s.StepType,
+                        Title = s.Title,
+                        ScheduledDate = s.ScheduledDate,
+                        ProductId = s.ProductId,
+                        ProductName = prod?.Name,
+                        ProductPhiDays = prod?.PhiDays,
+                        ProductIsAllowed = prod != null ? !CarePlanValidator.IsProductDisallowedOrBanned(prod) : null,
+                        DosageText = s.DosageText,
+                        Status = s.Status,
+                        DoneAt = s.DoneAt,
+                        Notes = s.Notes
+                    };
+                })
+                .ToList();
+
+            results.Add(new CarePlanResponse
+            {
+                Id = plan.Id,
+                Title = plan.Title,
+                PlantId = plan.PlantId,
+                PlantName = plan.Plant?.Name,
+                DiseaseCode = plan.DiseaseCode,
+                DiseaseNameVi = plan.DiseaseCode != null && diseaseMap.TryGetValue(plan.DiseaseCode, out var vi) ? vi : null,
+                Location = plan.Location,
+                HarvestDate = plan.HarvestDate,
+                Status = plan.Status,
+                Notes = plan.Notes,
+                LastConversationId = plan.LastConversationId,
+                RowVersion = plan.RowVersion,
+                DaysToHarvest = daysToHarvest,
+                MaxPhiDays = maxPhiDays,
+                LastSafeSprayDate = lastSafeSprayDate,
+                MissingFields = missingFields,
+                PhiWarnings = phiWarnings,
+                Steps = activeSteps,
+                CreatedAt = plan.CreatedAt,
+                UpdatedAt = plan.UpdatedAt ?? plan.CreatedAt
+            });
+        }
+
+        return results;
+    }
+
+    private static string? TrimToNull(string? value, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var trimmed = value.Trim();
+        return trimmed.Length <= maxLength ? trimmed : trimmed[..maxLength];
+    }
+}

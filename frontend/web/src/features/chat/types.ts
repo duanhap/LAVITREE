@@ -163,4 +163,6 @@ export interface ChatSession {
   summary?: string | null;
   /** Thời điểm mà contextParams.harvest_days_left là đúng (mặc định: updatedAt) */
   harvestAsOf?: string;
+  /** ID Kế hoạch chăm vườn đang gắn riêng cho cuộc trò chuyện này (TASK-38) */
+  activePlanId?: string | null;
 }

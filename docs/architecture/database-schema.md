@@ -354,6 +354,47 @@ Lưu trữ vòng đời phê duyệt phác đồ dự kiến (`[DRAFT_RECOMMENDA
   - `UX_ChatPlanApprovals_User_Conv_Trace` (UNIQUE trên `("UserId", "ConversationId", "TraceId") WHERE "IsDeleted" = false`)
   - `IX_ChatPlanApprovals_Status_CreatedAt`, `IX_ChatPlanApprovals_User_Conversation`, `IX_ChatPlanApprovals_ReviewedByUserId`.
 
+---
+
+### Nhóm 9: Kế hoạch Chăm vườn Cá nhân (`CarePlans`, `CarePlanSteps` — TASK-38)
+
+Lưu trữ kế hoạch chăm sóc theo từng cây hoặc lô của nông dân với ngày thu hoạch cụ thể (`DateOnly`), phục vụ tự tính `days_to_harvest`, `last_safe_spray_date`, chặn bước phun vi phạm PHI/thuốc cấm ở server và bơm ngữ cảnh kế hoạch cho Trợ lý Lavi. Migration: `20261206092201_AddCarePlans`.
+
+#### Bảng `CarePlans`
+| Cột (Column) | Kiểu dữ liệu | Ràng buộc | Mô tả |
+|---|---|---|---|
+| `Id` | `UUID` | PK | Khóa chính kế hoạch chăm vườn |
+| `UserId` | `UUID` | FK $\rightarrow$ Users (CASCADE), NOT NULL | Chủ sở hữu kế hoạch (tối đa 30 kế hoạch chưa xóa / user) |
+| `Title` | `VARCHAR(120)` | NOT NULL | Tên lô/cây (vd: *"Cà chua lô A"*) |
+| `PlantId` | `INT` | FK $\rightarrow$ PlantCategories (SET NULL), NULL | Loài cây trồng |
+| `DiseaseCode` | `VARCHAR(100)` | NULL | Mã bệnh đang theo dõi (`Diseases.ClassCode`) |
+| `Location` | `VARCHAR(120)` | NULL | Địa phương canh tác của lô cây |
+| `HarvestDate` | `DATE` | NULL | Ngày thu hoạch dự kiến cụ thể (tính đếm ngược theo giờ VN UTC+7) |
+| `Status` | `VARCHAR(20)` | NOT NULL, DEFAULT `'ACTIVE'`, CHECK (`ACTIVE`, `DONE`, `ARCHIVED`) | Trạng thái kế hoạch |
+| `Notes` | `VARCHAR(1000)` | NULL | Ghi chú vườn |
+| `LastConversationId` | `VARCHAR(100)` | NULL | Phiên chat gần nhất đã hỏi về kế hoạch |
+| `xmin` *(RowVersion)* | `xid` (system) | Concurrency Token | Chống ghi đè đồng thời khi sửa trên 2 tab (`409 Conflict`) |
+| `IsDeleted` | `BOOLEAN` | NOT NULL, DEFAULT FALSE | Xóa mềm kế hoạch |
+
+- **Chỉ mục**: `IX_CarePlans_User_Status_UpdatedAt` trên `("UserId", "Status", "UpdatedAt")`, `IX_CarePlans_PlantId`.
+
+#### Bảng `CarePlanSteps`
+| Cột (Column) | Kiểu dữ liệu | Ràng buộc | Mô tả |
+|---|---|---|---|
+| `Id` | `UUID` | PK | Khóa chính bước thực hiện |
+| `CarePlanId` | `UUID` | FK $\rightarrow$ CarePlans (CASCADE), NOT NULL | Thuộc kế hoạch nào (tối đa 40 bước / kế hoạch) |
+| `StepOrder` | `INT` | NOT NULL | Thứ tự thực hiện |
+| `StepType` | `VARCHAR(20)` | NOT NULL, DEFAULT `'CULTURAL'`, CHECK (`SPRAY`, `CULTURAL`, `RECHECK`, `HARVEST`, `NOTE`) | Loại bước |
+| `Title` | `VARCHAR(200)` | NOT NULL | Nội dung bước |
+| `ScheduledDate` | `DATE` | NULL | Ngày dự kiến thực hiện |
+| `ProductId` | `INT` | FK $\rightarrow$ Products (SET NULL), NULL | Thuốc BVTV liên kết (chỉ dùng cho `SPRAY`) |
+| `DosageText` | `VARCHAR(300)` | NULL | Liều lượng tham khảo |
+| `Status` | `VARCHAR(20)` | NOT NULL, DEFAULT `'TODO'`, CHECK (`TODO`, `DONE`, `SKIPPED`) | Trạng thái hoàn thành |
+| `DoneAt` | `TIMESTAMPTZ` | NULL | Thời điểm đánh dấu hoàn thành |
+| `Notes` | `VARCHAR(500)` | NULL | Ghi chú bước |
+
+- **Chỉ mục**: `IX_CarePlanSteps_Plan_Order` trên `("CarePlanId", "StepOrder")`, `IX_CarePlanSteps_ProductId`.
+
 ## 3. CHIẾN LƯỢC SEED DATA (NẠP DỮ LIỆU BAN ĐẦU)
 
 Khi khởi động hệ thống lần đầu:

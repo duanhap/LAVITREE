@@ -1677,3 +1677,21 @@ Trả `{ dry_run, results: [{ common_name, aliases, category, status, message, e
     - Chỉ cho phép duyệt khi phiếu đang ở trạng thái `PENDING`; phiếu đã duyệt trả `409 Conflict`.
     - Bảo vệ bằng concurrency token `xmin` của PostgreSQL (`DbUpdateConcurrencyException` $\rightarrow$ `409 Conflict`), đảm bảo không mất dòng audit khi 2 kỹ sư duyệt cùng lúc.
     - Khi `status = "MODIFIED"` bắt buộc có `revised_answer`; khi `status = "REJECTED"` bắt buộc có `reviewer_notes`. Tự động nối thêm `{ action, actor_name, actor_role, note, at }` vào mảng JSONB `audit_log`.
+
+---
+
+### 4.8. Kế hoạch Chăm vườn Cá nhân (`/api/v1/care-plans` & Internal Agent Lookup — TASK-38)
+*Quản lý kế hoạch chăm vườn theo từng cây/lô cho tài khoản đã đăng nhập (`[Authorize]`), lọc tuyệt đối theo `UserId` từ JWT (trả `404` cho kế hoạch không tồn tại hoặc thuộc user khác) và thực thi chốt chặn PHI + thuốc cấm dùng chung trong `CarePlanValidator`.*
+
+- **Public User Routes (`[Authorize]`, rate limit ghi `care_plan_policy`: 60 requests / 10 phút / user)**:
+  - `GET /api/v1/care-plans?status=ACTIVE|DONE|ARCHIVED|ALL`: Danh sách kế hoạch của tôi kèm `steps` và các trường do server tự tính (`days_to_harvest`, `max_phi_days`, `last_safe_spray_date`, `missing_fields`, `phi_warnings`, `row_version`).
+  - `GET /api/v1/care-plans/plants`: Danh sách loài cây (`PlantCategories`) cho ô chọn tạo/sửa kế hoạch.
+  - `GET /api/v1/care-plans/{id}`: Chi tiết 1 kế hoạch (`404` nếu không tồn tại hoặc của người khác).
+  - `POST /api/v1/care-plans`: Tạo kế hoạch (kèm tùy chọn `steps`; tối đa 30 kế hoạch/user và 40 bước/kế hoạch; vượt trả `422`).
+  - `PATCH /api/v1/care-plans/{id}`: Sửa thông tin kế hoạch. Truyền `row_version` (`xmin`) để chống ghi đè 2 tab (`409 Conflict`). Dời `harvest_date` sớm hơn làm bước `SPRAY` hiện có vi phạm PHI $\rightarrow$ trả `422` kèm `conflicting_steps` (không tự xóa/dời bước).
+  - `DELETE /api/v1/care-plans/{id}`: Xóa mềm kế hoạch (`204 No Content`).
+  - `POST /api/v1/care-plans/{id}/steps`, `PATCH /api/v1/care-plans/{id}/steps/{stepId}`, `DELETE /api/v1/care-plans/{id}/steps/{stepId}`: Thêm/sửa/đánh dấu `DONE`/`SKIPPED`/xóa bước. Bước `SPRAY` kiểm tra `Product.IsAllowed == true`, không thuộc `BannedSubstances` và `scheduled_date + phi_days <= harvest_date` (`422` kèm ngày cuối được phun).
+- **Internal Agent Route (bắt buộc `X-Internal-Key` fail-closed; bị chặn `404` tại `nginx.conf` ngoài Internet)**:
+  - `GET /api/v1/internal/farmers/{userId}/care-plans/{planId}`: Agent đọc kế hoạch của đúng `userId` từ JWT khi `ChatRequest` gửi kèm `plan_id` (UUID). Không khớp chủ hoặc không tồn tại trả `404`.
+- **Mở rộng `POST /api/v1/agent/chat` (Mục 4.1)**:
+  - Thêm trường tùy chọn `plan_id` (UUID). Guest gửi `plan_id` sẽ bị bỏ qua. Lượt chat có `plan_id` được loại khỏi `PhiSafeResponseCache` (không bao giờ trả `CACHE_HIT`), ưu tiên ngữ cảnh PHI theo thứ tự: `care_plan.days_to_harvest` $>$ `request.harvest_days_left` $>$ bộ nhớ phiên.

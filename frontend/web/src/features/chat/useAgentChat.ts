@@ -76,7 +76,8 @@ export function useAgentChat(options: UseAgentChatOptions = {}) {
       overrideParams?: Partial<ChatContextParams>,
       imageUrl?: string,
       imageContext?: ImageContext,
-      imageDiagnosis?: ImageDiagnosisInfo
+      imageDiagnosis?: ImageDiagnosisInfo,
+      planId?: string | null
     ) => {
       const trimmed = userInput.trim();
       if (!trimmed || isStreaming) return;
@@ -137,6 +138,9 @@ export function useAgentChat(options: UseAgentChatOptions = {}) {
           harvest_days_left: mergedParams.harvest_days_left ?? null,
           current_disease_code: mergedParams.current_disease_code || null,
         };
+        if (planId) {
+          payload.plan_id = planId;
+        }
         if (imageContext) {
           payload.image_context = imageContext;
         }

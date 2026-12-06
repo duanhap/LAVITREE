@@ -1,0 +1,123 @@
+import apiClient from '@/lib/api-client';
+import type {
+  CarePlan,
+  CarePlanApiError,
+  CarePlanDiseaseOption,
+  CarePlanMedicineOption,
+  CarePlanPlantOption,
+  CreateCarePlanPayload,
+  CreateCarePlanStepPayload,
+  UpdateCarePlanPayload,
+  UpdateCarePlanStepPayload,
+} from './types';
+
+export function extractCarePlanError(err: unknown): CarePlanApiError {
+  const response =
+    typeof err === 'object' && err !== null && 'response' in err
+      ? (err as { response?: { status?: number; data?: Record<string, unknown> } }).response
+      : undefined;
+
+  const status = response?.status ?? 0;
+  const data = response?.data ?? {};
+  const detail =
+    typeof data.detail === 'string'
+      ? data.detail
+      : typeof data.message === 'string'
+        ? data.message
+        : 'Không thể lưu kế hoạch chăm vườn lúc này. Vui lòng thử lại.';
+
+  return {
+    status,
+    detail,
+    field: typeof data.field === 'string' ? data.field : null,
+    last_safe_spray_date:
+      typeof data.last_safe_spray_date === 'string' ? data.last_safe_spray_date : null,
+    conflicting_steps: Array.isArray(data.conflicting_steps)
+      ? (data.conflicting_steps as CarePlanApiError['conflicting_steps'])
+      : null,
+  };
+}
+
+export async function fetchCarePlans(status: string = 'ACTIVE'): Promise<CarePlan[]> {
+  const res = await apiClient.get<{ total: number; items: CarePlan[] }>('/care-plans', {
+    params: status ? { status } : undefined,
+  });
+  return res.data?.items || [];
+}
+
+export async function fetchCarePlanById(id: string): Promise<CarePlan> {
+  const res = await apiClient.get<CarePlan>(`/care-plans/${encodeURIComponent(id)}`);
+  return res.data;
+}
+
+export async function createCarePlan(payload: CreateCarePlanPayload): Promise<CarePlan> {
+  const res = await apiClient.post<CarePlan>('/care-plans', payload);
+  return res.data;
+}
+
+export async function updateCarePlan(
+  id: string,
+  payload: UpdateCarePlanPayload
+): Promise<CarePlan> {
+  const res = await apiClient.patch<CarePlan>(`/care-plans/${encodeURIComponent(id)}`, payload);
+  return res.data;
+}
+
+export async function deleteCarePlan(id: string): Promise<void> {
+  await apiClient.delete(`/care-plans/${encodeURIComponent(id)}`);
+}
+
+export async function addCarePlanStep(
+  planId: string,
+  payload: CreateCarePlanStepPayload
+): Promise<CarePlan> {
+  const res = await apiClient.post<CarePlan>(
+    `/care-plans/${encodeURIComponent(planId)}/steps`,
+    payload
+  );
+  return res.data;
+}
+
+export async function updateCarePlanStep(
+  planId: string,
+  stepId: string,
+  payload: UpdateCarePlanStepPayload
+): Promise<CarePlan> {
+  const res = await apiClient.patch<CarePlan>(
+    `/care-plans/${encodeURIComponent(planId)}/steps/${encodeURIComponent(stepId)}`,
+    payload
+  );
+  return res.data;
+}
+
+export async function deleteCarePlanStep(planId: string, stepId: string): Promise<CarePlan> {
+  const res = await apiClient.delete<CarePlan>(
+    `/care-plans/${encodeURIComponent(planId)}/steps/${encodeURIComponent(stepId)}`
+  );
+  return res.data;
+}
+
+export async function fetchCarePlanPlants(): Promise<CarePlanPlantOption[]> {
+  const res = await apiClient.get<{ total: number; items: CarePlanPlantOption[] }>(
+    '/care-plans/plants'
+  );
+  return res.data?.items || [];
+}
+
+export async function fetchCarePlanDiseases(): Promise<CarePlanDiseaseOption[]> {
+  const res = await apiClient.get<Array<{ classCode?: string; plantName?: string; commonNameVi?: string }>>('/diseases');
+  return (res.data || [])
+    .filter((d) => Boolean(d.classCode))
+    .map((d) => ({
+      classCode: d.classCode!,
+      plantName: d.plantName || '',
+      commonNameVi: d.commonNameVi || d.classCode!,
+    }));
+}
+
+export async function fetchAllowedMedicines(): Promise<CarePlanMedicineOption[]> {
+  const res = await apiClient.get<{ items?: CarePlanMedicineOption[] }>('/medicines/search', {
+    params: { allowedOnly: true },
+  });
+  return res.data?.items || [];
+}

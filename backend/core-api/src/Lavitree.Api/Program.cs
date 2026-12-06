@@ -121,9 +121,11 @@ builder.Services.AddHttpClient<IWeatherService, WeatherService>(client =>
     client.Timeout = TimeSpan.FromSeconds(10);
 });
 
-// 4. Register Auth Services (Password Hasher & JWT Token Service)
+// 4. Register Auth & Domain Services
 builder.Services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
 builder.Services.AddSingleton<IJwtTokenService, JwtTokenService>();
+builder.Services.AddScoped<CarePlanValidator>();
+builder.Services.AddScoped<CarePlanService>();
 
 // Danh mục chất cấm (TASK-19): nạp lại định kỳ để quyết định có ngày hiệu lực tự áp dụng
 builder.Services.AddHostedService<Lavitree.Api.Services.BannedSubstanceRefreshService>();
@@ -274,6 +276,23 @@ builder.Services.AddRateLimiter(options =>
         {
             Window = TimeSpan.FromMinutes(10),
             PermitLimit = planApprovalRateLimit,
+            QueueLimit = 0
+        });
+    });
+
+    // Rate limit cho ghi Kế hoạch chăm vườn (TASK-38: 60 requests / 10 phút / user)
+    var carePlanRateLimit = int.TryParse(Environment.GetEnvironmentVariable("CARE_PLAN_RATE_LIMIT_PER_10M"), out var cpLimit) ? cpLimit : 60;
+    options.AddPolicy("care_plan_policy", httpContext =>
+    {
+        var userId = httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+            ?? httpContext.User.FindFirst("sub")?.Value;
+        var partitionKey = !string.IsNullOrEmpty(userId)
+            ? $"careplan-user:{userId}"
+            : $"careplan-ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown_client"}";
+        return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
+        {
+            Window = TimeSpan.FromMinutes(10),
+            PermitLimit = carePlanRateLimit,
             QueueLimit = 0
         });
     });

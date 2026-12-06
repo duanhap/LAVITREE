@@ -298,3 +298,37 @@ class CoreApiClient:
         if not data.get("exists", False):
             return None
         return data
+
+    def fetch_farmer_care_plan(self, user_id: str, plan_id: str) -> Optional[Dict[str, Any]]:
+        """
+        TASK-38: Đọc Kế hoạch chăm vườn từ Core API nội bộ theo user đã xác thực từ JWT.
+        Không tìm thấy (404) hoặc lỗi thì ghi log cảnh báo (KHÔNG ghi nội dung kế hoạch) và trả None.
+        """
+        try:
+            safe_user = _path_segment(user_id)
+            safe_plan = _path_segment(plan_id)
+        except ValueError:
+            logger.warning("[CoreApiClient] Invalid user_id or plan_id format for care plan lookup.")
+            return None
+
+        url = f"{self.base_url}/api/v1/internal/farmers/{safe_user}/care-plans/{safe_plan}"
+        try:
+            resp = _shared_client.get(
+                url,
+                headers=self._internal_headers(),
+                timeout=min(self.timeout, 1.5),
+            )
+        except httpx.RequestError as e:
+            logger.warning(f"[CoreApiClient] Care plan lookup failed ({type(e).__name__}); ignoring plan_id.")
+            return None
+
+        if resp.status_code != 200:
+            logger.warning(f"[CoreApiClient] Care plan lookup returned HTTP {resp.status_code}; ignoring plan_id.")
+            return None
+
+        try:
+            data = resp.json()
+        except ValueError:
+            logger.warning("[CoreApiClient] Care plan lookup returned invalid JSON; ignoring plan_id.")
+            return None
+        return data if isinstance(data, dict) else None

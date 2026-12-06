@@ -1,0 +1,139 @@
+export type CarePlanStatus = 'ACTIVE' | 'DONE' | 'ARCHIVED';
+export type CarePlanStepType = 'SPRAY' | 'CULTURAL' | 'RECHECK' | 'HARVEST' | 'NOTE';
+export type CarePlanStepStatus = 'TODO' | 'DONE' | 'SKIPPED';
+
+export interface CarePlanStep {
+  id: string;
+  step_order: number;
+  step_type: CarePlanStepType;
+  title: string;
+  scheduled_date: string | null;
+  product_id: number | null;
+  product_name: string | null;
+  product_phi_days: number | null;
+  product_is_allowed: boolean | null;
+  dosage_text: string | null;
+  status: CarePlanStepStatus;
+  done_at: string | null;
+  notes: string | null;
+}
+
+export interface CarePlanPhiWarning {
+  code: string;
+  step_id?: string | null;
+  step_title?: string | null;
+  product_name?: string | null;
+  scheduled_date?: string | null;
+  phi_days?: number | null;
+  last_safe_spray_date?: string | null;
+  message: string;
+}
+
+export interface CarePlan {
+  id: string;
+  title: string;
+  plant_id: number | null;
+  plant_name: string | null;
+  disease_code: string | null;
+  disease_name_vi: string | null;
+  location: string | null;
+  harvest_date: string | null;
+  status: CarePlanStatus;
+  notes: string | null;
+  last_conversation_id: string | null;
+  row_version: number;
+  days_to_harvest: number | null;
+  max_phi_days: number | null;
+  last_safe_spray_date: string | null;
+  missing_fields: string[];
+  phi_warnings: CarePlanPhiWarning[];
+  steps: CarePlanStep[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CarePlanPlantOption {
+  id: number;
+  name: string;
+}
+
+export interface CarePlanDiseaseOption {
+  classCode: string;
+  plantName: string;
+  commonNameVi: string;
+}
+
+export interface CarePlanMedicineOption {
+  id: number;
+  name: string;
+  active_ingredient: string | null;
+  medicine_type: string;
+  phi_days: number | null;
+  dosage_instruction: string | null;
+}
+
+export interface CarePlanConflictingStep {
+  step_id: string;
+  title: string;
+  scheduled_date: string | null;
+  product_name: string | null;
+  phi_days: number;
+  last_safe_spray_date: string;
+}
+
+export interface CarePlanApiError {
+  status: number;
+  detail: string;
+  field?: string | null;
+  last_safe_spray_date?: string | null;
+  conflicting_steps?: CarePlanConflictingStep[] | null;
+}
+
+export interface CreateCarePlanPayload {
+  title: string;
+  plant_id?: number | null;
+  disease_code?: string | null;
+  location?: string | null;
+  harvest_date?: string | null;
+  notes?: string | null;
+  steps?: CreateCarePlanStepPayload[];
+}
+
+export interface UpdateCarePlanPayload {
+  title?: string;
+  plant_id?: number | null;
+  clear_plant_id?: boolean;
+  disease_code?: string | null;
+  clear_disease_code?: boolean;
+  location?: string | null;
+  clear_location?: boolean;
+  harvest_date?: string | null;
+  clear_harvest_date?: boolean;
+  status?: CarePlanStatus;
+  notes?: string | null;
+  row_version?: number;
+}
+
+export interface CreateCarePlanStepPayload {
+  step_order?: number;
+  step_type: CarePlanStepType;
+  title: string;
+  scheduled_date?: string | null;
+  product_id?: number | null;
+  dosage_text?: string | null;
+  status?: CarePlanStepStatus;
+  notes?: string | null;
+}
+
+export interface UpdateCarePlanStepPayload {
+  step_order?: number;
+  step_type?: CarePlanStepType;
+  title?: string;
+  scheduled_date?: string | null;
+  clear_scheduled_date?: boolean;
+  product_id?: number | null;
+  clear_product_id?: boolean;
+  dosage_text?: string | null;
+  status?: CarePlanStepStatus;
+  notes?: string | null;
+}
