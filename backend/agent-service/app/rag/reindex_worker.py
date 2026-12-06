@@ -62,6 +62,13 @@ class ReindexCoordinator:
             self._indexed_documents = count
             self._last_success_at = _now_iso()
             self._last_error = None
+        # TASK-36: Xóa bộ nhớ đệm câu trả lời ngay khi tri thức đã duyệt thay đổi để tránh trả nội dung cũ
+        try:
+            from app.agent.response_cache import response_cache
+
+            response_cache.invalidate(reason="knowledge_reindexed")
+        except Exception:
+            logger.debug("Response cache invalidation skipped.", exc_info=True)
 
     def _record_failure(self, code: str) -> None:
         with self._lock:

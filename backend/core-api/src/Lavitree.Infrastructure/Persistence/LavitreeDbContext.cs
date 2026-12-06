@@ -34,6 +34,7 @@ public class LavitreeDbContext : DbContext
     public DbSet<ChatSession> ChatSessions => Set<ChatSession>();
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
     public DbSet<FarmerProfile> FarmerProfiles => Set<FarmerProfile>();
+    public DbSet<ChatPlanApproval> ChatPlanApprovals => Set<ChatPlanApproval>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -283,6 +284,46 @@ public class LavitreeDbContext : DbContext
                 .WithOne(u => u.FarmerProfile)
                 .HasForeignKey<FarmerProfile>(e => e.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ChatPlanApproval configuration (TASK-36 / DAY27 HITL Approval Workflow)
+        modelBuilder.Entity<ChatPlanApproval>(entity =>
+        {
+            entity.ToTable("ChatPlanApprovals", t =>
+                t.HasCheckConstraint("CK_ChatPlanApprovals_Status", "\"Status\" IN ('PENDING', 'APPROVED', 'MODIFIED', 'REJECTED')"));
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.ConversationId).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.TraceId).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.DiseaseCode).HasMaxLength(100);
+            entity.Property(e => e.Location).HasMaxLength(120);
+            entity.Property(e => e.UserQuestion).IsRequired().HasColumnType("text");
+            entity.Property(e => e.DraftAnswer).IsRequired().HasColumnType("text");
+            entity.Property(e => e.FarmerNotes).HasMaxLength(500);
+            entity.Property(e => e.Status).IsRequired().HasMaxLength(20).HasDefaultValue("PENDING");
+            entity.Property(e => e.ReviewerNotes).HasColumnType("text");
+            entity.Property(e => e.RevisedAnswer).HasColumnType("text");
+            entity.Property(e => e.ReviewedByName).HasMaxLength(200);
+            entity.Property(e => e.AuditLogJson).IsRequired().HasColumnType("jsonb").HasDefaultValue("[]");
+            entity.Property(e => e.RowVersion).IsRowVersion();
+
+            entity.HasIndex(e => new { e.Status, e.CreatedAt })
+                .HasDatabaseName("IX_ChatPlanApprovals_Status_CreatedAt");
+            entity.HasIndex(e => new { e.UserId, e.ConversationId })
+                .HasDatabaseName("IX_ChatPlanApprovals_User_Conversation");
+            entity.HasIndex(e => new { e.UserId, e.ConversationId, e.TraceId })
+                .IsUnique()
+                .HasFilter("\"IsDeleted\" = false")
+                .HasDatabaseName("UX_ChatPlanApprovals_User_Conv_Trace");
+
+            entity.HasOne(e => e.User)
+                .WithMany()
+                .HasForeignKey(e => e.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(e => e.ReviewedByUser)
+                .WithMany()
+                .HasForeignKey(e => e.ReviewedByUserId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
     }
 

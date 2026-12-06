@@ -107,6 +107,40 @@ export interface ChatContextParams {
   current_disease_code: string | null;
 }
 
+export type PlanApprovalStatus = 'PENDING' | 'APPROVED' | 'MODIFIED' | 'REJECTED';
+
+export interface PlanApprovalAuditEntry {
+  action: string;
+  actor_name: string;
+  actor_role: string;
+  note?: string | null;
+  at: string;
+}
+
+export interface PlanApprovalItem {
+  id: string;
+  user_id: string;
+  farmer_name?: string | null;
+  farmer_phone?: string | null;
+  conversation_id: string;
+  trace_id?: string | null;
+  disease_code?: string | null;
+  disease_name_vi?: string | null;
+  harvest_days_left?: number | null;
+  location?: string | null;
+  user_question: string;
+  draft_answer: string;
+  farmer_notes?: string | null;
+  status: PlanApprovalStatus;
+  reviewer_notes?: string | null;
+  revised_answer?: string | null;
+  reviewed_by_name?: string | null;
+  reviewed_at?: string | null;
+  audit_log: PlanApprovalAuditEntry[];
+  created_at: string;
+  updated_at: string;
+}
+
 export interface FarmerProfile {
   default_location: string | null;
   primary_crops: string[];

@@ -23,7 +23,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { ChatMessage, Citation } from './types';
+import { ChatMessage, Citation, PlanApprovalItem } from './types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { apiClient } from '@/lib/api-client';
@@ -36,6 +36,9 @@ import { ResultStatusBadge } from '@/features/diagnose/components/ResultStatusBa
 interface ChatMessageItemProps {
   message: ChatMessage;
   diseaseCode?: string | null;
+  approval?: PlanApprovalItem | null;
+  canRequestApproval?: boolean;
+  onRequestApproval?: (message: ChatMessage) => Promise<void>;
 }
 
 // Bộ nhớ đệm âm thanh MP3 Neural TTS đã tạo (tránh gọi lại API khi nghe lại)
@@ -93,12 +96,19 @@ function groupCitations(citations?: Citation[]): GroupedCitation[] {
   return Array.from(map.values());
 }
 
-export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({ message, diseaseCode }) => {
+export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
+  message,
+  diseaseCode,
+  approval,
+  canRequestApproval = false,
+  onRequestApproval,
+}) => {
   const isUser = message.role === 'user';
   const [isStepsOpen, setIsStepsOpen] = useState(false);
   const [showExcerpts, setShowExcerpts] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isLoadingAudio, setIsLoadingAudio] = useState(false);
+  const [isSubmittingApproval, setIsSubmittingApproval] = useState(false);
   const [selectedVoice, setSelectedVoice] = useState<'vi-VN-HoaiMyNeural' | 'vi-VN-NamMinhNeural'>('vi-VN-HoaiMyNeural');
 
   const groupedCitations = useMemo(() => groupCitations(message.citations), [message.citations]);
@@ -512,11 +522,108 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({ message, disea
           </div>
         )}
 
-        {/* Cảnh báo Bản nháp chuyên gia (BUG-84) */}
+        {/* Cảnh báo Bản nháp chuyên gia & Luồng xác nhận HITL (TASK-36 / DAY27) */}
         {isDraft && (
-          <div className="flex items-center gap-1.5 text-xs text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 px-3 py-1.5 rounded-lg font-medium">
-            <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-            <span>Phác đồ dự kiến — Cần Bác sĩ Cây trồng hoặc Cán bộ Khuyến nông xác nhận trước khi phun.</span>
+          <div className="space-y-2">
+            {approval?.status === 'APPROVED' ? (
+              <div className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/80 dark:bg-emerald-950/30 p-3 text-xs text-emerald-900 dark:text-emerald-200 space-y-1.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5 font-semibold">
+                    <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>Đã được Kỹ sư nông nghiệp xác nhận phác đồ</span>
+                  </div>
+                  <span className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80">
+                    {approval.reviewed_by_name || 'Kỹ sư BVTV'}
+                    {approval.reviewed_at ? ` · ${new Date(approval.reviewed_at).toLocaleString('vi-VN')}` : ''}
+                  </span>
+                </div>
+                {approval.reviewer_notes && (
+                  <p className="text-emerald-900/90 dark:text-emerald-100/90 leading-relaxed">
+                    <strong>Ghi chú Kỹ sư:</strong> {approval.reviewer_notes}
+                  </p>
+                )}
+              </div>
+            ) : approval?.status === 'MODIFIED' ? (
+              <div className="rounded-xl border border-sky-200 dark:border-sky-800 bg-sky-50/80 dark:bg-sky-950/30 p-3 text-xs text-sky-950 dark:text-sky-100 space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5 font-semibold text-sky-900 dark:text-sky-200">
+                    <ShieldCheck className="w-4 h-4 text-sky-600 shrink-0" />
+                    <span>Kỹ sư đã điều chỉnh phác đồ chính thức (ưu tiên áp dụng)</span>
+                  </div>
+                  <span className="text-[11px] text-sky-700/80 dark:text-sky-300/80">
+                    {approval.reviewed_by_name || 'Kỹ sư BVTV'}
+                    {approval.reviewed_at ? ` · ${new Date(approval.reviewed_at).toLocaleString('vi-VN')}` : ''}
+                  </span>
+                </div>
+                {approval.revised_answer && (
+                  <div className="rounded-lg bg-card/90 border border-sky-200/80 dark:border-sky-800/60 p-2.5 text-foreground whitespace-pre-wrap leading-relaxed">
+                    {approval.revised_answer}
+                  </div>
+                )}
+                {approval.reviewer_notes && (
+                  <p className="text-sky-900/90 dark:text-sky-200 leading-relaxed">
+                    <strong>Ghi chú Kỹ sư:</strong> {approval.reviewer_notes}
+                  </p>
+                )}
+              </div>
+            ) : approval?.status === 'REJECTED' ? (
+              <div className="rounded-xl border border-red-200 dark:border-red-900 bg-red-50/80 dark:bg-red-950/30 p-3 text-xs text-red-900 dark:text-red-200 space-y-1.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5 font-semibold">
+                    <ShieldAlert className="w-4 h-4 text-red-600 shrink-0" />
+                    <span>Kỹ sư từ chối phác đồ nháp — Không áp dụng bản nháp bên dưới</span>
+                  </div>
+                  <span className="text-[11px] text-red-700/80 dark:text-red-300/80">
+                    {approval.reviewed_by_name || 'Kỹ sư BVTV'}
+                  </span>
+                </div>
+                {approval.reviewer_notes && (
+                  <p className="leading-relaxed">
+                    <strong>Khuyến cáo thay thế:</strong> {approval.reviewer_notes}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 px-3 py-2 rounded-lg font-medium">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                  <span>
+                    {approval?.status === 'PENDING'
+                      ? 'Đã gửi Kỹ sư nông nghiệp — Đang chờ xác nhận phác đồ.'
+                      : 'Phác đồ dự kiến — Cần Bác sĩ Cây trồng hoặc Cán bộ Khuyến nông xác nhận trước khi phun.'}
+                  </span>
+                </div>
+                {approval?.status === 'PENDING' ? (
+                  <Badge variant="outline" className="bg-amber-100/80 text-amber-900 border-amber-300 text-[10px] shrink-0">
+                    Chờ Kỹ sư duyệt
+                  </Badge>
+                ) : (
+                  canRequestApproval &&
+                  onRequestApproval &&
+                  Boolean(message.trace_id) &&
+                  !message.isStreaming &&
+                  message.receivedFinal !== false && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={isSubmittingApproval}
+                      onClick={async () => {
+                        try {
+                          setIsSubmittingApproval(true);
+                          await onRequestApproval(message);
+                        } finally {
+                          setIsSubmittingApproval(false);
+                        }
+                      }}
+                      className="h-7 px-2.5 text-[11px] bg-card border-amber-300 text-amber-900 hover:bg-amber-100/70 dark:text-amber-200 dark:border-amber-800 shrink-0"
+                    >
+                      {isSubmittingApproval ? 'Đang gửi...' : 'Gửi Kỹ sư xác nhận'}
+                    </Button>
+                  )
+                )}
+              </div>
+            )}
           </div>
         )}
 

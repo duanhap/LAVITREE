@@ -1646,3 +1646,34 @@ Trả `{ dry_run, results: [{ common_name, aliases, category, status, message, e
   - Agent trả `410` cho `POST /api/v1/agent/chat` khi `conversation_id` đã bị xóa.
   - `GET /api/v1/internal/farmers/{userId}/diagnosis-history?limit=5`: Đọc tối đa 10 `DiagnosisRecords` gần nhất của `userId`.
   - `GET /api/v1/internal/farmers/{userId}/profile`: Đọc `FarmerProfile` của `userId`.
+
+---
+
+### 4.7. Phê duyệt Phác đồ AI có Con người Giám sát (`/api/v1/plan-approvals` — TASK-36 & TASK-37 / DAY27)
+*Cho phép nông dân đã đăng nhập gửi trực tiếp tin nhắn phác đồ `[DRAFT_RECOMMENDATION]` của Lavi lên Kỹ sư nông nghiệp xác nhận, điều chỉnh hoặc từ chối kèm nhật ký kiểm toán append-only (`audit_log`).*
+
+- **`POST /api/v1/plan-approvals`** (`[Authorize]`, rate limit `plan_approval_policy`: 10 phiếu / 10 phút / user, tối đa 20 phiếu `PENDING` / user):
+  - **Request Body** *(BUG-301 — Server không nhận nội dung phác đồ hay ngữ cảnh PHI từ client)*:
+    ```json
+    {
+      "conversation_id": "conv-...",
+      "trace_id": "trace-...",
+      "farmer_notes": "Ghi chú thêm của nông dân (tùy chọn, <= 500 ký tự)"
+    }
+    ```
+  - **Đối chiếu phía Server**:
+    - Tìm `ChatSession` theo `(ConversationId, UserId từ JWT)`; không tồn tại hoặc thuộc user khác đều trả `404 Not Found` (tránh dò mã phiên).
+    - Tìm tin nhắn `assistant` có `metadata.trace_id == trace_id`; không thấy trả `404` (*"Câu trả lời chưa được lưu, vui lòng thử lại sau vài giây."*).
+    - Chỉ chấp nhận tin nhắn có `[DRAFT_RECOMMENDATION]` (hoặc `metadata.is_draft_recommendation = true`), ngược lại trả `400 Bad Request`.
+    - `draft_answer`, `user_question`, `disease_code`, `harvest_days_left`, `location` đều đọc hoàn toàn từ `ChatMessages` (snapshot metadata của lượt đó, fallback `ChatSession`).
+  - **Idempotency & Chống trùng đồng thời (BUG-302)**: Ràng buộc bởi Unique Index `UX_ChatPlanApprovals_User_Conv_Trace`; nếu phiếu đã tồn tại hoặc 2 request đến song song (PostgreSQL `23505`), trả lại `200 OK` phiếu hiện có. Tạo mới trả `201 Created` với `status: "PENDING"` và mục `action: "SUBMITTED"` trong `audit_log`. Vượt rate limit hoặc quá 20 phiếu `PENDING` trả `429 Too Many Requests`.
+- **`GET /api/v1/plan-approvals/my?conversationId=...&limit=50`** (`[Authorize]`):
+  - Chỉ trả các phiếu thuộc đúng `UserId` từ JWT (chống IDOR), sắp xếp `CreatedAt DESC`.
+- **`GET /api/v1/plan-approvals/admin?status=PENDING|APPROVED|MODIFIED|REJECTED|ALL&limit=50`** (`[Authorize(Policy = "AdminOnly")]`):
+  - Hàng đợi duyệt phác đồ cho Kỹ sư tại `/admin/escalations`, ưu tiên `PENDING` lên đầu, kèm `pending_count`, `farmer_name`, `farmer_phone`, `disease_name_vi` và `audit_log`.
+- **`PATCH /api/v1/plan-approvals/{id}/review`** (`[Authorize(Policy = "AdminOnly")]`):
+  - **Request Body**: `{ "status": "APPROVED" | "MODIFIED" | "REJECTED", "reviewer_notes"?, "revised_answer"? }`
+  - **Quy tắc nghiệp vụ & Chống ghi đè đồng thời (NIT-304)**:
+    - Chỉ cho phép duyệt khi phiếu đang ở trạng thái `PENDING`; phiếu đã duyệt trả `409 Conflict`.
+    - Bảo vệ bằng concurrency token `xmin` của PostgreSQL (`DbUpdateConcurrencyException` $\rightarrow$ `409 Conflict`), đảm bảo không mất dòng audit khi 2 kỹ sư duyệt cùng lúc.
+    - Khi `status = "MODIFIED"` bắt buộc có `revised_answer`; khi `status = "REJECTED"` bắt buộc có `reviewer_notes`. Tự động nối thêm `{ action, actor_name, actor_role, note, at }` vào mảng JSONB `audit_log`.

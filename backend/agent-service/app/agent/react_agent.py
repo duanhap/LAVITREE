@@ -21,6 +21,11 @@ from app.agent.guardrails import (
     humanize_disease_codes
 )
 from app.agent.resilience import circuit_breaker, offline_router
+from app.agent.response_cache import (
+    build_phi_safe_cache_key,
+    is_eligible_for_cache,
+    response_cache,
+)
 from app.agent.gemini_client import gemini_client
 from app.agent.trace_logger import trace_logger, clean_payload_for_client
 from app.agent.product_cards import build_suggested_products
@@ -269,16 +274,31 @@ class ReActAgent:
         effective_disease = disease_code or session_ctx.get("disease_code")
 
         active_prompt = prompt_registry.get_active()
+        cache_key = build_phi_safe_cache_key(
+            query=message,
+            disease_code=effective_disease,
+            harvest_days_left=effective_harvest_days,
+            location=effective_location,
+            prompt_version=active_prompt.version,
+            model_name=gemini_client.model_name,
+        )
         context = dict(
             message=message, conv_id=conv_id, trace_id=trace_id, disease_code=effective_disease,
             location=effective_location, harvest_days=effective_harvest_days, owner_id=owner_id, start_time=start_time,
             auth_user_id=auth_user_id,
             image_context=image_context,
             session_ctx=session_ctx,
+            cache_key=cache_key,
             prompt_version=active_prompt.version,
             system_prompt=active_prompt.content,
             model_name=gemini_client.model_name,
         )
+
+        # 0. KIỂM TRA PHI-SAFE RESPONSE CACHE (TASK-36 / DAY25 — chỉ áp dụng lượt đầu thuần tri thức, không ảnh)
+        if not (session_ctx.get("history") or []) and image_context is None:
+            cached = response_cache.get(cache_key)
+            if cached is not None:
+                return (yield from self._cache_hit_events(context, cached))
 
         # 1. KIỂM TRA CIRCUIT BREAKER & DỊCH VỤ NGOẠI VI
         # Kiểm tra client trước: can_execute() có thể giữ lượt thăm dò của Circuit Breaker
@@ -300,6 +320,79 @@ class ReActAgent:
                 context, steps, "Trợ lý AI gặp sự cố. Tự động hạ cấp phác đồ IPM cục bộ.",
                 error_code="UNEXPECTED_ERROR"
             ))
+
+    def _cache_hit_events(
+        self,
+        context: Dict[str, Any],
+        cached: Any,
+    ) -> Generator[AgentEvent, None, AgentResponse]:
+        """Trả kết quả tức thì từ PHI-Safe Response Cache (0 token Gemini, vẫn lưu STM & trace TASK-11)."""
+        thought_msg = "Truy xuất nhanh câu trả lời đã kiểm định từ bộ nhớ đệm an toàn PHI."
+        yield ("thought", {"step": 1, "thought": thought_msg})
+
+        elapsed_ms = (time.perf_counter() - context["start_time"]) * 1000.0
+        steps = [
+            AgentStep(step_order=1, type="thought", thought=thought_msg, duration_ms=elapsed_ms),
+            AgentStep(
+                step_order=2,
+                type="guardrail_check",
+                guardrail_name="phi_safe_response_cache",
+                status="CACHE_HIT",
+                reason="Khớp hoàn toàn ngữ cảnh (câu hỏi, mã bệnh, ngày thu hoạch PHI, phiên bản prompt).",
+                duration_ms=elapsed_ms,
+            ),
+        ]
+        client_citations = [
+            {key: value for key, value in citation.items() if key != "full_text"}
+            for citation in cached.citations
+        ]
+        stm_memory.record_turn(
+            context["conv_id"],
+            context["message"],
+            cached.final_answer,
+            owner_id=context["owner_id"],
+            disease_code=context["disease_code"],
+            location=context["location"],
+            harvest_days_left=context["harvest_days"],
+            assistant_metadata={
+                "trace_id": context["trace_id"],
+                "disease_code": context["disease_code"],
+                "location": context["location"],
+                "harvest_days_left": context["harvest_days"],
+                "is_draft_recommendation": cached.final_answer.startswith(DRAFT_RECOMMENDATION_TAG),
+                "citations": client_citations,
+                "reference_images": cached.reference_images,
+                "suggested_products": cached.suggested_products,
+                "guardrail_triggered": cached.guardrail_triggered,
+                "is_offline_fallback": False,
+                "cache_hit": True,
+            },
+        )
+        response = AgentResponse(
+            conversation_id=context["conv_id"],
+            final_answer=cached.final_answer,
+            steps=steps,
+            citations=cached.citations,
+            reference_images=cached.reference_images,
+            suggested_products=cached.suggested_products,
+            is_offline_fallback=False,
+            guardrail_triggered=cached.guardrail_triggered,
+            latency_ms=elapsed_ms,
+            trace_id=context["trace_id"],
+        )
+        self._log_trace(
+            context,
+            response,
+            blocked_medicines=[],
+            allowed_medicines=[],
+            total_tokens=0,
+            input_tokens=0,
+            output_tokens=0,
+            ttft_ms=elapsed_ms,
+            disease_code=context.get("disease_code"),
+            rag_diagnostics=cached.rag_diagnostics,
+        )
+        return response
 
     def _offline_events(
         self,
@@ -325,6 +418,10 @@ class ReActAgent:
             harvest_days_left=context["harvest_days"],
             assistant_metadata={
                 "trace_id": context["trace_id"],
+                "disease_code": context["disease_code"],
+                "location": context["location"],
+                "harvest_days_left": context["harvest_days"],
+                "is_draft_recommendation": offline_result["final_answer"].startswith(DRAFT_RECOMMENDATION_TAG),
                 "citations": offline_result.get("citations", []),
                 "guardrail_triggered": offline_result.get("guardrail_triggered"),
                 "is_offline_fallback": True,
@@ -375,6 +472,7 @@ class ReActAgent:
 
         collected_citations: Dict[str, Dict[str, Any]] = {}
         rag_diagnostics: List[Dict[str, Any]] = []
+        tools_called_in_turn: List[str] = []
         had_phi_violation = False
         disease_names: Dict[str, str] = {}
         total_tool_calls_count = 0
@@ -529,6 +627,7 @@ class ReActAgent:
                         continue
 
                     total_tool_calls_count += 1
+                    tools_called_in_turn.append(fn_name)
 
                     steps.append(AgentStep(
                         step_order=len(steps) + 1,
@@ -752,6 +851,10 @@ class ReActAgent:
             harvest_days_left=effective_harvest_days,
             assistant_metadata={
                 "trace_id": context["trace_id"],
+                "disease_code": disease_code or image_disease_code,
+                "location": location,
+                "harvest_days_left": effective_harvest_days,
+                "is_draft_recommendation": final_answer_text.startswith(DRAFT_RECOMMENDATION_TAG),
                 "citations": client_citations,
                 "reference_images": collected_reference_images,
                 "suggested_products": suggested_products,
@@ -759,6 +862,24 @@ class ReActAgent:
                 "is_offline_fallback": False,
             },
         )
+
+        # Lưu bộ nhớ đệm an toàn PHI nếu câu hỏi đủ điều kiện thuần tri thức (TASK-36 / DAY25)
+        cache_key = context.get("cache_key")
+        if cache_key and is_eligible_for_cache(
+            history=history,
+            image_context=img_ctx,
+            tools_called=tools_called_in_turn,
+            is_offline_fallback=False,
+        ):
+            response_cache.put(
+                key=cache_key,
+                final_answer=final_answer_text,
+                citations=list(collected_citations.values()),
+                reference_images=collected_reference_images,
+                suggested_products=suggested_products,
+                guardrail_triggered=guardrail_code,
+                rag_diagnostics=rag_diagnostics,
+            )
 
         # Ghi nhận thành công sau cả lượt: Gemini sống nhưng Core sập vẫn phải làm Circuit Breaker mở
         circuit_breaker.record_success()

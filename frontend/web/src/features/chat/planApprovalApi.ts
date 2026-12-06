@@ -1,0 +1,59 @@
+import apiClient from '@/lib/api-client';
+import type { PlanApprovalItem, PlanApprovalStatus } from './types';
+
+/**
+ * BUG-301: Client chỉ gửi conversation_id, trace_id (bắt buộc) và farmer_notes (tùy chọn).
+ * Nội dung phác đồ và ngữ cảnh PHI được Core API đọc trực tiếp từ ChatSessions/ChatMessages đã lưu.
+ */
+export interface SubmitPlanApprovalPayload {
+  conversation_id: string;
+  trace_id: string;
+  farmer_notes?: string | null;
+}
+
+export interface ReviewPlanApprovalPayload {
+  status: Exclude<PlanApprovalStatus, 'PENDING'>;
+  reviewer_notes?: string | null;
+  revised_answer?: string | null;
+}
+
+export async function submitPlanApproval(
+  payload: SubmitPlanApprovalPayload
+): Promise<PlanApprovalItem> {
+  const res = await apiClient.post<PlanApprovalItem>('/plan-approvals', payload);
+  return res.data;
+}
+
+export async function fetchMyPlanApprovals(
+  conversationId?: string | null
+): Promise<PlanApprovalItem[]> {
+  const res = await apiClient.get<{ total: number; items: PlanApprovalItem[] }>(
+    '/plan-approvals/my',
+    { params: conversationId ? { conversationId } : undefined }
+  );
+  return res.data?.items || [];
+}
+
+export async function fetchAdminPlanApprovals(
+  status?: string
+): Promise<{ total: number; pending_count: number; items: PlanApprovalItem[] }> {
+  const res = await apiClient.get<{
+    total: number;
+    pending_count: number;
+    items: PlanApprovalItem[];
+  }>('/plan-approvals/admin', {
+    params: status && status !== 'ALL' ? { status } : undefined,
+  });
+  return res.data;
+}
+
+export async function reviewPlanApproval(
+  id: string,
+  payload: ReviewPlanApprovalPayload
+): Promise<PlanApprovalItem> {
+  const res = await apiClient.patch<PlanApprovalItem>(
+    `/plan-approvals/${encodeURIComponent(id)}/review`,
+    payload
+  );
+  return res.data;
+}

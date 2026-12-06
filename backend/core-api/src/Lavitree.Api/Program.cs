@@ -261,6 +261,23 @@ builder.Services.AddRateLimiter(options =>
         });
     });
 
+    // Rate limit cho gửi phiếu duyệt phác đồ HITL (NIT-306: 10 phiếu / 10 phút / user)
+    var planApprovalRateLimit = int.TryParse(Environment.GetEnvironmentVariable("PLAN_APPROVAL_RATE_LIMIT_PER_10M"), out var paLimit) ? paLimit : 10;
+    options.AddPolicy("plan_approval_policy", httpContext =>
+    {
+        var userId = httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+            ?? httpContext.User.FindFirst("sub")?.Value;
+        var partitionKey = !string.IsNullOrEmpty(userId)
+            ? $"plan-user:{userId}"
+            : $"plan-ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown_client"}";
+        return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
+        {
+            Window = TimeSpan.FromMinutes(10),
+            PermitLimit = planApprovalRateLimit,
+            QueueLimit = 0
+        });
+    });
+
     options.RejectionStatusCode = Microsoft.AspNetCore.Http.StatusCodes.Status429TooManyRequests;
 });
 

@@ -320,6 +320,40 @@ Phục vụ Persistent STM (lưu phiên chat qua khởi động lại / đa thi�
 | `IsOrganic` | `BOOLEAN` | DEFAULT FALSE | Ưu tiên biện pháp hữu cơ / sinh học |
 | `FarmNotes` | `VARCHAR(500)` | NULL | Ghi chú thêm về quy mô / điều kiện vườn |
 
+---
+
+### Nhóm 8: Phê duyệt Phác đồ AI có Con người Giám sát (`ChatPlanApprovals` — TASK-36 / TASK-37 / DAY27)
+
+Lưu trữ vòng đời phê duyệt phác đồ dự kiến (`[DRAFT_RECOMMENDATION]`) do Trợ lý AI Lavi đề xuất khi nông dân gửi yêu cầu Kỹ sư nông nghiệp xác nhận, kèm nhật ký kiểm toán append-only (`AuditLogJson`) và chống ghi đè đồng thời bằng cột hệ thống `xmin` của PostgreSQL. Migration: `20261206074540_AddChatPlanApprovals`.
+
+#### Bảng `ChatPlanApprovals`
+| Cột (Column) | Kiểu dữ liệu | Ràng buộc | Mô tả |
+|---|---|---|---|
+| `Id` | `UUID` | PK | Khóa chính phiếu phê duyệt phác đồ |
+| `UserId` | `UUID` | FK $\rightarrow$ Users (CASCADE), NOT NULL | Nông dân gửi yêu cầu (chống IDOR) |
+| `ConversationId` | `VARCHAR(100)` | NOT NULL | Mã `conversation_id` chứa tin nhắn nháp |
+| `TraceId` | `VARCHAR(100)` | NOT NULL | Mã `trace_id` của lượt trả lời AI (liên kết `TASK-11` & chống gửi trùng atomic) |
+| `DiseaseCode` | `VARCHAR(100)` | NULL | Mã bệnh ngữ cảnh đối chiếu từ `ChatMessages`/`ChatSessions` |
+| `HarvestDaysLeft` | `INT` | NULL | Số ngày đến kỳ thu hoạch đối chiếu từ server để Kỹ sư kiểm tra chéo PHI |
+| `Location` | `VARCHAR(120)` | NULL | Địa phương canh tác của vườn |
+| `UserQuestion` | `TEXT` | NOT NULL | Câu hỏi gốc trích từ tin nhắn `user` liền trước trong `ChatMessages` |
+| `DraftAnswer` | `TEXT` | NOT NULL | Nội dung phác đồ dự kiến trích nguyên bản từ tin nhắn `assistant` đã lưu |
+| `FarmerNotes` | `VARCHAR(500)` | NULL | Ghi chú thêm của nông dân khi gửi yêu cầu |
+| `Status` | `VARCHAR(20)` | NOT NULL, DEFAULT `'PENDING'`, CHECK (`PENDING`, `APPROVED`, `MODIFIED`, `REJECTED`) | Trạng thái phê duyệt hiện tại (chỉ duyệt 1 lần từ `PENDING`) |
+| `ReviewerNotes` | `TEXT` | NULL | Nhận xét chuyên môn của Kỹ sư nông nghiệp |
+| `RevisedAnswer` | `TEXT` | NULL | Phác đồ chính thức đã điều chỉnh (bắt buộc khi `Status = 'MODIFIED'`) |
+| `ReviewedByUserId` | `UUID` | FK $\rightarrow$ Users (SET NULL), NULL | Mã tài khoản Kỹ sư/Admin phê duyệt |
+| `ReviewedByName` | `VARCHAR(200)` | NULL | Họ tên Kỹ sư/Admin phê duyệt |
+| `ReviewedAt` | `TIMESTAMPTZ` | NULL | Thời điểm hoàn tất phê duyệt |
+| `AuditLogJson` | `jsonb` | NOT NULL, DEFAULT `'[]'` | Nhật ký kiểm toán append-only (`SUBMITTED` $\rightarrow$ `APPROVED` \| `MODIFIED` \| `REJECTED`) |
+| `xmin` *(RowVersion)* | `xid` (system) | Concurrency Token | Khóa lạc quan của PostgreSQL chống mất dòng audit khi 2 kỹ sư duyệt đồng thời |
+| `IsDeleted` | `BOOLEAN` | NOT NULL, DEFAULT FALSE | Xóa mềm phiếu phê duyệt |
+
+- **Ràng buộc & Chỉ mục**:
+  - `CK_ChatPlanApprovals_Status`
+  - `UX_ChatPlanApprovals_User_Conv_Trace` (UNIQUE trên `("UserId", "ConversationId", "TraceId") WHERE "IsDeleted" = false`)
+  - `IX_ChatPlanApprovals_Status_CreatedAt`, `IX_ChatPlanApprovals_User_Conversation`, `IX_ChatPlanApprovals_ReviewedByUserId`.
+
 ## 3. CHIẾN LƯỢC SEED DATA (NẠP DỮ LIỆU BAN ĐẦU)
 
 Khi khởi động hệ thống lần đầu:

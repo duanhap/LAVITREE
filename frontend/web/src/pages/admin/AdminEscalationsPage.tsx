@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -12,18 +12,51 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
-import { RefreshCw, CheckCircle2 } from 'lucide-react';
+import { RefreshCw, CheckCircle2, ShieldCheck, ShieldAlert, Clock, FileCheck2, Calendar, MapPin } from 'lucide-react';
 import { toast } from 'sonner';
 import type { EscalationItem } from '@/features/admin/types';
+import type { PlanApprovalItem, PlanApprovalStatus } from '@/features/chat/types';
+import { fetchAdminPlanApprovals, reviewPlanApproval } from '@/features/chat/planApprovalApi';
+import { cn } from '@/lib/utils';
+
+type AdminEscalationsTab = 'diagnoses' | 'plan_approvals';
+type PlanFilter = 'ALL' | 'PENDING' | 'APPROVED' | 'MODIFIED' | 'REJECTED';
+
+function statusBadgeMeta(status: PlanApprovalStatus): { label: string; className: string } {
+  switch (status) {
+    case 'APPROVED':
+      return { label: 'Đã phê duyệt', className: 'bg-emerald-50 text-emerald-800 border-emerald-300' };
+    case 'MODIFIED':
+      return { label: 'Đã điều chỉnh', className: 'bg-sky-50 text-sky-800 border-sky-300' };
+    case 'REJECTED':
+      return { label: 'Đã từ chối', className: 'bg-red-50 text-red-800 border-red-300' };
+    default:
+      return { label: 'Chờ Kỹ sư duyệt', className: 'bg-amber-50 text-amber-900 border-amber-300' };
+  }
+}
 
 export const AdminEscalationsPage: React.FC = () => {
+  const [activeTab, setActiveTab] = useState<AdminEscalationsTab>('diagnoses');
+
+  // Tab 1: Ca khám ảnh cần thẩm định (DiagnosisRecords)
   const [escalations, setEscalations] = useState<EscalationItem[]>([]);
   const [loadingEscalations, setLoadingEscalations] = useState<boolean>(false);
   const [selectedEscalation, setSelectedEscalation] = useState<EscalationItem | null>(null);
   const [expertNoteInput, setExpertNoteInput] = useState<string>('');
   const [reviewSubmitting, setReviewSubmitting] = useState<boolean>(false);
 
-  const fetchEscalations = async () => {
+  // Tab 2: Phác đồ AI Lavi chờ duyệt (TASK-36 / DAY27 HITL)
+  const [planFilter, setPlanFilter] = useState<PlanFilter>('ALL');
+  const [planApprovals, setPlanApprovals] = useState<PlanApprovalItem[]>([]);
+  const [pendingPlanCount, setPendingPlanCount] = useState<number>(0);
+  const [loadingPlans, setLoadingPlans] = useState<boolean>(false);
+  const [selectedPlan, setSelectedPlan] = useState<PlanApprovalItem | null>(null);
+  const [decisionStatus, setDecisionStatus] = useState<'APPROVED' | 'MODIFIED' | 'REJECTED'>('APPROVED');
+  const [reviewerNotesInput, setReviewerNotesInput] = useState<string>('');
+  const [revisedAnswerInput, setRevisedAnswerInput] = useState<string>('');
+  const [planSubmitting, setPlanSubmitting] = useState<boolean>(false);
+
+  const fetchEscalations = useCallback(async () => {
     try {
       setLoadingEscalations(true);
       const res = await apiClient.get<EscalationItem[]>('/diagnose/escalations');
@@ -33,11 +66,29 @@ export const AdminEscalationsPage: React.FC = () => {
     } finally {
       setLoadingEscalations(false);
     }
-  };
+  }, []);
+
+  const fetchPlanApprovals = useCallback(async (filter: PlanFilter = planFilter) => {
+    try {
+      setLoadingPlans(true);
+      const res = await fetchAdminPlanApprovals(filter);
+      setPlanApprovals(res.items || []);
+      setPendingPlanCount(res.pending_count ?? 0);
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setLoadingPlans(false);
+    }
+  }, [planFilter]);
 
   useEffect(() => {
     fetchEscalations();
-  }, []);
+    fetchPlanApprovals('ALL');
+  }, [fetchEscalations]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    fetchPlanApprovals(planFilter);
+  }, [planFilter, fetchPlanApprovals]);
 
   const handleSaveExpertReview = async () => {
     if (!selectedEscalation || !expertNoteInput.trim()) {
@@ -69,134 +120,353 @@ export const AdminEscalationsPage: React.FC = () => {
     }
   };
 
+  const handleOpenPlanModal = (item: PlanApprovalItem) => {
+    setSelectedPlan(item);
+    setDecisionStatus(item.status === 'MODIFIED' || item.status === 'REJECTED' ? item.status : 'APPROVED');
+    setReviewerNotesInput(item.reviewer_notes || '');
+    setRevisedAnswerInput(
+      item.revised_answer || item.draft_answer.replace(/^\[DRAFT_RECOMMENDATION\]\s*/i, '')
+    );
+  };
+
+  const handleSubmitPlanDecision = async () => {
+    if (!selectedPlan) return;
+    if (decisionStatus === 'MODIFIED' && !revisedAnswerInput.trim()) {
+      toast.error('Vui lòng nhập nội dung phác đồ đã điều chỉnh.');
+      return;
+    }
+    if (decisionStatus === 'REJECTED' && !reviewerNotesInput.trim()) {
+      toast.error('Vui lòng ghi rõ lý do từ chối và khuyến cáo thay thế an toàn.');
+      return;
+    }
+
+    try {
+      setPlanSubmitting(true);
+      const updated = await reviewPlanApproval(selectedPlan.id, {
+        status: decisionStatus,
+        reviewer_notes: reviewerNotesInput.trim() || null,
+        revised_answer: decisionStatus === 'MODIFIED' ? revisedAnswerInput.trim() : null,
+      });
+      setPlanApprovals((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+      if (selectedPlan.status === 'PENDING') {
+        setPendingPlanCount((c) => Math.max(0, c - 1));
+      }
+      setSelectedPlan(null);
+      toast.success('Đã lưu quyết định thẩm định HITL và cập nhật ngay tới nông dân.');
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+      // Nếu 409 Conflict (phiếu vừa được kỹ sư khác duyệt đồng thời), tải lại danh sách mới nhất
+      fetchPlanApprovals(planFilter);
+    } finally {
+      setPlanSubmitting(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-border">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            Ca chuyên gia
+            Ca chuyên gia &amp; Phê duyệt HITL
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Các ca khám độ tin cậy thấp hoặc nông dân yêu cầu chuyên gia xem lại.
+            Thẩm định ca khám ảnh độ tin cậy thấp và phê duyệt phác đồ dự kiến của Trợ lý AI Lavi.
           </p>
         </div>
 
         <Button
           variant="outline"
           size="sm"
-          onClick={fetchEscalations}
-          disabled={loadingEscalations}
+          onClick={() => {
+            fetchEscalations();
+            fetchPlanApprovals(planFilter);
+          }}
+          disabled={loadingEscalations || loadingPlans}
           className="gap-2 bg-card border-border hover:bg-muted text-xs shrink-0 self-start sm:self-auto"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${loadingEscalations ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-3.5 h-3.5 ${(loadingEscalations || loadingPlans) ? 'animate-spin' : ''}`} />
           <span>Làm mới</span>
         </Button>
       </div>
 
-      {/* Main Content */}
-      <div className="space-y-4">
-        <div className="pb-2">
-          <h3 className="text-base font-bold text-foreground">
-            Ca bệnh có yêu cầu Bác sĩ Cây trồng thẩm định
-          </h3>
-          <p className="text-xs text-muted-foreground">
-            Các ca chẩn đoán có độ bất định cao (IsUncertain = true) hoặc nông dân bấm nút "Nhờ chuyên gia".
-          </p>
-        </div>
-
-        {loadingEscalations ? (
-          <div className="space-y-3">
-            {[1, 2].map((i) => (
-              <div key={i} className="h-36 rounded-xl bg-card border border-border p-4 animate-pulse" />
-            ))}
-          </div>
-        ) : escalations.length === 0 ? (
-          <div className="p-12 text-center bg-card border border-border rounded-xl">
-            <CheckCircle2 className="w-12 h-12 mx-auto text-emerald-600 mb-2" />
-            <h4 className="text-base font-bold text-foreground">Không có ca bệnh nào tồn đọng</h4>
-            <p className="text-xs text-muted-foreground mt-1">
-              Tất cả các ca khám lá của nông dân đều đã được AI nhận diện ổn định hoặc chuyên gia đã xử lý xong.
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {escalations.map((item) => (
-              <Card key={item.id} className="border-border bg-card shadow-xs flex flex-col justify-between">
-                <CardHeader className="p-4 pb-2 space-y-1">
-                  <div className="flex items-center justify-between">
-                    <Badge variant="outline" className="bg-amber-50 text-amber-900 border-amber-300 text-xs">
-                      {item.plantName} – {item.diseaseName}
-                    </Badge>
-                    <span className="text-[11px] text-muted-foreground">
-                      {new Date(item.createdAt).toLocaleDateString('vi-VN')}
-                    </span>
-                  </div>
-
-                  <CardTitle className="text-sm font-bold text-foreground pt-1">
-                    Nông dân: {item.userName} {item.userPhone ? `(${item.userPhone})` : ''}
-                  </CardTitle>
-                </CardHeader>
-
-                <CardContent className="p-4 pt-1 space-y-3 text-xs">
-                  {item.notes && (
-                    <div className="bg-muted/30 p-2.5 rounded-lg border border-border/60">
-                      <span className="font-semibold text-foreground block mb-0.5">Mô tả từ nông dân:</span>
-                      <p className="text-muted-foreground italic">"{item.notes}"</p>
-                    </div>
-                  )}
-
-                  <div className="flex gap-2">
-                    {item.originalImageUrl && (
-                      <div className="w-20 h-20 rounded-md border border-border overflow-hidden shrink-0">
-                        <img
-                          src={item.originalImageUrl}
-                          alt="Ảnh lá"
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                    )}
-                    {item.gradCamImageUrl && (
-                      <div className="w-20 h-20 rounded-md border border-border overflow-hidden shrink-0">
-                        <img
-                          src={item.gradCamImageUrl}
-                          alt="Grad-CAM"
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                    )}
-                    <div className="flex-1 text-[11px] space-y-1">
-                      <div>Độ tin cậy AI: <strong>{(item.confidence * 100).toFixed(1)}%</strong></div>
-                      {item.expertNotes ? (
-                        <div className="text-emerald-800 font-medium bg-emerald-50 p-1.5 rounded border border-emerald-200 line-clamp-2">
-                          BS: {item.expertNotes}
-                        </div>
-                      ) : (
-                        <div className="text-amber-800 bg-amber-50 p-1.5 rounded border border-amber-200">
-                          Chờ bác sĩ phản hồi phác đồ...
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <Button
-                    size="sm"
-                    className="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs mt-2"
-                    onClick={() => {
-                      setSelectedEscalation(item);
-                      setExpertNoteInput(item.expertNotes || '');
-                    }}
-                  >
-                    {item.expertNotes ? 'Cập nhật phác đồ điều trị' : 'Thẩm định & Viết phác đồ'}
-                  </Button>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        )}
+      {/* Tab Switcher */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
+        <Button
+          type="button"
+          size="sm"
+          variant={activeTab === 'diagnoses' ? 'default' : 'outline'}
+          onClick={() => setActiveTab('diagnoses')}
+          className="text-xs gap-2"
+        >
+          <span>Ca khám ảnh cần thẩm định</span>
+          <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+            {escalations.length}
+          </Badge>
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant={activeTab === 'plan_approvals' ? 'default' : 'outline'}
+          onClick={() => setActiveTab('plan_approvals')}
+          className="text-xs gap-2"
+        >
+          <FileCheck2 className="w-3.5 h-3.5" />
+          <span>Phác đồ AI Lavi chờ duyệt (HITL)</span>
+          <Badge
+            variant="secondary"
+            className={cn(
+              'text-[10px] px-1.5 py-0',
+              pendingPlanCount > 0 && 'bg-amber-100 text-amber-900'
+            )}
+          >
+            {pendingPlanCount} chờ
+          </Badge>
+        </Button>
       </div>
 
-      {/* DIALOG THẨM ĐỊNH CA BỆNH KHÓ */}
+      {/* TAB 1: CA KHÁM ẢNH */}
+      {activeTab === 'diagnoses' && (
+        <div className="space-y-4">
+          <div className="pb-2">
+            <h3 className="text-base font-bold text-foreground">
+              Ca bệnh có yêu cầu Bác sĩ Cây trồng thẩm định
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              Các ca chẩn đoán có độ bất định cao (IsUncertain = true) hoặc nông dân bấm nút &quot;Nhờ chuyên gia&quot;.
+            </p>
+          </div>
+
+          {loadingEscalations ? (
+            <div className="space-y-3">
+              {[1, 2].map((i) => (
+                <div key={i} className="h-36 rounded-xl bg-card border border-border p-4 animate-pulse" />
+              ))}
+            </div>
+          ) : escalations.length === 0 ? (
+            <div className="p-12 text-center bg-card border border-border rounded-xl">
+              <CheckCircle2 className="w-12 h-12 mx-auto text-emerald-600 mb-2" />
+              <h4 className="text-base font-bold text-foreground">Không có ca bệnh nào tồn đọng</h4>
+              <p className="text-xs text-muted-foreground mt-1">
+                Tất cả các ca khám lá của nông dân đều đã được AI nhận diện ổn định hoặc chuyên gia đã xử lý xong.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {escalations.map((item) => (
+                <Card key={item.id} className="border-border bg-card shadow-xs flex flex-col justify-between">
+                  <CardHeader className="p-4 pb-2 space-y-1">
+                    <div className="flex items-center justify-between">
+                      <Badge variant="outline" className="bg-amber-50 text-amber-900 border-amber-300 text-xs">
+                        {item.plantName} – {item.diseaseName}
+                      </Badge>
+                      <span className="text-[11px] text-muted-foreground">
+                        {new Date(item.createdAt).toLocaleDateString('vi-VN')}
+                      </span>
+                    </div>
+
+                    <CardTitle className="text-sm font-bold text-foreground pt-1">
+                      Nông dân: {item.userName} {item.userPhone ? `(${item.userPhone})` : ''}
+                    </CardTitle>
+                  </CardHeader>
+
+                  <CardContent className="p-4 pt-1 space-y-3 text-xs">
+                    {item.notes && (
+                      <div className="bg-muted/30 p-2.5 rounded-lg border border-border/60">
+                        <span className="font-semibold text-foreground block mb-0.5">Mô tả từ nông dân:</span>
+                        <p className="text-muted-foreground italic">&quot;{item.notes}&quot;</p>
+                      </div>
+                    )}
+
+                    <div className="flex gap-2">
+                      {item.originalImageUrl && (
+                        <div className="w-20 h-20 rounded-md border border-border overflow-hidden shrink-0">
+                          <img
+                            src={item.originalImageUrl}
+                            alt="Ảnh lá"
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      )}
+                      {item.gradCamImageUrl && (
+                        <div className="w-20 h-20 rounded-md border border-border overflow-hidden shrink-0">
+                          <img
+                            src={item.gradCamImageUrl}
+                            alt="Grad-CAM"
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      )}
+                      <div className="flex-1 text-[11px] space-y-1">
+                        <div>Độ tin cậy AI: <strong>{(item.confidence * 100).toFixed(1)}%</strong></div>
+                        {item.expertNotes ? (
+                          <div className="text-emerald-800 font-medium bg-emerald-50 p-1.5 rounded border border-emerald-200 line-clamp-2">
+                            BS: {item.expertNotes}
+                          </div>
+                        ) : (
+                          <div className="text-amber-800 bg-amber-50 p-1.5 rounded border border-amber-200">
+                            Chờ bác sĩ phản hồi phác đồ...
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <Button
+                      size="sm"
+                      className="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs mt-2"
+                      onClick={() => {
+                        setSelectedEscalation(item);
+                        setExpertNoteInput(item.expertNotes || '');
+                      }}
+                    >
+                      {item.expertNotes ? 'Cập nhật phác đồ điều trị' : 'Thẩm định & Viết phác đồ'}
+                    </Button>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 2: PHÁC ĐỒ AI LAVI CHỜ DUYỆT (HITL AUDIT WORKFLOW — TASK-36 / DAY27) */}
+      {activeTab === 'plan_approvals' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-bold text-foreground">
+                Hàng đợi phê duyệt phác đồ dự kiến của AI Lavi (Human-in-the-Loop)
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                Nông dân bấm &quot;Gửi Kỹ sư xác nhận&quot; ngay trên câu trả lời của Lavi. Mọi thao tác đều ghi nhật ký kiểm toán.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {(['ALL', 'PENDING', 'APPROVED', 'MODIFIED', 'REJECTED'] as PlanFilter[]).map((st) => (
+                <Button
+                  key={st}
+                  size="sm"
+                  variant={planFilter === st ? 'default' : 'outline'}
+                  onClick={() => setPlanFilter(st)}
+                  className="h-7 px-2.5 text-[11px]"
+                >
+                  {st === 'ALL'
+                    ? 'Tất cả'
+                    : st === 'PENDING'
+                    ? 'Chờ duyệt'
+                    : st === 'APPROVED'
+                    ? 'Đã duyệt'
+                    : st === 'MODIFIED'
+                    ? 'Đã chỉnh sửa'
+                    : 'Đã từ chối'}
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          {loadingPlans ? (
+            <div className="space-y-3">
+              {[1, 2].map((i) => (
+                <div key={i} className="h-40 rounded-xl bg-card border border-border p-4 animate-pulse" />
+              ))}
+            </div>
+          ) : planApprovals.length === 0 ? (
+            <div className="p-12 text-center bg-card border border-border rounded-xl">
+              <ShieldCheck className="w-12 h-12 mx-auto text-emerald-600 mb-2" />
+              <h4 className="text-base font-bold text-foreground">Chưa có phiếu phác đồ nào trong bộ lọc này</h4>
+              <p className="text-xs text-muted-foreground mt-1">
+                Khi nông dân yêu cầu xác nhận phác đồ từ khung chat Lavi, phiếu sẽ xuất hiện tại đây.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {planApprovals.map((plan) => {
+                const badge = statusBadgeMeta(plan.status);
+                return (
+                  <Card key={plan.id} className="border-border bg-card shadow-xs flex flex-col justify-between">
+                    <CardHeader className="p-4 pb-2 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <Badge variant="outline" className={cn('text-xs', badge.className)}>
+                          {badge.label}
+                        </Badge>
+                        <span className="text-[11px] text-muted-foreground flex items-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          {new Date(plan.created_at).toLocaleString('vi-VN')}
+                        </span>
+                      </div>
+                      <CardTitle className="text-sm font-bold text-foreground pt-0.5">
+                        Nông dân: {plan.farmer_name || 'Tài khoản Lavitree'}
+                        {plan.farmer_phone ? ` (${plan.farmer_phone})` : ''}
+                      </CardTitle>
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                        {plan.disease_name_vi && (
+                          <Badge variant="secondary" className="text-[10px]">
+                            {plan.disease_name_vi}
+                          </Badge>
+                        )}
+                        <span className="inline-flex items-center gap-1">
+                          <Calendar className="w-3 h-3 text-emerald-600" />
+                          Thu hoạch:{' '}
+                          <strong>
+                            {plan.harvest_days_left === null || plan.harvest_days_left === undefined
+                              ? 'Chưa rõ (PHI nghiêm ngặt)'
+                              : `${plan.harvest_days_left} ngày`}
+                          </strong>
+                        </span>
+                        {plan.location && (
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin className="w-3 h-3 text-emerald-600" />
+                            {plan.location}
+                          </span>
+                        )}
+                      </div>
+                    </CardHeader>
+
+                    <CardContent className="p-4 pt-1 space-y-3 text-xs">
+                      <div className="bg-muted/30 p-2.5 rounded-lg border border-border/60">
+                        <span className="font-semibold text-foreground block mb-0.5">Câu hỏi nông dân:</span>
+                        <p className="text-foreground/90">{plan.user_question}</p>
+                      </div>
+
+                      <div className="bg-amber-50/50 dark:bg-amber-950/20 p-2.5 rounded-lg border border-amber-200/70 dark:border-amber-900">
+                        <span className="font-semibold text-amber-900 dark:text-amber-300 block mb-0.5">
+                          Phác đồ dự kiến của AI Lavi:
+                        </span>
+                        <p className="text-foreground/85 whitespace-pre-wrap line-clamp-5">
+                          {plan.draft_answer.replace(/^\[DRAFT_RECOMMENDATION\]\s*/i, '')}
+                        </p>
+                      </div>
+
+                      {plan.reviewer_notes && (
+                        <div className="bg-emerald-50/70 dark:bg-emerald-950/20 p-2.5 rounded-lg border border-emerald-200/70">
+                          <span className="font-semibold text-emerald-900 dark:text-emerald-300 block mb-0.5">
+                            Phản hồi của {plan.reviewed_by_name || 'Kỹ sư'}:
+                          </span>
+                          <p className="text-foreground/90">{plan.reviewer_notes}</p>
+                        </div>
+                      )}
+
+                      <Button
+                        size="sm"
+                        variant={plan.status === 'PENDING' ? 'default' : 'outline'}
+                        className={cn(
+                          'w-full font-semibold text-xs',
+                          plan.status === 'PENDING' && 'bg-emerald-700 hover:bg-emerald-800 text-white'
+                        )}
+                        onClick={() => handleOpenPlanModal(plan)}
+                      >
+                        {plan.status === 'PENDING' ? 'Xem & Phê duyệt phác đồ (HITL)' : 'Xem chi tiết & Audit Trail'}
+                      </Button>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* DIALOG THẨM ĐỊNH CA BỆNH KHÓ (TAB 1) */}
       <Dialog open={!!selectedEscalation} onOpenChange={() => setSelectedEscalation(null)}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
@@ -212,7 +482,7 @@ export const AdminEscalationsPage: React.FC = () => {
             <div className="space-y-3.5 py-2 text-xs">
               <div className="bg-muted/40 p-3 rounded-lg border border-border space-y-1">
                 <div>Nông dân: <strong>{selectedEscalation.userName}</strong> ({selectedEscalation.userPhone || 'Không có SĐT'})</div>
-                {selectedEscalation.notes && <div>Ghi chú vườn: <em>"{selectedEscalation.notes}"</em></div>}
+                {selectedEscalation.notes && <div>Ghi chú vườn: <em>&quot;{selectedEscalation.notes}&quot;</em></div>}
               </div>
 
               <div>
@@ -242,6 +512,172 @@ export const AdminEscalationsPage: React.FC = () => {
             >
               {reviewSubmitting ? 'Đang gửi...' : 'Gửi phản hồi chuyên gia'}
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* DIALOG PHÊ DUYỆT PHÁC ĐỒ AI LAVI (TAB 2 - HITL + AUDIT TRAIL) */}
+      <Dialog open={!!selectedPlan} onOpenChange={() => setSelectedPlan(null)}>
+        <DialogContent className="sm:max-w-2xl max-h-[88vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold flex items-center gap-2">
+              <FileCheck2 className="w-5 h-5 text-emerald-600" />
+              <span>Phê duyệt Phác đồ AI Lavi (Human-in-the-Loop)</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Nông dân: {selectedPlan?.farmer_name || 'Nông dân'} · Thu hoạch còn:{' '}
+              {selectedPlan?.harvest_days_left === null || selectedPlan?.harvest_days_left === undefined
+                ? 'Chưa rõ'
+                : `${selectedPlan.harvest_days_left} ngày`}
+              {selectedPlan?.trace_id ? ` · Trace: ${selectedPlan.trace_id}` : ''}
+            </DialogDescription>
+          </DialogHeader>
+
+          {selectedPlan && (
+            <div className="space-y-4 py-2 text-xs">
+              <div className="bg-muted/40 p-3 rounded-lg border border-border space-y-1.5">
+                <div className="font-semibold text-foreground">Câu hỏi của nông dân:</div>
+                <p>{selectedPlan.user_question}</p>
+              </div>
+
+              <div className="bg-amber-50/60 dark:bg-amber-950/20 p-3 rounded-lg border border-amber-200/80 space-y-1.5 max-h-48 overflow-y-auto">
+                <div className="font-semibold text-amber-900 dark:text-amber-300">Phác đồ nháp AI Lavi đề xuất:</div>
+                <p className="whitespace-pre-wrap leading-relaxed">
+                  {selectedPlan.draft_answer.replace(/^\[DRAFT_RECOMMENDATION\]\s*/i, '')}
+                </p>
+              </div>
+
+              {selectedPlan.status === 'PENDING' ? (
+                <>
+                  {/* Chọn hành động HITL */}
+                  <div className="space-y-1.5">
+                    <label className="font-semibold block">Quyết định của Kỹ sư BVTV:</label>
+                    <div className="grid grid-cols-3 gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={decisionStatus === 'APPROVED' ? 'default' : 'outline'}
+                        onClick={() => setDecisionStatus('APPROVED')}
+                        className={cn(
+                          'text-xs gap-1',
+                          decisionStatus === 'APPROVED' && 'bg-emerald-700 hover:bg-emerald-800 text-white'
+                        )}
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        <span>Phê duyệt</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={decisionStatus === 'MODIFIED' ? 'default' : 'outline'}
+                        onClick={() => setDecisionStatus('MODIFIED')}
+                        className={cn(
+                          'text-xs gap-1',
+                          decisionStatus === 'MODIFIED' && 'bg-sky-700 hover:bg-sky-800 text-white'
+                        )}
+                      >
+                        <FileCheck2 className="w-3.5 h-3.5" />
+                        <span>Điều chỉnh</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={decisionStatus === 'REJECTED' ? 'default' : 'outline'}
+                        onClick={() => setDecisionStatus('REJECTED')}
+                        className={cn(
+                          'text-xs gap-1',
+                          decisionStatus === 'REJECTED' && 'bg-red-700 hover:bg-red-800 text-white'
+                        )}
+                      >
+                        <ShieldAlert className="w-3.5 h-3.5" />
+                        <span>Từ chối</span>
+                      </Button>
+                    </div>
+                  </div>
+
+                  {decisionStatus === 'MODIFIED' && (
+                    <div>
+                      <label className="font-semibold block mb-1">
+                        Nội dung phác đồ chính thức sau khi Kỹ sư chỉnh sửa *
+                      </label>
+                      <Textarea
+                        rows={5}
+                        value={revisedAnswerInput}
+                        onChange={(e) => setRevisedAnswerInput(e.target.value)}
+                        placeholder="Nhập phác đồ điều trị chuẩn đã chỉnh sửa liều lượng / thời gian cách ly PHI..."
+                        className="text-xs"
+                      />
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="font-semibold block mb-1">
+                      Ghi chú / Khuyến cáo của Kỹ sư {decisionStatus === 'REJECTED' ? '*' : '(tùy chọn)'}
+                    </label>
+                    <Textarea
+                      rows={3}
+                      value={reviewerNotesInput}
+                      onChange={(e) => setReviewerNotesInput(e.target.value)}
+                      placeholder="Ghi chú kiểm tra PHI, thời tiết, hướng dẫn theo dõi sau 3-5 ngày..."
+                      className="text-xs"
+                    />
+                  </div>
+                </>
+              ) : (
+                <div className="rounded-lg border border-border bg-muted/30 p-3 space-y-2">
+                  <div className="font-semibold text-foreground">
+                    Kết quả thẩm định (đã chốt — không thể ghi đè): {selectedPlan.status}
+                  </div>
+                  {selectedPlan.revised_answer && (
+                    <div className="rounded bg-card border border-border p-2.5 whitespace-pre-wrap leading-relaxed">
+                      <span className="font-semibold block mb-1">Phác đồ chính thức sau điều chỉnh:</span>
+                      {selectedPlan.revised_answer}
+                    </div>
+                  )}
+                  {selectedPlan.reviewer_notes && (
+                    <p className="text-foreground/90">
+                      <strong>Ghi chú của {selectedPlan.reviewed_by_name || 'Kỹ sư'}:</strong> {selectedPlan.reviewer_notes}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Nhật ký kiểm toán Audit Trail */}
+              {selectedPlan.audit_log && selectedPlan.audit_log.length > 0 && (
+                <div className="border-t border-border pt-3 space-y-1.5">
+                  <div className="font-semibold text-foreground">Nhật ký kiểm toán (Audit Trail):</div>
+                  <div className="space-y-1.5">
+                    {selectedPlan.audit_log.map((entry, idx) => (
+                      <div key={idx} className="flex items-start justify-between gap-2 bg-muted/30 px-2.5 py-1.5 rounded border border-border/60 text-[11px]">
+                        <div>
+                          <span className="font-semibold">{entry.action}</span> · {entry.actor_name} ({entry.actor_role})
+                          {entry.note && <p className="text-muted-foreground mt-0.5">{entry.note}</p>}
+                        </div>
+                        <span className="text-muted-foreground shrink-0">
+                          {new Date(entry.at).toLocaleString('vi-VN')}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="outline" size="sm" onClick={() => setSelectedPlan(null)}>
+              Đóng
+            </Button>
+            {selectedPlan?.status === 'PENDING' && (
+              <Button
+                size="sm"
+                disabled={planSubmitting}
+                onClick={handleSubmitPlanDecision}
+                className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold"
+              >
+                {planSubmitting ? 'Đang lưu...' : 'Xác nhận & Lưu Audit Trail'}
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
