@@ -56,7 +56,11 @@ import {
   removeFromGuestStorage,
   sessionsStorageKey,
 } from '@/features/chat/chatStorage';
-import { ChatSession, ChatMessage, FarmerProfile, ImageContext, ImageDiagnosisInfo } from '@/features/chat/types';
+import {
+  fetchMyPlanApprovals,
+  submitPlanApproval,
+} from '@/features/chat/planApprovalApi';
+import { ChatSession, ChatMessage, FarmerProfile, ImageContext, ImageDiagnosisInfo, PlanApprovalItem } from '@/features/chat/types';
 import { useAuth } from '@/context/AuthContext';
 import { apiClient } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
@@ -92,6 +96,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
   });
   const [cropsInput, setCropsInput] = useState('');
   const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [planApprovals, setPlanApprovals] = useState<PlanApprovalItem[]>([]);
 
   // Ngữ cảnh bệnh từ URL query (?class_code=...)
   const rawClassCode = searchParams.get('class_code');
@@ -403,6 +408,64 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
       setIsSavingProfile(false);
     }
   }, [contextParams.location, cropsInput, farmerProfile, isAuthenticated, isSavingProfile]);
+
+  // TASK-36: Nạp trạng thái các phiếu xin Kỹ sư xác nhận phác đồ cho phiên hiện tại
+  useEffect(() => {
+    const convKey = conversationId || activeSessionId;
+    if (!isAuthenticated || !convKey) {
+      setPlanApprovals([]);
+      return;
+    }
+    let cancelled = false;
+    fetchMyPlanApprovals(convKey)
+      .then(items => {
+        if (!cancelled) setPlanApprovals(items);
+      })
+      .catch(() => {
+        // Không làm gián đoạn khung chat nếu endpoint tạm lỗi
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, conversationId, activeSessionId]);
+
+  const handleRequestPlanApproval = useCallback(
+    async (assistantMsg: ChatMessage) => {
+      if (!isAuthenticated) {
+        toast.error('Vui lòng đăng nhập để gửi phác đồ tới Kỹ sư nông nghiệp.');
+        return;
+      }
+      const realConvId =
+        assistantMsg.conversation_id ||
+        conversationId ||
+        (activeSessionId && !/^conv-\d{13}$/.test(activeSessionId) ? activeSessionId : null);
+      const traceId = assistantMsg.trace_id?.trim();
+
+      if (!realConvId || !traceId) {
+        toast.error('Phiên trò chuyện chưa được đồng bộ mã xác thực. Vui lòng thử lại sau vài giây.');
+        return;
+      }
+
+      try {
+        const created = await submitPlanApproval({
+          conversation_id: realConvId,
+          trace_id: traceId,
+        });
+        setPlanApprovals(prev => [created, ...prev.filter(a => a.id !== created.id)]);
+        toast.success('Đã gửi phác đồ dự kiến tới Kỹ sư nông nghiệp để xác nhận.');
+      } catch (err: unknown) {
+        const detail =
+          typeof err === 'object' &&
+          err !== null &&
+          'response' in err &&
+          typeof (err as { response?: { data?: { detail?: string } } }).response?.data?.detail === 'string'
+            ? (err as { response?: { data?: { detail?: string } } }).response?.data?.detail
+            : null;
+        toast.error(detail || 'Không gửi được yêu cầu xác nhận phác đồ lúc này. Vui lòng thử lại.');
+      }
+    },
+    [activeSessionId, conversationId, isAuthenticated]
+  );
 
   // Hành động: Xóa toàn bộ lịch sử trò chuyện (tài khoản đã đăng nhập: xóa cả trên máy chủ)
   const handleClearAllSessions = useCallback(async () => {
@@ -1164,13 +1227,30 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
                 </div>
               </div>
             ) : (
-              messages.map(msg => (
-                <ChatMessageItem
-                  key={msg.id}
-                  message={msg}
-                  diseaseCode={contextParams.current_disease_code || classCodeParam}
-                />
-              ))
+              messages.map(msg => {
+                const realConvId =
+                  msg.conversation_id ||
+                  conversationId ||
+                  (activeSessionId && !/^conv-\d{13}$/.test(activeSessionId) ? activeSessionId : null);
+                const matchedApproval =
+                  msg.role === 'assistant'
+                    ? planApprovals.find(
+                        a =>
+                          (msg.trace_id && a.trace_id === msg.trace_id) ||
+                          (a.draft_answer && msg.content && a.draft_answer.trim() === msg.content.trim())
+                      ) || null
+                    : null;
+                return (
+                  <ChatMessageItem
+                    key={msg.id}
+                    message={msg}
+                    diseaseCode={contextParams.current_disease_code || classCodeParam}
+                    approval={matchedApproval}
+                    canRequestApproval={isAuthenticated && Boolean(realConvId) && Boolean(msg.trace_id)}
+                    onRequestApproval={handleRequestPlanApproval}
+                  />
+                );
+              })
             )}
           </div>
         </div>

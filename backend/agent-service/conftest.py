@@ -18,9 +18,21 @@ import pytest
 def _reset_rag_singletons() -> None:
     # Import muộn: không nạp app trước khi file test kịp cấu hình môi trường.
     from app.rag import pipeline
+    from app.agent.response_cache import response_cache
 
     with pipeline._rag_pipeline_lock:
         pipeline._rag_pipeline_instance = None
+    response_cache.invalidate(reason="pytest_module_reset")
+
+
+@pytest.fixture(autouse=True)
+def _reset_response_cache_per_test():
+    """Đảm bảo các unit test độc lập không bị ảnh hưởng chéo bởi PHI-Safe Response Cache."""
+    from app.agent.response_cache import response_cache
+
+    response_cache.invalidate(reason="pytest_test_setup")
+    yield
+    response_cache.invalidate(reason="pytest_test_teardown")
 
 
 def apply_module_test_env(module, mp: pytest.MonkeyPatch) -> None:

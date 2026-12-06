@@ -133,15 +133,26 @@ def _refresh_if_stale() -> None:
     # Thử lại tối đa mỗi CACHE_SECONDS, kể cả khi lần trước lỗi (không gọi Core ở mọi câu trả lời)
     if _last_attempt and now - _last_attempt < CACHE_SECONDS:
         return
+    changed = False
     with _lock:
         if _last_attempt and now - _last_attempt < CACHE_SECONDS:
             return
         _last_attempt = now
         result = _fetch()
         if result is not None:
-            _terms, _legal = result
+            new_terms, new_legal = result
+            changed = (set(new_terms) != set(_terms)) or (new_legal != _legal)
+            _terms, _legal = new_terms, new_legal
             _loaded_at = now
             _from_core = True
+
+    # NIT-305: Xóa bộ nhớ đệm câu trả lời ngay khi danh mục chất cấm thay đổi để tránh phục vụ câu trả lời cũ
+    if changed:
+        try:
+            from app.agent.response_cache import response_cache
+            response_cache.invalidate(reason="banned_registry_changed")
+        except Exception as exc:
+            logger.warning(f"Không thể xóa response_cache sau khi cập nhật chất cấm: {type(exc).__name__}")
 
 
 def get_banned_entries() -> List[Tuple[str, str]]:

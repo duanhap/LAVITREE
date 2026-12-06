@@ -221,6 +221,7 @@ export function useAgentChat(options: UseAgentChatOptions = {}) {
         let finalOfflineFallback = false;
         let finalDraftOrder = null;
         let finalLatency = undefined;
+        let finalTraceId: string | undefined = undefined;
         let receivedFinal = false;
 
         let streamDone = false;
@@ -325,6 +326,9 @@ export function useAgentChat(options: UseAgentChatOptions = {}) {
                   finalOfflineFallback = Boolean(data.is_offline_fallback);
                   finalDraftOrder = data.draft_order || null;
                   finalLatency = data.total_latency_ms;
+                  if (data.trace_id) {
+                    finalTraceId = String(data.trace_id);
+                  }
                   break;
 
                 default:
@@ -347,6 +351,7 @@ export function useAgentChat(options: UseAgentChatOptions = {}) {
                     is_offline_fallback: finalOfflineFallback,
                     draft_order: finalDraftOrder,
                     total_latency_ms: finalLatency,
+                    trace_id: finalTraceId,
                     isStreaming: eventName !== 'final_answer',
                     receivedFinal: receivedFinal,
                   };
