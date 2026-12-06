@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,14 +22,10 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import {
-  TraceStatusBadge,
-  TraceWaterfallModal,
-} from '@/features/admin/observability/TraceWaterfallModal';
+import { TraceStatusBadge } from '@/features/admin/observability/TraceDetailView';
 import type {
   ObservabilitySummary,
   PromptsResponse,
-  TraceDetail,
   TraceFilterMode,
   TraceListResponse,
 } from '@/features/admin/observability/types';
@@ -68,10 +65,6 @@ export const AdminObservabilityPage: React.FC = () => {
   const [promptsData, setPromptsData] = useState<PromptsResponse | null>(null);
   const [loadingSummary, setLoadingSummary] = useState<boolean>(true);
   const [loadingTraces, setLoadingTraces] = useState<boolean>(true);
-
-  const [selectedTraceId, setSelectedTraceId] = useState<string | null>(null);
-  const [selectedTrace, setSelectedTrace] = useState<TraceDetail | null>(null);
-  const [loadingDetail, setLoadingDetail] = useState<boolean>(false);
 
   const fetchSummaryAndPrompts = useCallback(async () => {
     setLoadingSummary(true);
@@ -118,20 +111,6 @@ export const AdminObservabilityPage: React.FC = () => {
   useEffect(() => {
     fetchTraces();
   }, [fetchTraces]);
-
-  const handleOpenTrace = async (traceId: string) => {
-    setSelectedTraceId(traceId);
-    setSelectedTrace(null);
-    setLoadingDetail(true);
-    try {
-      const res = await apiClient.get<TraceDetail>(`/agent/trace/${encodeURIComponent(traceId)}`);
-      setSelectedTrace(res.data);
-    } catch (err: unknown) {
-      toast.error('Không thể tải chi tiết trace: ' + getErrorMessage(err));
-    } finally {
-      setLoadingDetail(false);
-    }
-  };
 
   const handleRefreshAll = () => {
     fetchSummaryAndPrompts();
@@ -413,11 +392,19 @@ export const AdminObservabilityPage: React.FC = () => {
                           })}
                         </td>
                         <td className="py-3 px-4 max-w-md space-y-0.5">
-                          <div className="font-medium text-foreground line-clamp-2">
+                          <Link
+                            to={`/admin/traces/${encodeURIComponent(item.trace_id)}`}
+                            className="font-medium text-foreground hover:text-primary transition-colors line-clamp-2 block"
+                          >
                             {item.query_preview || '—'}
-                          </div>
+                          </Link>
                           <div className="flex items-center gap-2 text-[10px] text-muted-foreground font-mono flex-wrap">
-                            <span>{item.trace_id}</span>
+                            <Link
+                              to={`/admin/traces/${encodeURIComponent(item.trace_id)}`}
+                              className="hover:text-primary hover:underline"
+                            >
+                              {item.trace_id}
+                            </Link>
                             <span>•</span>
                             <span>{item.prompt_version}</span>
                             {item.disease_code && (
@@ -462,11 +449,13 @@ export const AdminObservabilityPage: React.FC = () => {
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => handleOpenTrace(item.trace_id)}
+                            asChild
                             className="h-8 text-xs gap-1 border-primary/30 text-primary hover:bg-primary/10"
                           >
-                            <Eye className="w-3.5 h-3.5" />
-                            <span>Waterfall</span>
+                            <Link to={`/admin/traces/${encodeURIComponent(item.trace_id)}`}>
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>Chi tiết</span>
+                            </Link>
                           </Button>
                         </td>
                       </tr>
@@ -580,17 +569,6 @@ export const AdminObservabilityPage: React.FC = () => {
           </div>
         </div>
       )}
-
-      {/* Modal Waterfall Chart */}
-      <TraceWaterfallModal
-        open={!!selectedTraceId}
-        loading={loadingDetail}
-        trace={selectedTrace}
-        onClose={() => {
-          setSelectedTraceId(null);
-          setSelectedTrace(null);
-        }}
-      />
     </div>
   );
 };

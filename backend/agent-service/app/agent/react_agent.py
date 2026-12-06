@@ -157,19 +157,42 @@ def _advance(generator: Generator[AgentEvent, None, AgentResponse]) -> Tuple[boo
         return True, stop.value
 
 
-def _extract_usage_tokens(response: Any) -> Tuple[Optional[int], Optional[int], Optional[int]]:
+def _extract_usage_details(response: Any) -> Dict[str, Optional[int]]:
     usage = getattr(response, "usage_metadata", None)
     if usage is None:
-        return None, None, None
+        return {
+            "input_tokens": None,
+            "output_tokens": None,
+            "thoughts_tokens": None,
+            "cached_tokens": None,
+            "total_tokens": None,
+        }
     prompt_t = getattr(usage, "prompt_token_count", None)
     cand_t = getattr(usage, "candidates_token_count", None)
+    thoughts_t = getattr(usage, "thoughts_token_count", None)
+    cached_t = getattr(usage, "cached_content_token_count", None)
     total_t = getattr(usage, "total_token_count", None)
     in_tok = prompt_t if isinstance(prompt_t, int) else None
     out_tok = cand_t if isinstance(cand_t, int) else None
+    th_tok = thoughts_t if isinstance(thoughts_t, int) else None
+    ca_tok = cached_t if isinstance(cached_t, int) else None
     tot_tok = total_t if isinstance(total_t, int) else (
-        (in_tok + out_tok) if (in_tok is not None and out_tok is not None) else None
+        (in_tok + out_tok + (th_tok or 0))
+        if (in_tok is not None and out_tok is not None)
+        else None
     )
-    return in_tok, out_tok, tot_tok
+    return {
+        "input_tokens": in_tok,
+        "output_tokens": out_tok,
+        "thoughts_tokens": th_tok,
+        "cached_tokens": ca_tok,
+        "total_tokens": tot_tok,
+    }
+
+
+def _extract_usage_tokens(response: Any) -> Tuple[Optional[int], Optional[int], Optional[int]]:
+    details = _extract_usage_details(response)
+    return details["input_tokens"], details["output_tokens"], details["total_tokens"]
 
 
 class ReActAgent:
@@ -518,7 +541,10 @@ class ReActAgent:
         total_tool_calls_count = 0
         input_tokens: Optional[int] = None
         output_tokens: Optional[int] = None
+        thoughts_tokens: Optional[int] = None
+        cached_tokens: Optional[int] = None
         total_tokens: Optional[int] = None
+        llm_turns: List[Dict[str, Any]] = []
 
         # 2. CHUẨN BỊ NGỮ CẢNH HỘI THOẠI & PROMPT
         session_ctx = context.get("session_ctx") or stm_memory.get_session_context(conv_id, owner_id=context.get("owner_id"))
@@ -668,13 +694,34 @@ class ReActAgent:
                 ))
 
             call_duration = (time.perf_counter() - call_start) * 1000.0
-            in_t, out_t, tot_t = _extract_usage_tokens(response)
+            usage = _extract_usage_details(response)
+            in_t = usage["input_tokens"]
+            out_t = usage["output_tokens"]
+            th_t = usage["thoughts_tokens"]
+            ca_t = usage["cached_tokens"]
+            tot_t = usage["total_tokens"]
             if in_t is not None:
                 input_tokens = (input_tokens or 0) + in_t
             if out_t is not None:
                 output_tokens = (output_tokens or 0) + out_t
+            if th_t is not None:
+                thoughts_tokens = (thoughts_tokens or 0) + th_t
+            if ca_t is not None:
+                cached_tokens = (cached_tokens or 0) + ca_t
             if tot_t is not None:
                 total_tokens = (total_tokens or 0) + tot_t
+
+            turn_record: Dict[str, Any] = {
+                "turn": current_iteration,
+                "kind": "empty",
+                "duration_ms": round(call_duration, 2),
+                "input_tokens": in_t,
+                "output_tokens": out_t,
+                "thoughts_tokens": th_t,
+                "cached_tokens": ca_t,
+                "total_tokens": tot_t,
+                "tools": [],
+            }
 
             candidates = getattr(response, "candidates", None) or []
             if not candidates or not candidates[0].content or not getattr(candidates[0].content, "parts", None):
@@ -699,6 +746,10 @@ class ReActAgent:
 
             # Trường hợp 1: Gemini yêu cầu gọi công cụ (Action)
             if function_calls:
+                turn_record["kind"] = "tool_call"
+                turn_record["tools"] = [fc.name for fc in function_calls]
+                llm_turns.append(turn_record)
+
                 # BẢO TOÀN THOUGHT SIGNATURE: Thêm nguyên vẹn candidate_content vào contents
                 contents.append(candidate_content)
 
@@ -731,13 +782,16 @@ class ReActAgent:
                     total_tool_calls_count += 1
                     tools_called_in_turn.append(fn_name)
 
-                    steps.append(AgentStep(
+                    # Ghi bước action trước để giữ đúng thứ tự và phát SSE ngay; duration_ms sẽ cập nhật
+                    # bằng thời gian chạy tool thật (tool_duration), KHÔNG dùng nhầm call_duration của LLM.
+                    action_step = AgentStep(
                         step_order=len(steps) + 1,
                         type="action",
                         tool_name=fn_name,
                         tool_input=fn_args,
-                        duration_ms=call_duration
-                    ))
+                        duration_ms=0.0
+                    )
+                    steps.append(action_step)
                     yield ("action", {"step": current_iteration, "tool": fn_name, "params": fn_args})
 
                     # Thực thi tool qua MCP Server
@@ -765,6 +819,7 @@ class ReActAgent:
                         finally:
                             reset_authenticated_user_id(user_ctx_token)
                     tool_duration = (time.perf_counter() - tool_start) * 1000.0
+                    action_step.duration_ms = round(tool_duration, 2)
 
                     # KIỂM SOÁT SỰ CỐ CORE API / MCP UPSTREAM
                     if tool_resp.is_error:
@@ -783,6 +838,7 @@ class ReActAgent:
 
                     # CHỐT CHẶN TIỀN LỌC (HARD PRE-FILTER GUARDRAIL)
                     if fn_name == "query_pesticide_store" and not tool_resp.is_error and isinstance(tool_data, dict):
+                        guardrail_start = time.perf_counter()
                         if tool_data.get("is_fallback"):
                             is_fallback_catalog = True
                         raw_items = tool_data.get("items", [])
@@ -798,6 +854,7 @@ class ReActAgent:
                         store_checked = True
                         allowed_medicines.extend(filtered_items)
                         blocked_medicines.extend(blocked_items)
+                        guardrail_duration = (time.perf_counter() - guardrail_start) * 1000.0
 
                         steps.append(AgentStep(
                             step_order=len(steps) + 1,
@@ -805,7 +862,7 @@ class ReActAgent:
                             guardrail_name="verify_phi_safety",
                             status="BLOCKED_CHEMICAL_PESTICIDE" if blocked_items else "PERMITTED",
                             reason="; ".join(blocked_reasons) if blocked_reasons else "Tất cả thuốc trả về đều đáp ứng an toàn PHI.",
-                            duration_ms=round(tool_duration, 2)
+                            duration_ms=round(guardrail_duration, 2)
                         ))
 
                     elif fn_name == "check_weather_risk" and not tool_resp.is_error and isinstance(tool_data, dict):
@@ -841,13 +898,13 @@ class ReActAgent:
                                     seen_image_urls.add(u)
                                     collected_reference_images.append(img)
 
-                    # Ghi nhận bước Observation; client chỉ nhận bản đã bỏ full_text và cắt bớt
+                    # Ghi nhận bước Observation; thời gian chạy tool đã tính ở action_step (tránh đếm đúp trên Waterfall).
                     steps.append(AgentStep(
                         step_order=len(steps) + 1,
                         type="observation",
                         tool_name=fn_name,
                         tool_output=tool_data,
-                        duration_ms=round(tool_duration, 2)
+                        duration_ms=0.0
                     ))
                     yield ("observation", {"step": current_iteration, "result": clean_payload_for_client(tool_data)})
 
@@ -867,11 +924,20 @@ class ReActAgent:
 
             # Trường hợp 2: Gemini trả về văn bản kết luận cuối cùng (Final Answer)
             elif text_parts:
+                turn_record["kind"] = "final_answer"
+                llm_turns.append(turn_record)
                 # Các part là những đoạn liên tiếp của một văn bản, có thể bị cắt ngay giữa từ
                 final_answer_text = "".join(text_parts).strip()
+                steps.append(AgentStep(
+                    step_order=len(steps) + 1,
+                    type="final_answer",
+                    thought=f"Tổng hợp câu trả lời cuối cùng từ mô hình Gemini (vòng {current_iteration}).",
+                    duration_ms=call_duration
+                ))
                 break
 
             else:
+                llm_turns.append(turn_record)
                 logger.warning("[ReActAgent] Gemini returned parts without text or function call. Stopping loop.")
                 break
 
@@ -1009,6 +1075,9 @@ class ReActAgent:
             total_tokens=total_tokens,
             input_tokens=input_tokens,
             output_tokens=output_tokens,
+            thoughts_tokens=thoughts_tokens,
+            cached_tokens=cached_tokens,
+            llm_turns=llm_turns,
             # Token 'delta' chỉ được phát SAU khi câu trả lời qua hết chốt chặn (run_stream),
             # nên token đầu tiên tới người dùng ngay sau thời điểm này: TTFT ≈ tổng thời gian suy luận.
             # Khi chuyển sang stream thẳng từ Gemini thì phải đo lại tại delta đầu tiên.
@@ -1027,6 +1096,9 @@ class ReActAgent:
         total_tokens: Optional[int],
         input_tokens: Optional[int] = None,
         output_tokens: Optional[int] = None,
+        thoughts_tokens: Optional[int] = None,
+        cached_tokens: Optional[int] = None,
+        llm_turns: Optional[List[Dict[str, Any]]] = None,
         ttft_ms: Optional[float] = None,
         disease_code: Optional[str] = None,
         rag_diagnostics: Optional[List[Dict[str, Any]]] = None,
@@ -1055,6 +1127,9 @@ class ReActAgent:
                 ttft_ms=ttft_ms,
                 input_tokens=input_tokens,
                 output_tokens=output_tokens,
+                thoughts_tokens=thoughts_tokens,
+                cached_tokens=cached_tokens,
+                llm_turns=llm_turns,
                 disease_code=disease_code or context.get("disease_code"),
                 rag_diagnostics=rag_diagnostics,
                 guardrail_triggered=response.guardrail_triggered,

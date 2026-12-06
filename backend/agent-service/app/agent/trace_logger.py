@@ -87,6 +87,9 @@ class TraceLogger:
         ttft_ms: Optional[float] = None,
         input_tokens: Optional[int] = None,
         output_tokens: Optional[int] = None,
+        thoughts_tokens: Optional[int] = None,
+        cached_tokens: Optional[int] = None,
+        llm_turns: Optional[List[Dict[str, Any]]] = None,
         disease_code: Optional[str] = None,
         rag_diagnostics: Optional[List[Dict[str, Any]]] = None,
         guardrail_triggered: Optional[str] = None,
@@ -100,6 +103,7 @@ class TraceLogger:
 
         waterfall_steps: List[Dict[str, Any]] = []
         ssot_steps: List[Dict[str, Any]] = []
+        thought_counter = 0
         for idx, s in enumerate(steps, start=1):
             s_type = s.get("type", "step")
             s_duration = round(float(s.get("duration_ms", 0.0)), 2)
@@ -129,16 +133,24 @@ class TraceLogger:
 
             ssot_steps.append(ssot_entry)
 
+            # Observation ghi nhận kết quả trả về của tool (duration đã đo ở pha Tool_<name>),
+            # nên bỏ khỏi waterfall_steps khi duration_ms <= 0 để tránh thanh 0ms thừa hoặc đếm đúp.
+            if s_type == "observation" and s_duration <= 0.0:
+                continue
+
             phase_name = s.get("phase")
             if not phase_name:
                 if s_type == "thought":
-                    phase_name = f"Thought_{idx}"
+                    thought_counter += 1
+                    phase_name = f"Thought_{thought_counter}"
                 elif s_type == "action":
                     phase_name = f"Tool_{s.get('tool_name', 'unknown')}"
                 elif s_type == "observation":
                     phase_name = f"Observe_{s.get('tool_name', 'tool')}"
                 elif s_type == "guardrail_check":
                     phase_name = f"Guardrail_{s.get('guardrail_name', 'check')}"
+                elif s_type == "final_answer":
+                    phase_name = "Final_Answer"
                 else:
                     phase_name = f"Phase_{idx}_{s_type}"
 
@@ -175,7 +187,10 @@ class TraceLogger:
             "total_duration_ms": round(float(total_duration_ms), 2),
             "input_tokens": input_tokens,
             "output_tokens": output_tokens,
+            "thoughts_tokens": thoughts_tokens,
+            "cached_tokens": cached_tokens,
             "total_tokens": total_tokens,
+            "llm_turns": list(llm_turns) if llm_turns else [],
             "tools_called": tools_called,
             "guardrail_triggered": guardrail_triggered,
             "is_offline_fallback": bool(is_offline_fallback),

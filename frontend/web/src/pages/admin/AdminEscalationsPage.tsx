@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -529,7 +530,17 @@ export const AdminEscalationsPage: React.FC = () => {
               {selectedPlan?.harvest_days_left === null || selectedPlan?.harvest_days_left === undefined
                 ? 'Chưa rõ'
                 : `${selectedPlan.harvest_days_left} ngày`}
-              {selectedPlan?.trace_id ? ` · Trace: ${selectedPlan.trace_id}` : ''}
+              {selectedPlan?.trace_id && (
+                <>
+                  {' · Trace: '}
+                  <Link
+                    to={`/admin/traces/${encodeURIComponent(selectedPlan.trace_id)}`}
+                    className="font-mono text-primary hover:underline"
+                  >
+                    {selectedPlan.trace_id}
+                  </Link>
+                </>
+              )}
             </DialogDescription>
           </DialogHeader>
 

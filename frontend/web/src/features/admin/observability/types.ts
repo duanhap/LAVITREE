@@ -58,7 +58,10 @@ export interface TraceSummaryItem {
   total_duration_ms: number;
   input_tokens?: number | null;
   output_tokens?: number | null;
+  thoughts_tokens?: number | null;
+  cached_tokens?: number | null;
   total_tokens?: number | null;
+  llm_turns?: LlmTurnStat[];
   tools_called: string[];
   guardrail_triggered?: string | null;
   is_offline_fallback: boolean;
@@ -75,7 +78,7 @@ export interface TraceListResponse {
 
 export interface TraceStep {
   step_order: number;
-  type: 'thought' | 'action' | 'observation' | 'guardrail_check' | string;
+  type: 'thought' | 'action' | 'observation' | 'guardrail_check' | 'final_answer' | string;
   duration_ms: number;
   content?: string;
   tool_name?: string;
@@ -84,6 +87,18 @@ export interface TraceStep {
   guardrail_name?: string;
   status?: string;
   reason?: string;
+}
+
+export interface LlmTurnStat {
+  turn: number;
+  kind: 'tool_call' | 'final_answer' | 'empty' | string;
+  duration_ms: number;
+  input_tokens?: number | null;
+  output_tokens?: number | null;
+  thoughts_tokens?: number | null;
+  cached_tokens?: number | null;
+  total_tokens?: number | null;
+  tools?: string[];
 }
 
 export interface WaterfallStep {
@@ -125,7 +140,10 @@ export interface TraceDetail {
   total_duration_ms: number;
   input_tokens?: number | null;
   output_tokens?: number | null;
+  thoughts_tokens?: number | null;
+  cached_tokens?: number | null;
   total_tokens?: number | null;
+  llm_turns?: LlmTurnStat[];
   tools_called: string[];
   guardrail_triggered?: string | null;
   is_offline_fallback: boolean;

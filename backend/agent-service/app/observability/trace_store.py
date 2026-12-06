@@ -211,6 +211,9 @@ class TraceStore:
                 "waterfall_steps": record.get("waterfall_steps") or [],
                 "rag_diagnostics": record.get("rag_diagnostics") or [],
                 "safety_audit": record.get("safety_audit") or {},
+                "thoughts_tokens": record.get("thoughts_tokens"),
+                "cached_tokens": record.get("cached_tokens"),
+                "llm_turns": record.get("llm_turns") or [],
             }
         )
 
@@ -305,7 +308,10 @@ class TraceStore:
             "total_duration_ms": row["total_duration_ms"],
             "input_tokens": row["input_tokens"],
             "output_tokens": row["output_tokens"],
+            "thoughts_tokens": payload.get("thoughts_tokens"),
+            "cached_tokens": payload.get("cached_tokens"),
             "total_tokens": row["total_tokens"],
+            "llm_turns": payload.get("llm_turns", []),
             "tools_called": tools,
             "guardrail_triggered": row["guardrail_triggered"],
             "is_offline_fallback": bool(row["is_offline_fallback"]),
