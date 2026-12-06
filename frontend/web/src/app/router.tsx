@@ -28,6 +28,7 @@ const AdminInventoryPage = React.lazy(() => import('@/pages/admin/AdminInventory
 const AdminProductDetailPage = React.lazy(() => import('@/pages/admin/AdminProductDetailPage'));
 const AdminOrdersPage = React.lazy(() => import('@/pages/admin/AdminOrdersPage'));
 const AdminObservabilityPage = React.lazy(() => import('@/pages/admin/AdminObservabilityPage'));
+const AdminTraceDetailPage = React.lazy(() => import('@/pages/admin/AdminTraceDetailPage'));
 const AdminOverviewPage = React.lazy(() => import('@/pages/AdminOverviewPage'));
 const StorePage = React.lazy(() => import('@/pages/StorePage'));
 const ProductDetailPage = React.lazy(() => import('@/pages/ProductDetailPage'));
@@ -258,6 +259,14 @@ export const AppRouter: React.FC = () => {
           element={
             <Suspense fallback={<PageSkeleton variant="dashboard" />}>
               <AdminObservabilityPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/admin/traces/:traceId"
+          element={
+            <Suspense fallback={<PageSkeleton variant="detail" />}>
+              <AdminTraceDetailPage />
             </Suspense>
           }
         />

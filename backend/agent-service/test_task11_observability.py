@@ -95,12 +95,22 @@ class MockFunctionCall:
 
 
 class MockGenAIResponse:
-    def __init__(self, parts, prompt_tokens=None, cand_tokens=None, total_tokens=None):
+    def __init__(
+        self,
+        parts,
+        prompt_tokens=None,
+        cand_tokens=None,
+        total_tokens=None,
+        thoughts_tokens=None,
+        cached_tokens=None,
+    ):
         self.candidates = [SimpleNamespace(content=SimpleNamespace(parts=parts))]
         if total_tokens is not None or prompt_tokens is not None:
             self.usage_metadata = SimpleNamespace(
                 prompt_token_count=prompt_tokens,
                 candidates_token_count=cand_tokens,
+                thoughts_token_count=thoughts_tokens,
+                cached_content_token_count=cached_tokens,
                 total_token_count=total_tokens,
             )
 
@@ -409,6 +419,86 @@ class Task11ObservabilityApiTests(unittest.TestCase):
         self.assertEqual(sum_data["kpis"]["total_requests"], 1)
         self.assertEqual(sum_data["kpis"]["total_tokens"], 1140)
         self.assertEqual(sum_data["active_prompt_version"], DEFAULT_PROMPT_VERSION)
+
+        # Waterfall spans: Thought_1 -> Tool_* -> Final_Answer (no duplicated tool duration on Observe_*)
+        wf_phases = [w["phase"] for w in detail["waterfall_steps"]]
+        self.assertEqual(wf_phases, ["Thought_1", "Tool_lookup_disease_knowledge", "Final_Answer"])
+        obs_steps = [s for s in detail["steps"] if s["type"] == "observation"]
+        self.assertEqual(len(obs_steps), 1)
+        self.assertEqual(obs_steps[0]["duration_ms"], 0.0)
+
+        # Per-turn LLM breakdown
+        self.assertEqual(len(detail["llm_turns"]), 2)
+        self.assertEqual(detail["llm_turns"][0]["kind"], "tool_call")
+        self.assertEqual(detail["llm_turns"][0]["input_tokens"], 400)
+        self.assertEqual(detail["llm_turns"][0]["output_tokens"], 50)
+        self.assertEqual(detail["llm_turns"][0]["tools"], ["lookup_disease_knowledge"])
+        self.assertEqual(detail["llm_turns"][1]["kind"], "final_answer")
+        self.assertEqual(detail["llm_turns"][1]["input_tokens"], 600)
+        self.assertEqual(detail["llm_turns"][1]["output_tokens"], 90)
+
+    @patch.object(gemini_client, "is_available", return_value=True)
+    @patch.object(gemini_client, "call_react_turn")
+    @patch("app.agent.react_agent.mcp_server.call_tool")
+    def test_waterfall_action_uses_tool_duration_not_llm_duration(
+        self, mock_tool, mock_react, _mock_avail
+    ):
+        """Tool_* phase phải đo thời gian chạy tool thật, không lặp lại call_duration của Thought_1."""
+        def slow_tool(tool_name, args):
+            time.sleep(0.035)
+            return MCPCallResponse(
+                tool=tool_name,
+                result={"is_rain": False, "rainfall_mm": 0.0, "risk_level": "LOW"},
+            )
+
+        call_idx = {"n": 0}
+
+        def paced_llm(**_kwargs):
+            call_idx["n"] += 1
+            if call_idx["n"] == 1:
+                time.sleep(0.07)
+                return MockGenAIResponse(
+                    [MockPart(text="Kiểm tra thời tiết", function_call=MockFunctionCall("check_weather_risk", {"location": "Hà Nam"}))],
+                    prompt_tokens=1850,
+                    cand_tokens=25,
+                    thoughts_tokens=15,
+                    cached_tokens=800,
+                    total_tokens=1890,
+                )
+            time.sleep(0.05)
+            return MockGenAIResponse(
+                [MockPart(text="Hôm nay Hà Nam khô ráo, bạn có thể phun thuốc nếu tuân thủ PHI.")],
+                prompt_tokens=2160,
+                cand_tokens=251,
+                thoughts_tokens=20,
+                cached_tokens=1200,
+                total_tokens=2431,
+            )
+
+        mock_tool.side_effect = slow_tool
+        mock_react.side_effect = paced_llm
+
+        resp = self.client.post(
+            "/api/v1/agent/chat",
+            json={"message": "Hôm nay ở Hà Nam có mưa không?", "location": "Hà Nam"},
+            headers={"Authorization": f"Bearer {self.farmer_token}"},
+        )
+        self.assertEqual(resp.status_code, 200)
+
+        admin_hdr = {"Authorization": f"Bearer {self.admin_token}"}
+        traces = self.client.get("/api/v1/agent/traces", headers=admin_hdr).json()["items"]
+        detail = self.client.get(f"/api/v1/agent/trace/{traces[0]['trace_id']}", headers=admin_hdr).json()
+
+        wf_by_phase = {w["phase"]: w["duration_ms"] for w in detail["waterfall_steps"]}
+        self.assertEqual(list(wf_by_phase.keys()), ["Thought_1", "Tool_check_weather_risk", "Final_Answer"])
+        # Thought_1 (~70ms) và Tool (~35ms) phải khác nhau rõ ràng, không copy duration
+        self.assertGreaterEqual(wf_by_phase["Thought_1"], 55.0)
+        self.assertGreaterEqual(wf_by_phase["Tool_check_weather_risk"], 25.0)
+        self.assertLess(wf_by_phase["Tool_check_weather_risk"], wf_by_phase["Thought_1"])
+        self.assertGreaterEqual(wf_by_phase["Final_Answer"], 35.0)
+        self.assertEqual(detail["thoughts_tokens"], 35)
+        self.assertEqual(detail["cached_tokens"], 2000)
+        self.assertEqual(detail["total_tokens"], 4321)
 
 
 if __name__ == "__main__":
