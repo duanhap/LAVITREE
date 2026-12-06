@@ -10,6 +10,8 @@ import com.ptit.lavitree.data.local.TokenStorage
 import com.ptit.lavitree.data.repository.AuthRepository
 import com.ptit.lavitree.data.repository.ChatRepository
 import com.ptit.lavitree.data.repository.DiagnosisRepository
+import com.ptit.lavitree.data.repository.HandbookRepository
+import com.ptit.lavitree.data.repository.StoreRepository
 
 /**
  * Container DI thủ công (nhẹ, không cần KAPT/Hilt, biên dịch nhanh và dễ kiểm thử).
@@ -45,6 +47,14 @@ class AppContainer(context: Context) {
 
     val chatRepository: ChatRepository = ChatRepository(
         agentSseClient = agentSseClient,
+        apiService = apiClient.service
+    )
+
+    val handbookRepository: HandbookRepository = HandbookRepository(
+        apiService = apiClient.service
+    )
+
+    val storeRepository: StoreRepository = StoreRepository(
         apiService = apiClient.service
     )
 

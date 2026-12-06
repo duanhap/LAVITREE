@@ -3,6 +3,7 @@ package com.ptit.lavitree.data.repository
 import com.ptit.lavitree.data.api.LavitreeApiService
 import com.ptit.lavitree.data.model.ApiErrorParser
 import com.ptit.lavitree.data.model.AppResult
+import com.ptit.lavitree.data.model.DiagnosisHistoryPage
 import com.ptit.lavitree.data.model.DiagnosisResponse
 import com.ptit.lavitree.data.model.RequestExpertRequest
 import com.ptit.lavitree.data.model.RequestExpertResponse
@@ -70,4 +71,40 @@ class DiagnosisRepository(
             AppResult.Error(ApiErrorParser.parseException(t))
         }
     }
+
+    suspend fun getHistoryPage(page: Int = 1, pageSize: Int = 12): AppResult<DiagnosisHistoryPage> =
+        withContext(Dispatchers.IO) {
+            try {
+                val res = apiService.getDiagnosisHistory(page = page, pageSize = pageSize)
+                val body = res.body()
+                if (res.isSuccessful && body != null) {
+                    AppResult.Success(body)
+                } else {
+                    AppResult.Error(
+                        message = ApiErrorParser.parseHttpError(res.code(), res.errorBody()?.string()),
+                        httpCode = res.code()
+                    )
+                }
+            } catch (t: Throwable) {
+                AppResult.Error(ApiErrorParser.parseException(t))
+            }
+        }
+
+    suspend fun getHistoryDetail(diagnosisId: String): AppResult<DiagnosisResponse> =
+        withContext(Dispatchers.IO) {
+            try {
+                val res = apiService.getDiagnosisHistoryDetail(diagnosisId)
+                val body = res.body()
+                if (res.isSuccessful && body != null) {
+                    AppResult.Success(body)
+                } else {
+                    AppResult.Error(
+                        message = ApiErrorParser.parseHttpError(res.code(), res.errorBody()?.string()),
+                        httpCode = res.code()
+                    )
+                }
+            } catch (t: Throwable) {
+                AppResult.Error(ApiErrorParser.parseException(t))
+            }
+        }
 }

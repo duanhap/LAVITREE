@@ -3,7 +3,7 @@ package com.ptit.lavitree.ui.navigation
 import android.net.Uri
 
 /**
- * Khai báo tập trung các tuyến điều hướng của ứng dụng Android (đồng bộ 5 tab Web AppShell).
+ * Khai báo tập trung toàn bộ tuyến điều hướng của ứng dụng Android (đồng bộ 5 tab Web AppShell).
  */
 object Routes {
     // 5 Tab gốc cố định (screens.md Mục 3)
@@ -13,10 +13,14 @@ object Routes {
     const val STORE = "store"
     const val ACCOUNT = "account"
 
-    // Các màn con trong luồng
+    // Các màn con chi tiết
     const val SCAN = "scan"
     const val RESULT = "result"
     const val HISTORY = "history"
+    const val HISTORY_DETAIL = "history/{id}"
+    const val HANDBOOK_DETAIL = "handbook/{classCode}"
+    const val PRODUCT_DETAIL = "store/{productId}"
+    const val ORDERS = "orders"
     const val LOGIN = "login"
     const val REGISTER = "register"
 
@@ -30,15 +34,20 @@ object Routes {
         return "chat?diseaseCode=$code&diseaseName=$name"
     }
 
-    fun login(nextRoute: String? = null): String {
-        val encoded = Uri.encode(nextRoute.orEmpty())
-        return "login?next=$encoded"
-    }
+    fun handbookDetail(classCode: String): String =
+        "handbook/${Uri.encode(classCode)}"
 
-    fun register(nextRoute: String? = null): String {
-        val encoded = Uri.encode(nextRoute.orEmpty())
-        return "register?next=$encoded"
-    }
+    fun historyDetail(diagnosisId: String): String =
+        "history/${Uri.encode(diagnosisId)}"
+
+    fun productDetail(productId: Int): String =
+        "store/$productId"
+
+    fun login(nextRoute: String? = null): String =
+        "login?next=${Uri.encode(nextRoute.orEmpty())}"
+
+    fun register(nextRoute: String? = null): String =
+        "register?next=${Uri.encode(nextRoute.orEmpty())}"
 
     val topLevelTabRoutes: Set<String> = setOf(
         HOME,

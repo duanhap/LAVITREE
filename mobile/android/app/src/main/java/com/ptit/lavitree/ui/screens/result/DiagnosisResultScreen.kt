@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -91,6 +92,8 @@ fun DiagnosisResultScreen(
     onBack: () -> Unit,
     onRetakePhoto: () -> Unit,
     onAskLavi: (classCode: String, diseaseName: String) -> Unit,
+    onOpenHandbook: (classCode: String) -> Unit,
+    onOpenProduct: (productId: Int) -> Unit,
     onNavigateToLogin: () -> Unit
 ) {
     val state by diagnoseViewModel.uiState.collectAsState()
@@ -457,6 +460,7 @@ fun DiagnosisResultScreen(
                     if (showProducts) {
                         products.forEach { prod ->
                             Card(
+                                onClick = { if (prod.id > 0) onOpenProduct(prod.id) },
                                 shape = RoundedCornerShape(12.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                                 modifier = Modifier.fillMaxWidth()
@@ -601,6 +605,20 @@ fun DiagnosisResultScreen(
                     Icon(Icons.Default.Forum, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Hỏi Lavi về bệnh này", fontWeight = FontWeight.SemiBold)
+                }
+
+                if (classCode.isNotBlank()) {
+                    OutlinedButton(
+                        onClick = { onOpenHandbook(classCode) },
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Icon(Icons.Default.Book, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Xem trong Sổ tay bệnh học")
+                    }
                 }
 
                 if (status == DiagnosisStatus.UNCERTAIN || response.diagnosisId != null) {

@@ -2,7 +2,7 @@
 
 * **Sprint**: Sprint 3
 * **Phân hệ**: `mobile/android`
-* **Trạng thái**: `[/] IN PROGRESS` *(PR 1 đã mở tại PR #85; PR 2 Pha 3 đã xong mã nguồn + build + unit test 23/23 PASS, dừng chờ review; PR 3 Pha 4–5 chưa làm)*
+* **Trạng thái**: `[/] IN PROGRESS` *(PR 1 #85 đã merge; PR 2 #86 đã mở; PR 3 Pha 4–5 đã xong mã nguồn + build Debug/Release + 26/26 unit test PASS, dừng chờ review; còn nghiệm thu E2E trên Emulator/máy thật với DB test cục bộ)*
 * **Người phụ trách**: Thành viên A / AI Agent
 * **Độ ưu tiên**: `P0 - Bắt buộc cốt lõi`
 * **Nhánh Git**: `feat/task-10-android-native-app`, tách thẳng từ `origin/main` (PR #83 và #84 đã merge):
@@ -188,15 +188,15 @@ mobile/android/app/src/main/java/com/ptit/lavitree/
   - Xây dựng `ChatViewModel.kt` & `ChatRepository.kt`: bước suy luận (`ReasoningSteps` thu gọn), banner chữ `[DRAFT_RECOMMENDATION]` (không có nút tạo đơn vì `draft_order` luôn `null`), cảnh báo đỏ PHI đặt **trên** câu trả lời, nhãn ngoại tuyến `[Đang dùng hướng dẫn lưu sẵn]`, trích dẫn nguồn gọn có mở liên kết, thẻ sản phẩm gợi ý (`suggested_products` bấm mở chi tiết sản phẩm), ảnh triệu chứng minh họa (`reference_images` có phóng to & ghi nguồn).
   - Hỗ trợ đính kèm ảnh lá trong Chat (đi qua `ImagePreparation` → `POST /api/v1/diagnose` → gắn `image_context`; chặn gọi Agent nếu OOD/lỗi).
   - Khi đã đăng nhập: đồng bộ danh sách phiên chat (`ChatSessionsSheet` qua `/api/v1/chat/sessions`), mở lại tin nhắn cũ, xóa phiên, và chỉnh sửa Ngữ cảnh vườn / Hồ sơ vườn (`FarmProfileSheet` qua `/api/v1/chat/profile`).
-- [ ] **Pha 4 — Sổ tay Bệnh học & Lịch sử Khám lá Cá nhân**:
+- [x] **Pha 4 — Sổ tay Bệnh học & Lịch sử Khám lá Cá nhân** *(xong trong PR 3)*:
   - Xây dựng `HandbookListScreen.kt` (lọc theo 14 loài cây + tìm kiếm từ khóa cho 40 mục Sổ tay: 38 lớp AI nhận diện + 2 lớp `HANDBOOK_ONLY`, gồm cả lớp cây khỏe; không lộ `class_code`).
   - Xây dựng `HandbookDetailScreen.kt`: ưu tiên tải `GET /api/v1/handbook/articles/{classCode}` (hiển thị bài biên tập Markdown + mục Hỏi đáp FAQ + tên tác giả/ngày cập nhật), tự động fallback sang dữ liệu ghép đoạn trích (`GET /api/v1/diseases/by-class/{classCode}` + `GET /api/v1/knowledge/sources` + `GET /api/v1/knowledge/images`) khi `is_fallback = true`; kèm danh sách sản phẩm liên quan và nút *"Hỏi Lavi về bệnh này"*.
   - Xây dựng `HistoryListScreen.kt` (phân trang `GET /api/v1/diagnose/history`, yêu cầu đăng nhập) và `HistoryDetailScreen.kt` (`GET /api/v1/diagnose/history/{id}`, hiển thị kết luận bác sĩ `expert_notes` nếu có, nút gửi chuyên gia và nút hỏi Lavi).
-- [ ] **Pha 5 — Cửa hàng Vật tư Nông nghiệp, Giỏ hàng/Đặt COD & Trang Tài khoản**:
+- [x] **Pha 5 — Cửa hàng Vật tư Nông nghiệp, Giỏ hàng/Đặt COD & Trang Tài khoản** *(xong trong PR 3)*:
   - Xây dựng `StoreListScreen.kt`: tải `GET /api/v1/medicines/search`, bộ lọc loại vật tư (`Sinh học`, `Hóa học`, `Vật tư canh tác`), PHI ≤ 3 ngày, kháng mưa, lọc theo bệnh (hiển thị `resolved_usage` khi lọc theo bệnh + luôn hiển thị đơn vị tính `unit`).
   - Xây dựng `ProductDetailScreen.kt`: tải `GET /api/v1/medicines/{id}` và `GET /api/v1/medicines/{id}/evidence`, hiển thị liều bao bì và liều phân giải theo cây/bệnh, cảnh báo PHI, căn cứ bài báo khuyến nông, nút thêm vào giỏ hàng (ẩn/khóa với hàng `NOT_SOLD` hoặc hết tồn kho).
   - Xây dựng `CartCheckoutSheet.kt` (giỏ hàng + form đặt COD qua `POST /api/v1/orders`) và `OrdersScreen.kt` (`GET /api/v1/orders`, chi tiết đơn, tự hủy đơn `PENDING` qua `POST /api/v1/orders/{id}/cancel`).
-  - Xây dựng `AccountScreen.kt` đồng bộ với `AccountPage.tsx` (Khách vs Đã đăng nhập, lấy hồ sơ từ `/api/v1/auth/me`, lối tắt Lịch sử, Đơn hàng, Hồ sơ vườn, Đăng xuất).
+  - Xây dựng `AccountScreen.kt` đồng bộ với `AccountPage.tsx` (Khách vs Đã đăng nhập, lấy hồ sơ từ `/api/v1/auth/me`, lối tắt Lịch sử, Đơn hàng, Trợ lý, Cửa hàng, Đăng xuất).
 - [ ] **Pha 6 — Kiểm thử & Nghiệm thu (Verify)** *(chạy ở cuối MỖI PR cho phần của PR đó, không dồn hết về cuối)*:
   - **An toàn dữ liệu**: Core tự chạy migration khi khởi động và đặt COD tạo đơn thật → E2E chỉ dùng DB test cục bộ, đặt rõ `SUPABASE_CONNECTION_STRING` trỏ DB test trước khi chạy Core. Cấm chạy E2E trên Supabase / `lavitree.io.vn`.
   - Viết và chạy bộ unit test (`./gradlew testDebugUnitTest`): kiểm tra `DiagnosisStatus`, `cleanDatasetCodes`, SSE parser, format/validation, DTO deserialization.
@@ -209,10 +209,10 @@ mobile/android/app/src/main/java/com/ptit/lavitree/
 ## 4. TIÊU CHÍ NGHIỆM THU & BẰNG CHỨNG (ACCEPTANCE CRITERIA & RECEIPTS)
 > ⚠️ **BẮT BUỘC ĐẠT ĐƯỢC ĐỂ CHUYỂN TRẠNG THÁI SANG DONE:**
 
-- [x] `./gradlew testDebugUnitTest` pass 100% *(PR 1: 20/20 test PASS)*.
-- [x] `./gradlew assembleDebug` biên dịch thành công, 0 lỗi *(kèm `./gradlew assembleRelease` + `lintVitalRelease` đạt)*.
+- [x] `./gradlew testDebugUnitTest` pass 100% *(Toàn bộ PR 1–3: 26/26 test PASS)*.
+- [x] `./gradlew assembleDebug` biên dịch thành công, 0 lỗi *(kèm `./gradlew assembleRelease` + `lintVitalRelease` đạt ở PR 3)*.
 - [x] Kiểm tra tĩnh: 0 mã màu `Color(0x...)` ngoài `ui/theme/Color.kt`; 0 secret/IP cá nhân hardcode; 0 chuỗi mã bệnh `___` hiển thị thô ra UI; 0 `printStackTrace()`.
-- [x] Đủ 5 tab điều hướng hoạt động trơn tru, không có callback rỗng hay crash điều hướng *(PR 1 đã nối đủ route; tab Sổ tay/Cửa hàng/Lịch sử và Chat SSE sẽ nối dữ liệu thật ở PR 2–3)*.
+- [x] Đủ 5 tab điều hướng hoạt động trơn tru, không có callback rỗng hay crash điều hướng *(toàn bộ 5 tab & màn chi tiết đã nối dữ liệu API thật, không còn màn placeholder)*.
 - [ ] Nghiệm thu chạy thực tế trên Emulator với API chạy thật + DB test (Đăng nhập, Khám lá + OOD + EXIF, Chat SSE + Dừng + Phiên chat/Hồ sơ vườn, Sổ tay biên tập/fallback, Lịch sử, Cửa hàng + Đặt COD + Đơn hàng của tôi). *(Chưa thực hiện ở PR 1: máy chưa cấu hình AVD trong `.android/avd` và chưa bật stack Docker DB test cục bộ; cần chạy bổ sung khi có Emulator/máy thật)*.
 - [x] JWT: không có bản plaintext trên thiết bị (`TokenStorage` mã hóa AES-256-GCM qua Android Keystore, lỗi thì xóa đĩa và chỉ giữ RAM; `allowBackup="false"` + `data_extraction_rules.xml`), không gửi tới host khác (kể cả sau redirect 302 và Coil), sai mật khẩu không bị báo hết phiên (`AuthInterceptorTest` 4/4 PASS).
 - [x] FEAT-01: ảnh tối và ảnh mờ đều bị cảnh báo trước khi gửi (`ImageQualityCheckerTest` 3/3 PASS; ngưỡng `[Chưa hiệu chỉnh]` trên ảnh thực địa).
@@ -271,6 +271,27 @@ mobile/android/app/src/main/java/com/ptit/lavitree/
   - FormatAndValidationTest: tests="7" skipped="0" failures="0" errors="0" (0.013s)
   - ImageQualityCheckerTest: tests="3" skipped="0" failures="0" errors="0" (0.004s)
   => Kiểm tra tĩnh PR 2: 0 Color(0x ngoài Color.kt, 0 printStackTrace(), 0 ___ trong UI screens, 0 secret hardcode.
+
+  # 6. Nghiệm thu PR 3 (Pha 4–5 — nhánh feat/task-10-android-handbook-store):
+  .\gradlew.bat testDebugUnitTest assembleDebug assembleRelease --no-daemon
+  > Task :app:compileDebugKotlin
+  > Task :app:compileReleaseKotlin
+  > Task :app:testDebugUnitTest
+  > Task :app:assembleDebug
+  > Task :app:lintVitalAnalyzeRelease
+  > Task :app:lintVitalRelease
+  > Task :app:assembleRelease
+  BUILD SUCCESSFUL in 3m 58s
+  94 actionable tasks: 21 executed, 73 up-to-date
+
+  # Chi tiết JUnit XML PR 3 (26/26 PASS, 0 failures, 0 errors):
+  - AgentSseParserTest:         tests="3" skipped="0" failures="0" errors="0" (0.351s)
+  - AuthInterceptorTest:        tests="4" skipped="0" failures="0" errors="0" (0.027s)
+  - DiagnosisStatusTest:        tests="6" skipped="0" failures="0" errors="0" (0.003s)
+  - FormatAndValidationTest:    tests="7" skipped="0" failures="0" errors="0" (0.013s)
+  - HandbookAndStoreModelsTest: tests="3" skipped="0" failures="0" errors="0" (0.013s)
+  - ImageQualityCheckerTest:    tests="3" skipped="0" failures="0" errors="0" (0.003s)
+  => Kiểm tra tĩnh PR 3: 0 Color(0x ngoài Color.kt, 0 printStackTrace(), 0 ___ lộ trên UI (chỉ 1 dòng KDoc), 0 secret hardcode.
   ```
 
 ---
@@ -278,5 +299,6 @@ mobile/android/app/src/main/java/com/ptit/lavitree/
 ## 5. NHẬT KÝ THỰC HIỆN (EXECUTION NOTES)
 - *03/12/2026*: Khảo sát xong toàn bộ tài liệu SSOT (`screens.md`, `ui-ux.md`, `api-contracts.md`), mã nguồn Android hiện có (`mobile/android/`), Web Portal (`frontend/web/src/`) và đối chiếu trực tiếp các Controller của Core API & Agent Service. Lập phiếu giao việc `tasks/sprint-03/task-10-android-native-app.md` chờ duyệt trước khi tách nhánh và viết mã.
 - *03/12/2026 (review)*: Claude đối chiếu phiếu với code `origin/main`, sửa: cách tách nhánh, chia 3 PR, `image_context`, lưu/gửi JWT, FEAT-01, SSE timeout + 403, tham số `/diseases`, 38 lớp / 40 mục, DB test cho E2E. Chưa build hoặc chạy Android ở bước review.
-- *05/12/2026 (PR 1 — Pha 1–2)*: Tách nhánh `feat/task-10-android-native-app` trực tiếp từ `origin/main` (`323947f`), giữ nguyên không đụng file migration `20261201185610_*`. Hoàn thiện Pha 1–2 + cập nhật `docs/spec/screens.md` và `docs/architecture/api-contracts.md` + 20/20 unit test PASS + `assembleDebug` & `assembleRelease` (`lintVitalRelease`) BUILD SUCCESSFUL. Đã commit (`6109497`), push và mở PR #85 theo xác nhận người dùng.
-- *05/12/2026 (PR 2 — Pha 3)*: Tách nhánh `feat/task-10-android-chat` trên nền PR 1, hoàn thiện Trợ lý AI Lavi (SSE streaming + nút Dừng + bước suy luận + cảnh báo đỏ PHI trên câu trả lời + banner `[DRAFT_RECOMMENDATION]` + nhãn ngoại tuyến + trích dẫn + thẻ sản phẩm + ảnh minh họa + đính kèm ảnh lá qua `/diagnose` → `image_context` + đồng bộ `/api/v1/chat/sessions` & `/api/v1/chat/profile`). Unit test 23/23 PASS, `assembleDebug` BUILD SUCCESSFUL, kiểm tra tĩnh sạch 100%. Dừng chờ review trước khi commit/push PR 2.
+- *05/12/2026 (PR 1 — Pha 1–2)*: Tách nhánh `feat/task-10-android-native-app` trực tiếp từ `origin/main` (`323947f`), giữ nguyên không đụng file migration `20261201185610_*`. Hoàn thiện Pha 1–2 + cập nhật `docs/spec/screens.md` và `docs/architecture/api-contracts.md` + 20/20 unit test PASS + `assembleDebug` & `assembleRelease` (`lintVitalRelease`) BUILD SUCCESSFUL. Đã commit (`6109497`), push và mở PR #85 theo xác nhận người dùng (đã merge vào `main`).
+- *05/12/2026 (PR 2 — Pha 3)*: Tách nhánh `feat/task-10-android-chat` trên nền PR 1, hoàn thiện Trợ lý AI Lavi (SSE streaming + nút Dừng + bước suy luận + cảnh báo đỏ PHI trên câu trả lời + banner `[DRAFT_RECOMMENDATION]` + nhãn ngoại tuyến + trích dẫn + thẻ sản phẩm + ảnh minh họa + đính kèm ảnh lá qua `/diagnose` → `image_context` + đồng bộ `/api/v1/chat/sessions` & `/api/v1/chat/profile`). Unit test 23/23 PASS, `assembleDebug` BUILD SUCCESSFUL. Đã commit (`220c20d`), push và mở PR #86 theo xác nhận người dùng.
+- *05/12/2026 (PR 3 — Pha 4–5)*: Tách nhánh `feat/task-10-android-handbook-store`, hoàn thiện Sổ tay Bệnh học (14 loài cây / 40 mục, ưu tiên Cẩm nang biên tập `/api/v1/handbook/articles/{classCode}` + FAQ + fallback đoạn trích TASK-20 + ảnh thực địa), Lịch sử khám lá cá nhân phân trang & chi tiết W-08 (kết luận bác sĩ, gửi chuyên gia), Cửa hàng vật tư (`unit`, `resolved_usage` TASK-32, chi tiết & căn cứ bài báo, giỏ hàng theo user, đặt COD `/api/v1/orders`, Đơn hàng của tôi + tự hủy `PENDING`), nối hoàn chỉnh toàn bộ 5 tab & màn chi tiết trong `LavitreeApp.kt`. Unit test 26/26 PASS, `assembleDebug` + `assembleRelease` (`lintVitalRelease`) BUILD SUCCESSFUL. Dừng chờ review trước khi commit/push PR 3. E2E trên Emulator/máy thật với DB test cục bộ còn `[Chưa thực hiện]`.
