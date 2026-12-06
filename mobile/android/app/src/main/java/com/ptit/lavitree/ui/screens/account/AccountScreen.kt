@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -80,7 +81,8 @@ fun AccountScreen(
     onNavigateToRegister: () -> Unit,
     onNavigateToChat: () -> Unit,
     onNavigateToStore: () -> Unit,
-    onNavigateToHistory: () -> Unit
+    onNavigateToHistory: () -> Unit,
+    onNavigateToOrders: () -> Unit
 ) {
     val state by authViewModel.uiState.collectAsState()
     val statusColors = LocalLavitreeStatusColors.current
@@ -289,6 +291,13 @@ fun AccountScreen(
                             title = "Lịch sử khám lá",
                             subtitle = "Các lần khám lá đã lưu",
                             onClick = onNavigateToHistory
+                        )
+                        Divider(color = MaterialTheme.colorScheme.outline)
+                        AccountShortcutRow(
+                            icon = Icons.Default.ReceiptLong,
+                            title = "Đơn hàng của tôi",
+                            subtitle = "Theo dõi đơn vật tư COD",
+                            onClick = onNavigateToOrders
                         )
                         Divider(color = MaterialTheme.colorScheme.outline)
                         AccountShortcutRow(

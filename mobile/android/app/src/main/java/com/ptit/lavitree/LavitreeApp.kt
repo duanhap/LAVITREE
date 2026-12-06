@@ -18,20 +18,29 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.ptit.lavitree.di.AppContainer
-import com.ptit.lavitree.ui.components.EmptyStateView
 import com.ptit.lavitree.ui.components.LavitreeBottomNavBar
 import com.ptit.lavitree.ui.navigation.Routes
 import com.ptit.lavitree.ui.screens.account.AccountScreen
 import com.ptit.lavitree.ui.screens.auth.LoginScreen
 import com.ptit.lavitree.ui.screens.auth.RegisterScreen
 import com.ptit.lavitree.ui.screens.chat.ChatScreen
+import com.ptit.lavitree.ui.screens.handbook.HandbookDetailScreen
+import com.ptit.lavitree.ui.screens.handbook.HandbookListScreen
+import com.ptit.lavitree.ui.screens.history.HistoryDetailScreen
+import com.ptit.lavitree.ui.screens.history.HistoryListScreen
 import com.ptit.lavitree.ui.screens.home.HomeScreen
 import com.ptit.lavitree.ui.screens.result.DiagnosisResultScreen
 import com.ptit.lavitree.ui.screens.scan.ScanScreen
+import com.ptit.lavitree.ui.screens.store.OrdersScreen
+import com.ptit.lavitree.ui.screens.store.ProductDetailScreen
+import com.ptit.lavitree.ui.screens.store.StoreListScreen
 import com.ptit.lavitree.ui.theme.LavitreeTheme
 import com.ptit.lavitree.viewmodel.AuthViewModel
 import com.ptit.lavitree.viewmodel.ChatViewModel
 import com.ptit.lavitree.viewmodel.DiagnoseViewModel
+import com.ptit.lavitree.viewmodel.HandbookViewModel
+import com.ptit.lavitree.viewmodel.HistoryViewModel
+import com.ptit.lavitree.viewmodel.StoreViewModel
 
 @Composable
 fun LavitreeApp(container: AppContainer) {
@@ -52,6 +61,24 @@ fun LavitreeApp(container: AppContainer) {
         factory = ChatViewModel.Factory(
             chatRepository = container.chatRepository,
             diagnosisRepository = container.diagnosisRepository,
+            authRepository = container.authRepository
+        )
+    )
+    val handbookViewModel: HandbookViewModel = viewModel(
+        factory = HandbookViewModel.Factory(
+            handbookRepository = container.handbookRepository
+        )
+    )
+    val historyViewModel: HistoryViewModel = viewModel(
+        factory = HistoryViewModel.Factory(
+            diagnosisRepository = container.diagnosisRepository,
+            authRepository = container.authRepository
+        )
+    )
+    val storeViewModel: StoreViewModel = viewModel(
+        factory = StoreViewModel.Factory(
+            storeRepository = container.storeRepository,
+            cartStorage = container.cartStorage,
             authRepository = container.authRepository
         )
     )
@@ -83,6 +110,8 @@ fun LavitreeApp(container: AppContainer) {
         }
     }
 
+    val resolveMediaUrl: (String?) -> String? = { url -> container.apiClient.resolveMediaUrl(url) }
+
     val showBottomBar = currentRoute == null ||
         currentRoute in Routes.topLevelTabRoutes ||
         currentRoute.startsWith("chat?")
@@ -107,6 +136,7 @@ fun LavitreeApp(container: AppContainer) {
                     navController = navController,
                     startDestination = Routes.HOME
                 ) {
+                    // ======================== TAB 1: KHÁM LÁ ========================
                     composable(Routes.HOME) {
                         HomeScreen(
                             currentUser = authState.user,
@@ -137,18 +167,23 @@ fun LavitreeApp(container: AppContainer) {
                         DiagnosisResultScreen(
                             diagnoseViewModel = diagnoseViewModel,
                             isAuthenticated = authState.isAuthenticated,
-                            resolveMediaUrl = { url -> container.apiClient.resolveMediaUrl(url) },
+                            resolveMediaUrl = resolveMediaUrl,
                             onBack = { navController.popBackStack() },
                             onRetakePhoto = {
                                 diagnoseViewModel.resetForNewScan()
-                                navController.popBackStack(Routes.SCAN, inclusive = false).let { popped ->
-                                    if (!popped) navController.navigate(Routes.SCAN)
-                                }
+                                val popped = navController.popBackStack(Routes.SCAN, inclusive = false)
+                                if (!popped) navController.navigate(Routes.SCAN)
                             },
                             onAskLavi = { classCode, diseaseName ->
                                 navController.navigate(Routes.chat(classCode, diseaseName)) {
                                     launchSingleTop = true
                                 }
+                            },
+                            onOpenHandbook = { classCode ->
+                                navController.navigate(Routes.handbookDetail(classCode))
+                            },
+                            onOpenProduct = { productId ->
+                                navController.navigate(Routes.productDetail(productId))
                             },
                             onNavigateToLogin = {
                                 navController.navigate(Routes.login(Routes.RESULT))
@@ -156,16 +191,42 @@ fun LavitreeApp(container: AppContainer) {
                         )
                     }
 
+                    // ======================== TAB 2: SỔ TAY BỆNH HỌC ========================
                     composable(Routes.HANDBOOK) {
-                        EmptyStateView(
-                            title = "Sổ tay Bệnh học",
-                            description = "Danh mục 14 loài cây, 40 mục bệnh và cẩm nang biên tập sẽ được kết nối hoàn chỉnh ở PR 3 (Pha 4).",
-                            actionLabel = "Đi tới Khám lá",
-                            onAction = { navigateToTab(Routes.HOME) },
-                            modifier = Modifier.fillMaxSize()
+                        HandbookListScreen(
+                            handbookViewModel = handbookViewModel,
+                            onSelectDisease = { classCode ->
+                                navController.navigate(Routes.handbookDetail(classCode))
+                            }
                         )
                     }
 
+                    composable(
+                        route = Routes.HANDBOOK_DETAIL,
+                        arguments = listOf(navArgument("classCode") { type = NavType.StringType })
+                    ) { entry ->
+                        val classCode = entry.arguments?.getString("classCode").orEmpty()
+                        HandbookDetailScreen(
+                            classCode = classCode,
+                            handbookViewModel = handbookViewModel,
+                            resolveMediaUrl = resolveMediaUrl,
+                            onBack = { navController.popBackStack() },
+                            onAskLavi = { code, name ->
+                                navController.navigate(Routes.chat(code, name)) {
+                                    launchSingleTop = true
+                                }
+                            },
+                            onNavigateToScan = {
+                                diagnoseViewModel.resetForNewScan()
+                                navController.navigate(Routes.SCAN)
+                            },
+                            onOpenProduct = { productId ->
+                                navController.navigate(Routes.productDetail(productId))
+                            }
+                        )
+                    }
+
+                    // ======================== TAB 3: TRỢ LÝ AI LAVI ========================
                     composable(
                         route = Routes.CHAT_WITH_ARGS,
                         arguments = listOf(
@@ -186,22 +247,60 @@ fun LavitreeApp(container: AppContainer) {
                             isAuthenticated = authState.isAuthenticated,
                             initialDiseaseCode = code.ifBlank { null },
                             initialDiseaseName = name.ifBlank { null },
-                            resolveMediaUrl = { url -> container.apiClient.resolveMediaUrl(url) },
+                            resolveMediaUrl = resolveMediaUrl,
                             onNavigateToLogin = { navController.navigate(Routes.login(Routes.CHAT)) },
-                            onNavigateToStore = { _ -> navigateToTab(Routes.STORE) }
+                            onNavigateToStore = { product ->
+                                if (product.productId > 0) {
+                                    navController.navigate(Routes.productDetail(product.productId))
+                                } else {
+                                    navigateToTab(Routes.STORE)
+                                }
+                            }
                         )
                     }
 
+                    // ======================== TAB 4: CỬA HÀNG VẬT TƯ ========================
                     composable(Routes.STORE) {
-                        EmptyStateView(
-                            title = "Cửa hàng Vật tư Nông nghiệp",
-                            description = "Danh mục thuốc BVTV (có đơn vị tính & liều theo cây), giỏ hàng và đặt COD sẽ được nối hoàn chỉnh ở PR 3 (Pha 5).",
-                            actionLabel = "Đi tới Khám lá",
-                            onAction = { navigateToTab(Routes.HOME) },
-                            modifier = Modifier.fillMaxSize()
+                        StoreListScreen(
+                            storeViewModel = storeViewModel,
+                            currentUser = authState.user,
+                            isAuthenticated = authState.isAuthenticated,
+                            resolveMediaUrl = resolveMediaUrl,
+                            onOpenProductDetail = { productId ->
+                                navController.navigate(Routes.productDetail(productId))
+                            },
+                            onNavigateToOrders = { navController.navigate(Routes.ORDERS) },
+                            onNavigateToLogin = { navController.navigate(Routes.login(Routes.STORE)) }
                         )
                     }
 
+                    composable(
+                        route = Routes.PRODUCT_DETAIL,
+                        arguments = listOf(navArgument("productId") { type = NavType.IntType })
+                    ) { entry ->
+                        val productId = entry.arguments?.getInt("productId") ?: 0
+                        ProductDetailScreen(
+                            productId = productId,
+                            storeViewModel = storeViewModel,
+                            resolveMediaUrl = resolveMediaUrl,
+                            onBack = { navController.popBackStack() },
+                            onOpenHandbook = { classCode ->
+                                navController.navigate(Routes.handbookDetail(classCode))
+                            }
+                        )
+                    }
+
+                    composable(Routes.ORDERS) {
+                        OrdersScreen(
+                            storeViewModel = storeViewModel,
+                            isAuthenticated = authState.isAuthenticated,
+                            onBack = { navController.popBackStack() },
+                            onNavigateToLogin = { navController.navigate(Routes.login(Routes.ORDERS)) },
+                            onNavigateToStore = { navigateToTab(Routes.STORE) }
+                        )
+                    }
+
+                    // ======================== TAB 5: TÀI KHOẢN & LỊCH SỬ ========================
                     composable(Routes.ACCOUNT) {
                         AccountScreen(
                             authViewModel = authViewModel,
@@ -209,20 +308,53 @@ fun LavitreeApp(container: AppContainer) {
                             onNavigateToRegister = { navController.navigate(Routes.register(Routes.ACCOUNT)) },
                             onNavigateToChat = { navigateToTab(Routes.CHAT) },
                             onNavigateToStore = { navigateToTab(Routes.STORE) },
-                            onNavigateToHistory = { navController.navigate(Routes.HISTORY) }
+                            onNavigateToHistory = { navController.navigate(Routes.HISTORY) },
+                            onNavigateToOrders = { navController.navigate(Routes.ORDERS) }
                         )
                     }
 
                     composable(Routes.HISTORY) {
-                        EmptyStateView(
-                            title = "Lịch sử khám lá",
-                            description = "Danh sách và chi tiết các lần khám lá đã lưu của bạn sẽ được nối hoàn chỉnh ở PR 3 (Pha 4).",
-                            actionLabel = "Quay lại Tài khoản",
-                            onAction = { navController.popBackStack() },
-                            modifier = Modifier.fillMaxSize()
+                        HistoryListScreen(
+                            historyViewModel = historyViewModel,
+                            isAuthenticated = authState.isAuthenticated,
+                            resolveMediaUrl = resolveMediaUrl,
+                            onBack = { navController.popBackStack() },
+                            onNavigateToLogin = { navController.navigate(Routes.login(Routes.HISTORY)) },
+                            onNavigateToScan = {
+                                diagnoseViewModel.resetForNewScan()
+                                navController.navigate(Routes.SCAN)
+                            },
+                            onSelectRecord = { diagnosisId ->
+                                navController.navigate(Routes.historyDetail(diagnosisId))
+                            }
                         )
                     }
 
+                    composable(
+                        route = Routes.HISTORY_DETAIL,
+                        arguments = listOf(navArgument("id") { type = NavType.StringType })
+                    ) { entry ->
+                        val diagnosisId = entry.arguments?.getString("id").orEmpty()
+                        HistoryDetailScreen(
+                            diagnosisId = diagnosisId,
+                            historyViewModel = historyViewModel,
+                            resolveMediaUrl = resolveMediaUrl,
+                            onBack = { navController.popBackStack() },
+                            onAskLavi = { code, name ->
+                                navController.navigate(Routes.chat(code, name)) {
+                                    launchSingleTop = true
+                                }
+                            },
+                            onOpenHandbook = { code ->
+                                navController.navigate(Routes.handbookDetail(code))
+                            },
+                            onOpenProduct = { productId ->
+                                navController.navigate(Routes.productDetail(productId))
+                            }
+                        )
+                    }
+
+                    // ======================== ĐĂNG NHẬP & ĐĂNG KÝ ========================
                     composable(
                         route = Routes.LOGIN_WITH_NEXT,
                         arguments = listOf(
