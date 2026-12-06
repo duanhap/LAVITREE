@@ -65,6 +65,7 @@ export interface TraceSummaryItem {
   tools_called: string[];
   guardrail_triggered?: string | null;
   is_offline_fallback: boolean;
+  stream_final_mismatch?: boolean;
   error_code?: string | null;
   status: TraceStatus | string;
 }
@@ -147,6 +148,7 @@ export interface TraceDetail {
   tools_called: string[];
   guardrail_triggered?: string | null;
   is_offline_fallback: boolean;
+  stream_final_mismatch?: boolean;
   error_code?: string | null;
   status: TraceStatus | string;
   steps: TraceStep[];

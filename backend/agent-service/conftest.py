@@ -58,3 +58,68 @@ def _module_isolated_env(request):
         apply_module_test_env(module, mp)
         yield
     _reset_rag_singletons()
+
+
+# ---------------------------------------------------------------------------
+# TASK-41: cho test cũ (chỉ giả lập call_react_turn) chạy được qua đường stream thật.
+# Chạy toàn bộ suite thêm một lượt với AGENT_REAL_STREAMING=true để mọi chốt chặn
+# được kiểm qua bộ lọc từng đoạn, không chỉ qua nhánh replay.
+# ---------------------------------------------------------------------------
+STREAM_TEST_CHUNK_CHARS = 7
+
+
+def _install_stream_test_adapter() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from app.agent.gemini_client import GeminiAgentClient
+
+    original_stream = GeminiAgentClient.stream_react_turn
+    if getattr(original_stream, "_lavi_test_adapter", False):
+        return
+
+    def adapted_stream(self, contents, tools_declarations=None, system_instruction=None, temperature=None):
+        # Chỉ chuyển hướng khi test đã giả lập call_react_turn; mọi trường hợp khác (kể cả khóa thật)
+        # dùng hàm gốc, để không bao giờ vô tình gọi Gemini thật từ test.
+        if not isinstance(self.__dict__.get("call_react_turn"), Mock):
+            yield from original_stream(self, contents, tools_declarations, system_instruction, temperature)
+            return
+
+        resp = self.call_react_turn(
+            contents=contents,
+            tools_declarations=tools_declarations,
+            system_instruction=system_instruction,
+        )
+        usage = getattr(resp, "usage_metadata", None)
+        cands = getattr(resp, "candidates", None) or []
+        content = cands[0].content if cands else None
+        parts = list(getattr(content, "parts", None) or []) if content is not None else []
+        if not parts:
+            yield SimpleNamespace(candidates=[], usage_metadata=usage)
+            return
+        if any(getattr(p, "function_call", None) for p in parts):
+            # Lượt gọi tool: Gemini trả nguyên khối, giữ đúng đối tượng Content (thought_signature)
+            yield SimpleNamespace(candidates=[SimpleNamespace(content=content)], usage_metadata=usage)
+            return
+        pieces = []
+        for part in parts:
+            text = getattr(part, "text", None)
+            if not isinstance(text, str):
+                pieces.append(part)
+                continue
+            for i in range(0, len(text), STREAM_TEST_CHUNK_CHARS):
+                pieces.append(SimpleNamespace(text=text[i:i + STREAM_TEST_CHUNK_CHARS], function_call=None))
+        for idx, piece in enumerate(pieces):
+            yield SimpleNamespace(
+                candidates=[SimpleNamespace(content=SimpleNamespace(role="model", parts=[piece]))],
+                usage_metadata=usage if idx == len(pieces) - 1 else None,
+            )
+
+    adapted_stream._lavi_test_adapter = True
+    GeminiAgentClient.stream_react_turn = adapted_stream
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _stream_test_adapter():
+    _install_stream_test_adapter()
+    yield

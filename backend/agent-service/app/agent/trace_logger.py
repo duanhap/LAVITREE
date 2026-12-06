@@ -94,6 +94,7 @@ class TraceLogger:
         rag_diagnostics: Optional[List[Dict[str, Any]]] = None,
         guardrail_triggered: Optional[str] = None,
         is_offline_fallback: bool = False,
+        stream_final_mismatch: Optional[bool] = None,
         error_code: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Ghi nhận một phiên thực thi hoàn chỉnh vào RAM, SQLite/JSONL và file waterfall."""
@@ -194,6 +195,7 @@ class TraceLogger:
             "tools_called": tools_called,
             "guardrail_triggered": guardrail_triggered,
             "is_offline_fallback": bool(is_offline_fallback),
+            "stream_final_mismatch": stream_final_mismatch,
             "error_code": error_code,
             "status": status,
             "steps": ssot_steps,
