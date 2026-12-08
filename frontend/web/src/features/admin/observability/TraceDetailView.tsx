@@ -572,6 +572,16 @@ export const TraceDetailView: React.FC<TraceDetailViewProps> = ({ trace }) => {
                   {trace.safety_audit?.draft_recommendation_applied ? 'Đã gắn bắt buộc' : 'Chưa gắn'}
                 </div>
               </div>
+              {trace.stream_final_mismatch !== undefined && (
+                <div className="rounded-lg bg-muted/30 border border-border p-3 sm:col-span-2">
+                  <div className="text-[11px] text-muted-foreground">Đối khớp Stream vs Hậu kiểm toàn văn</div>
+                  <div className="font-semibold text-foreground mt-0.5">
+                    {trace.stream_final_mismatch
+                      ? 'Đã đồng bộ lại ở final_answer (chốt chặn giữ/bổ sung cảnh báo)'
+                      : 'Khớp hoàn toàn 100%'}
+                  </div>
+                </div>
+              )}
               <div className="rounded-lg bg-muted/30 border border-border p-3 sm:col-span-2">
                 <div className="text-[11px] text-muted-foreground">Thuốc hóa học bị chặn</div>
                 <div className="font-semibold text-foreground mt-0.5">

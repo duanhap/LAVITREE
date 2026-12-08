@@ -3,12 +3,10 @@ import { toast } from 'sonner';
 import {
   ChatMessage,
   ChatContextParams,
-  TraceStep,
   ImageContext,
   ImageDiagnosisInfo,
-  ReferenceImage,
-  SuggestedProduct,
 } from './types';
+import { applySseEvent, createInitialSseStreamState } from './sseReducer';
 import apiClient from '@/lib/api-client';
 
 export interface UseAgentChatOptions {
@@ -216,17 +214,7 @@ export function useAgentChat(options: UseAgentChatOptions = {}) {
         const decoder = new TextDecoder('utf-8');
         let buffer = '';
 
-        let accumulatedContent = '';
-        let currentTraceSteps: TraceStep[] = [];
-        let finalCitations = undefined;
-        let finalReferenceImages: ReferenceImage[] | undefined = undefined;
-        let finalSuggestedProducts: SuggestedProduct[] | undefined = undefined;
-        let finalGuardrail: string | null = null;
-        let finalOfflineFallback = false;
-        let finalDraftOrder = null;
-        let finalLatency = undefined;
-        let finalTraceId: string | undefined = undefined;
-        let receivedFinal = false;
+        let streamState = createInitialSseStreamState();
 
         let streamDone = false;
         while (!streamDone) {
@@ -267,97 +255,34 @@ export function useAgentChat(options: UseAgentChatOptions = {}) {
             if (!dataStr) continue;
 
             try {
-              const data = JSON.parse(dataStr);
+              const data = JSON.parse(dataStr) as Record<string, unknown>;
+              const prevConvId = streamState.conversationId;
+              streamState = applySseEvent(streamState, eventName, data);
 
-              switch (eventName) {
-                case 'trace_start':
-                  if (data.conversation_id) {
-                    setConversationId(data.conversation_id);
-                  }
-                  break;
-
-                case 'thought':
-                  currentTraceSteps = [
-                    ...currentTraceSteps,
-                    {
-                      step: data.step || currentTraceSteps.length + 1,
-                      type: 'thought',
-                      thought: data.thought,
-                    },
-                  ];
-                  break;
-
-                case 'action':
-                  currentTraceSteps = [
-                    ...currentTraceSteps,
-                    {
-                      step: data.step || currentTraceSteps.length + 1,
-                      type: 'action',
-                      tool: data.tool,
-                      params: data.params,
-                    },
-                  ];
-                  break;
-
-                case 'observation':
-                  currentTraceSteps = [
-                    ...currentTraceSteps,
-                    {
-                      step: data.step || currentTraceSteps.length + 1,
-                      type: 'observation',
-                      // api-contracts.md Mục 4.1 và agent-service gửi kết quả công cụ ở khóa "result"
-                      observation: data.result ?? data.observation,
-                    },
-                  ];
-                  break;
-
-                case 'delta':
-                  if (data.token) {
-                    accumulatedContent += data.token;
-                  }
-                  break;
-
-                case 'final_answer':
-                  if (data.answer) {
-                    accumulatedContent = data.answer;
-                  }
-                  receivedFinal = true;
-                  finalCitations = data.citations;
-                  finalReferenceImages = data.reference_images || [];
-                  finalSuggestedProducts = data.suggested_products || [];
-                  // Agent trả mã chốt chặn (ví dụ HARVEST_BEFORE_PHI_VIOLATION) hoặc null
-                  finalGuardrail = data.guardrail_triggered ? String(data.guardrail_triggered) : null;
-                  finalOfflineFallback = Boolean(data.is_offline_fallback);
-                  finalDraftOrder = data.draft_order || null;
-                  finalLatency = data.total_latency_ms;
-                  if (data.trace_id) {
-                    finalTraceId = String(data.trace_id);
-                  }
-                  break;
-
-                default:
-                  break;
+              if (streamState.conversationId && streamState.conversationId !== prevConvId) {
+                setConversationId(streamState.conversationId);
               }
 
               // Cập nhật state tin nhắn assistant đang stream
+              const snapshot = streamState;
               setMessages(prev => {
                 const updated = [...prev];
                 const lastIdx = updated.length - 1;
                 if (lastIdx >= 0 && updated[lastIdx].id === assistantMessageId) {
                   updated[lastIdx] = {
                     ...updated[lastIdx],
-                    content: accumulatedContent,
-                    traceSteps: currentTraceSteps,
-                    citations: finalCitations,
-                    reference_images: finalReferenceImages,
-                    suggested_products: finalSuggestedProducts,
-                    guardrail_triggered: finalGuardrail,
-                    is_offline_fallback: finalOfflineFallback,
-                    draft_order: finalDraftOrder,
-                    total_latency_ms: finalLatency,
-                    trace_id: finalTraceId,
+                    content: snapshot.accumulatedContent,
+                    traceSteps: snapshot.traceSteps,
+                    citations: snapshot.citations,
+                    reference_images: snapshot.referenceImages,
+                    suggested_products: snapshot.suggestedProducts,
+                    guardrail_triggered: snapshot.guardrailTriggered,
+                    is_offline_fallback: snapshot.isOfflineFallback,
+                    draft_order: snapshot.draftOrder,
+                    total_latency_ms: snapshot.totalLatencyMs,
+                    trace_id: snapshot.traceId,
                     isStreaming: eventName !== 'final_answer',
-                    receivedFinal: receivedFinal,
+                    receivedFinal: snapshot.receivedFinal,
                   };
                 }
                 return updated;
@@ -369,11 +294,12 @@ export function useAgentChat(options: UseAgentChatOptions = {}) {
         }
 
         // Stream đóng mà chưa có final_answer = mất kết nối giữa chừng: giữ phần đã nhận và báo rõ
-        if (!receivedFinal) {
+        if (!streamState.receivedFinal) {
           const msg = 'Kết nối tới Trợ lý bị ngắt trước khi có câu trả lời hoàn chỉnh.';
           setError(msg);
           toast.error(msg);
         }
+        const finalReceived = streamState.receivedFinal;
         setMessages(prev => {
           const updated = [...prev];
           const lastIdx = updated.length - 1;
@@ -381,7 +307,7 @@ export function useAgentChat(options: UseAgentChatOptions = {}) {
             const current = updated[lastIdx];
             updated[lastIdx] = {
               ...current,
-              content: receivedFinal
+              content: finalReceived
                 ? current.content
                 : accumulatedContentOr(current.content) ||
                 '⚠️ *Không nhận được câu trả lời hoàn chỉnh. Vui lòng thử lại.*',

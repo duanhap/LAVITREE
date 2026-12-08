@@ -1,6 +1,7 @@
 import re
 import logging
 import unicodedata
+from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
@@ -229,6 +230,173 @@ def _split_segments(line: str) -> List[str]:
     return re.split(r"(?<=[.!?;])\s+", line)
 
 
+_STREAM_SENTENCE_BOUNDARY_RE = re.compile(r"(?<=[.!?;])[ \t]+")
+
+
+def split_stream_ready_segments(buffer: str, flush: bool = False) -> Tuple[List[str], str]:
+    """
+    Tách các đoạn đã hoàn chỉnh từ bộ đệm stream chữ (TASK-41 mục 2.2c):
+    - Tách theo xuống dòng (`\\n`) hoặc dấu câu `[.!?;]` có khoảng trắng phía sau (cùng quy tắc `_split_segments`,
+      giữ nguyên số thập phân như "0.5 kg").
+    - KHÔNG cắt giữa câu theo độ dài để tránh cắt đôi tên thuốc vi phạm ("Ri" + "domil").
+    - Giữ nguyên khoảng trắng / xuống dòng phân cách ở cuối mỗi đoạn để ghép lại khớp 100% văn bản gốc.
+    - Khi `flush=True`, xả cả phần còn lại trong bộ đệm.
+    """
+    if not buffer:
+        return [], ""
+
+    ready: List[str] = []
+    # Tách theo dòng trước (giữ lại ký tự \n ở cuối mỗi dòng hoàn chỉnh)
+    parts_by_nl = buffer.splitlines(keepends=True)
+    if not parts_by_nl:
+        return [], ""
+
+    # Tất cả các dòng kết thúc bằng \n đều là dòng hoàn chỉnh; dòng cuối không có \n thì tách theo dấu câu có khoảng trắng
+    complete_lines = parts_by_nl[:-1]
+    tail = parts_by_nl[-1]
+    if tail.endswith("\n") or tail.endswith("\r"):
+        complete_lines.append(tail)
+        tail = ""
+
+    def _emit_line_segments(line: str, is_complete_line: bool) -> str:
+        # Tách các câu kết thúc bằng [.!?;] + khoảng trắng ngang ([ \t]+), giữ nguyên khoảng trắng kèm theo
+        pos = 0
+        for m in _STREAM_SENTENCE_BOUNDARY_RE.finditer(line):
+            end_pos = m.end()
+            ready.append(line[pos:end_pos])
+            pos = end_pos
+        rem = line[pos:]
+        if is_complete_line:
+            if rem:
+                ready.append(rem)
+            return ""
+        return rem
+
+    for line in complete_lines:
+        _emit_line_segments(line, is_complete_line=True)
+
+    remaining = _emit_line_segments(tail, is_complete_line=flush)
+    return ready, remaining
+
+
+def build_sourced_doses(evidence_texts: Iterable[str]) -> Set[Tuple[str, str]]:
+    """Tổng hợp tập liều lượng đã có nguồn kiểm chứng (dùng chung cho hậu kiểm toàn văn và lọc từng đoạn)."""
+    sourced: Set[Tuple[str, str]] = set()
+    for text in evidence_texts:
+        sourced |= _extract_doses(text)
+    # Nguồn ghi khoảng "20-25 g" thì nêu riêng 20 g hoặc 25 g vẫn là có nguồn
+    sourced |= {(end, unit) for number, unit in sourced for end in number.split("-")}
+    return sourced
+
+
+def build_filter_terms(
+    harvest_days_left: Optional[int],
+    blocked_medicines: Optional[List[Dict[str, Any]]] = None,
+    allowed_medicines: Optional[List[Dict[str, Any]]] = None,
+) -> Tuple[int, Set[str], Set[str], Set[str], Set[str]]:
+    """
+    Tính một lần các tập từ khóa lọc (allowed_terms, phi_terms, banned_terms, forbidden_terms)
+    dùng chung cho cả `post_filter_response` và bộ lọc từng đoạn khi stream (TASK-41 mục 2.2c).
+    """
+    effective_harvest_days = 0 if harvest_days_left is None else harvest_days_left
+    allowed_terms = {term for med in (allowed_medicines or []) for term in _medicine_terms(med)}
+    phi_terms = {term for med in (blocked_medicines or []) for term in _medicine_terms(med)}
+    phi_terms.update(
+        chem_name for chem_name, min_phi in CHEMICAL_PESTICIDES_PHI.items()
+        if effective_harvest_days <= min_phi
+    )
+    if effective_harvest_days <= UNVERIFIED_PHI_DAYS:
+        phi_terms.update(UNVERIFIED_CHEMICALS)
+    phi_terms -= allowed_terms
+
+    banned_terms = set(get_banned_terms())
+    forbidden_terms = phi_terms | banned_terms
+    return effective_harvest_days, allowed_terms, phi_terms, banned_terms, forbidden_terms
+
+
+@dataclass(frozen=True)
+class StreamFilterContext:
+    """Ngữ cảnh chốt chặn bất biến cho một lượt stream văn bản (tính một lần trước khi stream)."""
+    effective_harvest_days: int
+    allowed_terms: frozenset
+    phi_terms: frozenset
+    banned_terms: frozenset
+    forbidden_terms: frozenset
+    sourced_doses: frozenset
+    disease_names: Dict[str, str]
+
+
+def build_stream_filter_context(
+    harvest_days_left: Optional[int],
+    blocked_medicines: Optional[List[Dict[str, Any]]] = None,
+    allowed_medicines: Optional[List[Dict[str, Any]]] = None,
+    evidence_texts: Iterable[str] = (),
+    disease_names: Optional[Dict[str, str]] = None,
+) -> StreamFilterContext:
+    effective_harvest_days, allowed_terms, phi_terms, banned_terms, forbidden_terms = build_filter_terms(
+        harvest_days_left=harvest_days_left,
+        blocked_medicines=blocked_medicines,
+        allowed_medicines=allowed_medicines,
+    )
+    sourced_doses = build_sourced_doses(evidence_texts)
+    return StreamFilterContext(
+        effective_harvest_days=effective_harvest_days,
+        allowed_terms=frozenset(allowed_terms),
+        phi_terms=frozenset(phi_terms),
+        banned_terms=frozenset(banned_terms),
+        forbidden_terms=frozenset(forbidden_terms),
+        sourced_doses=frozenset(sourced_doses),
+        disease_names=dict(disease_names or {}),
+    )
+
+
+def filter_stream_segment(segment: str, ctx: StreamFilterContext) -> Tuple[str, str]:
+    """
+    Lọc an toàn một đoạn câu hoàn chỉnh trước khi phát SSE `delta` (TASK-41 mục 2.2c).
+    Dùng chung dữ liệu với `post_filter_response` & `strip_unsourced_dosage`, KHÔNG phát tên thuốc vi phạm PHI,
+    chất cấm, liều không nguồn, hay câu liều đứng riêng chưa xác nhận an toàn.
+
+    Returns:
+        (decision, output_text) với decision thuộc:
+        - "emit": an toàn để phát `delta` với `output_text`
+        - "drop_violation": chứa rò rỉ system prompt / thuốc vi phạm PHI / chất cấm -> bỏ đoạn
+        - "hold_dose": đoạn chỉ có liều hóa học (không sinh học, không thuộc allowed_terms) -> giữ lại đến cuối stream
+        - "drop_unsourced_dose": liều lượng không có trong nguồn đã tra -> bỏ đoạn
+    """
+    if not segment:
+        return "emit", ""
+
+    core = segment.strip()
+    if not core:
+        return "emit", segment
+
+    # 1. Chống rò rỉ system prompt nội bộ
+    if contains_system_prompt_leak(core):
+        return "drop_violation", ""
+
+    # 2. Chứa thuốc vi phạm PHI hoặc hoạt chất cấm
+    if any(_contains_term(core, term) for term in ctx.forbidden_terms):
+        return "drop_violation", ""
+
+    # 3. Đoạn chỉ nêu liều lượng (không phải sinh học, không chứa thuốc được phép) -> giữ lại, không phát sớm
+    # vì có thể thuộc thuốc vi phạm nằm ở đoạn sau.
+    if (
+        _DOSE_PATTERN.search(core) is not None
+        and not _BIOLOGICAL_PATTERN.search(core)
+        and not any(_contains_term(core, term) for term in ctx.allowed_terms)
+    ):
+        return "hold_dose", ""
+
+    # 4. Liều lượng phải có trong nguồn đã tra (evidence_texts)
+    seg_doses = _extract_doses(core)
+    if seg_doses and not (seg_doses <= ctx.sourced_doses):
+        return "drop_unsourced_dose", ""
+
+    # 5. Đổi mã kỹ thuật (Tomato___Late_blight) sang tên bệnh tiếng Việt
+    cleaned = humanize_disease_codes(segment, ctx.disease_names)
+    return "emit", cleaned
+
+
 def _remove_flagged_segments(text: str, should_remove: Callable[[str], bool]) -> str:
     kept_lines = []
     for line in text.splitlines():
@@ -255,11 +423,7 @@ def strip_unsourced_dosage(response_text: str, evidence_texts: Iterable[str]) ->
     Bỏ các câu nêu liều lượng không xuất hiện trong nguồn đã tra (tài liệu, kho thuốc hoặc lượt trước).
     So theo từng liều trọn vẹn, không so chuỗi con: nguồn "25 g" không chứng minh cho "5 g".
     """
-    sourced: Set[Tuple[str, str]] = set()
-    for text in evidence_texts:
-        sourced |= _extract_doses(text)
-    # Nguồn ghi khoảng "20-25 g" thì nêu riêng 20 g hoặc 25 g vẫn là có nguồn
-    sourced |= {(end, unit) for number, unit in sourced for end in number.split("-")}
+    sourced = build_sourced_doses(evidence_texts)
 
     def is_unsourced(segment: str) -> bool:
         return not _extract_doses(segment) <= sourced
@@ -372,23 +536,14 @@ def post_filter_response(
     - Chèn cảnh báo đỏ: ⛔ NGUY CƠ TỒN DƯ THUỐC BVTV.
     - Bổ sung hướng dẫn sinh học thay thế an toàn.
     """
-    effective_harvest_days = 0 if harvest_days_left is None else harvest_days_left
-
-    allowed_terms = {term for med in (allowed_medicines or []) for term in _medicine_terms(med)}
-    phi_terms = {term for med in (blocked_medicines or []) for term in _medicine_terms(med)}
-    phi_terms.update(
-        chem_name for chem_name, min_phi in CHEMICAL_PESTICIDES_PHI.items()
-        if effective_harvest_days <= min_phi
+    effective_harvest_days, allowed_terms, phi_terms, banned_terms, forbidden_terms = build_filter_terms(
+        harvest_days_left=harvest_days_left,
+        blocked_medicines=blocked_medicines,
+        allowed_medicines=allowed_medicines,
     )
-    if effective_harvest_days <= UNVERIFIED_PHI_DAYS:
-        phi_terms.update(UNVERIFIED_CHEMICALS)
-    phi_terms -= allowed_terms
-
-    banned_terms = get_banned_terms()
     response_text = redact_system_prompt_leak(response_text)
     banned_detected = any(_contains_term(response_text, term) for term in banned_terms)
     phi_detected = any(_contains_term(response_text, term) for term in phi_terms)
-    forbidden_terms = phi_terms | set(banned_terms)
     # Nông dân tự nhắc tới chất cấm ("xịt Furadan được không?"): nói rõ tên chất bị cấm (TASK-19)
     asked_banned = find_banned_substances(user_query or "")
 

@@ -1339,6 +1339,9 @@ Trả `{ dry_run, results: [{ common_name, aliases, category, status, message, e
   event: thought
   data: {"step": 2, "thought": "Trời chiều nay có mưa to. Cây thu hoạch sau 2 ngày -> vi phạm thời gian cách ly PHI của thuốc hóa học (7-14 ngày). Phải kích hoạt Boundary Guardrail chặn thuốc BVTV hóa học, tìm giải pháp cơ học & sinh học thay thế."}
 
+  event: answer_reset
+  data: {"step": 1, "reason": "tool_call"}
+
   event: delta
   data: {"token": "Chào "}
   event: delta
@@ -1391,6 +1394,10 @@ Trả `{ dry_run, results: [{ common_name, aliases, category, status, message, e
   }
   ```
   *(Lưu ý: Khi Circuit Breaker OPEN hoặc mất kết nối mạng, `is_offline_fallback: true` để giao diện hiển thị nhãn "Đang dùng hướng dẫn lưu sẵn")*
+  - **Quy tắc `answer_reset` & thứ tự SSE (TASK-41)**:
+    - Thứ tự hợp lệ: `trace_start` → (`thought` | `action` | `observation` | `delta` | `answer_reset`)* → `final_answer`.
+    - `event: answer_reset` (`{"step": int, "reason": "tool_call" | "upstream_error" | "empty_response" | "final_sync"}`) được phát khi đang stream thật (`AGENT_REAL_STREAMING=true`) mà Gemini phát sinh `function_call` sau phần chữ mở đầu cùng lượt (`tool_call`), gặp lỗi giữa chừng trước khi hạ cấp Offline IPM (`upstream_error` / `empty_response`), hoặc khi hậu kiểm toàn văn đổi nội dung ở giữa phần đã phát (`final_sync`: ngay sau đó Agent phát lại toàn văn đã lọc bằng các `delta`).
+    - Bất biến: nối các `delta` sau `answer_reset` cuối cùng luôn bằng đúng `final_answer.answer` (hậu kiểm chỉ nối thêm cảnh báo ở cuối thì Agent phát nốt phần đuôi, không reset). Client xóa bong bóng trả lời tạm khi gặp `answer_reset`; client cũ bỏ qua event lạ vẫn ra kết quả đúng vì `final_answer.answer` luôn thay thế toàn bộ nội dung cuối.
   - **Quy tắc `citations` (bắt buộc — điều kiện "chỉ dẫn nguồn gốc" khi trích dẫn, Điều 25 Luật SHTT & Điều 28 NĐ 17/2023/NĐ-CP)**:
     - Lấy **trực tiếp từ kết quả RAG** (các đoạn đã đưa vào ngữ cảnh cho LLM), **không để LLM tự viết** nguồn hay URL. Gộp trùng theo `source_id`.
     - Không dùng tri thức RAG nào → `citations: []`; giao diện hiển thị "Không có tài liệu tham khảo".

@@ -214,6 +214,7 @@ class TraceStore:
                 "thoughts_tokens": record.get("thoughts_tokens"),
                 "cached_tokens": record.get("cached_tokens"),
                 "llm_turns": record.get("llm_turns") or [],
+                "stream_final_mismatch": record.get("stream_final_mismatch"),
             }
         )
 
@@ -315,6 +316,7 @@ class TraceStore:
             "tools_called": tools,
             "guardrail_triggered": row["guardrail_triggered"],
             "is_offline_fallback": bool(row["is_offline_fallback"]),
+            "stream_final_mismatch": payload.get("stream_final_mismatch"),
             "error_code": row["error_code"],
             "status": row["status"],
             "steps": payload.get("steps", []),

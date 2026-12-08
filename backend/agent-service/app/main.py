@@ -339,6 +339,7 @@ def get_agent_trace(trace_id: str, _: bool = Depends(require_admin_or_internal))
         "tools_called": trace.get("tools_called", []),
         "guardrail_triggered": trace.get("guardrail_triggered"),
         "is_offline_fallback": trace.get("is_offline_fallback", False),
+        "stream_final_mismatch": trace.get("stream_final_mismatch"),
         "error_code": trace.get("error_code"),
         "status": trace.get("status", "ok"),
         "steps": trace.get("steps", []),

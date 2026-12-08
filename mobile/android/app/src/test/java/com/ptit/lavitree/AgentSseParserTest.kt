@@ -182,4 +182,40 @@ class AgentSseParserTest {
         ) as AgentSseEvent.FinalAnswer
         assertTrue(offline.isOfflineFallback)
     }
+
+    @Test
+    fun `ignores answer_reset safely and preserves authoritative final_answer`() = runBlocking {
+        // TASK-41 mục 2.6: Android parser bỏ qua event lạ (answer_reset), ChatViewModel thay toàn bộ text bằng FinalAnswer.
+        val ssePayload = buildString {
+            append("event: trace_start\n")
+            append("""data: {"trace_id":"tr-41","conversation_id":"conv-41","status":"thinking"}""").append("\n\n")
+            append("event: delta\n")
+            append("""data: {"token":"Suy nghĩ tạm thời trước khi gọi tool."}""").append("\n\n")
+            append("event: answer_reset\n")
+            append("""data: {"step":1}""").append("\n\n")
+            append("event: delta\n")
+            append("""data: {"token":"[DRAFT_RECOMMENDATION] Câu trả lời chính thức."}""").append("\n\n")
+            append("event: final_answer\n")
+            append("""data: {"trace_id":"tr-41","answer":"[DRAFT_RECOMMENDATION] Câu trả lời chính thức.","is_offline_fallback":false,"citations":[]}""").append("\n\n")
+        }
+
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(ssePayload)
+        )
+
+        val client = AgentSseClient(
+            baseUrl = server.url("/").toString(),
+            sseOkHttpClient = OkHttpClient(),
+            gson = gson
+        )
+        val events = client.streamChat(ChatRequest(message = "Kiểm tra thời tiết")).toList()
+
+        // answer_reset không làm crash hay sinh StreamError
+        assertTrue(events.filterIsInstance<AgentSseEvent.StreamError>().isEmpty())
+        val finalEvent = events.filterIsInstance<AgentSseEvent.FinalAnswer>().single()
+        assertEquals("[DRAFT_RECOMMENDATION] Câu trả lời chính thức.", finalEvent.answer)
+    }
 }

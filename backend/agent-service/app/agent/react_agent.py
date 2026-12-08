@@ -4,6 +4,9 @@ import time
 import uuid
 import asyncio
 import logging
+import contextvars
+from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 from typing import Any, AsyncGenerator, Dict, Generator, List, Optional, Tuple
 from dataclasses import dataclass, field
 
@@ -14,8 +17,11 @@ from app.agent.guardrails import (
     HARVEST_BEFORE_PHI_VIOLATION,
     PHI_WARNING_TITLE,
     apply_hitl_tag,
+    build_stream_filter_context,
+    filter_stream_segment,
     pre_filter_medicines,
     post_filter_response,
+    split_stream_ready_segments,
     strip_unsourced_dosage,
     keep_resolved_dosage_only,
     humanize_disease_codes
@@ -39,7 +45,81 @@ core_api_client = CoreApiClient()
 
 MAX_TOOLS_PER_TURN = 3
 MAX_TOTAL_TOOL_CALLS = 8
-STREAM_TOKEN_DELAY_SECONDS = float(os.getenv("STREAM_TOKEN_DELAY_SECONDS", "0.005"))
+MAX_PARALLEL_TOOL_WORKERS = 4
+STREAM_TOKEN_DELAY_SECONDS = float(os.getenv("STREAM_TOKEN_DELAY_SECONDS", "0"))
+REPLAY_CHUNK_MIN_CHARS = 40
+REPLAY_CHUNK_MAX_CHARS = 80
+
+
+def _is_real_streaming_enabled() -> bool:
+    """Cờ bật/tắt stream chữ thật từ Gemini (TASK-41 mục 2.5, mặc định false để quay lui an toàn)."""
+    return os.getenv("AGENT_REAL_STREAMING", "false").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _build_merged_model_content(raw_contents: List[Any], collected_parts: List[Any]) -> Any:
+    """
+    Gom toàn bộ `parts` nhận được từ nhiều chunk stream thành MỘT `Content(role='model')`
+    mà vẫn giữ nguyên mọi đối tượng Part cùng `thought_signature` (TASK-41 mục 2.2a).
+    """
+    if len(raw_contents) == 1:
+        return raw_contents[0]
+    try:
+        from google.genai import types
+        if collected_parts and all(isinstance(p, types.Part) for p in collected_parts):
+            return types.Content(role="model", parts=collected_parts)
+    except Exception:
+        pass
+    return SimpleNamespace(role="model", parts=collected_parts)
+
+
+def _collect_evidence_texts(
+    collected_citations: Dict[str, Dict[str, Any]],
+    allowed_medicines: List[Dict[str, Any]],
+    history: List[Dict[str, Any]],
+) -> List[str]:
+    """Tổng hợp toàn bộ văn bản nguồn (RAG, kho thuốc đã lọc kèm resolved_usage, lượt trước) để kiểm chứng liều."""
+    evidence_texts = [str(citation.get("full_text", "")) for citation in collected_citations.values()]
+    for med in allowed_medicines:
+        parts = [str(med.get("dosage_instruction", "")), str(med.get("active_ingredient", ""))]
+        resolved = med.get("resolved_usage")
+        if isinstance(resolved, dict):
+            parts.extend([
+                str(resolved.get("dosage_instruction") or ""),
+                str(resolved.get("dose_text") or ""),
+                str(resolved.get("method") or ""),
+            ])
+        evidence_texts.append(" ".join(p for p in parts if p))
+    evidence_texts += [turn["content"] for turn in history if turn["role"] == "assistant"]
+    return evidence_texts
+
+
+def _chunk_replay_text(
+    text: str,
+    min_chars: int = REPLAY_CHUNK_MIN_CHARS,
+    max_chars: int = REPLAY_CHUNK_MAX_CHARS,
+) -> List[str]:
+    """
+    Chia văn bản đã sẵn có (cache hit, offline, hoặc cờ real-streaming tắt) thành các cụm
+    ~40–80 ký tự cắt tại ranh giới khoảng trắng để giảm số lượng event SSE thừa mà không cắt đôi từ.
+    Bảo toàn nguyên vẹn 100% ký tự: ''.join(_chunk_replay_text(text)) == text.
+    """
+    if not text:
+        return []
+    pieces = re.findall(r"\S+\s*|\s+", text)
+    chunks: List[str] = []
+    buf = ""
+    for piece in pieces:
+        if buf and len(buf) + len(piece) > max_chars and len(buf) >= min_chars:
+            chunks.append(buf)
+            buf = piece
+        else:
+            buf += piece
+            if len(buf) >= max_chars:
+                chunks.append(buf)
+                buf = ""
+    if buf:
+        chunks.append(buf)
+    return chunks
 
 _HARVEST_WORDS = r"thu hoạch|thu hoach|thu trái|hái|cắt"
 _NUMBER_WORDS = {
@@ -243,18 +323,24 @@ class ReActAgent:
         Token 'delta' chỉ được cắt từ câu trả lời SAU KHI đã qua toàn bộ chốt chặn hậu kiểm.
         """
         events = self._events(message, conversation_id, disease_code, location, harvest_days_left, owner_id, image_context, plan_id)
+        streamed_delta_emitted = False
         while True:
             # Gemini và MCP là lời gọi chặn: chạy ở luồng khác để không làm đứng các luồng SSE khác
             done, value = await asyncio.to_thread(_advance, events)
             if done:
                 response: AgentResponse = value
                 break
+            if value[0] == "delta":
+                streamed_delta_emitted = True
+            elif value[0] == "answer_reset":
+                streamed_delta_emitted = False
             yield value
 
-        for token in re.findall(r"\S+\s*|\s+", response.final_answer):
-            yield ("delta", {"token": token})
-            if STREAM_TOKEN_DELAY_SECONDS > 0:
-                await asyncio.sleep(STREAM_TOKEN_DELAY_SECONDS)
+        if not streamed_delta_emitted:
+            for chunk in _chunk_replay_text(response.final_answer):
+                yield ("delta", {"token": chunk})
+                if STREAM_TOKEN_DELAY_SECONDS > 0:
+                    await asyncio.sleep(STREAM_TOKEN_DELAY_SECONDS)
 
         yield ("final_answer", {
             "trace_id": response.trace_id,
@@ -673,28 +759,190 @@ class ReActAgent:
         seen_image_urls = set()
         image_disease_code: Optional[str] = context.get("disease_code") or None
         image_uncertain = bool((context.get("image_context") or {}).get("is_uncertain", False))
+        real_streaming = _is_real_streaming_enabled()
+        streamed_deltas: List[str] = []
+        first_text_delta_time: Optional[float] = None
 
         while current_iteration < self.max_iterations:
             current_iteration += 1
             call_start = time.perf_counter()
 
-            try:
-                response = gemini_client.call_react_turn(
-                    contents=contents,
-                    tools_declarations=tools_decl,
-                    system_instruction=context["system_prompt"]
-                )
-            except Exception as e:
-                logger.error(f"[ReActAgent] Upstream Gemini call failed during ReAct turn: {e}")
-                circuit_breaker.record_failure(e)
-                # Tự động hạ cấp sang Offline IPM Cache ngay lập tức
-                return (yield from self._offline_events(
-                    context, steps, "Lỗi kết nối AI upstream. Tự động hạ cấp phác đồ IPM cục bộ.",
-                    error_code="GEMINI_UPSTREAM_ERROR"
-                ))
+            candidate_content: Any = None
+            function_calls: List[Any] = []
+            text_parts: List[str] = []
+            usage: Dict[str, Optional[int]] = {
+                "input_tokens": None,
+                "output_tokens": None,
+                "thoughts_tokens": None,
+                "cached_tokens": None,
+                "total_tokens": None,
+            }
 
-            call_duration = (time.perf_counter() - call_start) * 1000.0
-            usage = _extract_usage_details(response)
+            if real_streaming:
+                evidence_before_turn = _collect_evidence_texts(collected_citations, allowed_medicines, history)
+                filter_ctx = build_stream_filter_context(
+                    harvest_days_left=effective_harvest_days,
+                    blocked_medicines=blocked_medicines,
+                    allowed_medicines=allowed_medicines,
+                    evidence_texts=evidence_before_turn,
+                    disease_names=disease_names,
+                )
+                raw_contents: List[Any] = []
+                collected_parts: List[Any] = []
+                seg_buffer = ""
+                hitl_tag_emitted = False
+                turn_emitted_delta = False
+
+                def _emit_segment_events(out_seg: str) -> List[AgentEvent]:
+                    nonlocal hitl_tag_emitted, turn_emitted_delta, first_text_delta_time
+                    emitted: List[AgentEvent] = []
+                    if not out_seg:
+                        return emitted
+                    if not hitl_tag_emitted:
+                        if not out_seg.strip():
+                            return emitted
+                        trimmed_lead = out_seg.lstrip()
+                        hitl_tag_emitted = True
+                        if trimmed_lead.startswith(DRAFT_RECOMMENDATION_TAG):
+                            streamed_deltas.append(trimmed_lead)
+                            turn_emitted_delta = True
+                            emitted.append(("delta", {"token": trimmed_lead}))
+                            rest = trimmed_lead[len(DRAFT_RECOMMENDATION_TAG):].strip()
+                            if rest and first_text_delta_time is None:
+                                first_text_delta_time = time.perf_counter()
+                        else:
+                            tag_tok = f"{DRAFT_RECOMMENDATION_TAG} "
+                            streamed_deltas.append(tag_tok)
+                            streamed_deltas.append(trimmed_lead)
+                            turn_emitted_delta = True
+                            emitted.append(("delta", {"token": tag_tok}))
+                            emitted.append(("delta", {"token": trimmed_lead}))
+                            if first_text_delta_time is None:
+                                first_text_delta_time = time.perf_counter()
+                    else:
+                        streamed_deltas.append(out_seg)
+                        turn_emitted_delta = True
+                        emitted.append(("delta", {"token": out_seg}))
+                        if first_text_delta_time is None and out_seg.strip():
+                            first_text_delta_time = time.perf_counter()
+                    return emitted
+
+                try:
+                    for chunk in gemini_client.stream_react_turn(
+                        contents=contents,
+                        tools_declarations=tools_decl,
+                        system_instruction=context["system_prompt"]
+                    ):
+                        chunk_usage = _extract_usage_details(chunk)
+                        if any(v is not None for v in chunk_usage.values()):
+                            usage = chunk_usage
+
+                        cands = getattr(chunk, "candidates", None) or []
+                        if not cands or not cands[0].content or not getattr(cands[0].content, "parts", None):
+                            continue
+                        c_content = cands[0].content
+                        raw_contents.append(c_content)
+
+                        for part in c_content.parts:
+                            collected_parts.append(part)
+                            if getattr(part, "function_call", None):
+                                function_calls.append(part.function_call)
+                                if turn_emitted_delta:
+                                    yield ("answer_reset", {"step": current_iteration, "reason": "tool_call"})
+                                    turn_emitted_delta = False
+                                    hitl_tag_emitted = False
+                                    streamed_deltas.clear()
+                                    first_text_delta_time = None
+                                    seg_buffer = ""
+                            elif getattr(part, "text", None):
+                                text_parts.append(part.text)
+                                if not function_calls:
+                                    seg_buffer += part.text
+                                    ready_segs, seg_buffer = split_stream_ready_segments(seg_buffer, flush=False)
+                                    for seg in ready_segs:
+                                        decision, out_seg = filter_stream_segment(seg, filter_ctx)
+                                        if decision == "emit" and out_seg:
+                                            for ev in _emit_segment_events(out_seg):
+                                                yield ev
+                except Exception as e:
+                    logger.error(f"[ReActAgent] Upstream Gemini stream failed during ReAct turn: {e}")
+                    if turn_emitted_delta:
+                        yield ("answer_reset", {"step": current_iteration, "reason": "upstream_error"})
+                        streamed_deltas.clear()
+                        first_text_delta_time = None
+                    circuit_breaker.record_failure(e)
+                    return (yield from self._offline_events(
+                        context, steps, "Lỗi kết nối AI upstream. Tự động hạ cấp phác đồ IPM cục bộ.",
+                        error_code="GEMINI_UPSTREAM_ERROR"
+                    ))
+
+                call_duration = (time.perf_counter() - call_start) * 1000.0
+                if not collected_parts:
+                    if turn_emitted_delta:
+                        yield ("answer_reset", {"step": current_iteration, "reason": "empty_response"})
+                        streamed_deltas.clear()
+                        first_text_delta_time = None
+                    logger.warning("[ReActAgent] Empty candidate content received from Gemini stream.")
+                    if not steps:
+                        circuit_breaker.record_success()
+                        return (yield from self._offline_events(
+                            context, steps, "Trợ lý AI không trả về nội dung. Tự động hạ cấp phác đồ IPM cục bộ."
+                        ))
+                    break
+
+                candidate_content = _build_merged_model_content(raw_contents, collected_parts)
+                if function_calls and turn_emitted_delta:
+                    yield ("answer_reset", {"step": current_iteration, "reason": "tool_call"})
+                    turn_emitted_delta = False
+                    streamed_deltas.clear()
+                    first_text_delta_time = None
+                elif not function_calls and seg_buffer:
+                    tail_segs, _ = split_stream_ready_segments(seg_buffer, flush=True)
+                    for tail_idx, seg in enumerate(tail_segs):
+                        decision, out_seg = filter_stream_segment(seg, filter_ctx)
+                        if decision == "emit" and out_seg:
+                            if tail_idx == len(tail_segs) - 1:
+                                out_seg = out_seg.rstrip()
+                            if out_seg:
+                                for ev in _emit_segment_events(out_seg):
+                                    yield ev
+            else:
+                try:
+                    response = gemini_client.call_react_turn(
+                        contents=contents,
+                        tools_declarations=tools_decl,
+                        system_instruction=context["system_prompt"]
+                    )
+                except Exception as e:
+                    logger.error(f"[ReActAgent] Upstream Gemini call failed during ReAct turn: {e}")
+                    circuit_breaker.record_failure(e)
+                    # Tự động hạ cấp sang Offline IPM Cache ngay lập tức
+                    return (yield from self._offline_events(
+                        context, steps, "Lỗi kết nối AI upstream. Tự động hạ cấp phác đồ IPM cục bộ.",
+                        error_code="GEMINI_UPSTREAM_ERROR"
+                    ))
+
+                call_duration = (time.perf_counter() - call_start) * 1000.0
+                usage = _extract_usage_details(response)
+
+                candidates = getattr(response, "candidates", None) or []
+                if not candidates or not candidates[0].content or not getattr(candidates[0].content, "parts", None):
+                    logger.warning("[ReActAgent] Empty candidate content received from Gemini.")
+                    if not steps:
+                        # Gemini vẫn phản hồi (không phải sự cố hạ tầng) nhưng chưa có thông tin gì để tổng hợp
+                        circuit_breaker.record_success()
+                        return (yield from self._offline_events(
+                            context, steps, "Trợ lý AI không trả về nội dung. Tự động hạ cấp phác đồ IPM cục bộ."
+                        ))
+                    break
+
+                candidate_content = candidates[0].content
+                for part in candidate_content.parts:
+                    if getattr(part, "function_call", None):
+                        function_calls.append(part.function_call)
+                    elif getattr(part, "text", None):
+                        text_parts.append(part.text)
+
             in_t = usage["input_tokens"]
             out_t = usage["output_tokens"]
             th_t = usage["thoughts_tokens"]
@@ -723,27 +971,6 @@ class ReActAgent:
                 "tools": [],
             }
 
-            candidates = getattr(response, "candidates", None) or []
-            if not candidates or not candidates[0].content or not getattr(candidates[0].content, "parts", None):
-                logger.warning("[ReActAgent] Empty candidate content received from Gemini.")
-                if not steps:
-                    # Gemini vẫn phản hồi (không phải sự cố hạ tầng) nhưng chưa có thông tin gì để tổng hợp
-                    circuit_breaker.record_success()
-                    return (yield from self._offline_events(
-                        context, steps, "Trợ lý AI không trả về nội dung. Tự động hạ cấp phác đồ IPM cục bộ."
-                    ))
-                break
-
-            candidate_content = candidates[0].content
-            function_calls = []
-            text_parts = []
-
-            for part in candidate_content.parts:
-                if getattr(part, "function_call", None):
-                    function_calls.append(part.function_call)
-                elif getattr(part, "text", None):
-                    text_parts.append(part.text)
-
             # Trường hợp 1: Gemini yêu cầu gọi công cụ (Action)
             if function_calls:
                 turn_record["kind"] = "tool_call"
@@ -764,6 +991,9 @@ class ReActAgent:
 
                 function_responses_parts: List[Dict[str, Any]] = []
 
+                # Phân loại các lệnh gọi tool: đánh dấu lệnh vượt giới hạn, phát event 'action'
+                # cho mọi lệnh hợp lệ trước khi thực thi song song (TASK-41 mục 2.1).
+                planned_calls: List[Dict[str, Any]] = []
                 for call_index, fc in enumerate(function_calls):
                     fn_name = fc.name
                     fn_args = dict(fc.args) if fc.args else {}
@@ -771,11 +1001,10 @@ class ReActAgent:
                     # Gemini yêu cầu mỗi function_call có đúng một function_response, kể cả lệnh bị từ chối
                     if call_index >= MAX_TOOLS_PER_TURN or total_tool_calls_count >= MAX_TOTAL_TOOL_CALLS:
                         logger.warning(f"[ReActAgent] Tool call limit reached. Skipping '{fn_name}'.")
-                        function_responses_parts.append({
-                            "function_response": {
-                                "name": fn_name,
-                                "response": {"result": {"error": "Đã vượt giới hạn gọi công cụ. Hãy tổng hợp câu trả lời từ thông tin đã có."}}
-                            }
+                        planned_calls.append({
+                            "skipped": True,
+                            "fn_name": fn_name,
+                            "fn_args": fn_args,
                         })
                         continue
 
@@ -793,13 +1022,21 @@ class ReActAgent:
                     )
                     steps.append(action_step)
                     yield ("action", {"step": current_iteration, "tool": fn_name, "params": fn_args})
+                    planned_calls.append({
+                        "skipped": False,
+                        "fn_name": fn_name,
+                        "fn_args": fn_args,
+                        "action_step": action_step,
+                    })
 
-                    # Thực thi tool qua MCP Server
+                auth_user_id_for_tools = context.get("auth_user_id")
+
+                def _execute_single_tool(fn_name: str, fn_args: Dict[str, Any]) -> Tuple[MCPCallResponse, float]:
                     tool_start = time.perf_counter()
                     if fn_name == "query_pesticide_store" and image_uncertain:
                         # TASK-25: chốt cứng bằng code. Ảnh nhận diện KHÔNG CHẮC CHẮN thì không tra kho thuốc,
                         # để mô hình không có tên thuốc nào để nêu (không chỉ dựa vào prompt).
-                        tool_resp = MCPCallResponse(
+                        resp_obj = MCPCallResponse(
                             tool=fn_name,
                             is_error=False,
                             result={
@@ -811,15 +1048,65 @@ class ReActAgent:
                                         "Chỉ khuyên biện pháp canh tác/IPM, chụp lại ảnh hoặc hỏi chuyên gia.",
                             },
                         )
-                    else:
-                        # Gắn ContextVar user_id đồng bộ ngay quanh call_tool (không bắc qua yield/asyncio.to_thread)
-                        user_ctx_token = set_authenticated_user_id(context.get("auth_user_id"))
+                        return resp_obj, (time.perf_counter() - tool_start) * 1000.0
+
+                    def _call_with_user_ctx() -> MCPCallResponse:
+                        user_ctx_token = set_authenticated_user_id(auth_user_id_for_tools)
                         try:
-                            tool_resp = mcp_server.call_tool(fn_name, fn_args)
+                            return mcp_server.call_tool(fn_name, fn_args)
                         finally:
                             reset_authenticated_user_id(user_ctx_token)
-                    tool_duration = (time.perf_counter() - tool_start) * 1000.0
-                    action_step.duration_ms = round(tool_duration, 2)
+
+                    try:
+                        # Giữ ContextVar riêng cho từng luồng worker (TASK-41 mục 2.1)
+                        resp_obj = contextvars.copy_context().run(_call_with_user_ctx)
+                    except Exception as exc:
+                        logger.error(f"[ReActAgent] Unexpected exception executing tool '{fn_name}': {exc}")
+                        resp_obj = MCPCallResponse(
+                            tool=fn_name,
+                            is_error=True,
+                            result=None,
+                            error_code="INTERNAL",
+                            error_message="Internal error while executing tool.",
+                        )
+                    return resp_obj, (time.perf_counter() - tool_start) * 1000.0
+
+                runnable_indices = [idx for idx, item in enumerate(planned_calls) if not item["skipped"]]
+                tool_results: Dict[int, Tuple[MCPCallResponse, float]] = {}
+                if len(runnable_indices) > 1:
+                    worker_count = min(MAX_PARALLEL_TOOL_WORKERS, len(runnable_indices))
+                    with ThreadPoolExecutor(max_workers=worker_count) as executor:
+                        futures = {
+                            idx: executor.submit(
+                                _execute_single_tool,
+                                planned_calls[idx]["fn_name"],
+                                planned_calls[idx]["fn_args"],
+                            )
+                            for idx in runnable_indices
+                        }
+                        for idx in runnable_indices:
+                            tool_results[idx] = futures[idx].result()
+                elif len(runnable_indices) == 1:
+                    idx = runnable_indices[0]
+                    tool_results[idx] = _execute_single_tool(
+                        planned_calls[idx]["fn_name"],
+                        planned_calls[idx]["fn_args"],
+                    )
+
+                for idx, item in enumerate(planned_calls):
+                    fn_name = item["fn_name"]
+                    fn_args = item["fn_args"]
+                    if item["skipped"]:
+                        function_responses_parts.append({
+                            "function_response": {
+                                "name": fn_name,
+                                "response": {"result": {"error": "Đã vượt giới hạn gọi công cụ. Hãy tổng hợp câu trả lời từ thông tin đã có."}}
+                            }
+                        })
+                        continue
+
+                    tool_resp, tool_duration = tool_results[idx]
+                    item["action_step"].duration_ms = round(tool_duration, 2)
 
                     # KIỂM SOÁT SỰ CỐ CORE API / MCP UPSTREAM
                     if tool_resp.is_error:
@@ -843,12 +1130,12 @@ class ReActAgent:
                             is_fallback_catalog = True
                         raw_items = tool_data.get("items", [])
                         filtered_items, violated, blocked_reasons = pre_filter_medicines(raw_items, effective_harvest_days)
-                        blocked_items = [item for item in raw_items if item not in filtered_items]
+                        blocked_items = [item_m for item_m in raw_items if item_m not in filtered_items]
                         if violated:
                             had_phi_violation = True
 
                         # Có liều riêng theo bệnh / cây thì không đưa liều bao bì cho LLM và chốt chặn liều
-                        filtered_items = [keep_resolved_dosage_only(item) for item in filtered_items]
+                        filtered_items = [keep_resolved_dosage_only(item_m) for item_m in filtered_items]
                         tool_data["items"] = filtered_items
                         tool_data["total"] = len(filtered_items)
                         store_checked = True
@@ -908,7 +1195,7 @@ class ReActAgent:
                     ))
                     yield ("observation", {"step": current_iteration, "result": clean_payload_for_client(tool_data)})
 
-                    # Thêm function_response vào danh sách parts
+                    # Thêm function_response vào danh sách parts (giữ đúng thứ tự gốc của function_calls)
                     function_responses_parts.append({
                         "function_response": {
                             "name": fn_name,
@@ -974,24 +1261,34 @@ class ReActAgent:
         )
 
         # Liều lượng phải có trong tài liệu đã tra, kho thuốc đã lọc (gồm resolved_usage theo cây/bệnh) hoặc lượt trước
-        evidence_texts = [str(citation.get("full_text", "")) for citation in collected_citations.values()]
-        for med in allowed_medicines:
-            parts = [str(med.get("dosage_instruction", "")), str(med.get("active_ingredient", ""))]
-            resolved = med.get("resolved_usage")
-            if isinstance(resolved, dict):
-                parts.extend([
-                    str(resolved.get("dosage_instruction") or ""),
-                    str(resolved.get("dose_text") or ""),
-                    str(resolved.get("method") or ""),
-                ])
-            evidence_texts.append(" ".join(p for p in parts if p))
-        evidence_texts += [turn["content"] for turn in history if turn["role"] == "assistant"]
+        evidence_texts = _collect_evidence_texts(collected_citations, allowed_medicines, history)
         final_answer_text = strip_unsourced_dosage(final_answer_text, evidence_texts)
 
         final_answer_text = humanize_disease_codes(final_answer_text, disease_names)
 
         # Gắn nhãn HITL bắt buộc [DRAFT_RECOMMENDATION]
         final_answer_text = apply_hitl_tag(final_answer_text)
+
+        stream_final_mismatch: Optional[bool] = None
+        if real_streaming:
+            streamed_text = "".join(streamed_deltas)
+            stream_final_mismatch = bool(streamed_deltas) and streamed_text != final_answer_text
+            # Đối chiếu cuối stream: nối các delta (sau answer_reset cuối) phải luôn bằng đúng final_answer,
+            # để client chỉ ghép delta vẫn thấy khối cảnh báo PHI/chất cấm do hậu kiểm toàn văn nối thêm.
+            if streamed_deltas and stream_final_mismatch:
+                if final_answer_text.startswith(streamed_text):
+                    # Trường hợp phổ biến: hậu kiểm chỉ nối thêm cảnh báo ở cuối -> phát nốt phần đuôi
+                    tail_text = final_answer_text[len(streamed_text):]
+                    for chunk in _chunk_replay_text(tail_text):
+                        streamed_deltas.append(chunk)
+                        yield ("delta", {"token": chunk})
+                else:
+                    # Nội dung giữa chừng đã đổi (liều bị giữ được trả lại, đoạn bị gỡ...) -> xóa và phát lại toàn văn
+                    yield ("answer_reset", {"step": current_iteration, "reason": "final_sync"})
+                    streamed_deltas.clear()
+                    for chunk in _chunk_replay_text(final_answer_text):
+                        streamed_deltas.append(chunk)
+                        yield ("delta", {"token": chunk})
 
         # Xây dựng danh sách gợi ý sản phẩm (nếu có và đáp ứng an toàn)
         is_guardrail_blocked = PHI_WARNING_TITLE in final_answer_text
@@ -1055,6 +1352,13 @@ class ReActAgent:
         circuit_breaker.record_success()
 
         total_latency_ms = (time.perf_counter() - context["start_time"]) * 1000.0
+        # TASK-41 mục 2.2f: ghi TTFT thật tại delta chữ đầu tiên (không tính nhãn HITL) khi bật real streaming;
+        # khi tắt cờ hoặc toàn bộ đoạn chữ bị lọc đến final_answer mới phát cảnh báo thì TTFT = total_latency_ms.
+        measured_ttft_ms = (
+            (first_text_delta_time - context["start_time"]) * 1000.0
+            if first_text_delta_time is not None
+            else total_latency_ms
+        )
         response = AgentResponse(
             conversation_id=conv_id,
             final_answer=final_answer_text,
@@ -1078,10 +1382,8 @@ class ReActAgent:
             thoughts_tokens=thoughts_tokens,
             cached_tokens=cached_tokens,
             llm_turns=llm_turns,
-            # Token 'delta' chỉ được phát SAU khi câu trả lời qua hết chốt chặn (run_stream),
-            # nên token đầu tiên tới người dùng ngay sau thời điểm này: TTFT ≈ tổng thời gian suy luận.
-            # Khi chuyển sang stream thẳng từ Gemini thì phải đo lại tại delta đầu tiên.
-            ttft_ms=total_latency_ms,
+            ttft_ms=measured_ttft_ms,
+            stream_final_mismatch=stream_final_mismatch,
             disease_code=disease_code or image_disease_code,
             rag_diagnostics=rag_diagnostics,
         )
@@ -1100,6 +1402,7 @@ class ReActAgent:
         cached_tokens: Optional[int] = None,
         llm_turns: Optional[List[Dict[str, Any]]] = None,
         ttft_ms: Optional[float] = None,
+        stream_final_mismatch: Optional[bool] = None,
         disease_code: Optional[str] = None,
         rag_diagnostics: Optional[List[Dict[str, Any]]] = None,
         error_code: Optional[str] = None,
@@ -1134,6 +1437,7 @@ class ReActAgent:
                 rag_diagnostics=rag_diagnostics,
                 guardrail_triggered=response.guardrail_triggered,
                 is_offline_fallback=response.is_offline_fallback,
+                stream_final_mismatch=stream_final_mismatch,
                 error_code=error_code,
             )
         except Exception:

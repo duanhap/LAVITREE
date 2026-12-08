@@ -3,7 +3,7 @@ import random
 import re
 import time
 import logging
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, Iterator, List, Optional
 
 logger = logging.getLogger("agent.gemini")
 
@@ -219,6 +219,81 @@ class GeminiAgentClient:
                 self.last_retry_count = attempt + 1
                 logger.warning(
                     f"[GeminiClient] Transient error on attempt {attempt + 1}/{max_retries + 1} "
+                    f"({type(exc).__name__}): retrying in {delay:.2f}s..."
+                )
+                if delay > 0:
+                    self._sleep(delay)
+
+    def stream_react_turn(
+        self,
+        contents: List[Any],
+        tools_declarations: Optional[List[Dict[str, Any]]] = None,
+        system_instruction: Optional[str] = None,
+        temperature: Optional[float] = None
+    ) -> Iterator[Any]:
+        """
+        Thực hiện một lượt gọi Gemini dạng streaming (`generate_content_stream`, TASK-41 mục 2.2a/e).
+        - Chỉ thử lại (Exponential Backoff + Jitter trong GEMINI_RETRY_BUDGET_SECONDS) khi CHƯA nhận chunk nào.
+        - Nếu lỗi xảy ra SAU khi đã yield ít nhất 1 chunk: fail-fast (KHÔNG retry) để ReActAgent phát
+          `answer_reset` (nếu đã gửi delta) và hạ cấp sang Offline IPM.
+        """
+        if not self.is_available():
+            raise ConnectionError("Google GenAI client is not configured or unavailable.")
+
+        from google.genai import types
+
+        genai_tools = [{"function_declarations": tools_declarations}] if tools_declarations else []
+        effective_temp = temperature if temperature is not None else self.temperature
+        config = types.GenerateContentConfig(
+            temperature=effective_temp,
+            system_instruction=system_instruction,
+            tools=genai_tools if genai_tools else None
+        )
+
+        max_retries = _max_retries()
+        base_delay = _retry_base_seconds()
+        max_delay = _retry_max_seconds()
+        retry_budget = _retry_budget_seconds()
+        turn_start = self._clock()
+        self.last_retry_count = 0
+
+        for attempt in range(max_retries + 1):
+            chunk_received = False
+            try:
+                stream = self._client.models.generate_content_stream(
+                    model=self.model_name,
+                    contents=contents,
+                    config=config
+                )
+                for chunk in stream:
+                    chunk_received = True
+                    yield chunk
+                return
+            except Exception as exc:
+                should_retry = (
+                    not chunk_received
+                    and attempt < max_retries
+                    and is_transient_gemini_error(exc)
+                )
+                if not should_retry:
+                    logger.error(
+                        f"[GeminiClient] Error streaming Gemini API ({self.model_name}) "
+                        f"after {attempt + 1} attempt(s) (chunk_received={chunk_received}): {exc}"
+                    )
+                    raise
+
+                delay = compute_backoff_seconds(attempt, base_delay, max_delay)
+                elapsed = max(0.0, self._clock() - turn_start)
+                if retry_budget <= 0 or (elapsed + delay) > retry_budget:
+                    logger.warning(
+                        f"[GeminiClient] Stream retry budget exhausted ({elapsed:.2f}s + {delay:.2f}s > {retry_budget:.2f}s) "
+                        f"on attempt {attempt + 1}/{max_retries + 1}; failing fast."
+                    )
+                    raise
+
+                self.last_retry_count = attempt + 1
+                logger.warning(
+                    f"[GeminiClient] Transient stream error before first chunk on attempt {attempt + 1}/{max_retries + 1} "
                     f"({type(exc).__name__}): retrying in {delay:.2f}s..."
                 )
                 if delay > 0:
