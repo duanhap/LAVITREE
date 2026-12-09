@@ -26,6 +26,17 @@ JSONL_MAX_BYTES = 10 * 1024 * 1024  # 10 MB per log file
 JSONL_BACKUP_COUNT = 3
 _PRUNE_EVERY_N_WRITES = 50
 
+# TASK-43: cột bổ sung cho dashboard giám sát. DB cũ trong volume `agent_data` đã có bảng
+# nên `CREATE TABLE IF NOT EXISTS` không tự thêm cột: `_upgrade_schema_locked` đọc
+# `PRAGMA table_info` rồi `ALTER TABLE ... ADD COLUMN` cho cột còn thiếu. Trace cũ giữ NULL
+# ở các cột này và mọi phép tính bỏ qua NULL (không coi là 0 hay false).
+MONITORING_COLUMNS: Dict[str, str] = {
+    "cache_hit": "INTEGER",
+    "stream_final_mismatch": "INTEGER",
+    "cached_tokens": "INTEGER",
+    "tool_durations_json": "TEXT",
+}
+
 
 def observability_dir(base_dir: Optional[str] = None) -> str:
     """Resolve the persistent directory for traces.db and agent_events.jsonl."""
@@ -46,6 +57,27 @@ def _int_env(name: str, default: int, minimum: int = 1) -> int:
         return max(minimum, int(raw))
     except ValueError:
         return default
+
+
+def _optional_flag(value: Any) -> Optional[int]:
+    if value is None:
+        return None
+    return 1 if bool(value) else 0
+
+
+def _row_flag(row: sqlite3.Row, column: str) -> Optional[bool]:
+    value = row[column]
+    return None if value is None else bool(value)
+
+
+def _row_json(row: sqlite3.Row, column: str) -> Optional[Any]:
+    raw = row[column]
+    if raw is None:
+        return None
+    try:
+        return json.loads(raw)
+    except (TypeError, ValueError):
+        return None
 
 
 class TraceStore:
@@ -125,10 +157,15 @@ class TraceStore:
                     is_offline_fallback INTEGER NOT NULL DEFAULT 0,
                     error_code TEXT,
                     status TEXT NOT NULL DEFAULT 'ok',
-                    payload_json TEXT NOT NULL
+                    payload_json TEXT NOT NULL,
+                    cache_hit INTEGER,
+                    stream_final_mismatch INTEGER,
+                    cached_tokens INTEGER,
+                    tool_durations_json TEXT
                 )
                 """
             )
+            self._upgrade_schema_locked(conn)
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_traces_epoch ON agent_traces(created_epoch DESC)"
             )
@@ -146,6 +183,19 @@ class TraceStore:
 
         self._initialized_path = db_path
         return db_path
+
+    @staticmethod
+    def _upgrade_schema_locked(conn: sqlite3.Connection) -> List[str]:
+        """Thêm cột TASK-43 còn thiếu vào bảng cũ, không đụng dữ liệu đang có."""
+        existing = {row["name"] for row in conn.execute("PRAGMA table_info(agent_traces)").fetchall()}
+        added: List[str] = []
+        for column, sql_type in MONITORING_COLUMNS.items():
+            if column not in existing:
+                conn.execute(f"ALTER TABLE agent_traces ADD COLUMN {column} {sql_type}")
+                added.append(column)
+        if added:
+            logger.info("[TraceStore] Upgraded agent_traces schema, added columns: %s", ", ".join(added))
+        return added
 
     def _ensure_jsonl_handler_locked(self) -> RotatingFileHandler:
         events_path = self._events_path()
@@ -193,6 +243,15 @@ class TraceStore:
         is_offline = 1 if record.get("is_offline_fallback") else 0
         guardrail_triggered = record.get("guardrail_triggered")
         error_code = record.get("error_code")
+        cache_hit = _optional_flag(record.get("cache_hit"))
+        stream_final_mismatch = _optional_flag(record.get("stream_final_mismatch"))
+        cached_tokens = record.get("cached_tokens")
+        if not isinstance(cached_tokens, int) or isinstance(cached_tokens, bool):
+            cached_tokens = None
+        tool_durations = record.get("tool_durations")
+        tool_durations_json = (
+            json.dumps(list(tool_durations), ensure_ascii=False) if tool_durations is not None else None
+        )
 
         status = record.get("status")
         if not status:
@@ -228,8 +287,9 @@ class TraceStore:
                         query_redacted, disease_code, prompt_version, model_name,
                         ttft_ms, total_duration_ms, input_tokens, output_tokens, total_tokens,
                         tools_called_json, guardrail_triggered, is_offline_fallback,
-                        error_code, status, payload_json
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        error_code, status, payload_json,
+                        cache_hit, stream_final_mismatch, cached_tokens, tool_durations_json
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         str(record["trace_id"]),
@@ -251,6 +311,10 @@ class TraceStore:
                         error_code,
                         status,
                         json.dumps(detail_payload, ensure_ascii=False),
+                        cache_hit,
+                        stream_final_mismatch,
+                        cached_tokens,
+                        tool_durations_json,
                     ),
                 )
                 self._write_count += 1
@@ -316,6 +380,8 @@ class TraceStore:
             "tools_called": tools,
             "guardrail_triggered": row["guardrail_triggered"],
             "is_offline_fallback": bool(row["is_offline_fallback"]),
+            "cache_hit": _row_flag(row, "cache_hit"),
+            "tool_durations": _row_json(row, "tool_durations_json"),
             "stream_final_mismatch": payload.get("stream_final_mismatch"),
             "error_code": row["error_code"],
             "status": row["status"],
@@ -344,6 +410,7 @@ class TraceStore:
             "tools_called": tools,
             "guardrail_triggered": row["guardrail_triggered"],
             "is_offline_fallback": bool(row["is_offline_fallback"]),
+            "cache_hit": _row_flag(row, "cache_hit"),
             "error_code": row["error_code"],
             "status": row["status"],
         }
@@ -366,6 +433,8 @@ class TraceStore:
         prompt_version: Optional[str] = None,
         search: Optional[str] = None,
         slow_threshold_ms: float = 4500.0,
+        from_epoch: Optional[float] = None,
+        to_epoch: Optional[float] = None,
     ) -> Dict[str, Any]:
         safe_page = max(1, page)
         safe_page_size = max(1, min(100, page_size))
@@ -398,6 +467,14 @@ class TraceStore:
             clauses.append("(trace_id LIKE ? OR query_redacted LIKE ? OR disease_code LIKE ?)")
             params.extend([like, like, like])
 
+        # TASK-43: khung giờ [from_epoch, to_epoch) để đi sâu từ một bucket biểu đồ
+        if from_epoch is not None:
+            clauses.append("created_epoch >= ?")
+            params.append(float(from_epoch))
+        if to_epoch is not None:
+            clauses.append("created_epoch < ?")
+            params.append(float(to_epoch))
+
         where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
 
         with self._lock:
@@ -414,7 +491,7 @@ class TraceStore:
                            disease_code, prompt_version, model_name, ttft_ms,
                            total_duration_ms, input_tokens, output_tokens, total_tokens,
                            tools_called_json, guardrail_triggered, is_offline_fallback,
-                           error_code, status
+                           error_code, status, cache_hit
                     FROM agent_traces
                     {where_sql}
                     ORDER BY created_epoch DESC
@@ -430,28 +507,41 @@ class TraceStore:
             "items": [self._row_to_summary(r) for r in rows],
         }
 
-    def get_metrics_rows(self, window_hours: int = 24) -> List[Dict[str, Any]]:
-        cutoff = time.time() - (max(1, window_hours) * 3600)
+    def get_metrics_rows(
+        self,
+        window_hours: int = 24,
+        from_epoch: Optional[float] = None,
+        to_epoch: Optional[float] = None,
+    ) -> List[Dict[str, Any]]:
+        """Hàng phục vụ tính chỉ số. Mặc định lấy `window_hours` gần nhất; có thể truyền khung giờ cụ thể."""
+        cutoff = from_epoch if from_epoch is not None else time.time() - (max(1, window_hours) * 3600)
+        clauses = ["created_epoch >= ?"]
+        params: List[Any] = [float(cutoff)]
+        if to_epoch is not None:
+            clauses.append("created_epoch < ?")
+            params.append(float(to_epoch))
         with self._lock:
             db_path = self._ensure_initialized_locked()
             with self._connect(db_path) as conn:
                 rows = conn.execute(
-                    """
-                    SELECT prompt_version, model_name, ttft_ms, total_duration_ms,
+                    f"""
+                    SELECT created_epoch, prompt_version, model_name, ttft_ms, total_duration_ms,
                            input_tokens, output_tokens, total_tokens,
                            tools_called_json, guardrail_triggered, is_offline_fallback,
-                           error_code, status
+                           error_code, status, cache_hit, stream_final_mismatch,
+                           cached_tokens, tool_durations_json
                     FROM agent_traces
-                    WHERE created_epoch >= ?
+                    WHERE {' AND '.join(clauses)}
                     ORDER BY created_epoch DESC
                     """,
-                    (cutoff,),
+                    params,
                 ).fetchall()
         result: List[Dict[str, Any]] = []
         for r in rows:
             tools = json.loads(r["tools_called_json"]) if r["tools_called_json"] else []
             result.append(
                 {
+                    "created_epoch": float(r["created_epoch"]),
                     "prompt_version": r["prompt_version"],
                     "model_name": r["model_name"],
                     "ttft_ms": r["ttft_ms"],
@@ -464,9 +554,24 @@ class TraceStore:
                     "is_offline_fallback": bool(r["is_offline_fallback"]),
                     "error_code": r["error_code"],
                     "status": r["status"],
+                    # NULL ở trace cũ (trước TASK-43) giữ nguyên None, không ép về 0/False
+                    "cache_hit": _row_flag(r, "cache_hit"),
+                    "stream_final_mismatch": _row_flag(r, "stream_final_mismatch"),
+                    "cached_tokens": r["cached_tokens"],
+                    "tool_durations": _row_json(r, "tool_durations_json"),
                 }
             )
         return result
+
+    def oldest_epoch(self) -> Optional[float]:
+        """Thời điểm trace cũ nhất còn trong kho (None nếu kho rỗng), dùng cho cờ `window_truncated`."""
+        with self._lock:
+            db_path = self._ensure_initialized_locked()
+            with self._connect(db_path) as conn:
+                row = conn.execute("SELECT MIN(created_epoch) AS oldest FROM agent_traces").fetchone()
+        if not row or row["oldest"] is None:
+            return None
+        return float(row["oldest"])
 
     def clear(self) -> None:
         """Delete all stored traces (used by automated tests)."""

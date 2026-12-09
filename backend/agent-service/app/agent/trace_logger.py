@@ -17,7 +17,11 @@ from collections import OrderedDict
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from app.observability.metrics import compute_observability_summary
+from app.observability.metrics import (
+    compute_observability_summary,
+    load_gemini_prices,
+    load_slo_config,
+)
 from app.observability.pii import redact_payload, redact_pii
 from app.observability.prompt_registry import DEFAULT_PROMPT_VERSION
 from app.observability.trace_store import trace_store
@@ -60,6 +64,18 @@ def _extract_tools_called(steps: List[Dict[str, Any]]) -> List[str]:
     return ordered
 
 
+def _extract_tool_durations(steps: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """TASK-43: thời gian từng lần gọi tool (bước `action` có `tool_name` và `duration_ms > 0`)."""
+    durations: List[Dict[str, Any]] = []
+    for step in steps:
+        if step.get("type") != "action" or not step.get("tool_name"):
+            continue
+        duration = float(step.get("duration_ms") or 0.0)
+        if duration > 0.0:
+            durations.append({"tool": str(step["tool_name"]), "duration_ms": round(duration, 2)})
+    return durations
+
+
 class TraceLogger:
     """
     Module ghi nhận vết thực thi ReAct (Observability & XAI).
@@ -96,6 +112,7 @@ class TraceLogger:
         is_offline_fallback: bool = False,
         stream_final_mismatch: Optional[bool] = None,
         error_code: Optional[str] = None,
+        cache_hit: bool = False,
     ) -> Dict[str, Any]:
         """Ghi nhận một phiên thực thi hoàn chỉnh vào RAM, SQLite/JSONL và file waterfall."""
         now_epoch = time.time()
@@ -164,6 +181,7 @@ class TraceLogger:
             )
 
         tools_called = _extract_tools_called(ssot_steps)
+        tool_durations = _extract_tool_durations(ssot_steps)
         safe_rag = redact_payload(clean_payload_for_client(rag_diagnostics or []))
 
         if error_code:
@@ -193,6 +211,8 @@ class TraceLogger:
             "total_tokens": total_tokens,
             "llm_turns": list(llm_turns) if llm_turns else [],
             "tools_called": tools_called,
+            "tool_durations": tool_durations,
+            "cache_hit": bool(cache_hit),
             "guardrail_triggered": guardrail_triggered,
             "is_offline_fallback": bool(is_offline_fallback),
             "stream_final_mismatch": stream_final_mismatch,
@@ -253,6 +273,9 @@ class TraceLogger:
         disease_code: Optional[str] = None,
         prompt_version: Optional[str] = None,
         search: Optional[str] = None,
+        from_epoch: Optional[float] = None,
+        to_epoch: Optional[float] = None,
+        slow_threshold_ms: float = 4500.0,
     ) -> Dict[str, Any]:
         return trace_store.list_traces(
             page=page,
@@ -261,6 +284,9 @@ class TraceLogger:
             disease_code=disease_code,
             prompt_version=prompt_version,
             search=search,
+            from_epoch=from_epoch,
+            to_epoch=to_epoch,
+            slow_threshold_ms=slow_threshold_ms,
         )
 
     def get_summary(
@@ -270,11 +296,15 @@ class TraceLogger:
         active_model: str,
     ) -> Dict[str, Any]:
         rows = trace_store.get_metrics_rows(window_hours=window_hours)
+        slo = load_slo_config()
         return compute_observability_summary(
             rows=rows,
             window_hours=window_hours,
             active_prompt_version=active_prompt_version,
             active_model=active_model,
+            target_latency_ms=slo["target_latency_ms"],
+            target_success_rate_pct=slo["target_success_rate_pct"],
+            prices=load_gemini_prices(),
         )
 
     def export_waterfall_json(self, trace_record: Optional[Dict[str, Any]] = None) -> None:

@@ -23,6 +23,8 @@ from app.agent.react_agent import react_agent
 from app.agent.auth import enforce_guest_quota, get_user_context, validate_conversation_owner
 from app.agent.gemini_client import gemini_client
 from app.agent.trace_logger import trace_logger
+from app.observability import monitoring
+from app.observability.metrics import load_slo_config
 from app.observability.prompt_registry import prompt_registry
 
 logger = logging.getLogger("agent.main")
@@ -357,12 +359,20 @@ def list_agent_traces(
     disease_code: Optional[str] = Query(None, max_length=100),
     prompt_version: Optional[str] = Query(None, max_length=32),
     search: Optional[str] = Query(None, max_length=120),
+    from_epoch: Optional[float] = Query(None, ge=0),
+    to_epoch: Optional[float] = Query(None, ge=0),
     _: bool = Depends(require_admin_or_internal),
 ):
     """
     GET /api/v1/agent/traces (Admin JWT hoặc X-Internal-Key)
     Danh sách vết thực thi bền vững có phân trang và bộ lọc sự cố (TASK-11).
+    TASK-43: lọc khung giờ `[from_epoch, to_epoch)` (giây Unix) để đi sâu từ biểu đồ.
     """
+    if from_epoch is not None and to_epoch is not None and to_epoch <= from_epoch:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="to_epoch phải lớn hơn from_epoch.",
+        )
     return trace_logger.list_traces(
         page=page,
         page_size=page_size,
@@ -370,6 +380,9 @@ def list_agent_traces(
         disease_code=disease_code,
         prompt_version=prompt_version,
         search=search,
+        from_epoch=from_epoch,
+        to_epoch=to_epoch,
+        slow_threshold_ms=load_slo_config()["target_latency_ms"],
     )
 
 
@@ -387,6 +400,34 @@ def get_observability_summary(
         active_prompt_version=prompt_registry.active_version_id(),
         active_model=gemini_client.model_name,
     )
+
+
+@app.get("/api/v1/agent/observability/timeseries")
+def get_observability_timeseries(
+    hours: int = Query(24, ge=1, le=720),
+    bucket: Literal["5m", "15m", "1h", "6h", "1d", "auto"] = Query("auto"),
+    _: bool = Depends(require_admin_or_internal),
+):
+    """
+    GET /api/v1/agent/observability/timeseries?hours=24&bucket=auto (TASK-43)
+    Chuỗi thời gian request / P50-P95-P99 / TTFT / token / chi phí theo bucket giờ Việt Nam.
+    """
+    try:
+        return monitoring.get_timeseries(hours=hours, bucket=bucket)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
+@app.get("/api/v1/agent/observability/slo")
+def get_observability_slo(_: bool = Depends(require_admin_or_internal)):
+    """GET /api/v1/agent/observability/slo (TASK-43): SLI, error budget và burn rate 1h/6h."""
+    return monitoring.get_slo()
+
+
+@app.get("/api/v1/agent/observability/alerts")
+def get_observability_alerts(_: bool = Depends(require_admin_or_internal)):
+    """GET /api/v1/agent/observability/alerts (TASK-43): cảnh báo theo triệu chứng đang kích hoạt."""
+    return monitoring.get_alerts()
 
 
 @app.get("/api/v1/agent/observability/prompts")
