@@ -73,7 +73,7 @@ export const renderFormattedArticlePreview = (rawMarkdown: string) => {
           const h1 = line.match(/^#\s+(.+)$/);
           if (h1) {
             return (
-              <h4 key={lIdx} className="text-sm font-bold text-emerald-950 border-b border-emerald-100 pb-1.5">
+              <h4 key={lIdx} className="text-sm font-bold text-emerald-950 dark:text-emerald-300 border-b border-emerald-100 dark:border-emerald-800/60 pb-1.5">
                 {renderInlineMarkdown(h1[1])}
               </h4>
             );
@@ -82,7 +82,7 @@ export const renderFormattedArticlePreview = (rawMarkdown: string) => {
           const h2 = line.match(/^##\s+(.+)$/);
           if (h2) {
             return (
-              <h5 key={lIdx} className="text-[13px] font-bold text-emerald-800 pt-1">
+              <h5 key={lIdx} className="text-[13px] font-bold text-emerald-800 dark:text-emerald-300 pt-1">
                 {renderInlineMarkdown(h2[1])}
               </h5>
             );
@@ -91,7 +91,7 @@ export const renderFormattedArticlePreview = (rawMarkdown: string) => {
           const h3 = line.match(/^#{3,6}\s+(.+)$/);
           if (h3) {
             return (
-              <h6 key={lIdx} className="text-xs font-bold text-emerald-700 pt-0.5">
+              <h6 key={lIdx} className="text-xs font-bold text-emerald-700 dark:text-emerald-300 pt-0.5">
                 {renderInlineMarkdown(h3[1])}
               </h6>
             );
@@ -101,7 +101,7 @@ export const renderFormattedArticlePreview = (rawMarkdown: string) => {
           if (bullet) {
             return (
               <div key={lIdx} className="flex items-start gap-1.5 pl-2 text-xs text-foreground/90 leading-relaxed">
-                <span className="text-emerald-700 font-bold shrink-0">•</span>
+                <span className="text-emerald-700 dark:text-emerald-300 font-bold shrink-0">•</span>
                 <span className="flex-1">{renderInlineMarkdown(bullet[1])}</span>
               </div>
             );
@@ -143,8 +143,8 @@ export const ArticleEditor: React.FC<ArticleEditorProps> = ({
       title={showPasteTip ? 'Ẩn mẹo dán bài' : 'Xem mẹo dán bài'}
       className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-semibold transition-colors ${
         showPasteTip
-          ? 'bg-emerald-100 border-emerald-300 text-emerald-800'
-          : 'bg-white/90 border-emerald-200 text-emerald-700 hover:bg-emerald-50'
+          ? 'bg-emerald-100 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300'
+          : 'bg-white/90 dark:bg-card/90 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-900/40'
       }`}
     >
       <Sparkles className="w-3 h-3" />
@@ -197,7 +197,7 @@ export const ArticleEditor: React.FC<ArticleEditorProps> = ({
             type="button"
             onClick={onCrawl}
             disabled={crawlingUrl || crawlDisabled}
-            className="h-6 px-2 text-[11px] font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded inline-flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className="h-6 px-2 text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800/60 rounded inline-flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             title="Tải nhanh nội dung từ URL ở mục 1 (nếu trang chặn bot thì copy tay)"
           >
             {crawlingUrl ? (
@@ -220,19 +220,19 @@ export const ArticleEditor: React.FC<ArticleEditorProps> = ({
       </div>
 
       {showPasteTip && (
-        <div className="p-2 mb-2 rounded bg-emerald-50/70 border border-emerald-200 text-emerald-900 text-[11px] flex items-start gap-1.5">
-          <Sparkles className="w-3.5 h-3.5 mt-0.5 text-emerald-700 shrink-0" />
+        <div className="p-2 mb-2 rounded bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-300 text-[11px] flex items-start gap-1.5">
+          <Sparkles className="w-3.5 h-3.5 mt-0.5 text-emerald-700 dark:text-emerald-300 shrink-0" />
           <span className="flex-1">
             <strong>{isReparseTab ? 'Mẹo copy bài gốc:' : 'Mẹo dán cả trang:'}</strong> Nhấn{' '}
-            <kbd className="px-1 py-0.5 bg-white border border-emerald-300 rounded font-mono">Ctrl+A</kbd> rồi{' '}
-            <kbd className="px-1 py-0.5 bg-white border border-emerald-300 rounded font-mono">Ctrl+C</kbd>{' '}
+            <kbd className="px-1 py-0.5 bg-white dark:bg-card border border-emerald-300 dark:border-emerald-800/60 rounded font-mono">Ctrl+A</kbd> rồi{' '}
+            <kbd className="px-1 py-0.5 bg-white dark:bg-card border border-emerald-300 dark:border-emerald-800/60 rounded font-mono">Ctrl+C</kbd>{' '}
             {isReparseTab ? 'trên trang bài gốc rồi dán vào đây, hoặc bấm' : 'trên trang báo rồi dán vào ô dưới, hoặc bấm'}{' '}
             <strong>Crawl từ URL</strong>. Hệ thống tự lọc rác và chuyển sang <strong>Markdown sạch</strong> (mặc định mở Xem định dạng; bấm <strong>Code Markdown</strong> để sửa tay).
           </span>
           <button
             type="button"
             onClick={() => setShowPasteTip(false)}
-            className="shrink-0 text-emerald-700 hover:text-emerald-900"
+            className="shrink-0 text-emerald-700 dark:text-emerald-300 hover:text-emerald-900 dark:hover:text-emerald-300"
             aria-label="Thu gọn mẹo"
             title="Thu gọn mẹo"
           >
@@ -242,9 +242,9 @@ export const ArticleEditor: React.FC<ArticleEditorProps> = ({
       )}
 
       {showingPreview ? (
-        <div className="rounded-md border border-emerald-200 bg-background overflow-hidden shadow-2xs">
-          <div className="px-3 py-1.5 bg-emerald-50/70 border-b border-emerald-100 flex items-center justify-between gap-2 text-[11px]">
-            <span className="text-emerald-800 font-medium inline-flex items-center gap-1">
+        <div className="rounded-md border border-emerald-200 dark:border-emerald-800/60 bg-background overflow-hidden shadow-2xs">
+          <div className="px-3 py-1.5 bg-emerald-50/70 dark:bg-emerald-950/40 border-b border-emerald-100 dark:border-emerald-800/60 flex items-center justify-between gap-2 text-[11px]">
+            <span className="text-emerald-800 dark:text-emerald-300 font-medium inline-flex items-center gap-1">
               <Eye className="w-3 h-3" />
               <span>Bản xem trước định dạng (tiêu đề, chữ đậm, gạch đầu dòng)</span>
             </span>
@@ -253,7 +253,7 @@ export const ArticleEditor: React.FC<ArticleEditorProps> = ({
               <button
                 type="button"
                 onClick={() => setArticleEditorMode('code')}
-                className="font-semibold text-emerald-700 hover:text-emerald-900 hover:underline inline-flex items-center gap-1"
+                className="font-semibold text-emerald-700 dark:text-emerald-300 hover:text-emerald-900 dark:hover:text-emerald-300 hover:underline inline-flex items-center gap-1"
               >
                 <Edit3 className="w-3 h-3" />
                 <span>Sửa Code</span>
@@ -298,7 +298,7 @@ export const ArticleEditor: React.FC<ArticleEditorProps> = ({
               <button
                 type="button"
                 onClick={() => setArticleEditorMode('preview')}
-                className="text-emerald-700 hover:text-emerald-900 font-semibold hover:underline inline-flex items-center gap-1"
+                className="text-emerald-700 dark:text-emerald-300 hover:text-emerald-900 dark:hover:text-emerald-300 font-semibold hover:underline inline-flex items-center gap-1"
               >
                 <Eye className="w-3 h-3" />
                 <span>Xem định dạng</span>

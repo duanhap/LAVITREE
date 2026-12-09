@@ -60,3 +60,18 @@ export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
   COMPLETED: 'Hoàn thành',
   CANCELLED: 'Đã hủy',
 };
+
+/** Kỳ đang xem (YYYY-MM-DD, giờ VN) — mang sang trang Đơn hàng để danh sách khớp số trên bảng điều khiển. */
+export type StatsPeriodRef = { from: string; to: string };
+
+/** Link tới trang Đơn hàng, lọc theo trạng thái và kỳ (nếu có). */
+export function adminOrdersHref(status?: OrderStatus, period?: StatsPeriodRef | null): string {
+  const q = new URLSearchParams();
+  if (status) q.set('status', status);
+  if (period) {
+    q.set('from', period.from);
+    q.set('to', period.to);
+  }
+  const qs = q.toString();
+  return qs ? `/admin/orders?${qs}` : '/admin/orders';
+}

@@ -26,7 +26,7 @@ export const NotFoundPage: React.FC = () => {
         Đường dẫn bạn đang tìm kiếm có thể đã bị di chuyển, đổi tên hoặc không còn tồn tại trên hệ thống Lavitree.
       </p>
 
-      <Button asChild className="gap-2 bg-primary hover:bg-primary-hover text-white">
+      <Button asChild className="gap-2 bg-primary hover:bg-primary-hover text-white dark:text-primary-foreground">
         <Link to="/">
           <Home className="w-4 h-4" />
           <span>Về trang chủ Khám lá</span>

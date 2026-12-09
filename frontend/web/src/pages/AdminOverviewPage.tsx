@@ -89,12 +89,12 @@ export const AdminOverviewPage: React.FC = () => {
       )}
 
       {/* 1. KPI */}
-      {!(error && !data) && <KpiGrid kpis={data?.kpis} loading={loading} />}
+      {!(error && !data) && <KpiGrid kpis={data?.kpis} period={data?.range} loading={loading} />}
 
       {/* 2. Doanh thu + phễu */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.7fr_1fr]">
         <RevenueChart data={data?.dailyRevenue} loading={loading} error={error} onRetry={retry} />
-        <OrderFunnel data={data?.orderFunnel} loading={loading} error={error} onRetry={retry} />
+        <OrderFunnel data={data?.orderFunnel} period={data?.range} loading={loading} error={error} onRetry={retry} />
       </div>
 
       {/* 3. Top thuốc + agent + việc cần làm */}

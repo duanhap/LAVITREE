@@ -45,7 +45,7 @@ export const UsageProfileEditor: React.FC<Props> = ({ value, onChange, onCompose
     <div className="p-3 rounded-xl border border-border bg-secondary/20 space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="font-semibold text-xs flex items-center gap-1.5">
-          <CalendarClock className="w-3.5 h-3.5 text-emerald-700" />
+          <CalendarClock className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
           <span>Cách dùng (phiếu để lên lịch phun / nhắc nhở)</span>
         </div>
         <Button

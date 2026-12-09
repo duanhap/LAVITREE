@@ -116,8 +116,8 @@ export const AdminKnowledgePage: React.FC = () => {
         compact ? 'px-1.5 py-0 text-[10px]' : 'px-2 py-0.5 text-[11px]'
       } ${
         scope === 'Quốc tế'
-          ? 'bg-purple-50 text-purple-800 border-purple-200'
-          : 'bg-sky-50 text-sky-800 border-sky-200'
+          ? 'bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300 border-purple-200 dark:border-purple-800/60'
+          : 'bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-sky-300 border-sky-200 dark:border-sky-800/60'
       }`}
     >
       {scope === 'Quốc tế'
@@ -415,7 +415,7 @@ export const AdminKnowledgePage: React.FC = () => {
           className="gap-2 shrink-0 bg-card border-border hover:bg-muted"
           title="Kiểm tra trạng thái nạp dữ liệu tri thức vào bộ nhớ AI Lavi"
         >
-          <Database className="w-4 h-4 text-emerald-700" />
+          <Database className="w-4 h-4 text-emerald-700 dark:text-emerald-300" />
           <span>Đồng bộ tri thức</span>
         </Button>
       </div>
@@ -668,7 +668,7 @@ export const AdminKnowledgePage: React.FC = () => {
                                     <button
                                       type="button"
                                       onClick={() => navigate(`/admin/ingest?edit=${encodeURIComponent(group.sourceUrl)}`)}
-                                      className="font-bold text-foreground text-left line-clamp-1 hover:text-emerald-700 hover:underline block cursor-pointer"
+                                      className="font-bold text-foreground text-left line-clamp-1 hover:text-emerald-700 dark:hover:text-emerald-300 hover:underline block cursor-pointer"
                                       title="Mở chi tiết bài viết"
                                     >
                                       {group.sourceTitle}
@@ -682,7 +682,7 @@ export const AdminKnowledgePage: React.FC = () => {
                                         href={group.sourceUrl}
                                         target="_blank"
                                         rel="noreferrer"
-                                        className="text-[10px] text-emerald-700 hover:underline inline-flex items-center gap-0.5"
+                                        className="text-[10px] text-emerald-700 dark:text-emerald-300 hover:underline inline-flex items-center gap-0.5"
                                       >
                                         <span>Xem bài gốc</span>
                                         <ExternalLink className="w-2.5 h-2.5" />
@@ -699,7 +699,7 @@ export const AdminKnowledgePage: React.FC = () => {
                                     {group.diseasesList.length > 1 && (
                                       <Badge
                                         variant="outline"
-                                        className="text-[10px] bg-emerald-50 text-emerald-800 border-emerald-300 px-1 py-0"
+                                        className="text-[10px] bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800/60 px-1 py-0"
                                         title={`Bài báo đề cập đến ${group.diseasesList.length} chuyên mục: ${group.diseasesList.map((d) => `${d.plantName} – ${formatTopicLabel(d.diseaseName, d.modelClass)}`).join(', ')}`}
                                       >
                                         +{group.diseasesList.length - 1} chuyên mục khác
@@ -709,7 +709,7 @@ export const AdminKnowledgePage: React.FC = () => {
                                 </td>
                                 <td className="p-3 text-center whitespace-nowrap">
                                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-muted/60 text-foreground text-xs font-medium border border-border/60">
-                                    <Layers className="w-3.5 h-3.5 text-emerald-700" />
+                                    <Layers className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
                                     <span>{group.totalCount} đoạn</span>
                                   </span>
                                 </td>
@@ -722,7 +722,7 @@ export const AdminKnowledgePage: React.FC = () => {
                                   ) : group.approvedCount === 0 ? (
                                     <Badge
                                       variant="outline"
-                                      className="bg-amber-50 text-amber-800 border-amber-300 text-[10px] gap-1"
+                                      className="bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800/60 text-[10px] gap-1"
                                     >
                                       <Clock className="w-3 h-3" />
                                       Chưa duyệt (0/{group.totalCount})
@@ -730,7 +730,7 @@ export const AdminKnowledgePage: React.FC = () => {
                                   ) : (
                                     <Badge
                                       variant="outline"
-                                      className="bg-blue-50 text-blue-800 border-blue-300 text-[10px] gap-1"
+                                      className="bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300 border-blue-300 dark:border-blue-800/60 text-[10px] gap-1"
                                     >
                                       Duyệt một phần ({group.approvedCount}/{group.totalCount})
                                     </Badge>
@@ -767,7 +767,7 @@ export const AdminKnowledgePage: React.FC = () => {
                                     <div className="space-y-2.5 rounded-xl border border-border/70 bg-card p-3 sm:p-3.5 shadow-2xs">
                                       <div className="text-xs font-semibold text-foreground flex items-center justify-between border-b border-border/60 pb-2">
                                         <span className="flex items-center gap-1.5 text-emerald-800 dark:text-emerald-300">
-                                          <FileText className="w-3.5 h-3.5 text-emerald-700" />
+                                          <FileText className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
                                           Chi tiết {group.paragraphs.length} đoạn trích của bài báo:
                                         </span>
                                         <span className="text-[11px] text-muted-foreground font-normal">
@@ -782,7 +782,7 @@ export const AdminKnowledgePage: React.FC = () => {
                                             <div
                                               key={p.id}
                                               className={`p-2.5 sm:p-3 rounded-lg border text-xs transition-colors ${isParagraphSelected
-                                                  ? 'border-emerald-300 bg-emerald-50/50 dark:bg-emerald-950/20'
+                                                  ? 'border-emerald-300 dark:border-emerald-800/60 bg-emerald-50/50 dark:bg-emerald-950/20'
                                                   : 'border-border/70 bg-background hover:border-border'
                                                 }`}
                                             >
@@ -806,7 +806,7 @@ export const AdminKnowledgePage: React.FC = () => {
                                                     Đoạn #{pIdx + 1}
                                                   </span>
                                                   {p.isVerbatim ? (
-                                                    <Badge className="bg-emerald-100 text-emerald-900 border-emerald-300 text-[10px]">
+                                                    <Badge className="bg-emerald-100 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800/60 text-[10px]">
                                                       Nguyên văn
                                                     </Badge>
                                                   ) : (
@@ -831,7 +831,7 @@ export const AdminKnowledgePage: React.FC = () => {
                                                   ) : (
                                                     <Badge
                                                       variant="outline"
-                                                      className="bg-amber-50 text-amber-800 border-amber-300 text-[10px] gap-1"
+                                                      className="bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800/60 text-[10px] gap-1"
                                                     >
                                                       <Clock className="w-2.5 h-2.5" />
                                                       Chưa duyệt
@@ -930,7 +930,7 @@ export const AdminKnowledgePage: React.FC = () => {
                           return (
                             <tr
                               key={s.id}
-                              className={`hover:bg-muted/30 transition-colors ${isSelected ? 'bg-emerald-50/40' : ''
+                              className={`hover:bg-muted/30 transition-colors ${isSelected ? 'bg-emerald-50/40 dark:bg-emerald-950/40' : ''
                                 }`}
                             >
                               <td className="p-3">
@@ -956,7 +956,7 @@ export const AdminKnowledgePage: React.FC = () => {
                                     href={s.sourceUrl}
                                     target="_blank"
                                     rel="noreferrer"
-                                    className="text-[10px] text-emerald-700 hover:underline inline-flex items-center gap-0.5"
+                                    className="text-[10px] text-emerald-700 dark:text-emerald-300 hover:underline inline-flex items-center gap-0.5"
                                   >
                                     <span>Xem bài gốc</span>
                                     <ExternalLink className="w-2.5 h-2.5" />
@@ -971,7 +971,7 @@ export const AdminKnowledgePage: React.FC = () => {
                               </td>
                               <td className="p-3 whitespace-nowrap">
                                 {s.isVerbatim ? (
-                                  <Badge className="bg-emerald-100 text-emerald-900 border-emerald-300 text-[10px]">
+                                  <Badge className="bg-emerald-100 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800/60 text-[10px]">
                                     Nguyên văn
                                   </Badge>
                                 ) : (
@@ -995,7 +995,7 @@ export const AdminKnowledgePage: React.FC = () => {
                                     Đã duyệt
                                   </Badge>
                                 ) : (
-                                  <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-300 text-[10px]">
+                                  <Badge variant="outline" className="bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800/60 text-[10px]">
                                     <Clock className="w-3 h-3 mr-1" />
                                     Chưa duyệt
                                   </Badge>
@@ -1216,7 +1216,7 @@ export const AdminKnowledgePage: React.FC = () => {
                     <DialogContent className="sm:max-w-lg">
                       <DialogHeader>
                         <DialogTitle className="text-base font-bold flex items-center gap-2">
-                          <Database className="w-4 h-4 text-emerald-700" />
+                          <Database className="w-4 h-4 text-emerald-700 dark:text-emerald-300" />
                           <span>Đồng bộ tri thức vào Trợ lý AI Lavi</span>
                         </DialogTitle>
                         <DialogDescription className="text-xs">
@@ -1227,18 +1227,18 @@ export const AdminKnowledgePage: React.FC = () => {
                       <div className="py-2 text-xs space-y-3">
                         {loadingReindexStatus ? (
                           <div className="text-center py-8 text-muted-foreground">
-                            <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-emerald-700" />
+                            <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-emerald-700 dark:text-emerald-300" />
                             Đang truy vấn trạng thái từ Agent Service...
                           </div>
                         ) : reindexStatusData ? (
                           <>
                             {/* Trạng thái hoạt động chính */}
                             {reindexStatusData.running ? (
-                              <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg flex items-center gap-2.5 text-blue-900">
-                                <RefreshCw className="w-4 h-4 animate-spin text-blue-700 shrink-0" />
+                              <div className="p-3 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60 rounded-lg flex items-center gap-2.5 text-blue-900 dark:text-blue-300">
+                                <RefreshCw className="w-4 h-4 animate-spin text-blue-700 dark:text-blue-300 shrink-0" />
                                 <div>
                                   <div className="font-semibold text-xs">Đang đồng bộ dữ liệu vector trong nền</div>
-                                  <div className="text-[11px] text-blue-700">Agent Service đang tính toán embedding cho các bài viết mới.</div>
+                                  <div className="text-[11px] text-blue-700 dark:text-blue-300">Agent Service đang tính toán embedding cho các bài viết mới.</div>
                                 </div>
                               </div>
                             ) : reindexStatusData.last_error ? (
@@ -1250,11 +1250,11 @@ export const AdminKnowledgePage: React.FC = () => {
                                 </div>
                               </div>
                             ) : (
-                              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center gap-2.5 text-emerald-900">
-                                <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                              <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-lg flex items-center gap-2.5 text-emerald-900 dark:text-emerald-300">
+                                <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-300 shrink-0" />
                                 <div>
                                   <div className="font-semibold text-xs">Hệ thống đồng bộ hoạt động bình thường</div>
-                                  <div className="text-[11px] text-emerald-700">Kho tri thức đã được lập chỉ mục và sẵn sàng cho Trợ lý Lavi.</div>
+                                  <div className="text-[11px] text-emerald-700 dark:text-emerald-300">Kho tri thức đã được lập chỉ mục và sẵn sàng cho Trợ lý Lavi.</div>
                                 </div>
                               </div>
                             )}
@@ -1287,9 +1287,9 @@ export const AdminKnowledgePage: React.FC = () => {
                                 <div className="text-[10px] text-muted-foreground uppercase font-medium">Hàng đợi nền</div>
                                 <div className="text-[11px] font-semibold mt-1">
                                   {reindexStatusData.pending ? (
-                                    <span className="text-amber-700">Có yêu cầu chờ</span>
+                                    <span className="text-amber-700 dark:text-amber-300">Có yêu cầu chờ</span>
                                   ) : (
-                                    <span className="text-emerald-700">Đã đồng bộ hết</span>
+                                    <span className="text-emerald-700 dark:text-emerald-300">Đã đồng bộ hết</span>
                                   )}
                                 </div>
                               </div>

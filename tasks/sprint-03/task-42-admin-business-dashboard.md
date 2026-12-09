@@ -266,3 +266,57 @@ Lần gọi đầu sau khi Core khởi động: 203 ms (JIT, mở pool kết n�
 7. **Phễu đơn hàng và Top thuốc** dựng bằng HTML (thanh tỉ lệ) thay vì Recharts, để mỗi dòng là liên kết bấm được bằng bàn phím. Trên mobile, bảng Top thuốc ẩn cột "#"/"Đã bán" và rút gọn tiền (`20,7 tr`).
 8. **Test backend là Python e2e** (dự án chưa có xUnit), ghi trực tiếp vào Postgres local vì API không cho đặt `CreatedAt`.
 9. **Chưa thấy thẻ agent ở trạng thái có số liệu**: agent-service không chạy ở local (cần khóa Gemini). Thẻ dùng đúng API và kiểu dữ liệu của `AdminObservabilityPage`, nhưng phần hiển thị số liệu chưa được nhìn trên trình duyệt.
+
+### 5.8. Vòng 2 (sau review): chế độ tối cho toàn khu Admin + phễu mang kỳ sang Đơn hàng
+Chủ dự án quyết định **giữ** nút sáng/tối cho toàn khu Admin.
+
+**Cách sửa màu.** Chỉ **thêm** lớp `dark:` cạnh lớp màu mã cứng (không sửa, không xóa lớp cũ), nên giao diện sáng giữ nguyên. Đã kiểm bằng script: bỏ hết lớp `dark:` khỏi 290 dòng bị đổi thì khớp từng ký tự với dòng gốc. Ánh xạ:
+- `bg-white` → `dark:bg-card`
+- nền xám 50–200 → `dark:bg-muted`
+- chữ xám 700+ → `dark:text-foreground`; chữ xám 500–600 → `dark:text-muted-foreground`
+- viền xám → `dark:border-border`
+- badge màu nhạt `bg-{màu}-50/100` → `dark:bg-{màu}-950/40`; chữ `-700/800/900` → `dark:text-{màu}-300`; chữ `-600` → `dark:text-{màu}-400`; viền `-200/300` → `dark:border-{màu}-800/60`
+- Không đổi: nút nền đậm chữ trắng (`bg-emerald-700 text-white`, đạt tương phản ở cả hai chế độ) và chữ tối trên nền vàng đậm.
+
+**Tương phản.** Đo tự động trong trình duyệt (màu chữ so với nền thực, có trộn alpha) trên 14 màn hình ở chế độ tối: không còn chữ dưới 4,5:1 (chữ lớn 3:1). Chỉ còn dấu `|` trang trí (1,33:1), không phải chữ nội dung.
+
+| Trang | Tình trạng tối trước khi sửa | Đã sửa gì |
+|---|---|---|
+| Tổng quan `/admin` | Đạt (làm ở vòng 1) | KPI Doanh thu / Số đơn / Tỷ lệ hủy và phễu mang `from`/`to` của kỳ đang xem |
+| Nhập bài báo `/admin/ingest` (cả chế độ sửa bài, đoạn trích, trình soạn bài `ArticleEditor`, `FormattedSnippet`) | Nhiều khối nền trắng/xanh nhạt, badge nhạt, chữ xanh đậm khó đọc | 267 lớp `dark:` trong trang, 34 trong `ArticleEditor`, 1 trong `FormattedSnippet` |
+| Duyệt tri thức `/admin/knowledge` | Badge phạm vi/trạng thái và dòng chọn nền nhạt | 49 lớp `dark:` (badge Quốc tế/Việt Nam, Chưa duyệt/Duyệt một phần, Nguyên văn, dòng được chọn) |
+| Danh mục bệnh `/admin/diseases` | Đạt (đã dùng token) | Không sửa |
+| Ảnh triệu chứng `/admin/images` | Nút `bg-primary text-white`: ở chế độ tối nền primary là xanh sáng nên chữ trắng chỉ ~2,3:1 | 2 lớp màu + chữ nút primary → `dark:text-primary-foreground` (6 nút) |
+| Ca chuyên gia `/admin/escalations` (+ hộp thoại thẩm định) | Ô ghi chú vàng/xanh nhạt, badge loại cây | 30 lớp `dark:` |
+| Kho vật tư & thuốc `/admin/inventory` (+ tab Chất cấm `BannedSubstancesTab`) | Badge phân loại, căn cứ, PHI và tình trạng bán còn nền nhạt (trang đã có sẵn 103 lớp `dark:`) | 87 lớp `dark:` trong trang, 4 trong `BannedSubstancesTab`, nút primary như trên |
+| Chi tiết sản phẩm `/admin/inventory/products/:id` (form sửa, tab Bệnh điều trị, hộp thoại Thêm bệnh) | Gần đạt; một badge trong `UsageProfileEditor` | 1 lớp `dark:` trong `UsageProfileEditor` |
+| Đơn hàng `/admin/orders` (+ menu thao tác, hộp thoại hóa đơn) | Thông báo thành công và lỗi nền nhạt | 18 lớp `dark:`; thêm chip kỳ (xem dưới) |
+| Quan sát AI `/admin/traces` | Trang đạt trên nhánh này. **Không sửa** vì phiên TASK-43 đang sửa `AdminObservabilityPage` | Ghi nhận: chưa xem được `TraceDetailView` có dữ liệu vì agent-service không chạy ở local (không có trace) |
+| Người dùng & Quyền `/admin/users` | Trang "sắp có" dùng `EmptyState`; nút primary chữ trắng ~2,3:1 | `EmptyState` (dùng chung) thêm `dark:text-primary-foreground`; `ForbiddenPage`/`NotFoundPage` sửa cùng kiểu |
+| Toast (sonner) | Cố định `theme="light"`: toast lỗi hồng nhạt sáng chói trên nền tối | `Toaster` theo class `dark` của `<html>`; ngoài Admin vẫn sáng. Đo toast lỗi: chữ `rgb(255,158,161)` trên `rgb(45,6,7)` |
+| Dialog, sheet, dropdown, input, select gốc | Đạt (dùng token; `.dark` có `color-scheme: dark` cho select/scrollbar) | Không sửa |
+
+**Phễu và KPI → Đơn hàng.**
+- Liên kết thành `/admin/orders?status=…&from=…&to=…`, dùng hàm chung `adminOrdersHref` trong `features/admin/overview/types.ts`.
+- Trang Đơn hàng đọc `from`/`to`, gửi lên API (lọc ở server) và hiện chip "Đang lọc đơn đặt trong kỳ: 11/11/2026 – 10/12/2026 ×". Nút × và "Xóa bộ lọc" bỏ kỳ nhưng giữ `status`.
+- Thử thật: bấm "Đang giao: 11 đơn" ở phễu thì danh sách ra đúng 11 dòng. Không tràn ngang ở 1440px (`scrollWidth = 1425`).
+
+**API.**
+- `GET /api/v1/orders/admin` thêm `from`/`to` (YYYY-MM-DD, giờ Việt Nam, bao gồm hai đầu). Dùng lại `AdminStatsService.TryResolvePeriod` và `VietnamMidnightUtc`.
+- Sai định dạng, thiếu một đầu, `from > to` hoặc quá 366 ngày trả `400 {detail}`.
+- `api-contracts.md` mục 3.6.3 đã cập nhật.
+
+**Test vòng 2.**
+- Backend: thêm `test_admin_orders_period_filter` (ca thứ 9). Tổng **57 kiểm tra đạt, 0 lỗi**. Ca này kiểm:
+  - biên ngày theo giờ VN: đơn 23:30 UTC ngày 03/03 thuộc 04/03;
+  - cả kỳ ra 8 đơn;
+  - số đơn PENDING/COMPLETED/CANCELLED khớp phễu cùng kỳ;
+  - 3 ca trả 400.
+- Web: `npm test` 19/19 đạt, `npm run build` qua.
+
+**Ảnh** (`tasks/sprint-03/evidence/task-42/dark/`):
+- Chế độ tối: `01` tổng quan, `02`–`02d` nhập bài (sửa bài, đoạn trích, trình soạn bài), `03` duyệt tri thức, `04` danh mục bệnh, `05` ảnh triệu chứng, `06`/`06b` ca chuyên gia và hộp thoại, `07` kho, `08` đơn hàng có chip kỳ, `09a`–`09d` chi tiết sản phẩm (form sửa, liều lượng, hộp thoại), `10` quan sát AI, `11` người dùng.
+- Chế độ sáng, cho các trang đã đổi màu: `*-light.jpg` (02c, 03, 05, 06, 07, 08).
+
+**Ghi nhận, chưa sửa (ngoài phạm vi):**
+- Trang Đơn hàng: nút "Đang giao (N)" và thẻ "Đang giao hàng" đếm cả CONFIRMED + SHIPPING, nhưng bộ lọc "Đang giao" chỉ lấy SHIPPING. Ví dụ kỳ 30 ngày: nút ghi 15, bảng ra 11. Lỗi này có từ trước TASK-42.

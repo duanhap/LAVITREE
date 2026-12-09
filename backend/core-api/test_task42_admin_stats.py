@@ -17,6 +17,7 @@ Có 8 ca theo phiếu mục 4:
   test_overview_requires_admin, test_revenue_counts_only_completed, test_daily_bucket_uses_vietnam_timezone,
   test_empty_days_are_zero_filled, test_prev_period_zero_returns_null_pct, test_top_products_use_order_unit_price,
   test_response_has_no_pii, test_range_validation
+Thêm ở vòng 2: test_admin_orders_period_filter (GET /orders/admin?from=&to= theo giờ VN, khớp phễu cùng kỳ).
 """
 import json
 import os
@@ -296,6 +297,40 @@ def test_range_validation(admin_token: str) -> None:
         check(f"{label} -> {expected}", ok, f"(nhận {code}: {raw[:120]})")
 
 
+def admin_orders(token: str, query: str):
+    code, raw = http("GET", f"/api/v1/orders/admin?{query}", token)
+    body = json.loads(raw) if raw and code == 200 else raw
+    if code == 200:  # chỉ giữ đơn của lần chạy này (cửa sổ 2001 không có dữ liệu thật)
+        body = [o for o in body if (o.get("notes") or "").endswith(RUN)]
+    return code, body, raw
+
+
+def test_admin_orders_period_filter(admin_token: str, data: dict) -> None:
+    print("\n[9] test_admin_orders_period_filter")
+    # 04/03 giờ VN gồm đơn 23:30 UTC 03/03 (06:30 VN 04/03) và 16:30 UTC 04/03 (23:30 VN 04/03)
+    code, body, raw = admin_orders(admin_token, "from=2001-03-04&to=2001-03-04")
+    check("from=to=2001-03-04 -> 2 đơn (biên theo giờ VN)", code == 200 and len(body) == 2, f"({code}: {str(body)[:160]})")
+    code, body, _ = admin_orders(admin_token, "from=2001-03-03&to=2001-03-03")
+    check("2001-03-03 giờ VN -> 0 đơn (đơn 23:30 UTC đã sang 04/03)", code == 200 and len(body) == 0, str(body)[:160])
+    code, body, _ = admin_orders(admin_token, f"from={WINDOW_FROM}&to={WINDOW_TO}")
+    check("cả kỳ 7 ngày -> 8 đơn", code == 200 and len(body) == 8, str(len(body)) if code == 200 else str(code))
+    # Số đơn theo từng trạng thái khớp phễu của overview cùng kỳ
+    funnel = {f["status"]: f["count"] for f in data["orderFunnel"]}
+    for st in ("PENDING", "COMPLETED", "CANCELLED"):
+        code, body, _ = admin_orders(admin_token, f"status={st}&from={WINDOW_FROM}&to={WINDOW_TO}")
+        check(f"status={st} + kỳ khớp phễu ({funnel.get(st)})", code == 200 and len(body) == funnel.get(st),
+              str(len(body)) if code == 200 else str(code))
+    for label, q in (("from > to", "from=2001-03-07&to=2001-03-01"), ("thiếu to", "from=2001-03-01"),
+                     ("sai định dạng", "from=2001/03/01&to=2001-03-07")):
+        code, _, raw = admin_orders(admin_token, q)
+        ok = code == 400
+        try:
+            ok = ok and bool(json.loads(raw).get("detail"))
+        except Exception:
+            ok = False
+        check(f"{label} -> 400 có detail", ok, f"(nhận {code}: {raw[:120]})")
+
+
 def main() -> int:
     print("=" * 72)
     print(f"  TASK-42 E2E: /api/v1/admin/stats/overview  ->  {CORE_API_URL}")
@@ -341,6 +376,7 @@ def main() -> int:
         test_top_products_use_order_unit_price(admin_token, cur, conn, ids["product_id"])
         test_response_has_no_pii(raw)
         test_range_validation(admin_token)
+        test_admin_orders_period_filter(admin_token, data)
     finally:
         conn.rollback()
         cleanup(cur)

@@ -26,13 +26,13 @@ type PlanFilter = 'ALL' | 'PENDING' | 'APPROVED' | 'MODIFIED' | 'REJECTED';
 function statusBadgeMeta(status: PlanApprovalStatus): { label: string; className: string } {
   switch (status) {
     case 'APPROVED':
-      return { label: 'Đã phê duyệt', className: 'bg-emerald-50 text-emerald-800 border-emerald-300' };
+      return { label: 'Đã phê duyệt', className: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800/60' };
     case 'MODIFIED':
-      return { label: 'Đã điều chỉnh', className: 'bg-sky-50 text-sky-800 border-sky-300' };
+      return { label: 'Đã điều chỉnh', className: 'bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-sky-300 border-sky-300 dark:border-sky-800/60' };
     case 'REJECTED':
-      return { label: 'Đã từ chối', className: 'bg-red-50 text-red-800 border-red-300' };
+      return { label: 'Đã từ chối', className: 'bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-300 border-red-300 dark:border-red-800/60' };
     default:
-      return { label: 'Chờ Kỹ sư duyệt', className: 'bg-amber-50 text-amber-900 border-amber-300' };
+      return { label: 'Chờ Kỹ sư duyệt', className: 'bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 border-amber-300 dark:border-amber-800/60' };
   }
 }
 
@@ -218,7 +218,7 @@ export const AdminEscalationsPage: React.FC = () => {
             variant="secondary"
             className={cn(
               'text-[10px] px-1.5 py-0',
-              pendingPlanCount > 0 && 'bg-amber-100 text-amber-900'
+              pendingPlanCount > 0 && 'bg-amber-100 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300'
             )}
           >
             {pendingPlanCount} chờ
@@ -246,7 +246,7 @@ export const AdminEscalationsPage: React.FC = () => {
             </div>
           ) : escalations.length === 0 ? (
             <div className="p-12 text-center bg-card border border-border rounded-xl">
-              <CheckCircle2 className="w-12 h-12 mx-auto text-emerald-600 mb-2" />
+              <CheckCircle2 className="w-12 h-12 mx-auto text-emerald-600 dark:text-emerald-400 mb-2" />
               <h4 className="text-base font-bold text-foreground">Không có ca bệnh nào tồn đọng</h4>
               <p className="text-xs text-muted-foreground mt-1">
                 Tất cả các ca khám lá của nông dân đều đã được AI nhận diện ổn định hoặc chuyên gia đã xử lý xong.
@@ -258,7 +258,7 @@ export const AdminEscalationsPage: React.FC = () => {
                 <Card key={item.id} className="border-border bg-card shadow-xs flex flex-col justify-between">
                   <CardHeader className="p-4 pb-2 space-y-1">
                     <div className="flex items-center justify-between">
-                      <Badge variant="outline" className="bg-amber-50 text-amber-900 border-amber-300 text-xs">
+                      <Badge variant="outline" className="bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 border-amber-300 dark:border-amber-800/60 text-xs">
                         {item.plantName} – {item.diseaseName}
                       </Badge>
                       <span className="text-[11px] text-muted-foreground">
@@ -301,11 +301,11 @@ export const AdminEscalationsPage: React.FC = () => {
                       <div className="flex-1 text-[11px] space-y-1">
                         <div>Độ tin cậy AI: <strong>{(item.confidence * 100).toFixed(1)}%</strong></div>
                         {item.expertNotes ? (
-                          <div className="text-emerald-800 font-medium bg-emerald-50 p-1.5 rounded border border-emerald-200 line-clamp-2">
+                          <div className="text-emerald-800 dark:text-emerald-300 font-medium bg-emerald-50 dark:bg-emerald-950/40 p-1.5 rounded border border-emerald-200 dark:border-emerald-800/60 line-clamp-2">
                             BS: {item.expertNotes}
                           </div>
                         ) : (
-                          <div className="text-amber-800 bg-amber-50 p-1.5 rounded border border-amber-200">
+                          <div className="text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 p-1.5 rounded border border-amber-200 dark:border-amber-800/60">
                             Chờ bác sĩ phản hồi phác đồ...
                           </div>
                         )}
@@ -373,7 +373,7 @@ export const AdminEscalationsPage: React.FC = () => {
             </div>
           ) : planApprovals.length === 0 ? (
             <div className="p-12 text-center bg-card border border-border rounded-xl">
-              <ShieldCheck className="w-12 h-12 mx-auto text-emerald-600 mb-2" />
+              <ShieldCheck className="w-12 h-12 mx-auto text-emerald-600 dark:text-emerald-400 mb-2" />
               <h4 className="text-base font-bold text-foreground">Chưa có phiếu phác đồ nào trong bộ lọc này</h4>
               <p className="text-xs text-muted-foreground mt-1">
                 Khi nông dân yêu cầu xác nhận phác đồ từ khung chat Lavi, phiếu sẽ xuất hiện tại đây.
@@ -406,7 +406,7 @@ export const AdminEscalationsPage: React.FC = () => {
                           </Badge>
                         )}
                         <span className="inline-flex items-center gap-1">
-                          <Calendar className="w-3 h-3 text-emerald-600" />
+                          <Calendar className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                           Thu hoạch:{' '}
                           <strong>
                             {plan.harvest_days_left === null || plan.harvest_days_left === undefined
@@ -416,7 +416,7 @@ export const AdminEscalationsPage: React.FC = () => {
                         </span>
                         {plan.location && (
                           <span className="inline-flex items-center gap-1">
-                            <MapPin className="w-3 h-3 text-emerald-600" />
+                            <MapPin className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                             {plan.location}
                           </span>
                         )}
@@ -439,7 +439,7 @@ export const AdminEscalationsPage: React.FC = () => {
                       </div>
 
                       {plan.reviewer_notes && (
-                        <div className="bg-emerald-50/70 dark:bg-emerald-950/20 p-2.5 rounded-lg border border-emerald-200/70">
+                        <div className="bg-emerald-50/70 dark:bg-emerald-950/20 p-2.5 rounded-lg border border-emerald-200/70 dark:border-emerald-800/60">
                           <span className="font-semibold text-emerald-900 dark:text-emerald-300 block mb-0.5">
                             Phản hồi của {plan.reviewed_by_name || 'Kỹ sư'}:
                           </span>
@@ -522,7 +522,7 @@ export const AdminEscalationsPage: React.FC = () => {
         <DialogContent className="sm:max-w-2xl max-h-[88vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold flex items-center gap-2">
-              <FileCheck2 className="w-5 h-5 text-emerald-600" />
+              <FileCheck2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
               <span>Phê duyệt Phác đồ AI Lavi (Human-in-the-Loop)</span>
             </DialogTitle>
             <DialogDescription className="text-xs">
@@ -551,7 +551,7 @@ export const AdminEscalationsPage: React.FC = () => {
                 <p>{selectedPlan.user_question}</p>
               </div>
 
-              <div className="bg-amber-50/60 dark:bg-amber-950/20 p-3 rounded-lg border border-amber-200/80 space-y-1.5 max-h-48 overflow-y-auto">
+              <div className="bg-amber-50/60 dark:bg-amber-950/20 p-3 rounded-lg border border-amber-200/80 dark:border-amber-800/60 space-y-1.5 max-h-48 overflow-y-auto">
                 <div className="font-semibold text-amber-900 dark:text-amber-300">Phác đồ nháp AI Lavi đề xuất:</div>
                 <p className="whitespace-pre-wrap leading-relaxed">
                   {selectedPlan.draft_answer.replace(/^\[DRAFT_RECOMMENDATION\]\s*/i, '')}

@@ -4,7 +4,13 @@ import { ChevronRight } from 'lucide-react';
 import { ChartCard, formatCount, formatPct } from '@/components/charts';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
-import { ORDER_STATUS_LABEL, type AdminOverviewStats, type OrderStatus } from './types';
+import {
+  ORDER_STATUS_LABEL,
+  adminOrdersHref,
+  type AdminOverviewStats,
+  type OrderStatus,
+  type StatsPeriodRef,
+} from './types';
 
 const FLOW: OrderStatus[] = ['PENDING', 'CONFIRMED', 'SHIPPING', 'COMPLETED'];
 
@@ -14,10 +20,12 @@ const FLOW: OrderStatus[] = ['PENDING', 'CONFIRMED', 'SHIPPING', 'COMPLETED'];
  */
 export const OrderFunnel: React.FC<{
   data?: AdminOverviewStats['orderFunnel'];
+  /** Kỳ của số liệu, để danh sách đơn mở ra cùng kỳ. */
+  period?: StatsPeriodRef | null;
   loading: boolean;
   error?: string | null;
   onRetry?: () => void;
-}> = ({ data, loading, error, onRetry }) => {
+}> = ({ data, period, loading, error, onRetry }) => {
   const counts = new Map((data ?? []).map((d) => [d.status, d.count]));
   const total = (data ?? []).reduce((s, d) => s + d.count, 0);
   const max = Math.max(1, ...FLOW.map((s) => counts.get(s) ?? 0), counts.get('CANCELLED') ?? 0);
@@ -28,7 +36,7 @@ export const OrderFunnel: React.FC<{
     return (
       <li key={status}>
         <Link
-          to={`/admin/orders?status=${status}`}
+          to={adminOrdersHref(status, period)}
           className="group grid grid-cols-[7.5rem_1fr_auto] items-center gap-3 rounded-md px-1 py-1.5 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           aria-label={`${ORDER_STATUS_LABEL[status]}: ${count} đơn, mở danh sách`}
         >
@@ -77,7 +85,7 @@ export const OrderFunnel: React.FC<{
     <ChartCard
       title="Phễu đơn hàng"
       subtitle={!loading && !error ? <>{formatCount(total)} đơn đặt trong kỳ · bấm để mở danh sách</> : undefined}
-      info="Trạng thái hiện tại của các đơn đặt trong kỳ. Bấm một dòng để mở trang Đơn hàng đã lọc theo trạng thái đó."
+      info="Trạng thái hiện tại của các đơn đặt trong kỳ. Bấm một dòng để mở trang Đơn hàng đã lọc theo trạng thái đó, trong cùng kỳ."
       ariaLabel="Số đơn theo trạng thái: chờ xác nhận, đã xác nhận, đang giao, hoàn thành, và đã hủy."
       loading={loading}
       error={error}

@@ -24,7 +24,7 @@ import {
   percentChange,
 } from '@/components/charts/format';
 import { cn } from '@/lib/utils';
-import type { OverviewKpis } from './types';
+import { adminOrdersHref, type OverviewKpis, type StatsPeriodRef } from './types';
 
 interface KpiDef {
   key: string;
@@ -42,7 +42,7 @@ interface KpiDef {
   highlight?: boolean;
 }
 
-function buildKpis(k: OverviewKpis): KpiDef[] {
+function buildKpis(k: OverviewKpis, period?: StatsPeriodRef | null): KpiDef[] {
   return [
     {
       key: 'revenue',
@@ -52,7 +52,7 @@ function buildKpis(k: OverviewKpis): KpiDef[] {
       change: percentChange(k.revenue, k.revenuePrev),
       hint: <>Doanh thu chờ: {formatMoney(k.pendingRevenue)}</>,
       info: 'Tổng tiền đơn Hoàn thành, tính theo ngày đặt hàng của đơn đã hoàn thành. Doanh thu chờ = đơn Đã xác nhận + Đang giao, không cộng vào doanh thu.',
-      to: '/admin/orders?status=COMPLETED',
+      to: adminOrdersHref('COMPLETED', period),
     },
     {
       key: 'orders',
@@ -62,7 +62,7 @@ function buildKpis(k: OverviewKpis): KpiDef[] {
       change: percentChange(k.orders, k.ordersPrev),
       hint: <>{formatCount(k.completedOrders)} đơn hoàn thành</>,
       info: 'Mọi đơn đặt trong kỳ, kể cả đơn đã hủy.',
-      to: '/admin/orders',
+      to: adminOrdersHref(undefined, period),
     },
     {
       key: 'aov',
@@ -82,7 +82,7 @@ function buildKpis(k: OverviewKpis): KpiDef[] {
       higherIsBetter: false,
       hint: <>{formatCount(k.cancelledOrders)} đơn đã hủy</>,
       info: 'Số đơn Đã hủy chia số đơn trong kỳ. Tăng là xấu (mũi tên đỏ).',
-      to: '/admin/orders?status=CANCELLED',
+      to: adminOrdersHref('CANCELLED', period),
     },
     {
       key: 'newFarmers',
@@ -179,7 +179,11 @@ const KpiCard: React.FC<{ def: KpiDef }> = ({ def }) => {
   );
 };
 
-export const KpiGrid: React.FC<{ kpis?: OverviewKpis; loading: boolean }> = ({ kpis, loading }) => {
+export const KpiGrid: React.FC<{ kpis?: OverviewKpis; period?: StatsPeriodRef | null; loading: boolean }> = ({
+  kpis,
+  period,
+  loading,
+}) => {
   if (loading || !kpis) {
     return (
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -191,7 +195,7 @@ export const KpiGrid: React.FC<{ kpis?: OverviewKpis; loading: boolean }> = ({ k
   }
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      {buildKpis(kpis).map((def) => (
+      {buildKpis(kpis, period).map((def) => (
         <KpiCard key={def.key} def={def} />
       ))}
     </div>

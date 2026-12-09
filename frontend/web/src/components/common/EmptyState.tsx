@@ -69,11 +69,11 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
       {actionText && (
         <div>
           {actionHref ? (
-            <Button asChild className="bg-primary hover:bg-primary-hover text-white">
+            <Button asChild className="bg-primary hover:bg-primary-hover text-white dark:text-primary-foreground">
               <a href={actionHref}>{actionText}</a>
             </Button>
           ) : (
-            <Button onClick={onAction} className="bg-primary hover:bg-primary-hover text-white">
+            <Button onClick={onAction} className="bg-primary hover:bg-primary-hover text-white dark:text-primary-foreground">
               {actionText}
             </Button>
           )}
