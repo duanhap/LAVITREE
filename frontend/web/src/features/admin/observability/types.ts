@@ -38,6 +38,10 @@ export interface ToolCountStat {
 
 export interface ObservabilitySummary {
   window_hours: number;
+  /** TASK-43 */
+  tool_latency?: import('@/features/admin/monitoring/types').ToolLatencyStat[];
+  /** TASK-43 */
+  error_breakdown?: import('@/features/admin/monitoring/types').ErrorBreakdownItem[];
   active_prompt_version: string;
   active_model: string;
   slo: ObservabilitySlo;
@@ -66,6 +70,8 @@ export interface TraceSummaryItem {
   guardrail_triggered?: string | null;
   is_offline_fallback: boolean;
   stream_final_mismatch?: boolean;
+  /** TASK-43: null với trace trước khi có cột cache_hit */
+  cache_hit?: boolean | null;
   error_code?: string | null;
   status: TraceStatus | string;
 }

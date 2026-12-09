@@ -291,7 +291,17 @@ def seed(base_dir: str, days: int = 30, count: int = 4500, seed_value: int = 43,
     return len(records)
 
 
+def _utf8_console() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8")
+            except Exception:
+                pass
+
+
 def main(argv: Optional[List[str]] = None) -> int:
+    _utf8_console()
     parser = argparse.ArgumentParser(description="Seed trace giả (seed-demo) vào thư mục tạm cho TASK-43.")
     parser.add_argument("--base-dir", default=os.getenv("AGENT_DATA_DIR"), help="Thư mục tạm (mặc định AGENT_DATA_DIR)")
     parser.add_argument("--days", type=int, default=30)
