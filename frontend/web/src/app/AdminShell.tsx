@@ -17,6 +17,8 @@ import {
   Microscope,
   PanelLeftClose,
   PanelLeftOpen,
+  Moon,
+  Sun,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useCurrentUser } from './RequireRole';
@@ -24,6 +26,7 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import logoImg from '@/assets/brand/lavitree-logo-64.webp';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
+import { useAdminTheme } from './useAdminTheme';
 
 interface AdminNavItem {
   name: string;
@@ -49,6 +52,9 @@ export const AdminShell: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { theme, toggleTheme } = useAdminTheme();
+  const themeLabel = theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối';
+  const ThemeIcon = theme === 'dark' ? Sun : Moon;
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     return localStorage.getItem('lavitree_admin_sidebar_collapsed') === 'true';
   });
@@ -169,6 +175,16 @@ export const AdminShell: React.FC = () => {
             <Button
               variant="ghost"
               size="icon"
+              className="h-7 w-7 text-muted-foreground hover:text-foreground shrink-0"
+              onClick={toggleTheme}
+              title={themeLabel}
+              aria-label={themeLabel}
+            >
+              <ThemeIcon className="w-3.5 h-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
               className="h-7 w-7 text-muted-foreground hover:text-destructive shrink-0"
               onClick={handleLogout}
               title="Đăng xuất"
@@ -223,12 +239,17 @@ export const AdminShell: React.FC = () => {
             <span className="font-bold text-base text-primary">Lavitree Admin</span>
           </div>
 
+          <div className="flex items-center gap-1">
+          <Button variant="ghost" size="icon" className="h-9 w-9" onClick={toggleTheme} title={themeLabel} aria-label={themeLabel}>
+            <ThemeIcon className="w-4 h-4" />
+          </Button>
           <Button variant="ghost" size="sm" asChild className="text-xs gap-1">
             <Link to="/">
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Về Web</span>
             </Link>
           </Button>
+          </div>
         </header>
 
         {/* Content area */}

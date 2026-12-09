@@ -96,6 +96,8 @@ public class TopDiseaseDto
 {
     public int DiseaseId { get; set; }
     public string Name { get; set; } = string.Empty;
+    /// <summary>Tên cây, để phân biệt các lớp trùng tên (vd nhiều lớp "Cây khỏe mạnh").</summary>
+    public string? PlantName { get; set; }
     public int Count { get; set; }
 }
 

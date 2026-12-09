@@ -222,11 +222,12 @@ public class AdminStatsService
             GROUP BY 1").ToListAsync(ct);
 
         var diseaseRows = await _db.Database.SqlQuery<TopDiseaseRow>($@"
-            SELECT d.""Id"" AS ""DiseaseId"", d.""CommonNameVi"" AS ""Name"", COUNT(*)::int AS ""Count""
+            SELECT d.""Id"" AS ""DiseaseId"", d.""CommonNameVi"" AS ""Name"", pc.""Name"" AS ""PlantName"", COUNT(*)::int AS ""Count""
             FROM ""DiagnosisRecords"" r
             JOIN ""Diseases"" d ON d.""Id"" = r.""DiseaseId""
+            LEFT JOIN ""PlantCategories"" pc ON pc.""Id"" = d.""PlantId""
             WHERE NOT r.""IsDeleted"" AND r.""CreatedAt"" >= {fromUtc} AND r.""CreatedAt"" < {toUtc}
-            GROUP BY d.""Id"", d.""CommonNameVi""
+            GROUP BY d.""Id"", d.""CommonNameVi"", pc.""Name""
             ORDER BY ""Count"" DESC, d.""Id""
             LIMIT {TopDiseaseLimit}").ToListAsync(ct);
 
@@ -356,7 +357,7 @@ public class AdminStatsService
                 LowStock = InventoryRules.IsLowStock(p.IsAllowed, p.Availability, p.Price, p.StockQuantity),
             }).ToList(),
             DailyDiagnoses = dailyDiagnoses,
-            TopDiseases = diseaseRows.Select(d => new TopDiseaseDto { DiseaseId = d.DiseaseId, Name = d.Name, Count = d.Count }).ToList(),
+            TopDiseases = diseaseRows.Select(d => new TopDiseaseDto { DiseaseId = d.DiseaseId, Name = d.Name, PlantName = d.PlantName, Count = d.Count }).ToList(),
             Inventory = new InventoryAlertDto
             {
                 LowStockThreshold = InventoryRules.LowStockThreshold,
@@ -431,6 +432,7 @@ public class AdminStatsService
     {
         public int DiseaseId { get; set; }
         public string Name { get; set; } = string.Empty;
+        public string? PlantName { get; set; }
         public int Count { get; set; }
     }
 

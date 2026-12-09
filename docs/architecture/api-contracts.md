@@ -1291,6 +1291,42 @@ Trả `{ dry_run, results: [{ common_name, aliases, category, status, message, e
 
 ---
 
+### 3.15. `GET /api/v1/admin/stats/overview` (Thống kê trang Tổng quan Admin — TASK-42, RBAC Admin)
+
+Query: `from=YYYY-MM-DD&to=YYYY-MM-DD` (ngày lịch giờ Việt Nam, tính cả hai đầu), hoặc `range=7d|30d|90d` (Nd bất kỳ, kết thúc hôm nay giờ VN). Không truyền gì: 30 ngày gần nhất. Tối đa 366 ngày.
+Lỗi `400 { "detail": "..." }` (tiếng Việt) khi: thiếu một trong `from`/`to`, sai định dạng, `from > to`, quá 366 ngày, `range` không hợp lệ. `401` không token, `403` không phải ADMIN.
+
+```json
+{
+  "range": { "from": "2026-11-11", "to": "2026-12-10", "prevFrom": "2026-10-12", "prevTo": "2026-11-10", "days": 30, "timezone": "Asia/Ho_Chi_Minh" },
+  "kpis": {
+    "revenue": 52477000, "revenuePrev": 61100000, "pendingRevenue": 3437000,
+    "orders": 193, "ordersPrev": 195, "completedOrders": 150, "cancelledOrders": 21, "cancelledOrdersPrev": 18,
+    "aov": 349847, "aovPrev": 351149, "cancelRatePct": 10.9, "cancelRatePctPrev": 9.2,
+    "newFarmers": 27, "newFarmersPrev": 10, "activeFarmers": 46, "activeFarmersPrev": 28,
+    "diagnoses": 159, "diagnosesPrev": 141, "expertRequiredPct": 17.0,
+    "pendingEscalations": 5, "expertMedianHours": 8.1, "pendingKnowledgeSources": 81
+  },
+  "dailyRevenue": [ { "date": "2026-11-11", "codRevenue": 0, "vietqrRevenue": 0, "orders": 0 } ],
+  "orderFunnel": [ { "status": "PENDING", "count": 7 }, { "status": "CONFIRMED", "count": 4 }, { "status": "SHIPPING", "count": 11 }, { "status": "COMPLETED", "count": 150 }, { "status": "CANCELLED", "count": 21 } ],
+  "topProducts": [ { "productId": 12, "name": "...", "quantity": 30, "revenue": 20700000, "stockQuantity": 25, "lowStock": false } ],
+  "dailyDiagnoses": [ { "date": "2026-11-11", "count": 4, "uncertain": 1, "requiresExpert": 1 } ],
+  "topDiseases": [ { "diseaseId": 1, "name": "Bệnh vảy táo (Scab)", "plantName": "Táo", "count": 15 } ],
+  "inventory": { "lowStockThreshold": 10, "lowStockCount": 2, "lowStockItems": [ { "productId": 15, "name": "...", "stockQuantity": 3 } ] }
+}
+```
+
+Định nghĩa (chi tiết trong `AdminStatsService`):
+- **Doanh thu**: tổng `TotalAmount` đơn `COMPLETED` chưa xóa, gom theo **ngày đặt** (`CreatedAt` đổi sang giờ VN trong SQL bằng `AT TIME ZONE`). Không có cột `CompletedAt`. **Doanh thu chờ** = đơn `CONFIRMED` + `SHIPPING` đặt trong kỳ, không cộng vào doanh thu.
+- **Số đơn**: mọi đơn chưa xóa đặt trong kỳ, kể cả `CANCELLED`. `aov`, `cancelRatePct`, `expertRequiredPct`, `expertMedianHours` = `null` khi mẫu số bằng 0 (không trả 0 giả). % so với kỳ trước do web tính, kỳ trước = 0 thì hiện "—".
+- **Nông dân hoạt động**: số `UserId` (FARMER) khác nhau có đơn, `DiagnosisRecord` hoặc `ChatSession.LastMessageAt` trong kỳ.
+- `dailyRevenue` / `dailyDiagnoses` luôn đủ một phần tử cho mỗi ngày của kỳ (ngày trống = 0).
+- `topProducts`: 10 sản phẩm theo `Σ OrderItems.Quantity × OrderItems.UnitPrice` (giá lúc đặt) của đơn `COMPLETED`. `lowStock` và `inventory` dùng chung quy tắc `InventoryRules` (đang bán, không `NOT_SOLD`, giá > 0, tồn < `lowStockThreshold`).
+- `pendingEscalations`, `pendingKnowledgeSources`, `inventory` là số tại thời điểm gọi, không phụ thuộc kỳ.
+- **Không chứa PII**: không có tên, email, số điện thoại, địa chỉ khách.
+
+---
+
 ## 4. PHÂN HỆ 3: TÁC TỬ NÔNG NGHIỆP THÔNG MINH (`agent-service:8001`)
 *Tác tử tự hành ReAct Loop kết nối công cụ MCP Tools (Kế thừa toàn diện nghiên cứu 27 DAY từ thư mục `extract/`)*
 

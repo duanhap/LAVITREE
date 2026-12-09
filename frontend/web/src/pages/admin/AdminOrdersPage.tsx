@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Package, Clock, CheckCircle2, AlertCircle,
   Truck, RefreshCw, Search, Eye, MoreVertical,
@@ -60,13 +61,19 @@ interface AdminOrderDto {
 }
 
 type StatusFilterType = 'ALL' | 'PENDING' | 'CONFIRMED' | 'SHIPPING' | 'COMPLETED' | 'CANCELLED';
+const STATUS_FILTER_VALUES: StatusFilterType[] = ['ALL', 'PENDING', 'CONFIRMED', 'SHIPPING', 'COMPLETED', 'CANCELLED'];
 
 export const AdminOrdersPage: React.FC = () => {
   const [orders, setOrders] = useState<AdminOrderDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<StatusFilterType>('ALL');
+  // TASK-42: trang Tổng quan mở /admin/orders?status=... từ phễu đơn hàng
+  const [searchParams] = useSearchParams();
+  const [statusFilter, setStatusFilter] = useState<StatusFilterType>(() => {
+    const s = (searchParams.get('status') || '').toUpperCase();
+    return (STATUS_FILTER_VALUES as string[]).includes(s) ? (s as StatusFilterType) : 'ALL';
+  });
   const [selectedOrder, setSelectedOrder] = useState<AdminOrderDto | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [actionSuccessMsg, setActionSuccessMsg] = useState<string | null>(null);

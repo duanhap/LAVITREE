@@ -188,6 +188,8 @@ export default defineConfig({
         manualChunks: {
           'vendor-react': ['react', 'react-dom', 'react-router-dom'],
           'vendor-ui': ['lucide-react', 'sonner'],
+          // TASK-42: Recharts tách chunk riêng, chỉ tải khi mở trang Admin có biểu đồ (TASK-43 dùng chung bản cache)
+          'vendor-charts': ['recharts'],
         },
       },
     },
