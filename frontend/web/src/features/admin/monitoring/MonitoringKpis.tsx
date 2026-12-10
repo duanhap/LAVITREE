@@ -48,7 +48,7 @@ export const MonitoringKpis: React.FC<MonitoringKpisProps> = ({ summary }) => {
   const p95Bad = (k.p95_latency_ms ?? 0) > (slo?.target_latency_ms ?? Infinity);
 
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+    <div role="group" aria-label="Chỉ số chính" className="grid grid-cols-2 gap-3 md:grid-cols-4">
       <KpiTile label="Request" icon={Activity} value={summary ? total.toLocaleString('vi-VN') : '—'} sub={`${summary?.window_hours ?? '—'} giờ qua`} />
       <KpiTile
         label="Tỷ lệ thành công"

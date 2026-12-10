@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, Flame, Target } from 'lucide-react';
+import { AlertTriangle, Flame, Info, Target } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
@@ -8,6 +8,12 @@ import { burnRateTone, computeBudgetView, formatMs, formatPct } from './monitori
 
 const FAST_BURN_1H = 14.4;
 const FAST_BURN_6H = 6;
+
+/** Định nghĩa request tốt, giữ như TASK-11. */
+const SLO_NOTE =
+  'Request tốt = không lỗi (status ≠ error, không có error_code) VÀ độ trễ ≤ ngưỡng. ' +
+  'Câu trả lời bằng chế độ dự phòng offline (hết quota Gemini, 429, circuit mở) luôn kèm mã lỗi nên được TÍNH LÀ REQUEST XẤU: ' +
+  'nông dân vẫn nhận được trả lời nhưng chất lượng kém hơn. Lượt bị chặn vì PHI không tính là lỗi.';
 
 const TONE_BAR: Record<string, string> = {
   ok: 'bg-status-ok',
@@ -48,8 +54,17 @@ export const SloBudgetCard: React.FC<SloBudgetCardProps> = ({ slo, loading, erro
         <div className="space-y-2">
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Target className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-            <span title="Request tốt = không lỗi (status ≠ error, không error_code) VÀ độ trễ ≤ ngưỡng. PHI-blocked không tính là lỗi; offline có mã lỗi bị tính là request xấu.">
+            <span>
               SLO {formatPct(slo.target_success_rate_pct)} request tốt (≤ {formatMs(slo.target_latency_ms)}) trong {slo.window_days} ngày
+            </span>
+            <span
+              tabIndex={0}
+              role="img"
+              aria-label={SLO_NOTE}
+              title={SLO_NOTE}
+              className="inline-flex cursor-help rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Info className="h-3.5 w-3.5" aria-hidden="true" />
             </span>
           </div>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">

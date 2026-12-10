@@ -109,7 +109,7 @@ Thêm cột vào `agent_traces`, ghi lúc `save_trace`:
 - Chuyển SLO ra cấu hình, giữ mặc định đang có:
   - `AGENT_SLO_LATENCY_MS=4500`, `AGENT_SLO_SUCCESS_RATE_PCT=98`, `AGENT_SLO_WINDOW_DAYS=7`.
   - Đặt 7 ngày thay vì 28–30 ngày vì trace chỉ giữ 30 ngày / 5000 bản ghi.
-- **Request "tốt"** dùng đúng định nghĩa `good_events` đang có trong `metrics.py`: không lỗi **và** độ trễ ≤ ngưỡng. Request offline và PHI-blocked **không** bị tính là lỗi; giữ nguyên như hiện tại và ghi rõ trong tooltip.
+- **Request "tốt"** dùng đúng định nghĩa `good_events` đang có trong `metrics.py`: không lỗi **và** độ trễ ≤ ngưỡng. Request PHI-blocked **không** bị tính là lỗi. Request trả lời bằng chế độ offline luôn kèm `error_code` nên **bị tính là request xấu** (đúng với code TASK-11; nông dân nhận câu trả lời kém hơn). Giữ nguyên như hiện tại và ghi rõ trong tooltip thẻ SLO. *(Đã sửa sau review: bản đầu của phiếu ghi sai rằng offline không bị tính là lỗi.)*
 - **`GET /observability/slo`** trả:
   ```json
   {
@@ -232,7 +232,8 @@ Yêu cầu chung:
 
 ### 5.1. Commit
 - `3b40e25` feat(agent): API giám sát timeseries/SLO/cảnh báo và cột trace mới (TASK-43). Gồm backend, test, runbook, api-contracts, `.env.example`, `docker-compose.yml`.
-- Commit thứ hai (ngay sau `3b40e25`): web tab Giám sát, script demo, ảnh nghiệm thu, phiếu này.
+- `35ce598` feat(web): tab Giám sát Agent với biểu đồ, SLO, cảnh báo và đi sâu trace (TASK-43).
+- Commit thứ ba (vòng 2, sau review, ngay sau `35ce598`): dải cảnh báo gọn, badge tab, chấm sidebar, header gọn, ô giờ 24h, seed hợp lý, `since` ổn định, ảnh chụp lại. Chi tiết ở 5.9.
 
 ### 5.2. File đã sửa
 **Backend `backend/agent-service/`**
@@ -243,7 +244,7 @@ Yêu cầu chung:
 - `app/observability/monitoring.py` (mới), `app/main.py`: `GET /observability/timeseries`, `/slo`, `/alerts`; `/traces` nhận `from_epoch/to_epoch`. Đều qua `require_admin_or_internal`.
 - `scripts/seed_fake_traces.py` (mới): chỉ ghi vào thư mục tạm, từ chối `app/data` và volume thật (`SeedRefused`).
 - `scripts/run_monitoring_demo.py` (mới): chạy agent cho demo, không nạp model embedding, không reindex, bắt buộc `AGENT_DATA_DIR` an toàn.
-- `test_task43_monitoring.py` (mới): 19 test.
+- `test_task43_monitoring.py` (mới): 21 test (vòng 2 thêm 2 test, xem 5.9).
 
 **Tài liệu và cấu hình**
 - `docs/runbooks/`: README + 5 runbook (latency, error rate, offline fallback, error budget burn, stream-final sync).
@@ -257,12 +258,14 @@ Yêu cầu chung:
 - `src/pages/admin/AdminObservabilityPage.tsx`: tab qua query string `tab=monitor|traces|prompts`, `hours`, `filter`, `from_epoch`, `to_epoch`. Tự làm mới 60 s, dừng khi tab ẩn.
 
 ### 5.3. Kết quả test (số thật)
-- `test_task43_monitoring.py`: **19 passed**. Chạy cùng test TASK-11: **26 passed**.
+Số của lần chạy cuối (vòng 2, sau mọi thay đổi):
+- `test_task43_monitoring.py`: **21 passed**.
 - Bộ test agent đầy đủ:
-  - `AGENT_REAL_STREAMING=false`: **251 passed, 1 failed, 5 skipped** (157 s).
-  - `AGENT_REAL_STREAMING=true`: **251 passed, 1 failed, 5 skipped** (140 s).
+  - `AGENT_REAL_STREAMING=false`: **253 passed, 1 failed, 5 skipped** (138 s).
+  - `AGENT_REAL_STREAMING=true`: **253 passed, 1 failed, 5 skipped** (137 s).
   - Test lỗi duy nhất là lỗi có sẵn được phép: `test_task34_eval_contracts::test_draft_datasets_pass_schema_and_approved_urls`.
-- Web: `npm test` **20 pass / 0 fail**; `npm run build` qua. Chunk `AdminObservabilityPage` 520 kB (gzip 151 kB) do có recharts; đã tách chunk riêng.
+- Web: `npm test` **26 pass / 0 fail**; `npm run build` qua; `tsc --noEmit` sạch. Chunk `AdminObservabilityPage` 527 kB (gzip 153 kB) do có recharts; đã tách chunk riêng.
+- Vòng 1 (để đối chiếu): 19 passed; bộ đầy đủ 251 passed / 1 failed / 5 skipped ở cả hai chế độ; web 20 pass.
 
 ### 5.4. Số đo thật
 Kho seed local **4.501 trace / 30 ngày** (thấp hơn mốc 5.000 của phiếu khoảng 10%). Gọi HTTP 10 lần qua `X-Internal-Key`, máy dev Windows:
@@ -277,18 +280,26 @@ Kho seed local **4.501 trace / 30 ngày** (thấp hơn mốc 5.000 của phiếu
 
 Đạt mục tiêu < 300 ms.
 
+Đo lại ở vòng 2 (kho seed mới 4.494 trace, sau khi sửa `since`): `timeseries?hours=720` 10 lần, trung vị **43,6 ms** (min 42,7 ms, max 79,5 ms).
+
 ### 5.5. Ảnh chụp (`tasks/sprint-03/evidence/task-43/`)
 > **Tất cả ảnh dùng dữ liệu seed, không phải số thật.** Seed có `prompt_version="seed-demo"`, kèm một sự cố dựng sẵn (44 trace trong 21 phút cuối, độ trễ ×2.6, 1/4 offline) để banner hiện. Chi phí trên ảnh tính bằng **đơn giá demo** (in 0.10 / out 0.40 / cached 0.025 USD mỗi 1M token), chỉ đặt trong env của tiến trình local, không ghi vào repo.
 
-- `01-giam-sat-24h-su-co-light.jpg`: 24h, banner 4 cảnh báo (FastBurn 39,8×, ErrorRate ~25%, Offline ~25%, P95 8,5 s); budget −75%, burn 39,77× (1h) / 30,17× (6h).
-- `02-giam-sat-24h-su-co-dark.jpg`: như trên, chế độ dark (xem 5.7).
-- `03-giam-sat-30-ngay-light.jpg`: 30 ngày, bucket 1d.
-- `04-giam-sat-1h-light.jpg`: 1h, bucket 5 phút.
-- `05-hover-cot-su-co-traffic.jpg`: tooltip cột có sự cố.
-- `06-di-sau-danh-sach-trace.jpg`: bấm cột → tab Trace lọc đúng khung giờ.
-- `07-waterfall-trace-seed.jpg`: chi tiết một trace seed.
-- `08-xem-trace-tu-canh-bao.jpg`: bấm "Xem trace" trên banner.
-- `09-kho-trace-rong-light.jpg`: kho trace rỗng.
+Bộ ảnh vòng 2 thay toàn bộ ảnh vòng 1 (ảnh cũ 01–09 đã xoá, trong đó ảnh 30 ngày bị cắt nhãn trục). Mặc định chụp ở 1440×900; các ảnh "khung nhìn đầu" không phải chụp toàn trang.
+- `01-giam-sat-1440x900-4-canh-bao-khung-nhin-dau.jpg`: **khung nhìn đầu tiên** với 4 cảnh báo. Dải cảnh báo cao 44 px (y 146–190). Hàng KPI ở y 206–432; biểu đồ đầu tiên bắt đầu ở y 597–675, nhìn thấy tiêu đề, chú thích và phần lớn cột mà không cần cuộn.
+- `02-canh-bao-mo-chi-tiet-1440x900.jpg`: lần đầu vào trang có critical mới nên chi tiết tự mở 1 lần, dạng popover nổi đè lên nội dung (không đẩy layout).
+- `03-bam-chip-mo-dong-tuong-ung.jpg`: bấm chip "Lỗi …%" thì mở chi tiết và tô dòng tương ứng.
+- `04-giam-sat-1440x900-dark.jpg`: như ảnh 01, chế độ dark (token của TASK-42, xem 5.7).
+- `05-badge-tab-va-cham-sidebar.jpg`: badge "4" đỏ ở tab Giám sát và chấm đỏ ở mục "Quan sát AI (Traces)" của sidebar.
+- `06-giam-sat-30-ngay-toan-trang.jpg`, `07-giam-sat-1h-toan-trang.jpg`: toàn trang, bucket 1d và 5 phút.
+- `08-hover-cot-su-co-traffic.jpg`: tooltip cột có sự cố.
+- `09-di-sau-danh-sach-trace-o-gio-24h.jpg`: bấm cột → tab Trace lọc đúng khung giờ; ô Từ/Đến hiện `10/12/2026 03:00` (24 giờ, giờ VN). Câu hỏi khớp mã bệnh (lúa ↔ `Rice___Brown_spot`).
+- `10-waterfall-trace-seed.jpg`: chi tiết một trace seed.
+- `11-xem-trace-tu-canh-bao.jpg`: bấm "Xem trace" trong chi tiết cảnh báo.
+- `12-mobile-375-dai-canh-bao.jpg`, `13-mobile-375-mo-chi-tiet.jpg`: mobile 375 px. Dải cảnh báo gồm dòng ngắn "4 cảnh báo · 3 nghiêm trọng" và hàng chip cuộn ngang; trang không tràn ngang (scrollWidth = 375).
+- `14-mot-canh-bao-1440x900.jpg`: seed `--incident latency`, chỉ còn `AgentHighLatencyP95`. Hiện một dòng đủ câu triệu chứng kèm link, không có chip; badge "1" và chấm màu vàng.
+- `15-khong-canh-bao-1440x900.jpg`: seed `--incident none`, dòng xanh mảnh "Không có cảnh báo · cập nhật hh:mm".
+- `16-kho-trace-rong-1440x900.jpg`: kho trace rỗng.
 
 ### 5.6. Kết luận `input_tokens` có gồm `cached_tokens` không
 **Có.** `input_tokens` lấy từ `usage_metadata.prompt_token_count` của Gemini, đã bao gồm `cached_content_token_count`. Căn cứ:
@@ -301,18 +312,75 @@ Hạn chế: kho trace thật ở local (`app/data`) hiện chưa có trace nào
 ### 5.7. Sai lệch so với phiếu và lý do
 1. **Giữ tab "Phiên bản Prompt" làm tab thứ 3** (`tab=prompts`) để không bỏ tính năng có sẵn.
 2. **Thêm runbook `agent-stream-final-sync.md`** cho quy tắc `AgentStreamFinalSyncHigh`, vì mọi cảnh báo phải có runbook.
-3. **Request offline bị tính là request xấu trong SLO.** Giữ định nghĩa "good event" của TASK-11 (`status != error`, không có `error_code`, độ trễ ≤ ngưỡng). Trên thực tế trace offline luôn kèm `error_code`, nên bị tính xấu. Nếu muốn tách offline ra khỏi SLO thì cần quyết định riêng.
+3. **Request offline bị tính là request xấu trong SLO.** Giữ định nghĩa "good event" của TASK-11 (`status != error`, không có `error_code`, độ trễ ≤ ngưỡng). Trace offline luôn kèm `error_code` nên bị tính xấu. Reviewer đã chốt giữ nguyên, vì nông dân nhận câu trả lời kém hơn. Mục 2.4 của phiếu đã sửa cho khớp; tooltip (icon ⓘ) ở thẻ SLO ghi rõ điều này.
 4. **Dùng Postgres riêng `lavi-task43-pg`** (127.0.0.1:55433, DB trống, đã xoá sau khi xong) thay `lavi-test-pg`. Lý do: `lavi-test-pg` đang tắt, và đăng nhập admin ở đó cần reset mật khẩu (tức là ghi vào dữ liệu của phiên TASK-42). Core migrate từ `InitialCreate` trên DB mới; `SUPABASE_CONNECTION_STRING` được đặt trỏ về local trước khi chạy, log khởi động đã kiểm. **Không kết nối Supabase.**
-5. **Ảnh dark mode:** nhánh này chưa có dark mode (thuộc TASK-42). Ảnh 02 chụp bằng cách nạp bộ token `.dark` của TASK-42 vào trang qua Playwright rồi thêm class `dark`. Màu biểu đồ dùng `var(--chart-N, <dự phòng>)` nên tự theo token khi TASK-42 merge.
+5. **Ảnh dark mode:** nhánh này chưa có dark mode (thuộc TASK-42). Ảnh dark (vòng 2: ảnh 04) chụp bằng cách nạp bộ token `.dark` của TASK-42 vào trang qua Playwright rồi thêm class `dark`. Màu biểu đồ dùng `var(--chart-N, <dự phòng>)` nên tự theo token khi TASK-42 merge.
 6. **Component biểu đồ tạm.** Theo thoả thuận, không tạo `components/charts/`. `MonitorChartCard`, `MonitorTooltipBox`, `MonitorLegend`, `chartTokens` nằm trong `features/admin/monitoring/`, cùng props với `ChartCard` của TASK-42. **Sau khi TASK-42 merge sẽ chuyển sang wrapper chung `@/components/charts` và xoá bản tạm.**
 7. **`package.json` / `package-lock.json` sẽ đụng nhau khi merge với TASK-42** (cùng thêm `recharts ^3.11.3`). Lấy bản của nhánh merge trước, rồi chạy lại `npm install`.
 8. **Thêm script `run_monitoring_demo.py`** ngoài phiếu, để chạy demo không cần model embedding.
-9. **Seed 4.501 trace** thay vì 5.000 (xem 5.4).
-10. **Ảnh 01–08 chụp trước khi sửa margin trục Traffic và `formatUsd`.** Ở ảnh 03 (30 ngày), nhãn trục "220" bị cắt một phần. Code đã sửa; ảnh chưa chụp lại.
+9. **Seed khoảng 4.500 trace** thay vì 5.000 (vòng 1: 4.501, vòng 2: 4.494; xem 5.4).
+10. ~~Ảnh 01–08 chụp trước khi sửa margin trục.~~ Đã chụp lại toàn bộ ở vòng 2.
+11. **Vòng 2: sửa nhỏ `AdminShell.tsx`** (1 import + 1 dòng `AgentAlertDot` trong mục nav) để có chấm báo ở sidebar. TASK-42 cũng sửa file này, nên khi rebase chỉ cần giữ dòng đó.
 
 ### 5.8. Chạy lại demo
 Mọi thư mục dữ liệu là thư mục tạm, không phải `app/data` hay volume `agent_data`.
-1. Seed (trong `backend/agent-service`): `python scripts/seed_fake_traces.py --base-dir <thư mục tạm> --reset`
+1. Seed (trong `backend/agent-service`): `python scripts/seed_fake_traces.py --base-dir <thư mục tạm> --reset [--incident full|latency|none]`. Cảnh báo chỉ hiện trong khoảng 15–60 phút sau khi seed, vì sự cố được dựng ở 21 phút cuối.
 2. Agent: đặt `AGENT_DATA_DIR=<thư mục tạm>`, `JWT_SECRET_KEY`, `INTERNAL_API_SECRET`, và nếu muốn chi phí thì `GEMINI_PRICE_INPUT_PER_1M_USD` / `GEMINI_PRICE_OUTPUT_PER_1M_USD` / `GEMINI_PRICE_CACHED_PER_1M_USD` (đơn giá demo), rồi `python scripts/run_monitoring_demo.py --port 18011`
 3. Core (trong `backend/core-api`): **đặt `SUPABASE_CONNECTION_STRING` trỏ tới Postgres local trước**, cùng `ADMIN_INITIAL_PASSWORD`, rồi `dotnet run --project src/Lavitree.Api --urls http://127.0.0.1:15081`. Kiểm connection string trong log khởi động.
 4. Web (trong `frontend/web`): `AGENT_SERVICE_URL=http://127.0.0.1:18011 CORE_API_URL=http://127.0.0.1:15081 npx vite --port 5181`, mở `/admin/traces`.
+
+### 5.9. Vòng 2 (sau review): cảnh báo gọn, ưu tiên phần chính
+**Yêu cầu:** 4 thẻ cảnh báo to xếp chồng đẩy KPI và biểu đồ xuống dưới, phải cuộn mới thấy.
+
+**Đã làm (web)**
+- `features/admin/monitoring/AlertBanner.tsx` (viết lại) thay 4 thẻ bằng **một dải** cao 44 px, viền trái và icon theo mức nặng nhất.
+  - Dòng tóm tắt dạng "4 cảnh báo đang bật · 3 nghiêm trọng · 1 cảnh báo · từ 02:55".
+  - Mỗi cảnh báo là một chip ngắn: "Ngân sách lỗi ×35,2", "Lỗi 24%", "Offline 24%", "P95 6,8 s".
+  - Mặc định thu gọn. Bấm chip hoặc "Chi tiết" thì mở **popover nổi** (không đẩy layout), cao tối đa min(60vh, 420 px), tự cuộn bên trong. Mỗi dòng gồm câu triệu chứng, tên rule, giờ bắt đầu, số request, "Xem runbook" và "Xem trace".
+  - Nhớ trạng thái mở/đóng trong `sessionStorage`. Có rule critical **mới** thì tự mở 1 lần, chip nhấp nháy 8 giây (`motion-safe`) và vùng `role="alert"` đọc to. Lần làm mới 60 giây sau không mở lại.
+  - Chỉ 1 cảnh báo: hiện một dòng đủ câu kèm link. Không có cảnh báo: dòng xanh mảnh.
+  - Truy cập: dải có `role="status"`, chip là `button` có `aria-expanded`/`aria-controls`, Esc đóng và trả focus về nút "Chi tiết", bấm ra ngoài cũng đóng.
+- `alertUtils.ts` (mới, hàm thuần): `highestSeverity`, `sortBySeverity`, `alertChipLabel`, `alertHeadline`/`alertHeadlineShort`, `decideAutoOpen`.
+- `AgentAlertDot.tsx` (mới) và `hooks.ts` (`useAgentAlertsLight`):
+  - chấm đỏ khi có critical, vàng khi có warning, ở mục "Quan sát AI (Traces)" của sidebar;
+  - dùng chung cache `alerts`, `staleTime` 60 s, poll 120 s, không retry; lỗi thì không hiện gì.
+  - `app/AdminShell.tsx` chỉ thêm 1 import và 1 dòng.
+- `pages/admin/AdminObservabilityPage.tsx`:
+  - Header gọn: bỏ pill, tiêu đề `text-xl`, mô tả rút còn 1 dòng `truncate`, câu dài đặt vào `title`.
+  - Tab dạng gạch chân, tab Giám sát có badge số cảnh báo theo màu mức.
+  - Trên mobile nút "Làm mới" chỉ còn icon (có `aria-label`).
+  - Gốc trang dùng `grid grid-cols-1` (`minmax(0,1fr)`) để nội dung rộng không làm khung admin tràn ngang trên mobile.
+- `SloBudgetCard.tsx`: icon ⓘ có tooltip (cũng focus được bằng bàn phím), ghi rõ offline bị tính là request xấu và PHI-blocked thì không.
+- `TraceListTab.tsx`: thay `datetime-local` (hiện "02:00 AM" theo locale trình duyệt) bằng ô `dd/MM/yyyy HH:mm`, giờ VN 24 giờ. Áp dụng khi rời ô hoặc nhấn Enter; sai định dạng thì viền đỏ và không lọc. Hàm `formatVnDateTimeInput`/`parseVnDateTimeInput` nằm trong `monitoringUtils.ts`.
+- `MonitoringKpis.tsx`: lưới KPI có `role="group" aria-label="Chỉ số chính"`.
+
+**Đã làm (backend)**
+- `alert_rules.py` `_since`: **lỗi tìm thấy khi nghiệm thu.** Trước đây `since` trả `max(bucket, window_start)`, mà `window_start` trượt theo giờ hiện tại, nên giá trị đổi mỗi lần gọi (ví dụ `02:54:09.439+07:00`). Giờ luôn trả mốc đã căn 5 phút, ổn định giữa các lần làm mới. Frontend cũng nhận diện cảnh báo theo **tên rule** (rule critical đang bật mà lần trước chưa bật), không theo `since`.
+- `scripts/seed_fake_traces.py`:
+  - câu hỏi đi kèm đúng mã bệnh và đúng cây (`SCENARIOS`);
+  - tỷ lệ `stream_final_mismatch` = 38%. Seed vòng 1 thực ra là 7,7%: con số "~90%" mà review thấy là KPI "Đồng bộ stream 92%", tức tỷ lệ khớp;
+  - thêm `--incident full|latency|none` để chụp các trạng thái 4 / 1 / 0 cảnh báo. Với `none`, 20 phút cuối chạy nhanh hơn (×0,8) để P95 15 phút nằm chắc dưới 4,5 s.
+- Test mới: `test_seed_data_is_plausible`, `test_alert_since_is_stable_across_refreshes`.
+- Test web mới (`__tests__/alertUtils.test.mjs`, 6 test):
+  - chọn mức nặng nhất, sắp theo mức;
+  - nhãn chip rút gọn, dòng tóm tắt;
+  - **chỉ tự mở với critical mới**: không mở lại khi làm mới, không mở với warning, không mở khi `since` đổi, mở lại khi rule tắt rồi bật;
+  - định dạng và parse ô giờ 24h.
+
+**Đo bố cục (Playwright, 1440×900, 4 cảnh báo, đã đóng chi tiết)**
+
+| Thành phần | Vị trí (y) |
+|---|---|
+| Dải cảnh báo | 146–190 (cao 44 px) |
+| Hàng KPI | 206–432 |
+| SLO | khoảng 448–580 |
+| Biểu đồ đầu tiên | từ 597 |
+
+Không cần cuộn vẫn thấy KPI và phần lớn hàng biểu đồ đầu. Khi không có cảnh báo, KPI bắt đầu ở y 188.
+
+**Ghi chú môi trường nghiệm thu vòng 2:** dùng lại Postgres riêng `lavi-task43-pg` (127.0.0.1:55433, tạo mới, đã xoá sau khi xong). Core migrate từ `InitialCreate` trên DB trống, `SUPABASE_CONNECTION_STRING` trỏ local. Không đụng `lavi-test-pg` (lúc đó do phiên TASK-42 chạy). Dữ liệu seed nằm trong thư mục tạm của phiên; cổng dùng 15081/18011/5181; đã dừng toàn bộ tiến trình.
+
+**Việc còn lại / ngoài phạm vi**
+- Các trang admin khác (ví dụ `/admin/orders`, scrollWidth 690 px ở 375 px) cũng tràn ngang trên mobile, do khung `AdminShell` (`flex-1` thiếu `min-w-0`). Lỗi này có sẵn, không sửa ở đây vì TASK-42 đang sửa `AdminShell`.
+- Chuyển biểu đồ sang wrapper `@/components/charts` sau khi TASK-42 merge.
+

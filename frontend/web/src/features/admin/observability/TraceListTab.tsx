@@ -8,7 +8,12 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { TraceStatusBadge } from '@/features/admin/observability/TraceDetailView';
 import type { PromptsResponse, TraceFilterMode, TraceListResponse } from '@/features/admin/observability/types';
-import { formatEpochRangeVn, formatMs } from '@/features/admin/monitoring/monitoringUtils';
+import {
+  formatEpochRangeVn,
+  formatMs,
+  formatVnDateTimeInput,
+  parseVnDateTimeInput,
+} from '@/features/admin/monitoring/monitoringUtils';
 
 export const FILTER_OPTIONS: Array<{ value: TraceFilterMode; label: string }> = [
   { value: 'all', label: 'Tất cả' },
@@ -22,19 +27,61 @@ export function isTraceFilter(value: string | null): value is TraceFilterMode {
   return FILTER_OPTIONS.some((o) => o.value === value);
 }
 
-/** epoch giây → giá trị ô `datetime-local` theo giờ máy. */
-function epochToLocalInput(epoch: number | null): string {
-  if (epoch === null) return '';
-  const d = new Date(epoch * 1000);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+interface VnDateTimeInputProps {
+  value: number | null;
+  onCommit: (epoch: number | null) => void;
+  label: string;
 }
 
-function localInputToEpoch(value: string): number | null {
-  if (!value) return null;
-  const ms = new Date(value).getTime();
-  return Number.isNaN(ms) ? null : Math.floor(ms / 1000);
-}
+/**
+ * Ô nhập thời điểm dạng "dd/MM/yyyy HH:mm", giờ VN 24 giờ (ô `datetime-local` hiện theo locale
+ * trình duyệt nên ra "02:00 AM" kiểu Mỹ). Áp dụng khi rời ô hoặc nhấn Enter; sai định dạng thì báo đỏ, không lọc.
+ */
+const VnDateTimeInput: React.FC<VnDateTimeInputProps> = ({ value, onCommit, label }) => {
+  const [text, setText] = useState(() => formatVnDateTimeInput(value));
+  const [invalid, setInvalid] = useState(false);
+
+  useEffect(() => {
+    setText(formatVnDateTimeInput(value));
+    setInvalid(false);
+  }, [value]);
+
+  const commit = () => {
+    const trimmed = text.trim();
+    if (!trimmed) {
+      setInvalid(false);
+      if (value !== null) onCommit(null);
+      return;
+    }
+    const epoch = parseVnDateTimeInput(trimmed);
+    if (epoch === null) {
+      setInvalid(true);
+      return;
+    }
+    setInvalid(false);
+    if (epoch !== value) onCommit(epoch);
+  };
+
+  return (
+    <input
+      type="text"
+      inputMode="numeric"
+      value={text}
+      placeholder="dd/mm/yyyy hh:mm"
+      onChange={(e) => setText(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') commit();
+      }}
+      aria-label={`${label} (giờ Việt Nam, dd/mm/yyyy hh:mm)`}
+      aria-invalid={invalid || undefined}
+      title={invalid ? 'Nhập theo dạng dd/mm/yyyy hh:mm, ví dụ 10/12/2026 14:30' : 'Giờ Việt Nam, 24 giờ'}
+      className={`h-8 w-[9.5rem] rounded-md border bg-background px-2 font-mono text-xs tabular-nums text-foreground ${
+        invalid ? 'border-destructive focus-visible:ring-destructive' : 'border-input'
+      }`}
+    />
+  );
+};
 
 interface TraceListTabProps {
   filterMode: TraceFilterMode;
@@ -166,23 +213,11 @@ export const TraceListTab: React.FC<TraceListTabProps> = ({
           </span>
           <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
             Từ
-            <input
-              type="datetime-local"
-              value={epochToLocalInput(fromEpoch)}
-              onChange={(e) => onRangeChange(localInputToEpoch(e.target.value), toEpoch)}
-              className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
-              aria-label="Từ thời điểm"
-            />
+            <VnDateTimeInput value={fromEpoch} onCommit={(epoch) => onRangeChange(epoch, toEpoch)} label="Từ thời điểm" />
           </label>
           <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
             Đến
-            <input
-              type="datetime-local"
-              value={epochToLocalInput(toEpoch)}
-              onChange={(e) => onRangeChange(fromEpoch, localInputToEpoch(e.target.value))}
-              className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
-              aria-label="Đến thời điểm"
-            />
+            <VnDateTimeInput value={toEpoch} onCommit={(epoch) => onRangeChange(fromEpoch, epoch)} label="Đến thời điểm" />
           </label>
           {hasRange && (
             <Badge variant="secondary" className="gap-1 text-[11px] font-medium">

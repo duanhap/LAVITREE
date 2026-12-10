@@ -55,3 +55,19 @@ export function useMonitoringAlerts(enabled = true) {
     ...liveOptions,
   });
 }
+
+/**
+ * Poll nhẹ danh sách cảnh báo cho chỗ báo hiệu ngoài tab Giám sát (chấm ở sidebar admin).
+ * Dùng chung cache với `useMonitoringAlerts`; lỗi thì im lặng (không retry, không báo).
+ */
+export function useAgentAlertsLight() {
+  return useQuery({
+    queryKey: ['agent-observability', 'alerts'],
+    queryFn: async () => (await apiClient.get<AlertsResponse>('/agent/observability/alerts')).data,
+    staleTime: 60_000,
+    refetchInterval: 120_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+}

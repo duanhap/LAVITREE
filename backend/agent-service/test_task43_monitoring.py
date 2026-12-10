@@ -615,3 +615,37 @@ def test_seed_script_refuses_real_volume():
     alerts = evaluate_alerts([r for r in rows if r["created_epoch"] >= now - 6 * 3600], now=now,
                              slo=SLO_DEFAULT, real_streaming_enabled=False)
     assert {"AgentHighLatencyP95", "AgentHighOfflineFallback"} <= {a["name"] for a in alerts}
+
+
+def test_seed_data_is_plausible():
+    """Câu hỏi khớp cây/mã bệnh; tỷ lệ stream_final_mismatch trong khoảng thực tế 30–45%."""
+    seed = _load_seed_module()
+    now = 1796886000.0
+    records = seed.generate_fake_traces(now=now, days=30, count=4500)
+    crop_words = {"Tomato": "cà chua", "Potato": "khoai tây", "Corn": "ngô", "Rice": "lúa"}
+    for r in records:
+        code = r.get("disease_code")
+        if not code:
+            continue
+        crop = code.split("___")[0]
+        assert crop_words[crop] in r["query"].lower(), (code, r["query"])
+        for other, word in crop_words.items():
+            if other != crop:
+                assert word not in r["query"].lower(), (code, r["query"])
+    known = [r for r in records if r.get("stream_final_mismatch") is not None]
+    assert len(known) > 200
+    rate = sum(1 for r in known if r["stream_final_mismatch"]) / len(known)
+    assert 0.30 <= rate <= 0.45, rate
+
+
+def test_alert_since_is_stable_across_refreshes():
+    """`since` là mốc 5 phút cố định: làm mới sau 60 giây không đổi (UI dùng để nhận diện cảnh báo)."""
+    now = FIXED_NOW
+    rows = [_row(now - 30 * i - 10, 1000.0, status="error", error_code="UNEXPECTED_ERROR") for i in range(25)]
+    first = evaluate_alerts(rows, now=now, slo=SLO_DEFAULT, real_streaming_enabled=False)
+    later = evaluate_alerts(rows, now=now + 60, slo=SLO_DEFAULT, real_streaming_enabled=False)
+    by_name = {a["name"]: a["since"] for a in first}
+    assert by_name and all(by_name[a["name"]] == a["since"] for a in later)
+    for since in by_name.values():
+        minute = int(since[14:16])
+        assert minute % 5 == 0 and since[17:19] == "00" and "." not in since

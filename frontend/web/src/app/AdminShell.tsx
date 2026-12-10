@@ -27,6 +27,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/co
 import logoImg from '@/assets/brand/lavitree-logo-64.webp';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 import { useAdminTheme } from './useAdminTheme';
+import { AgentAlertDot } from '@/features/admin/monitoring/AgentAlertDot';
 
 interface AdminNavItem {
   name: string;
@@ -134,6 +135,7 @@ export const AdminShell: React.FC = () => {
               >
                 <Icon className="w-4 h-4 shrink-0" />
                 {!isMini && <span className="truncate">{item.name}</span>}
+                {item.to === '/admin/traces' && <AgentAlertDot mini={isMini} />}
               </NavLink>
             );
           })}

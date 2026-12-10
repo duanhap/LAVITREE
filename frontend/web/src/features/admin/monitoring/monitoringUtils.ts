@@ -156,3 +156,28 @@ export function burnRateTone(value: number | null | undefined, threshold: number
   if (value > 1) return 'warning';
   return 'ok';
 }
+
+const VN_OFFSET_SECONDS = 7 * 3600;
+
+/** epoch giây → "dd/MM/yyyy HH:mm" theo giờ VN (24 giờ), không phụ thuộc múi giờ / locale trình duyệt. */
+export function formatVnDateTimeInput(epoch: number | null | undefined): string {
+  if (epoch === null || epoch === undefined || !Number.isFinite(epoch)) return '';
+  const d = new Date((Math.floor(epoch) + VN_OFFSET_SECONDS) * 1000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+}
+
+/**
+ * "dd/MM/yyyy HH:mm" (giờ VN, 24 giờ) → epoch giây; sai định dạng hoặc ngày không tồn tại → null.
+ * Chấp nhận 1 chữ số cho ngày/tháng/giờ.
+ */
+export function parseVnDateTimeInput(value: string): number | null {
+  const m = /^\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})\s*$/.exec(value);
+  if (!m) return null;
+  const [day, month, year, hour, minute] = m.slice(1).map(Number);
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59) return null;
+  const utcMs = Date.UTC(year, month - 1, day, hour, minute);
+  const check = new Date(utcMs);
+  if (check.getUTCDate() !== day || check.getUTCMonth() !== month - 1) return null;
+  return utcMs / 1000 - VN_OFFSET_SECONDS;
+}

@@ -159,17 +159,21 @@ def _summary(rule: AlertRule, rows: List[Dict[str, Any]], value: float, slo: Dic
 
 
 def _since(rule: AlertRule, rows: List[Dict[str, Any]], window_start: float, now: float, threshold: float, slo: Dict[str, float]) -> str:
-    """Bucket 5 phút đầu tiên trong cửa sổ có giá trị vượt ngưỡng; không có thì lấy đầu cửa sổ."""
+    """Mốc 5 phút (giờ VN) của bucket đầu tiên trong cửa sổ có giá trị vượt ngưỡng; không có thì mốc đầu cửa sổ.
+
+    Luôn trả mốc đã căn 5 phút (không trả `window_start` thô) để giá trị ổn định giữa các lần làm mới 60 giây.
+    """
     step = SINCE_STEP_SECONDS
-    cursor = _align_vn(window_start, step)
+    first = _align_vn(window_start, step)
+    cursor = first
     while cursor < now:
         sub = [r for r in rows if cursor <= float(r.get("created_epoch") or 0.0) < cursor + step]
         if sub:
             value = _metric_value(rule, sub, slo)
             if value is not None and value > threshold:
-                return _iso_vn(max(cursor, window_start))
+                return _iso_vn(cursor)
         cursor += step
-    return _iso_vn(window_start)
+    return _iso_vn(first)
 
 
 def runbook_base_url() -> str:

@@ -97,20 +97,24 @@ TOOLS = {
     "verify_phi_safety": (130.0, 0.35, 0.22),
     "lookup_farmer_history": (210.0, 0.4, 0.12),
 }
-DISEASES = [
-    "Tomato___Late_blight", "Tomato___Early_blight", "Tomato___Leaf_Mold",
-    "Potato___Late_blight", "Corn___Common_rust", "Rice___Brown_spot", None,
+# Câu hỏi đi kèm đúng mã bệnh và đúng cây (không để "lúa đốm nâu" gắn mã bệnh cà chua).
+# Câu hỏi chung (thời tiết, thời gian cách ly) không gắn mã bệnh.
+SCENARIOS = [
+    ("Lá cà chua có vết úng nước màu nâu xám, là bệnh gì?", "Tomato___Late_blight"),
+    ("Thuốc sinh học nào trị mốc sương cà chua?", "Tomato___Late_blight"),
+    ("Liều pha thuốc trị đốm vòng cà chua cho bình 16 lít?", "Tomato___Early_blight"),
+    ("Lá cà chua già có đốm tròn viền vàng, vòng đồng tâm, xử lý sao?", "Tomato___Early_blight"),
+    ("Mặt dưới lá cà chua có lớp mốc xanh ô liu, là bệnh gì?", "Tomato___Leaf_Mold"),
+    ("Cửa hàng còn thuốc trị sương mai khoai tây không?", "Potato___Late_blight"),
+    ("Khoai tây bị cháy lá sau mấy ngày mưa, phun gì?", "Potato___Late_blight"),
+    ("Ruộng ngô bị gỉ sắt, xử lý thế nào?", "Corn___Common_rust"),
+    ("Lúa bị đốm nâu có lây không?", "Rice___Brown_spot"),
+    ("Hôm nay ở Hà Nam có mưa không, có nên phun thuốc?", None),
+    ("Còn 5 ngày thu hoạch thì dùng thuốc gì an toàn?", None),
 ]
-QUERIES = [
-    "Lá cà chua có vết úng nước màu nâu xám, là bệnh gì?",
-    "Hôm nay ở Hà Nam có mưa không, có nên phun thuốc?",
-    "Thuốc sinh học nào trị mốc sương cà chua?",
-    "Còn 5 ngày thu hoạch thì dùng thuốc gì an toàn?",
-    "Liều pha thuốc trị đốm vòng cho bình 16 lít?",
-    "Ruộng ngô bị gỉ sắt, xử lý thế nào?",
-    "Lúa bị đốm nâu có lây không?",
-    "Cửa hàng còn thuốc trị sương mai khoai tây không?",
-]
+DISEASES = sorted({code for _, code in SCENARIOS if code})
+# Tỷ lệ stream_final_mismatch khi stream thật bật: dữ liệu thật quan sát khoảng 30–45%.
+STREAM_MISMATCH_RATE = 0.38
 
 
 def _hour_weight(vn_hour: int) -> float:
@@ -146,13 +150,13 @@ def _make_record(
     latency_factor: float = 1.0,
 ) -> Dict[str, Any]:
     trace_id = f"seed-{uuid.UUID(int=rng.getrandbits(128)).hex[:20]}"
-    disease = rng.choice(DISEASES)
+    query, disease = rng.choice(SCENARIOS)
     record: Dict[str, Any] = {
         "trace_id": trace_id,
         "conversation_id": f"seed-conv-{rng.randint(1, 900)}",
         "timestamp": datetime.fromtimestamp(epoch, tz=timezone.utc).isoformat(),
         "created_epoch": epoch,
-        "query": rng.choice(QUERIES),
+        "query": query,
         "disease_code": disease,
         "prompt_version": SEED_PROMPT_VERSION,
         "model_name": SEED_MODEL_NAME,
@@ -222,14 +226,22 @@ def _make_record(
         input_tokens=in_tok, output_tokens=out_tok, total_tokens=in_tok + out_tok + thoughts,
         cached_tokens=cached or None, thoughts_tokens=thoughts or None,
         tools_called=tools, tool_durations=tool_durations, waterfall_steps=waterfall,
-        stream_final_mismatch=(rng.random() < 0.08) if stream_known else None,
+        stream_final_mismatch=(rng.random() < STREAM_MISMATCH_RATE) if stream_known else None,
     )
     if kind == "phi":
         record["guardrail_triggered"] = "phi_safety_guardrail"
     return record
 
 
-def generate_fake_traces(now: float, days: int = 30, count: int = 4500, seed: int = 43) -> List[Dict[str, Any]]:
+INCIDENT_MODES = ("full", "latency", "none")
+
+
+def generate_fake_traces(
+    now: float, days: int = 30, count: int = 4500, seed: int = 43, incident: str = "full"
+) -> List[Dict[str, Any]]:
+    """`incident`: full = sự cố 4 cảnh báo (mặc định); latency = chỉ P95 chậm (1 cảnh báo); none = không sự cố."""
+    if incident not in INCIDENT_MODES:
+        raise ValueError(f"incident phải là một trong {INCIDENT_MODES}")
     rng = random.Random(seed)
     start = now - days * 86400 + 3600  # chừa 1 giờ để không bị retention 30 ngày cắt
     hours = int((now - start) // 3600)
@@ -269,15 +281,31 @@ def generate_fake_traces(now: float, days: int = 30, count: int = 4500, seed: in
             records.append(_make_record(rng, epoch, now, kind))
 
     # Sự cố dựng sẵn: 20 phút gần nhất, P95 ~9 s, 25% offline (Gemini 429 / Core chậm)
+    # latency: chỉ ~1/5 lượt chậm ×3,5 → P95 vượt ngưỡng nhưng chưa đốt ngân sách nhanh, không lỗi.
+    # none: 20 phút cuối bình thường.
     for i in range(incident_count):
         epoch = now - 21 * 60 + (i + rng.random()) * (20 * 60 / incident_count)
-        kind = "offline" if i % 4 == 0 else ("cache" if rng.random() < 0.05 else "llm")
-        records.append(_make_record(rng, epoch, now, kind, latency_factor=2.6))
+        if incident == "full":
+            kind = "offline" if i % 4 == 0 else ("cache" if rng.random() < 0.05 else "llm")
+            factor = 2.6
+        else:
+            kind = "cache" if rng.random() < 0.1 else "llm"
+            # none: 20 phút cuối nhanh hơn chút (×0,8) để P95 15 phút nằm chắc dưới ngưỡng 4,5 s.
+            factor = (3.5 if i % 5 == 0 else 1.0) if incident == "latency" else 0.8
+        records.append(_make_record(rng, epoch, now, kind, latency_factor=factor))
     records.sort(key=lambda r: r["created_epoch"])
     return records
 
 
-def seed(base_dir: str, days: int = 30, count: int = 4500, seed_value: int = 43, reset: bool = False, now: Optional[float] = None) -> int:
+def seed(
+    base_dir: str,
+    days: int = 30,
+    count: int = 4500,
+    seed_value: int = 43,
+    reset: bool = False,
+    now: Optional[float] = None,
+    incident: str = "full",
+) -> int:
     target = ensure_safe_target(base_dir)
     from app.observability.trace_store import TraceStore
 
@@ -285,7 +313,7 @@ def seed(base_dir: str, days: int = 30, count: int = 4500, seed_value: int = 43,
     if reset:
         store.clear()
     now = time.time() if now is None else now
-    records = generate_fake_traces(now=now, days=days, count=count, seed=seed_value)
+    records = generate_fake_traces(now=now, days=days, count=count, seed=seed_value, incident=incident)
     for rec in records:
         store.save_trace(rec)
     return len(records)
@@ -307,10 +335,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--days", type=int, default=30)
     parser.add_argument("--count", type=int, default=4500)
     parser.add_argument("--seed", type=int, default=43)
+    parser.add_argument(
+        "--incident", choices=INCIDENT_MODES, default="full",
+        help="full: sự cố 4 cảnh báo; latency: chỉ P95 chậm (1 cảnh báo); none: không sự cố",
+    )
     parser.add_argument("--reset", action="store_true", help="Xóa trace seed-demo cũ trong thư mục đó trước khi ghi")
     args = parser.parse_args(argv)
     try:
-        written = seed(args.base_dir, days=args.days, count=args.count, seed_value=args.seed, reset=args.reset)
+        written = seed(
+            args.base_dir, days=args.days, count=args.count, seed_value=args.seed, reset=args.reset,
+            incident=args.incident,
+        )
     except SeedRefused as exc:
         print(f"[seed_fake_traces] TỪ CHỐI: {exc}", file=sys.stderr)
         return 2
