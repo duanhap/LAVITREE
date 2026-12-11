@@ -142,9 +142,29 @@ export const UsageProfileEditor: React.FC<Props> = ({ value, onChange, onCompose
         </div>
         <div>
           <label className={lbl}>Tối đa lần / vụ</label>
-          <Input className={field} type="number" min={1} max={50} placeholder="VD: 3"
+          <Input className={field} type="number" min={1} max={50}
+            placeholder={value.no_season_limit ? 'Không giới hạn' : 'VD: 3'}
+            disabled={!!value.no_season_limit}
             value={value.max_applications_per_season ?? ''}
             onChange={(e) => set('max_applications_per_season', numOrNull(e.target.value))} />
+          {(isSupply || value.no_season_limit) && (
+            <label
+              className="mt-1 flex items-center gap-1 text-[10px] text-muted-foreground cursor-pointer"
+              title="Dùng cho phân bón / chế phẩm không giới hạn theo nhãn (VD phân trùn quế). Lịch nhắc sẽ dừng theo ngày thu hoạch / hết vụ."
+            >
+              <input
+                type="checkbox"
+                className="h-3 w-3"
+                checked={!!value.no_season_limit}
+                onChange={(e) => onChange({
+                  ...value,
+                  no_season_limit: e.target.checked ? true : null,
+                  max_applications_per_season: e.target.checked ? null : value.max_applications_per_season,
+                })}
+              />
+              <span>Không giới hạn</span>
+            </label>
+          )}
         </div>
         <div>
           <label className={lbl}>Tránh mưa (giờ)</label>

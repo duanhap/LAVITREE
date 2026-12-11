@@ -314,7 +314,7 @@ export const AdminProductDetailPage: React.FC = () => {
     setIsSaving(true);
     try {
       // TASK-30: "Hướng dẫn sử dụng" + phiếu liều chung của sản phẩm sửa được ở tab này
-      const usageError = validateUsageProfile(formData.usage_profile);
+      const usageError = validateUsageProfile(formData.usage_profile, formData.medicine_type === 'Vật tư canh tác');
       if (usageError) {
         toast.error(`Phiếu liều chung: ${usageError}`);
         setIsSaving(false);

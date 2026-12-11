@@ -63,6 +63,14 @@ public class UsageProfile
     [JsonPropertyName("max_applications_per_season")]
     public int? MaxApplicationsPerSeason { get; set; }
 
+    /// <summary>
+    /// true = sản phẩm không giới hạn số lần / vụ (VD phân trùn quế, phân hữu cơ). Chỉ dùng cho vật tư canh tác.
+    /// Khi true thì MaxApplicationsPerSeason phải để trống; bộ lập lịch dừng theo ngày thu hoạch / hết vụ
+    /// và phải có giới hạn cứng dự phòng. false được chuẩn hóa thành null.
+    /// </summary>
+    [JsonPropertyName("no_season_limit")]
+    public bool? NoSeasonLimit { get; set; }
+
     [JsonPropertyName("start_when")]
     public string? StartWhen { get; set; }
 
@@ -118,6 +126,7 @@ public class UsageProfile
             if (DosePerArea is { Min: null, Max: null }) DosePerArea = null;
         }
         if (IntervalDays is { Min: null, Max: null }) IntervalDays = null;
+        if (NoSeasonLimit != true) NoSeasonLimit = null;
 
         return this;
     }
@@ -127,7 +136,7 @@ public class UsageProfile
     public bool IsEmpty =>
         DoseAmount == null && DoseUnit == null && WaterLiters == null && DoseText == null && DosePerArea == null &&
         SprayVolumePerHa == null && Method == null && TimeOfDay == null && TimesPerDay == null &&
-        IntervalDays == null && MaxApplicationsPerSeason == null && StartWhen == null && StopWhen == null &&
+        IntervalDays == null && MaxApplicationsPerSeason == null && NoSeasonLimit == null && StartWhen == null && StopWhen == null &&
         WeatherNote == null && AvoidRainHours == null && SafetyNote == null && SourceUrl == null;
 
     /// <summary>Kiểm tra giới hạn hợp lý. Trả danh sách lỗi (rỗng = hợp lệ).</summary>
@@ -138,6 +147,8 @@ public class UsageProfile
         if (WaterLiters is < 0 or > 100000) errors.Add("Lượng nước pha phải từ 0 đến 100000 lít.");
         if (TimesPerDay is < 1 or > 10) errors.Add("Số lần mỗi ngày phải từ 1 đến 10.");
         if (MaxApplicationsPerSeason is < 1 or > 50) errors.Add("Số lần tối đa mỗi vụ phải từ 1 đến 50.");
+        if (NoSeasonLimit == true && MaxApplicationsPerSeason != null)
+            errors.Add("Đã chọn \"Không giới hạn số lần / vụ\" thì để trống ô số lần tối đa mỗi vụ.");
         if (AvoidRainHours is < 0 or > 72) errors.Add("Số giờ tránh mưa phải từ 0 đến 72.");
         CheckRange(IntervalDays, 0, 365, "Khoảng cách giữa 2 lần dùng (ngày)", errors);
         CheckRange(SprayVolumePerHa, 0, 100000, "Lượng dung dịch / ha", errors);
