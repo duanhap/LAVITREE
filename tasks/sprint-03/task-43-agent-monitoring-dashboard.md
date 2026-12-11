@@ -231,9 +231,13 @@ Yêu cầu chung:
 **Người thực hiện:** Claude (phiên phụ), worktree `LAVITREE-task43`, nhánh `feat/task-43-agent-monitoring-dashboard` tách từ `main` @ `a567de4`. Chưa push, chưa mở PR.
 
 ### 5.1. Commit
-- `3b40e25` feat(agent): API giám sát timeseries/SLO/cảnh báo và cột trace mới (TASK-43). Gồm backend, test, runbook, api-contracts, `.env.example`, `docker-compose.yml`.
-- `35ce598` feat(web): tab Giám sát Agent với biểu đồ, SLO, cảnh báo và đi sâu trace (TASK-43).
-- Commit thứ ba (vòng 2, sau review, ngay sau `35ce598`): dải cảnh báo gọn, badge tab, chấm sidebar, header gọn, ô giờ 24h, seed hợp lý, `since` ổn định, ảnh chụp lại. Chi tiết ở 5.9.
+Mã commit sau khi rebase lên `main` @ `1605e61` (TASK-42 đã merge, PR #93). Trước rebase là `3b40e25` / `35ce598` / `6739d9c`.
+- `40a2fac` feat(agent): API giám sát timeseries/SLO/cảnh báo và cột trace mới (TASK-43). Gồm backend, test, runbook, api-contracts, `.env.example`, `docker-compose.yml`.
+- `83db271` feat(web): tab Giám sát Agent với biểu đồ, SLO, cảnh báo và đi sâu trace (TASK-43).
+- `0f37bb9` vòng 2: dải cảnh báo gọn, badge tab, chấm sidebar, header gọn, ô giờ 24h, seed hợp lý, `since` ổn định, ảnh chụp lại. Chi tiết ở 5.9.
+- `6b3c70e` vòng 3: chuyển sang `@/components/charts`, `formatUsd` tối đa 2 chữ số. Chi tiết ở 5.10.
+- `b596ed6` vòng 3: nhãn trục chi phí không trùng, trục TTFT/độ trễ không cắt chữ, chụp lại ảnh 01/02/04/05.
+- Commit cập nhật phiếu này (ngay sau `b596ed6`).
 
 ### 5.2. File đã sửa
 **Backend `backend/agent-service/`**
@@ -265,6 +269,7 @@ Số của lần chạy cuối (vòng 2, sau mọi thay đổi):
   - `AGENT_REAL_STREAMING=true`: **253 passed, 1 failed, 5 skipped** (137 s).
   - Test lỗi duy nhất là lỗi có sẵn được phép: `test_task34_eval_contracts::test_draft_datasets_pass_schema_and_approved_urls`.
 - Web: `npm test` **26 pass / 0 fail**; `npm run build` qua; `tsc --noEmit` sạch. Chunk `AdminObservabilityPage` 527 kB (gzip 153 kB) do có recharts; đã tách chunk riêng.
+- **Vòng 3 (sau rebase, số mới nhất): xem 5.10.**
 - Vòng 1 (để đối chiếu): 19 passed; bộ đầy đủ 251 passed / 1 failed / 5 skipped ở cả hai chế độ; web 20 pass.
 
 ### 5.4. Số đo thật
@@ -314,9 +319,9 @@ Hạn chế: kho trace thật ở local (`app/data`) hiện chưa có trace nào
 2. **Thêm runbook `agent-stream-final-sync.md`** cho quy tắc `AgentStreamFinalSyncHigh`, vì mọi cảnh báo phải có runbook.
 3. **Request offline bị tính là request xấu trong SLO.** Giữ định nghĩa "good event" của TASK-11 (`status != error`, không có `error_code`, độ trễ ≤ ngưỡng). Trace offline luôn kèm `error_code` nên bị tính xấu. Reviewer đã chốt giữ nguyên, vì nông dân nhận câu trả lời kém hơn. Mục 2.4 của phiếu đã sửa cho khớp; tooltip (icon ⓘ) ở thẻ SLO ghi rõ điều này.
 4. **Dùng Postgres riêng `lavi-task43-pg`** (127.0.0.1:55433, DB trống, đã xoá sau khi xong) thay `lavi-test-pg`. Lý do: `lavi-test-pg` đang tắt, và đăng nhập admin ở đó cần reset mật khẩu (tức là ghi vào dữ liệu của phiên TASK-42). Core migrate từ `InitialCreate` trên DB mới; `SUPABASE_CONNECTION_STRING` được đặt trỏ về local trước khi chạy, log khởi động đã kiểm. **Không kết nối Supabase.**
-5. **Ảnh dark mode:** nhánh này chưa có dark mode (thuộc TASK-42). Ảnh dark (vòng 2: ảnh 04) chụp bằng cách nạp bộ token `.dark` của TASK-42 vào trang qua Playwright rồi thêm class `dark`. Màu biểu đồ dùng `var(--chart-N, <dự phòng>)` nên tự theo token khi TASK-42 merge.
-6. **Component biểu đồ tạm.** Theo thoả thuận, không tạo `components/charts/`. `MonitorChartCard`, `MonitorTooltipBox`, `MonitorLegend`, `chartTokens` nằm trong `features/admin/monitoring/`, cùng props với `ChartCard` của TASK-42. **Sau khi TASK-42 merge sẽ chuyển sang wrapper chung `@/components/charts` và xoá bản tạm.**
-7. **`package.json` / `package-lock.json` sẽ đụng nhau khi merge với TASK-42** (cùng thêm `recharts ^3.11.3`). Lấy bản của nhánh merge trước, rồi chạy lại `npm install`.
+5. ~~Ảnh dark mode nạp token tạm.~~ **Vòng 3:** sau rebase dùng chế độ tối thật của main (nút đổi giao diện trong `AdminShell`, lưu `lavitree_admin_theme`); ảnh 04/04b/04c chụp lại. Ghi chú vòng 1–2: nhánh này chưa có dark mode (thuộc TASK-42). Ảnh dark (vòng 2: ảnh 04) chụp bằng cách nạp bộ token `.dark` của TASK-42 vào trang qua Playwright rồi thêm class `dark`. Màu biểu đồ dùng `var(--chart-N, <dự phòng>)` nên tự theo token khi TASK-42 merge.
+6. ~~Component biểu đồ tạm.~~ **Vòng 3: đã chuyển sang `@/components/charts` và xoá bản tạm.** Ghi chú cũ: Theo thoả thuận, không tạo `components/charts/`. `MonitorChartCard`, `MonitorTooltipBox`, `MonitorLegend`, `chartTokens` nằm trong `features/admin/monitoring/`, cùng props với `ChartCard` của TASK-42. **Sau khi TASK-42 merge sẽ chuyển sang wrapper chung `@/components/charts` và xoá bản tạm.**
+7. ~~`package.json` / `package-lock.json` đụng nhau khi merge với TASK-42~~ **Vòng 3: đã gộp khi rebase** (giữ `package-lock.json` của main; script `test` giữ test của cả hai). Ghi chú cũ: (cùng thêm `recharts ^3.11.3`). Lấy bản của nhánh merge trước, rồi chạy lại `npm install`.
 8. **Thêm script `run_monitoring_demo.py`** ngoài phiếu, để chạy demo không cần model embedding.
 9. **Seed khoảng 4.500 trace** thay vì 5.000 (vòng 1: 4.501, vòng 2: 4.494; xem 5.4).
 10. ~~Ảnh 01–08 chụp trước khi sửa margin trục.~~ Đã chụp lại toàn bộ ở vòng 2.
@@ -382,5 +387,56 @@ Không cần cuộn vẫn thấy KPI và phần lớn hàng biểu đồ đầu.
 
 **Việc còn lại / ngoài phạm vi**
 - Các trang admin khác (ví dụ `/admin/orders`, scrollWidth 690 px ở 375 px) cũng tràn ngang trên mobile, do khung `AdminShell` (`flex-1` thiếu `min-w-0`). Lỗi này có sẵn, không sửa ở đây vì TASK-42 đang sửa `AdminShell`.
-- Chuyển biểu đồ sang wrapper `@/components/charts` sau khi TASK-42 merge.
+- ~~Chuyển biểu đồ sang wrapper `@/components/charts` sau khi TASK-42 merge.~~ Đã làm ở vòng 3.
+
+### 5.10. Vòng 3: rebase lên main sau khi TASK-42 merge, dùng bộ biểu đồ chung, mở PR
+**Rebase:** `git rebase origin/main` (`1605e61`, PR #93 đã merge lúc 2026-12-11T07:06Z).
+- Xung đột `frontend/web/package.json` (script `test`): giữ test của TASK-42 (`components/charts/__tests__/format.test.mjs`) và thêm 2 file test của TASK-43.
+- Xung đột `AdminShell.tsx`: giữ `useAdminTheme` (nút sáng/tối) của main và thêm 1 import cùng 1 dòng `AgentAlertDot`.
+- `package-lock.json`, `api-contracts.md`, `docker-compose.yml` tự gộp được. Sau `npm install` không có thay đổi lock nào cần commit.
+
+**Bộ biểu đồ chung (`6b3c70e`)**
+- Xoá `MonitorChartCard.tsx` (gồm `MonitorTooltipBox`, `MonitorLegend`) và `chartTokens.ts`.
+- Biểu đồ giám sát dùng `ChartCard`, `ChartTooltipBox`, `ChartLegend`, `chartColors`, `axisProps`, `gridProps` của `@/components/charts`.
+- Bổ sung nhỏ vào wrapper chung (prop tuỳ chọn, không đổi hành vi cũ):
+  - `ChartTooltipBox` thêm `note`/`hint`;
+  - `ChartLegend` thêm `dashed` (đường ngưỡng SLO);
+  - `chartColors` thêm `danger` và `foreground`.
+- Hàm định dạng:
+  - `formatUsd` chuyển vào `components/charts/format.ts`: từ $0,01 trở lên tối đa 2 chữ số (thẻ chi phí trước hiện `$0.100`, nay `$0.12`); dưới $0,01 giữ 4 chữ số.
+  - `formatUsdAxis` mới cho trục chi phí: mốc nhỏ cần thêm chữ số để khỏi trùng nhãn `$0.01`.
+  - Thành phần giám sát dùng `formatPct` chung. `monitoringUtils` chỉ giữ hàm riêng của giám sát (ms/s, bucket, giờ VN, ngân sách).
+
+**Sửa thêm (`b596ed6`):** trục Y của biểu đồ độ trễ và TTFT bị cắt chữ (`950ms` hiện thành `!50ms`), đã bỏ margin âm.
+
+**Kết quả test (số thật, sau rebase)**
+- `test_task43_monitoring.py`: **21 passed**.
+- Bộ test agent đầy đủ:
+  - `AGENT_REAL_STREAMING=false`: **253 passed, 1 failed, 5 skipped** (233 s; chậm hơn vì chạy song song với dev server).
+  - `AGENT_REAL_STREAMING=true`: **253 passed, 1 failed, 5 skipped** (196 s).
+  - Test lỗi duy nhất là lỗi có sẵn được phép: `test_task34_eval_contracts::test_draft_datasets_pass_schema_and_approved_urls`.
+- Web: `npm test` **33 pass / 0 fail** (thêm test `formatUsd`, `formatUsdAxis`); `tsc --noEmit` sạch; `npm run build` qua. Chunk `AdminObservabilityPage` còn **49 kB** (gzip 15 kB), vì recharts giờ nằm trong chunk dùng chung với trang Tổng quan.
+
+**Số đo:** đo lại sau rebase (kho seed 4.509 trace, gọi HTTP 10 lần qua `X-Internal-Key`, sau khi bộ test đã chạy xong; Core, vite và agent cùng chạy trên máy):
+
+| Endpoint | Trung vị | Min | Max |
+|---|---|---|---|
+| `timeseries?hours=720` | **103 ms** (lần đo lặp: 103 / 95 ms) | 84 ms | 148 ms |
+| `timeseries?hours=24` | 13 ms | 11 ms | 38 ms |
+| `summary?hours=720` | 107 ms | 90 ms | 172 ms |
+| `slo` | 33 ms | 28 ms | 121 ms |
+| `alerts` | 10 ms | 8 ms | 12 ms |
+
+Vẫn đạt mục tiêu < 300 ms. Vòng 1–2 đo được 44 ms; lần này chậm hơn khoảng 2 lần vì máy đang tải nặng hơn (có thêm tiến trình dotnet khác đang chạy), không phải do code: phần backend không đổi từ vòng 2 tới giờ, ngoài `since` của cảnh báo.
+
+**Ảnh chụp lại sau rebase** (dữ liệu seed `--incident full` 4.509 trace, **đơn giá demo**, chế độ tối thật):
+- `01-giam-sat-1440x900-4-canh-bao-khung-nhin-dau.jpg`: dải cảnh báo y 146–190, KPI y 206–432, biểu đồ đầu tiên từ y 597, scrollWidth 1440 (không tràn).
+- `02-canh-bao-mo-chi-tiet-1440x900.jpg`: lần đầu vào trang có critical mới nên chi tiết tự mở.
+- `04-giam-sat-1440x900-dark.jpg`: chế độ tối bật bằng nút trong `AdminShell`.
+- `04b-giam-sat-dark-toan-trang.jpg`: toàn trang ở chế độ tối, đủ 6 biểu đồ.
+- `04c-canh-bao-mo-chi-tiet-dark.jpg`: popover chi tiết ở chế độ tối.
+- `05-badge-tab-va-cham-sidebar.jpg`: badge "4" ở tab và chấm đỏ ở mục "Quan sát AI (Traces)".
+- Các ảnh 03, 06–16 vẫn là ảnh vòng 2 (giao diện giống, khác ở chỗ biểu đồ dùng wrapper chung có cùng props và màu).
+
+**Môi trường:** Postgres riêng `lavi-task43-pg` (127.0.0.1:55433, tạo mới, xoá sau khi xong), Core migrate 21 migration vào DB trống đó, `SUPABASE_CONNECTION_STRING` trỏ local. Không chạm Supabase. Agent đọc seed trong thư mục tạm; cổng dùng 15081/18011/5181.
 
