@@ -1374,7 +1374,7 @@ Query: `hours` 1–2160 (mặc định 24), `bucket` = `auto` | `5m` | `15m` | `
   "kpis": {
     "requests": 1689,
     "outcomes": { "confident": 883, "uncertain": 528, "ood": 159, "invalid_image": 70, "ai_unavailable": 45, "storage_error": 2, "internal_error": 2 },
-    "confident_rate_pct": 52.3, "uncertain_rate_pct": 31.3, "ood_rate_pct": 9.4, "invalid_image_rate_pct": 4.1,
+    "confident_rate_pct": 52.3, "uncertain_rate_pct": 31.3, "recognized": 1411, "uncertain_of_recognized_pct": 37.42, "ood_rate_pct": 9.4, "invalid_image_rate_pct": 4.1,
     "ai_unavailable_rate_pct": 2.7, "storage_error_rate_pct": 0.1, "internal_error_rate_pct": 0.1,
     "error_rate_pct": 2.9, "low_vegetation_rate_pct": 5.1,
     "inference_p50_ms": 124, "inference_p95_ms": 174, "total_p50_ms": 1100, "total_p95_ms": 2500, "total_p99_ms": 30100,
@@ -1393,7 +1393,7 @@ Query: `hours` 1–2160 (mặc định 24), `bucket` = `auto` | `5m` | `15m` | `
              "weeks": [ { "weeks_ago": 0, "from_epoch": 0, "to_epoch": 0, "requests": 11682, "median_confidence": 0.72 } ],
              "class_shift_score": 0.28 },
   "expert_accuracy": { "reviewed": 10, "correct": 8, "incorrect": 2, "inconclusive": 0, "accuracy_pct": 80.0,
-                       "low_sample": false, "min_sample": 10,
+                       "low_sample": false, "min_sample": 10, "window_hours": 720,
                        "per_class": [ { "class_code": "...", "disease_name": "...", "cases": 3, "correct": 2, "incorrect": 1, "inconclusive": 0, "accuracy_pct": 66.7 } ],
                        "confusions": [ { "predicted_class_code": "...", "predicted_name": "...", "expert_disease_id": 12, "expert_class_code": "...", "expert_name": "...", "count": 2 } ] },
   "health": { "reachable": true, "model_loaded": true, "model_version": "sha256:9d81e6b2c450", "ood_threshold": -2.5, "num_classes": 38, "latency_ms": 4, "checked_at": "2026-12-11T16:15:00+07:00" }
@@ -1402,10 +1402,11 @@ Query: `hours` 1–2160 (mặc định 24), `bucket` = `auto` | `5m` | `15m` | `
 
 Định nghĩa:
 - **Lỗi hệ thống** (`error_rate_pct`, `errors`) = `AI_UNAVAILABLE` + `STORAGE_ERROR` + `INTERNAL_ERROR`. `INVALID_IMAGE` (400/422, thiếu ảnh, sai định dạng, ghi chú quá dài) không tính là lỗi hệ thống.
-- `low_vegetation_rate_pct`: % ảnh có `VegetationRatio < 0,05` trên các ảnh ai-service có đo. `median_confidence`, `confidence_histogram` chỉ tính kết quả không OOD.
+- `low_vegetation_rate_pct`: % ảnh có `VegetationRatio < 0,05` trên các ảnh ai-service có đo.
+- **Kết quả nhận diện được** = `CONFIDENT` + `UNCERTAIN` (`recognized`). `median_confidence` (KPI và theo bucket), `confidence_histogram`, `class_distribution`, `drift` chỉ tính các lượt này (không tính OOD, `STORAGE_ERROR`, `INTERNAL_ERROR` dù có `Confidence`). Bảo đảm: tổng histogram = `recognized` = `class_distribution.total`; phần histogram dưới 0,70 = `outcomes.uncertain`; `uncertain_of_recognized_pct` = `uncertain / recognized`. `uncertain_rate_pct` thì tính trên **mọi** lượt (như các tỷ lệ outcome khác).
 - `class_distribution`: top 15 lớp kỳ này so với **4 tuần ngay trước kỳ**; `delta_pct` là chênh điểm %, `null` khi baseline trống.
 - `drift`: trung vị confidence 7 ngày gần nhất so với trung bình trung vị theo tuần của 4 tuần trước; `class_shift_score` = khoảng cách Jensen–Shannon (log2, 0..1) giữa phân bố lớp 7 ngày và 4 tuần trước. Thiếu dữ liệu (< `min_samples` lượt) thì `null`.
-- `expert_accuracy`: ca `DiagnosisRecords` chưa xóa có `ExpertVerdict`, `ExpertReviewedAt` trong kỳ; `accuracy_pct = correct / (correct + incorrect)`; `low_sample = true` khi dưới 10 ca.
+- `expert_accuracy`: ca `DiagnosisRecords` chưa xóa có `ExpertVerdict`, `ExpertReviewedAt` trong **max(hours, 30 ngày)** (`window_hours`, vì ca chuyên gia ít). Thẻ KPI, biểu đồ theo lớp, bảng nhầm lẫn và cảnh báo `VisionExpertAccuracyLow` dùng chung một đối tượng; `accuracy_pct = correct / (correct + incorrect)`; `low_sample = true` khi dưới 10 ca.
 - `health`: gọi `GET /health` của ai-service, timeout 3 s; lỗi thì `reachable: false`, không làm hỏng API.
 - **Không chứa PII**: không có `UserId`, email, tên hay số điện thoại.
 
