@@ -31,6 +31,38 @@ public class AiPredictionResponse
 
     [JsonPropertyName("inference_time_ms")]
     public int InferenceTimeMs { get; set; }
+
+    // TASK-44: metadata giám sát (ai-service cũ không trả thì để null)
+    [JsonPropertyName("energy_score")]
+    public float? EnergyScore { get; set; }
+
+    [JsonPropertyName("vegetation_ratio")]
+    public float? VegetationRatio { get; set; }
+
+    [JsonPropertyName("model_version")]
+    public string? ModelVersion { get; set; }
+
+    [JsonPropertyName("ood_threshold")]
+    public float? OodThreshold { get; set; }
+}
+
+/// <summary>TASK-44: GET /health của ai-service.</summary>
+public class AiHealthResponse
+{
+    [JsonPropertyName("status")]
+    public string? Status { get; set; }
+
+    [JsonPropertyName("model_loaded")]
+    public bool ModelLoaded { get; set; }
+
+    [JsonPropertyName("model_version")]
+    public string? ModelVersion { get; set; }
+
+    [JsonPropertyName("ood_threshold")]
+    public float? OodThreshold { get; set; }
+
+    [JsonPropertyName("num_classes")]
+    public int? NumClasses { get; set; }
 }
 
 public class AiClassPrediction

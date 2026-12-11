@@ -56,4 +56,13 @@ public class AiVisionService : IAiVisionService
         var result = JsonSerializer.Deserialize<AiPredictionResponse>(json, JsonOptions);
         return result ?? throw new InvalidOperationException("Không thể giải mã phản hồi từ AI Microservice");
     }
+
+    public async Task<AiHealthResponse> GetHealthAsync(CancellationToken cancellationToken = default)
+    {
+        using var response = await _httpClient.GetAsync("/health", cancellationToken);
+        response.EnsureSuccessStatusCode();
+        var json = await response.Content.ReadAsStringAsync(cancellationToken);
+        return JsonSerializer.Deserialize<AiHealthResponse>(json, JsonOptions)
+            ?? throw new InvalidOperationException("Phản hồi /health của AI Microservice rỗng");
+    }
 }

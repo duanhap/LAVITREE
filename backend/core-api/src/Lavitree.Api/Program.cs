@@ -127,6 +127,8 @@ builder.Services.AddSingleton<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<CarePlanValidator>();
 builder.Services.AddScoped<CarePlanService>();
 builder.Services.AddScoped<AdminStatsService>(); // TASK-42: thống kê trang Tổng quan Admin
+builder.Services.AddSingleton<IVisionInferenceLogWriter, VisionInferenceLogWriter>(); // TASK-44: log suy luận
+builder.Services.AddHostedService<Lavitree.Api.Services.VisionLogRetentionService>(); // TASK-44: dọn log > 90 ngày
 
 // Danh mục chất cấm (TASK-19): nạp lại định kỳ để quyết định có ngày hiệu lực tự áp dụng
 builder.Services.AddHostedService<Lavitree.Api.Services.BannedSubstanceRefreshService>();
