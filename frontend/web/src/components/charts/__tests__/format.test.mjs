@@ -10,6 +10,8 @@ import {
   formatHours,
   formatMoney,
   formatPct,
+  formatUsd,
+  formatUsdAxis,
   percentChange,
 } from '../format.ts';
 
@@ -68,4 +70,27 @@ test('formatPct, formatCount, formatHours, ngày', () => {
   assert.equal(formatHours(null), '—');
   assert.equal(formatDayShort('2026-12-01'), '01/12');
   assert.equal(formatDayFull('2026-12-01'), '01/12/2026');
+});
+
+test('formatUsd: từ $0,01 tối đa 2 chữ số thập phân, nhỏ hơn giữ 4 chữ số', () => {
+  assert.equal(formatUsd(0.1), '$0.10');
+  assert.equal(formatUsd(0.1004), '$0.10');
+  assert.equal(formatUsd(0.01), '$0.01');
+  assert.equal(formatUsd(12.345), '$12.35');
+  assert.equal(formatUsd(1234.5), '$1,234.50');
+  assert.equal(formatUsd(0.0042), '$0.0042');
+  assert.equal(formatUsd(0), '$0');
+  assert.equal(formatUsd(null), '—');
+  assert.equal(formatUsd(undefined), '—');
+});
+
+test('formatUsdAxis: nhãn trục chi phí nhỏ không bị trùng', () => {
+  assert.equal(formatUsdAxis(0.014), '$0.014');
+  assert.equal(formatUsdAxis(0.0105), '$0.011');
+  assert.equal(formatUsdAxis(0.01), '$0.01');
+  assert.equal(formatUsdAxis(0.0035), '$0.0035');
+  assert.equal(formatUsdAxis(0.007), '$0.007');
+  assert.equal(formatUsdAxis(2.5), '$2.50');
+  assert.equal(formatUsdAxis(0), '$0');
+  assert.notEqual(formatUsdAxis(0.0105), formatUsdAxis(0.014));
 });

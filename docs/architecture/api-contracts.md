@@ -1522,11 +1522,84 @@ Lỗi `400 { "detail": "..." }` (tiếng Việt) khi: thiếu một trong `from`
 
 #### 4.2.2. `GET /api/v1/agent/traces` (Danh sách Trace bền vững có phân trang & bộ lọc)
 - **Query params**: `page` (mặc định `1`), `page_size` (`1..100`, mặc định `20`), `filter` (`all | phi | offline | error | slow`), `disease_code`, `prompt_version`, `search`.
-- **Response Body (`200 OK`)**: `{ "total": 0, "page": 1, "page_size": 20, "items": [ ... ] }`.
+  - TASK-43: `from_epoch`, `to_epoch` (giây Unix, tùy chọn) lọc khung giờ `[from_epoch, to_epoch)`; `to_epoch <= from_epoch` trả `400`. `filter=slow` dùng ngưỡng `AGENT_SLO_LATENCY_MS`.
+- **Response Body (`200 OK`)**: `{ "total": 0, "page": 1, "page_size": 20, "items": [ ... ] }`. Mỗi item có thêm `cache_hit` (`true | false | null` với trace trước TASK-43).
 
 #### 4.2.3. `GET /api/v1/agent/observability/summary?hours=24` (Tổng hợp SLO & KPI)
 - **Query params**: `hours` (`1..720`, mặc định `24`).
 - **Response Body (`200 OK`)**: Trả về `window_hours`, `active_prompt_version`, `active_model`, `slo` (`target_latency_ms`, `target_success_rate_pct`, `current_success_rate_pct`, `within_slo`), `kpis` (`total_requests`, `p50_latency_ms`, `p95_latency_ms`, `avg_ttft_ms`, `tool_call_rate_pct`, `phi_block_count`, `offline_fallback_count`, `error_count`, `total_input_tokens`, `total_output_tokens`, `total_tokens`), `by_prompt_version[]`, `top_tools[]`.
+- **TASK-43 (chỉ thêm, giữ nguyên trường cũ)**:
+  - `slo` lấy từ env `AGENT_SLO_LATENCY_MS` (mặc định 4500), `AGENT_SLO_SUCCESS_RATE_PCT` (mặc định 98).
+  - `kpis` thêm: `p99_latency_ms`, `p95_latency_ms_llm_only`, `ttft_p50_ms`, `ttft_p95_ms` (chỉ trace qua Gemini thật, loại cache hit và offline), `cache_hit_rate_pct`, `error_rate_pct` (`status = error`), `offline_rate_pct`, `stream_final_sync_rate_pct` (mẫu số: trace có `stream_final_mismatch` khác `NULL`), `est_cost_usd` (`null` khi chưa cấu hình đơn giá), `cost_configured`, `total_cached_tokens`. Tỷ lệ có mẫu số rỗng trả `null`.
+  - `tool_latency[]`: `{ "tool_name", "calls", "p50_ms", "p95_ms", "error_count" }`, `error_count` đếm theo `error_code = MCP_<TOOL>_FAILED`.
+  - `error_breakdown[]`: `{ "error_code", "count" }`.
+  - Chi phí: `((input − cached) × giá_input + cached × giá_cached + output_tính_phí × giá_output) / 1e6`. `input_tokens` (Gemini `prompt_token_count`) đã gồm `cached_tokens`. `output_tính_phí = total_tokens − input_tokens` khi có (gồm token thinking), không thì `output_tokens`. Đơn giá từ `GEMINI_PRICE_INPUT_PER_1M_USD`, `GEMINI_PRICE_OUTPUT_PER_1M_USD`, `GEMINI_PRICE_CACHED_PER_1M_USD` (thiếu giá cached thì dùng giá input), **không có giá mặc định**.
+
+#### 4.2.5. `GET /api/v1/agent/observability/timeseries?hours=24&bucket=auto` (TASK-43, chuỗi thời gian)
+- **Quyền**: như `/summary` (Admin JWT hoặc `X-Internal-Key`).
+- **Query params**: `hours` (`1..720`, mặc định `24`), `bucket` (`5m | 15m | 1h | 6h | 1d | auto`). `auto`: ≤ 6h → `5m`; ≤ 48h → `1h`; ≤ 7 ngày → `6h`; còn lại `1d`. Quá 400 điểm trả `400`.
+- **Biên bucket** theo giờ Việt Nam (`+07:00`). Bucket cuối là bucket chứa thời điểm hiện tại; bucket không có request vẫn có mặt với `requests: 0` và phân vị `null`.
+- **Response Body (`200 OK`)**:
+  ```json
+  {
+    "hours": 24, "bucket": "1h", "bucket_seconds": 3600, "timezone": "Asia/Ho_Chi_Minh",
+    "from_epoch": 1796806800.0, "to_epoch": 1796893200.0,
+    "target_latency_ms": 4500.0, "cost_configured": false,
+    "total_requests": 0, "p95_ms": null, "p95_ms_llm_only": null,
+    "series": [
+      {
+        "bucket_start": "2026-12-10T14:00:00+07:00", "from_epoch": 1796886000.0, "to_epoch": 1796889600.0,
+        "requests": 0, "ok": 0, "errors": 0, "errors_online": 0, "offline": 0, "phi_blocked": 0, "cache_hits": 0,
+        "p50_ms": null, "p95_ms": null, "p99_ms": null,
+        "ttft_p50_ms": null, "ttft_p95_ms": null,
+        "input_tokens": 0, "output_tokens": 0, "cached_tokens": 0,
+        "est_cost_usd": null
+      }
+    ]
+  }
+  ```
+  - `ok + errors_online + offline + phi_blocked = requests` (các nhóm rời nhau để vẽ cột chồng). `errors` = mọi trace `status = error`, kể cả offline có `error_code`.
+  - Độ trễ tính mọi trace; TTFT chỉ tính trace qua Gemini thật (loại `cache_hit = 1` và offline). `p95_ms_llm_only` ở cấp tổng loại cache và offline để so sánh.
+  - `from_epoch` / `to_epoch` của mỗi điểm dùng để đi sâu sang `GET /api/v1/agent/traces`.
+
+#### 4.2.6. `GET /api/v1/agent/observability/slo` (TASK-43, SLO & error budget)
+- **Response Body (`200 OK`)**:
+  ```json
+  {
+    "target_success_rate_pct": 98.0, "target_latency_ms": 4500.0, "window_days": 7,
+    "requests": 0, "good": 0, "sli_pct": null,
+    "error_budget_total": 0.0, "error_budget_used": 0, "error_budget_remaining_pct": null,
+    "burn_rate_1h": null, "burn_rate_6h": null,
+    "window_truncated": false,
+    "trace_coverage_note": "Kho trace giữ tối đa 5000 bản ghi / 30 ngày"
+  }
+  ```
+  - Request "tốt" giữ định nghĩa TASK-11: không lỗi (`status != error`, không `error_code`) **và** độ trễ ≤ `target_latency_ms`. PHI-blocked không bị tính xấu; offline có `error_code` bị tính xấu.
+  - `error_budget_total = requests × (1 − target)`, `error_budget_used` = số request xấu, `error_budget_remaining_pct` có thể âm khi đã tiêu quá ngân sách.
+  - `burn_rate_X = tỷ lệ xấu trong X giờ ÷ (1 − target)`; `null` khi không có request.
+  - `window_truncated: true` khi trace cũ nhất trong kho mới hơn đầu cửa sổ SLO (kho bị cắt bởi giới hạn bản ghi hoặc mới triển khai).
+
+#### 4.2.7. `GET /api/v1/agent/observability/alerts` (TASK-43, cảnh báo theo triệu chứng)
+- Tính khi đọc, không chạy nền, không gửi ra kênh ngoài. Quy tắc: `backend/agent-service/app/observability/alert_rules.py`.
+- **Response Body (`200 OK`)**:
+  ```json
+  {
+    "evaluated_at_epoch": 1796887320.0,
+    "alerts": [
+      {
+        "name": "AgentHighLatencyP95", "severity": "warning",
+        "summary": "35% nông dân phải chờ quá 4,5 s trong 15 phút qua (P95 9,1 s)",
+        "description": "P95 độ trễ 15 phút > ngưỡng SLO (AGENT_SLO_LATENCY_MS)",
+        "value": 9120.4, "threshold": 4500.0, "window_minutes": 15, "requests": 33,
+        "since": "2026-12-10T14:05:00+07:00",
+        "runbook_url": "https://github.com/duanhap/LAVITREE/blob/main/docs/runbooks/agent-high-latency.md",
+        "traces_link": "/admin/traces?tab=traces&from_epoch=1796886420&to_epoch=1796887321&filter=slow"
+      }
+    ]
+  }
+  ```
+- Quy tắc (cửa sổ ngắn chỉ xét khi ≥ 10 request): `AgentHighLatencyP95` (P95 15 phút > SLO, warning), `AgentHighErrorRate` (`status = error` > 2%, critical), `AgentHighOfflineFallback` (offline > 20%, critical), `AgentErrorBudgetFastBurn` (`burn_rate_1h > 14.4` và `burn_rate_6h > 6`, critical), `AgentStreamFinalSyncHigh` (`stream_final_mismatch = 1` > 50% trong 1 giờ, chỉ khi `AGENT_REAL_STREAMING` bật, info).
+- `since`: bucket 5 phút đầu tiên trong cửa sổ vượt ngưỡng. `runbook_url` ghép từ `AGENT_RUNBOOK_BASE_URL` (mặc định thư mục `docs/runbooks/` trên GitHub).
 
 #### 4.2.4. `GET /api/v1/agent/observability/prompts` (Quản lý phiên bản System Prompt)
 - **Response Body (`200 OK`)**: `{ "active_version": "v1.0", "versions": [{ "version", "name", "description", "created_at", "temperature_default", "char_count", "sha256", "is_active", "content" }] }`.

@@ -539,6 +539,7 @@ class ReActAgent:
             ttft_ms=elapsed_ms,
             disease_code=context.get("disease_code"),
             rag_diagnostics=cached.rag_diagnostics,
+            cache_hit=True,
         )
         return response
 
@@ -1406,6 +1407,7 @@ class ReActAgent:
         disease_code: Optional[str] = None,
         rag_diagnostics: Optional[List[Dict[str, Any]]] = None,
         error_code: Optional[str] = None,
+        cache_hit: bool = False,
     ) -> None:
         # Ghi trace lỗi thì chỉ ghi log, không được làm hỏng câu trả lời cho nông dân
         try:
@@ -1439,6 +1441,7 @@ class ReActAgent:
                 is_offline_fallback=response.is_offline_fallback,
                 stream_final_mismatch=stream_final_mismatch,
                 error_code=error_code,
+                cache_hit=cache_hit,
             )
         except Exception:
             logger.exception("[ReActAgent] Failed to record trace.")
