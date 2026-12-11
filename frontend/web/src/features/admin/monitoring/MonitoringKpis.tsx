@@ -31,7 +31,7 @@ export const KpiTile: React.FC<KpiTileProps> = ({ label, icon: Icon, value, sub,
       >
         {value}
       </div>
-      {sub && <div className="text-[11px] text-muted-foreground tabular-nums">{sub}</div>}
+      {sub && <div className="text-[11px] text-muted-foreground tabular-nums [overflow-wrap:anywhere]">{sub}</div>}
     </CardContent>
   </Card>
 );
