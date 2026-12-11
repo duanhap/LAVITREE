@@ -233,7 +233,7 @@ Trả về:
 - [x] `test_vision_stats_requires_admin`, `test_vision_stats_has_no_pii`.
 - [x] `test_retention_cleanup_deletes_old_rows_only`.
 - [x] `test_migration_applies_on_existing_local_db`.
-- [x] Bộ test Core cũ (TASK-42 và các e2e khác) vẫn qua.
+- [~] Bộ test Core cũ (TASK-42 và các e2e khác) vẫn qua. *TASK-42, a02 qua; a03 (tách đoạn) và task04 (chính sách khách) lỗi sẵn, a01 chỉ lỗi phần 429 do env thử. Xem 5.4.*
 
 ### Web
 - [x] `npm test` và `npm run build` qua. Thêm test cho hàm gộp cảnh báo agent + vision và cho định dạng tỷ lệ/độ chính xác (gồm trường hợp mẫu ít).
