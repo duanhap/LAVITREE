@@ -160,7 +160,7 @@ class Gen:
         ood_p = 0.10 + (0.02 if t.astimezone(VN).weekday() >= 5 else 0)
         if roll < 0.040 + ood_p:
             low_veg = r.random() < 0.45
-            return [t, u, "OOD", None, round(r.uniform(0.18, 0.62), 4), round(min(-2.55, r.gauss(-4.4, 0.8)), 4),
+            return [t, u, "OOD", None, None, round(min(-2.55, r.gauss(-4.4, 0.8)), 4),
                     round(r.uniform(0.0, 0.049), 4) if low_veg else round(r.uniform(0.05, 0.35), 4),
                     None, model, infer, int(total * 0.8), img, None, None]
         cls = self.pick_class(drift)

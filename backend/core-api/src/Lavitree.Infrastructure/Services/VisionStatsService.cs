@@ -23,14 +23,17 @@ namespace Lavitree.Infrastructure.Services;
 ///   INVALID_IMAGE (4xx, ảnh/đầu vào sai) báo riêng, không tính là lỗi, giống "4 tín hiệu vàng" Day 13.
 /// - low_vegetation_rate_pct: VegetationRatio &lt; 0,05 trên số lượt CÓ VegetationRatio (ảnh đã tới model).
 /// - Phân vị: percentile_cont của Postgres. inference_* = số ai-service báo; total_* = Core đo cho cả request.
-/// - median_confidence, histogram: chỉ lượt có Confidence (không OOD, đã có dự đoán).
+/// - "Nhận diện được" = Outcome CONFIDENT hoặc UNCERTAIN. median_confidence, histogram, phân bố lớp, drift chỉ tính
+///   các lượt này (không tính OOD, lỗi lưu ảnh hay lỗi nội bộ dù có Confidence). Tổng histogram = recognized,
+///   phần dưới ngưỡng 0,70 = số UNCERTAIN = uncertain_of_recognized_pct.
 /// - class_distribution: top 15 lớp trong kỳ, baseline = 4 tuần (28 ngày) ngay trước đầu kỳ.
 /// - drift: luôn tính theo "bây giờ": tuần 0 = 7 ngày qua, tuần 1..4 = 4 tuần trước đó.
 ///   baseline_median_confidence = TRUNG BÌNH các trung vị tuần 1..4 (tuần nào có ≥ MinDriftSamples lượt).
 ///   class_shift_score = Jensen–Shannon divergence log2 (0 = giống hệt, 1 = khác hoàn toàn):
 ///     JS(P,Q) = ½·KL(P‖M) + ½·KL(Q‖M), M = ½(P+Q), KL(P‖M) = Σ p_i·log2(p_i / m_i) (bỏ hạng p_i = 0).
 ///   Thiếu dữ liệu (tuần 0 hoặc baseline &lt; MinDriftSamples) thì trả null.
-/// - expert_accuracy: các DiagnosisRecord chưa xóa có ExpertVerdict, ExpertReviewedAt trong kỳ.
+/// - expert_accuracy: các DiagnosisRecord chưa xóa có ExpertVerdict, ExpertReviewedAt trong max(hours, 30 ngày)
+///   (window_hours). Thẻ KPI, biểu đồ theo lớp, bảng nhầm lẫn và cảnh báo độ chính xác dùng chung một đối tượng.
 ///   accuracy_pct = correct / (correct + incorrect); INCONCLUSIVE không tính. Dưới 10 ca thì low_sample = true.
 /// - Bucket: biên theo giờ VN (UTC+7), auto giống TASK-43 (≤6h→5m, ≤48h→1h, ≤7 ngày→6h, còn lại→1d).
 /// HIỆU NĂNG: mọi phép đếm, phân vị, gom nhóm chạy trong PostgreSQL; chỉ trả vài trăm dòng tổng hợp.
@@ -38,6 +41,8 @@ namespace Lavitree.Infrastructure.Services;
 public class VisionStatsService
 {
     public const int MaxHours = 24 * 90;
+    /// <summary>Cửa sổ tối thiểu của độ chính xác theo chuyên gia: 30 ngày.</summary>
+    public const int ExpertAccuracyMinHours = 24 * 30;
     public const int MaxPoints = 400;
     public const int TopClassLimit = 15;
     public const int ConfusionLimit = 10;
@@ -128,7 +133,8 @@ public class VisionStatsService
         dto.ConfidenceHistogram = await GetHistogramAsync(fromUtc, nowUtc, ct);
         dto.ClassDistribution = await GetClassDistributionAsync(fromUtc, nowUtc, ct);
         dto.Drift = await GetDriftAsync(nowUtc, ct);
-        dto.ExpertAccuracy = await GetExpertAccuracyAsync(fromUtc, nowUtc, ct);
+        // Ca chuyên gia ít, nên độ chính xác luôn tính tối thiểu 30 ngày (cùng cửa sổ với cảnh báo VisionExpertAccuracyLow).
+        dto.ExpertAccuracy = await GetExpertAccuracyAsync(hours >= ExpertAccuracyMinHours ? fromUtc : nowUtc.AddHours(-ExpertAccuracyMinHours), nowUtc, ct);
         dto.Health = await healthTask;
         return dto;
     }
@@ -154,7 +160,7 @@ public class VisionStatsService
               percentile_cont(0.5) WITHIN GROUP (ORDER BY ""TotalMs""::float8) AS ""TotP50"",
               percentile_cont(0.95) WITHIN GROUP (ORDER BY ""TotalMs""::float8) AS ""TotP95"",
               percentile_cont(0.99) WITHIN GROUP (ORDER BY ""TotalMs""::float8) AS ""TotP99"",
-              percentile_cont(0.5) WITHIN GROUP (ORDER BY ""Confidence""::float8) AS ""MedianConf""
+              percentile_cont(0.5) WITHIN GROUP (ORDER BY ""Confidence""::float8) FILTER (WHERE ""Outcome"" IN ('CONFIDENT', 'UNCERTAIN')) AS ""MedianConf""
             FROM ""VisionInferenceLogs""
             WHERE ""CreatedAt"" >= {fromUtc} AND ""CreatedAt"" < {toUtc}").ToListAsync(ct)).Single();
 
@@ -178,6 +184,8 @@ public class VisionStatsService
             },
             ConfidentRatePct = Pct(row.Confident, n),
             UncertainRatePct = Pct(row.Uncertain, n),
+            Recognized = row.Confident + row.Uncertain,
+            UncertainOfRecognizedPct = Pct(row.Uncertain, row.Confident + row.Uncertain),
             OodRatePct = Pct(row.Ood, n),
             InvalidImageRatePct = Pct(row.InvalidImage, n),
             AiUnavailableRatePct = Pct(row.AiUnavailable, n),
@@ -214,7 +222,7 @@ public class VisionStatsService
               (COUNT(*) FILTER (WHERE ""Outcome"" = 'INTERNAL_ERROR'))::int AS ""InternalError"",
               percentile_cont(0.95) WITHIN GROUP (ORDER BY ""TotalMs""::float8) AS ""TotP95"",
               percentile_cont(0.95) WITHIN GROUP (ORDER BY ""InferenceMs""::float8) AS ""InfP95"",
-              percentile_cont(0.5) WITHIN GROUP (ORDER BY ""Confidence""::float8) AS ""MedianConf""
+              percentile_cont(0.5) WITHIN GROUP (ORDER BY ""Confidence""::float8) FILTER (WHERE ""Outcome"" IN ('CONFIDENT', 'UNCERTAIN')) AS ""MedianConf""
             FROM ""VisionInferenceLogs""
             WHERE ""CreatedAt"" >= {startUtc} AND ""CreatedAt"" < {endUtc}
             GROUP BY 1").ToListAsync(ct);
@@ -243,10 +251,17 @@ public class VisionStatsService
     // ------------------------------------------------------------------ histogram
     private async Task<List<VisionHistogramBinDto>> GetHistogramAsync(DateTime fromUtc, DateTime toUtc, CancellationToken ct)
     {
+        // Ngăn theo confidence, nhưng xếp ngăn theo Outcome ở đúng biên ngưỡng: ai-service quyết định UNCERTAIN bằng
+        // float32 (< 0,70) còn Core lưu real, nên 0,70 có thể thành 0,6999999 khi đổi sang float8. Ép UNCERTAIN vào
+        // ngăn dưới ngưỡng, CONFIDENT vào ngăn từ ngưỡng trở lên để phần dưới ngưỡng luôn = số lượt UNCERTAIN.
+        var edge = (int)Math.Round(UncertaintyThreshold * 10);
         var rows = await _db.Database.SqlQuery<BinRow>($@"
-            SELECT GREATEST(LEAST(width_bucket(""Confidence""::float8, 0, 1, 10), 10), 1) AS ""Bin"", COUNT(*)::int AS ""Count""
+            SELECT (CASE WHEN ""Outcome"" = 'UNCERTAIN'
+                         THEN LEAST(GREATEST(LEAST(width_bucket(""Confidence""::float8, 0, 1, 10), 10), 1), {edge})
+                         ELSE GREATEST(LEAST(width_bucket(""Confidence""::float8, 0, 1, 10), 10), {edge + 1}) END) AS ""Bin"",
+                   COUNT(*)::int AS ""Count""
             FROM ""VisionInferenceLogs""
-            WHERE ""CreatedAt"" >= {fromUtc} AND ""CreatedAt"" < {toUtc} AND ""Confidence"" IS NOT NULL
+            WHERE ""CreatedAt"" >= {fromUtc} AND ""CreatedAt"" < {toUtc} AND ""Outcome"" IN ('CONFIDENT', 'UNCERTAIN')
             GROUP BY 1").ToListAsync(ct);
         var dict = rows.ToDictionary(r => r.Bin, r => r.Count);
         return Enumerable.Range(1, 10).Select(b => new VisionHistogramBinDto
@@ -267,7 +282,7 @@ public class VisionStatsService
               (COUNT(*) FILTER (WHERE ""CreatedAt"" < {fromUtc}))::int AS ""Baseline""
             FROM ""VisionInferenceLogs""
             WHERE ""CreatedAt"" >= {baselineFrom} AND ""CreatedAt"" < {toUtc}
-              AND ""Top1ClassCode"" IS NOT NULL AND ""Confidence"" IS NOT NULL
+              AND ""Top1ClassCode"" IS NOT NULL AND ""Outcome"" IN ('CONFIDENT', 'UNCERTAIN')
             GROUP BY 1").ToListAsync(ct);
 
         var total = rows.Sum(r => r.Current);
@@ -325,7 +340,7 @@ public class VisionStatsService
               COUNT(*)::int AS ""Requests"",
               percentile_cont(0.5) WITHIN GROUP (ORDER BY ""Confidence""::float8) AS ""Median""
             FROM ""VisionInferenceLogs""
-            WHERE ""CreatedAt"" >= {from} AND ""CreatedAt"" < {nowUtc} AND ""Confidence"" IS NOT NULL
+            WHERE ""CreatedAt"" >= {from} AND ""CreatedAt"" < {nowUtc} AND ""Outcome"" IN ('CONFIDENT', 'UNCERTAIN')
             GROUP BY 1").ToListAsync(ct);
 
         var classRows = await _db.Database.SqlQuery<ClassCountRow>($@"
@@ -334,7 +349,7 @@ public class VisionStatsService
               (COUNT(*) FILTER (WHERE ""CreatedAt"" < {weekStart}))::int AS ""Baseline""
             FROM ""VisionInferenceLogs""
             WHERE ""CreatedAt"" >= {from} AND ""CreatedAt"" < {nowUtc}
-              AND ""Top1ClassCode"" IS NOT NULL AND ""Confidence"" IS NOT NULL
+              AND ""Top1ClassCode"" IS NOT NULL AND ""Outcome"" IN ('CONFIDENT', 'UNCERTAIN')
             GROUP BY 1").ToListAsync(ct);
 
         return BuildDrift(weekRows.Select(w => (w.WeeksAgo, w.Requests, w.Median)).ToList(),
@@ -424,7 +439,9 @@ public class VisionStatsService
             ORDER BY 6 DESC, 1, 4
             LIMIT {ConfusionLimit}").ToListAsync(ct);
 
-        return BuildAccuracy(perClass, confusions);
+        var acc = BuildAccuracy(perClass, confusions);
+        acc.WindowHours = (int)Math.Round((toUtc - fromUtc).TotalHours);
+        return acc;
     }
 
     private static VisionExpertAccuracyDto BuildAccuracy(List<AccuracyRow> perClass, List<ConfusionRow> confusions)
@@ -541,7 +558,7 @@ public class VisionStatsService
             ORDER BY 1").ToListAsync(ct);
 
         var drift = await GetDriftAsync(nowUtc, ct);
-        var acc30 = await GetExpertAccuracyAsync(nowUtc.AddDays(-30), nowUtc, ct);
+        var acc30 = await GetExpertAccuracyAsync(nowUtc.AddHours(-ExpertAccuracyMinHours), nowUtc, ct);
         var health = await healthTask;
 
         var input = new VisionAlertInput

@@ -32,6 +32,10 @@ public class VisionKpisDto
     public VisionOutcomeCountsDto Outcomes { get; set; } = new();
     public double? ConfidentRatePct { get; set; }
     public double? UncertainRatePct { get; set; }
+    /// <summary>Số lượt nhận diện được = CONFIDENT + UNCERTAIN (mẫu số của histogram, trung vị confidence, phân bố lớp).</summary>
+    public int Recognized { get; set; }
+    /// <summary>UNCERTAIN / (CONFIDENT + UNCERTAIN): đúng bằng tỷ lệ phần dưới ngưỡng của histogram.</summary>
+    public double? UncertainOfRecognizedPct { get; set; }
     public double? OodRatePct { get; set; }
     public double? InvalidImageRatePct { get; set; }
     public double? AiUnavailableRatePct { get; set; }
@@ -150,6 +154,8 @@ public class VisionExpertAccuracyDto
     public double? AccuracyPct { get; set; }
     public bool LowSample { get; set; }
     public int MinSample { get; set; }
+    /// <summary>Cửa sổ tính độ chính xác (giờ): max(hours, 720). Thẻ KPI, biểu đồ và cảnh báo dùng chung số này.</summary>
+    public int WindowHours { get; set; }
     public List<VisionClassAccuracyDto> PerClass { get; set; } = new();
     public List<VisionConfusionDto> Confusions { get; set; } = new();
 }

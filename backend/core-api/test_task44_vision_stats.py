@@ -407,8 +407,89 @@ def test_expert_accuracy_and_confusions(cur, conn, admin_token: str, farmer_id: 
     pc = ea["per_class"]
     check("per_class: lớp A 12 ca, 72,73% đúng", pc and pc[0]["cases"] == 12 and pc[0]["accuracy_pct"] == 72.73, str(pc)[:200])
     code, d, _ = vision(admin_token, "?hours=2")
-    check("hồ sơ ngoài kỳ không tính (hours=2 vẫn 12, test mốc 30 phút)", d["expert_accuracy"]["reviewed"] == 12)
+    check("hours=2 vẫn tính 30 ngày (window_hours = 720)", d["expert_accuracy"]["reviewed"] == 12
+          and d["expert_accuracy"]["window_hours"] == 720)
     _ = a
+
+
+def test_kpi_and_charts_use_same_source(cur, conn, admin_token: str) -> None:
+    """Thẻ KPI và tổng của biểu đồ phải ra cùng một số trên cùng dữ liệu (review TASK-44)."""
+    print("\n[6b] test_kpi_and_charts_use_same_source")
+    truncate_logs(cur, conn)
+    now = datetime.now(UTC) - timedelta(minutes=5)
+    confident = [0.70, 0.7001, 0.85, 0.91, 0.95, 0.99]       # 0,70 đúng biên: float4 -> 0,6999999 khi đổi float8
+    uncertain = [0.6999, 0.69, 0.55, 0.30]
+    for c in confident:
+        insert_log(cur, now, "CONFIDENT", conf=c)
+    for c in uncertain:
+        insert_log(cur, now, "UNCERTAIN", conf=c, cls="Tomato___Early_blight")
+    # Các lượt có Confidence nhưng KHÔNG phải kết quả nhận diện: không được vào histogram / trung vị / phân bố lớp
+    insert_log(cur, now, "STORAGE_ERROR", conf=0.45)
+    insert_log(cur, now, "INTERNAL_ERROR", conf=0.97)
+    for _ in range(3):
+        insert_log(cur, now, "OOD")
+    cur.execute('UPDATE "VisionInferenceLogs" SET "Confidence" = 0.5, "Top1ClassCode" = %s WHERE "Outcome" = %s',
+                ("Corn_(maize)___healthy", "OOD"))
+    insert_log(cur, now, "INVALID_IMAGE")
+    insert_log(cur, now, "AI_UNAVAILABLE")
+    conn.commit()
+    code, d, _ = vision(admin_token, "?hours=1")
+    if code != 200:
+        check("GET vision 200", False, str(code))
+        return
+    k, hist = d["kpis"], d["confidence_histogram"]
+    recognized = k["outcomes"]["confident"] + k["outcomes"]["uncertain"]
+    total_hist = sum(b["count"] for b in hist)
+    below = sum(b["count"] for b in hist if b["to"] <= d["uncertainty_threshold"] + 1e-9)
+    check("kpis.recognized = confident + uncertain = 10", k["recognized"] == recognized == 10, str(k["recognized"]))
+    check("tổng histogram = kpis.recognized (không tính OOD/lỗi dù có Confidence)", total_hist == k["recognized"], f"{total_hist}")
+    check("phần histogram dưới ngưỡng = số thẻ 'Chưa chắc chắn' (4, kể cả 0,70 ở biên)",
+          below == k["outcomes"]["uncertain"] == 4, f"below={below} hist={[b['count'] for b in hist]}")
+    check("uncertain_of_recognized_pct = phần dưới ngưỡng / tổng histogram = 40%",
+          k["uncertain_of_recognized_pct"] == round(below * 100 / total_hist, 2) == 40.0, str(k["uncertain_of_recognized_pct"]))
+    check("uncertain_rate_pct vẫn tính trên mọi lượt (4/17)", k["uncertain_rate_pct"] == round(400 / 17, 2), str(k["uncertain_rate_pct"]))
+    check("class_distribution.total = kpis.recognized", d["class_distribution"]["total"] == k["recognized"],
+          str(d["class_distribution"]["total"]))
+    vals = sorted(confident + uncertain)
+    med = (vals[4] + vals[5]) / 2
+    check("median_confidence chỉ trên 10 lượt nhận diện được", abs((k["median_confidence"] or 0) - med) < 1e-3,
+          f"{k['median_confidence']} vs {med}")
+    pts = [p for p in d["timeseries"] if p["requests"] > 0]
+    check("trung vị theo bucket cũng chỉ tính lượt nhận diện được",
+          len(pts) == 1 and abs((pts[0]["median_confidence"] or 0) - med) < 1e-3, str(pts[:1])[:200])
+
+
+def test_expert_accuracy_window_shared(cur, conn, admin_token: str, farmer_id: str) -> None:
+    """Độ chính xác luôn tính tối thiểu 30 ngày: thẻ KPI, biểu đồ theo lớp, bảng nhầm lẫn ra cùng một số ở mọi kỳ."""
+    print("\n[8b] test_expert_accuracy_window_shared")
+    ten_days, forty_days = datetime.now(UTC) - timedelta(days=10), datetime.now(UTC) - timedelta(days=40)
+    ids10, _ = _seed_records(cur, conn, farmer_id, 2, ten_days)
+    ids40, _ = _seed_records(cur, conn, farmer_id, 3, forty_days)
+    for rid in ids10 + ids40:
+        cur.execute('UPDATE "DiagnosisRecords" SET "ExpertVerdict"=\'CORRECT\' WHERE "Id"=%s', (rid,))
+    conn.commit()
+    res = {}
+    for h in (1, 24, 168, 720, 2160):
+        code, d, _ = vision(admin_token, f"?hours={h}")
+        res[h] = d["expert_accuracy"] if code == 200 else {}
+    check("window_hours = max(hours, 720)", [res[h].get("window_hours") for h in res] == [720, 720, 720, 720, 2160],
+          str([res[h].get("window_hours") for h in res]))
+    same = {k: v for k, v in res[1].items()}
+    check("hours=1/24/168/720 trả cùng một expert_accuracy", all(res[h] == same for h in (24, 168, 720)))
+    check("ca duyệt 10 ngày trước được tính ở kỳ 24 giờ (14 = 12 + 2)", res[24].get("reviewed") == 14, str(res[24].get("reviewed")))
+    check("ca duyệt 40 ngày trước chỉ tính ở kỳ 90 ngày", res[2160].get("reviewed") == 17, str(res[2160].get("reviewed")))
+    for h in (24, 2160):
+        ea = res[h]
+        pc = ea.get("per_class", [])
+        check(f"hours={h}: thẻ KPI = tổng biểu đồ theo lớp (ca, đúng, sai, chưa kết luận)",
+              (ea["reviewed"], ea["correct"], ea["incorrect"], ea["inconclusive"])
+              == (sum(c["cases"] for c in pc), sum(c["correct"] for c in pc), sum(c["incorrect"] for c in pc),
+                  sum(c["inconclusive"] for c in pc)), str(ea)[:200])
+        check(f"hours={h}: tổng bảng nhầm lẫn = số ca sai", sum(x["count"] for x in ea["confusions"]) == ea["incorrect"])
+    code, al = alerts(admin_token)
+    acc_alert = [a for a in (al or {}).get("alerts", []) if a["name"] == "VisionExpertAccuracyLow"] if code == 200 else []
+    check("cảnh báo độ chính xác (nếu có) dùng đúng số của thẻ KPI",
+          all(abs(a["value"] - (res[24]["accuracy_pct"] or 0)) < 0.01 for a in acc_alert), str(acc_alert)[:200])
 
 
 def test_drift_null_when_insufficient_data(cur, conn, admin_token: str) -> None:
@@ -533,7 +614,9 @@ def main() -> int:
         test_expert_verdict_validation(cur, conn, admin_token, farmer_id)
         test_vision_stats_percentiles_and_rates(cur, conn, admin_token)
         test_vision_stats_timezone_and_zero_fill(cur, conn, admin_token)
+        test_kpi_and_charts_use_same_source(cur, conn, admin_token)
         test_expert_accuracy_and_confusions(cur, conn, admin_token, farmer_id)
+        test_expert_accuracy_window_shared(cur, conn, admin_token, farmer_id)
         test_drift_null_when_insufficient_data(cur, conn, admin_token)
         test_vision_alerts_min_requests_and_rules(cur, conn, admin_token)
         test_vision_stats_requires_admin_and_no_pii(cur, conn, admin_token, farmer_token, farmer_id, farmer_email)
