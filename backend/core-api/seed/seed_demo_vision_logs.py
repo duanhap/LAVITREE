@@ -75,6 +75,11 @@ def clamp(v: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, v))
 
 
+def in_dist_energy(r: random.Random) -> float:
+    """Energy = logsumexp(logits): lá thật quanh -0,55, luôn trên ngưỡng OOD -2,5 (OOD khi energy < ngưỡng)."""
+    return round(max(-2.4, r.gauss(-0.6, 0.45)), 4)
+
+
 def find_code(codes: list[str], hint: str) -> str | None:
     for c in codes:
         if c.startswith(hint) or hint in c:
@@ -141,10 +146,10 @@ class Gen:
                     r.choice([30_050, 30_080, int(r.uniform(15, 90))]), img, None,
                     r.choice(["AI_TIMEOUT", "AI_CONNECTION_FAILED", "AI_HTTP_503"])]
         if roll < 0.008:
-            return [t, u, "STORAGE_ERROR", self.pick_class(drift), self.confidence(drift, "x"), round(r.gauss(-8, 1.4), 4),
+            return [t, u, "STORAGE_ERROR", self.pick_class(drift), self.confidence(drift, "x"), in_dist_energy(r),
                     round(r.uniform(0.15, 0.8), 4), None, model, infer, total + 400, img, None, "MINIO_UPLOAD_FAILED"]
         if roll < 0.010:
-            return [t, u, "INTERNAL_ERROR", self.pick_class(drift), self.confidence(drift, "x"), round(r.gauss(-8, 1.4), 4),
+            return [t, u, "INTERNAL_ERROR", self.pick_class(drift), self.confidence(drift, "x"), in_dist_energy(r),
                     round(r.uniform(0.15, 0.8), 4), None, model, infer, total, img, None, "DB_SAVE_FAILED"]
         if roll < 0.040:
             code = r.choice(["UNSUPPORTED_FILE", "AI_422", "AI_422", "MISSING_IMAGE", "AI_400"])
@@ -155,7 +160,7 @@ class Gen:
         ood_p = 0.10 + (0.02 if t.astimezone(VN).weekday() >= 5 else 0)
         if roll < 0.040 + ood_p:
             low_veg = r.random() < 0.45
-            return [t, u, "OOD", None, round(r.uniform(0.18, 0.62), 4), round(r.gauss(-1.3, 0.7), 4),
+            return [t, u, "OOD", None, round(r.uniform(0.18, 0.62), 4), round(min(-2.55, r.gauss(-4.4, 0.8)), 4),
                     round(r.uniform(0.0, 0.049), 4) if low_veg else round(r.uniform(0.05, 0.35), 4),
                     None, model, infer, int(total * 0.8), img, None, None]
         cls = self.pick_class(drift)
@@ -164,7 +169,7 @@ class Gen:
         group = None
         if outcome == "UNCERTAIN":
             group = cls.split("___")[0].replace("_(maize)", "").replace("_(including_sour)", "").lower() + "_leaf_spots"
-        return [t, u, outcome, cls, conf, round(r.gauss(-8.2, 1.5), 4), round(r.uniform(0.12, 0.88), 4), group,
+        return [t, u, outcome, cls, conf, in_dist_energy(r), round(r.uniform(0.12, 0.88), 4), group,
                 model, infer, total, img, None, None]
 
 
@@ -279,7 +284,7 @@ def seed(conn, args) -> None:
         )
         outcome = "CONFIDENT" if conf >= UNCERTAIN_AT else "UNCERTAIN"
         infer = int(clamp(rng.gauss(125, 28), 45, 600))
-        rows.append([created, user, outcome, predicted, conf, round(rng.gauss(-8, 1.4), 4), round(rng.uniform(0.15, 0.85), 4),
+        rows.append([created, user, outcome, predicted, conf, in_dist_energy(rng), round(rng.uniform(0.15, 0.85), 4),
                      None, gen.model_for(created), infer, int(rng.lognormvariate(math.log(1100), 0.4)),
                      int(rng.lognormvariate(math.log(650_000), 0.5)), rec_id, None])
 
