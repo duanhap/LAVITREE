@@ -1,9 +1,9 @@
 import React from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { MonitorChartCard, MonitorLegend, MonitorTooltipBox } from './MonitorChartCard';
-import { monitorAxisProps, monitorColors, monitorGridProps } from './chartTokens';
+import { ChartCard, ChartLegend, ChartTooltipBox, axisProps, chartColors, gridProps } from '@/components/charts';
 import type { ErrorBreakdownItem, ToolLatencyStat } from './types';
-import { formatMs, formatMsAxis, formatPct } from './monitoringUtils';
+import { formatPct } from '@/components/charts';
+import { formatMs, formatMsAxis } from './monitoringUtils';
 
 interface BreakdownProps<T> {
   items: T[] | undefined;
@@ -19,7 +19,7 @@ export const ToolLatencyChart: React.FC<BreakdownProps<ToolLatencyStat>> = ({ it
   const rows = (items ?? []).filter((t) => t.calls > 0 || t.error_count > 0);
   const height = Math.max(160, rows.length * 44 + 30);
   return (
-    <MonitorChartCard
+    <ChartCard
       title="Độ trễ theo tool"
       subtitle="P50 / P95 mỗi lần gọi tool"
       info="Lấy từ tool_durations của từng trace (trace cũ trước TASK-43 không có nên bị bỏ qua). Lỗi đếm theo mã MCP_<TOOL>_FAILED."
@@ -55,24 +55,24 @@ export const ToolLatencyChart: React.FC<BreakdownProps<ToolLatencyStat>> = ({ it
         </table>
       }
     >
-      <div className="mb-2"><MonitorLegend items={[{ label: 'P50', color: monitorColors.series1 }, { label: 'P95', color: monitorColors.series2 }]} /></div>
+      <div className="mb-2"><ChartLegend items={[{ label: 'P50', color: chartColors.series[0] }, { label: 'P95', color: chartColors.series[1] }]} /></div>
       <ResponsiveContainer width="100%" height={height}>
         <BarChart data={rows} layout="vertical" margin={{ top: 0, right: 12, left: 0, bottom: 0 }} barGap={2}>
-          <CartesianGrid {...monitorGridProps} horizontal={false} vertical />
-          <XAxis type="number" {...monitorAxisProps} tickFormatter={formatMsAxis} />
+          <CartesianGrid {...gridProps} horizontal={false} vertical />
+          <XAxis type="number" {...axisProps} tickFormatter={formatMsAxis} />
           <YAxis
             type="category"
             dataKey="tool_name"
-            {...monitorAxisProps}
+            {...axisProps}
             width={180}
             tick={(props: { x?: number | string; y?: number | string; payload?: { value?: unknown; index?: number } }) => {
               const t = rows[props.payload?.index ?? -1];
               return (
                 <g transform={`translate(${props.x ?? 0},${props.y ?? 0})`}>
-                  <text x={-6} y={-3} textAnchor="end" fill={monitorColors.foreground} fontSize={10.5} fontFamily="ui-monospace, monospace">
+                  <text x={-6} y={-3} textAnchor="end" fill={chartColors.foreground} fontSize={10.5} fontFamily="ui-monospace, monospace">
                     {String(props.payload?.value ?? '')}
                   </text>
-                  <text x={-6} y={11} textAnchor="end" fill={t?.error_count ? monitorColors.danger : monitorColors.axis} fontSize={10}>
+                  <text x={-6} y={11} textAnchor="end" fill={t?.error_count ? chartColors.danger : chartColors.axis} fontSize={10}>
                     {t ? `${t.calls} lần · ${t.error_count} lỗi` : ''}
                   </text>
                 </g>
@@ -80,16 +80,16 @@ export const ToolLatencyChart: React.FC<BreakdownProps<ToolLatencyStat>> = ({ it
             }}
           />
           <Tooltip
-            cursor={{ fill: monitorColors.cursor }}
+            cursor={{ fill: chartColors.cursor }}
             content={(args: ToolTooltipArgs) => {
               const t = args.active ? args.payload?.[0]?.payload : undefined;
               if (!t) return null;
               return (
-                <MonitorTooltipBox
+                <ChartTooltipBox
                   title={t.tool_name}
                   rows={[
-                    { label: 'P50', value: formatMs(t.p50_ms), color: monitorColors.series1 },
-                    { label: 'P95', value: formatMs(t.p95_ms), color: monitorColors.series2, emphasis: true },
+                    { label: 'P50', value: formatMs(t.p50_ms), color: chartColors.series[0] },
+                    { label: 'P95', value: formatMs(t.p95_ms), color: chartColors.series[1], emphasis: true },
                     { label: 'Lần gọi', value: String(t.calls) },
                     { label: 'Lỗi', value: String(t.error_count) },
                   ]}
@@ -97,11 +97,11 @@ export const ToolLatencyChart: React.FC<BreakdownProps<ToolLatencyStat>> = ({ it
               );
             }}
           />
-          <Bar dataKey="p50_ms" fill={monitorColors.series1} radius={[0, 3, 3, 0]} barSize={10} isAnimationActive={false} />
-          <Bar dataKey="p95_ms" fill={monitorColors.series2} radius={[0, 3, 3, 0]} barSize={10} isAnimationActive={false} />
+          <Bar dataKey="p50_ms" fill={chartColors.series[0]} radius={[0, 3, 3, 0]} barSize={10} isAnimationActive={false} />
+          <Bar dataKey="p95_ms" fill={chartColors.series[1]} radius={[0, 3, 3, 0]} barSize={10} isAnimationActive={false} />
         </BarChart>
       </ResponsiveContainer>
-    </MonitorChartCard>
+    </ChartCard>
   );
 };
 
@@ -131,7 +131,7 @@ export const ErrorBreakdownTable: React.FC<BreakdownProps<ErrorBreakdownItem> & 
   const max = Math.max(1, ...rows.map((r) => r.count));
   const total = rows.reduce((s, r) => s + r.count, 0);
   return (
-    <MonitorChartCard
+    <ChartCard
       title="Lỗi theo mã"
       subtitle={total > 0 ? `${total.toLocaleString('vi-VN')} lượt có mã lỗi` : 'Theo error_code của trace'}
       info="Đếm trace có error_code trong khoảng đang chọn. Lỗi Gemini/tool thường rẽ sang chế độ offline nên cũng được tính ở thẻ Tỷ lệ offline."
@@ -160,7 +160,7 @@ export const ErrorBreakdownTable: React.FC<BreakdownProps<ErrorBreakdownItem> & 
               </td>
               <td className="w-[40%] py-2 pr-3">
                 <div className="h-2 w-full overflow-hidden rounded-full bg-muted" aria-hidden="true">
-                  <div className="h-full rounded-full" style={{ width: `${(r.count / max) * 100}%`, background: monitorColors.danger }} />
+                  <div className="h-full rounded-full" style={{ width: `${(r.count / max) * 100}%`, background: chartColors.danger }} />
                 </div>
                 <div className="mt-0.5 text-[10px] text-muted-foreground">
                   {formatPct(totalRequests > 0 ? (r.count / totalRequests) * 100 : null)} tổng request
@@ -171,6 +171,6 @@ export const ErrorBreakdownTable: React.FC<BreakdownProps<ErrorBreakdownItem> & 
           ))}
         </tbody>
       </table>
-    </MonitorChartCard>
+    </ChartCard>
   );
 };

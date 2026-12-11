@@ -10,6 +10,10 @@ export const chartColors = {
   axis: 'var(--chart-axis)',
   cursor: 'var(--chart-cursor)',
   surface: 'var(--card)',
+  /** Lỗi / đường ngưỡng SLO (TASK-43). */
+  danger: 'var(--destructive)',
+  /** Đường phụ cần nổi trên nền (chi phí, nhãn trục tùy biến). */
+  foreground: 'var(--foreground)',
 } as const;
 
 /** Thuộc tính trục dùng chung: chữ nhỏ, màu phụ, không vẽ đường trục. */

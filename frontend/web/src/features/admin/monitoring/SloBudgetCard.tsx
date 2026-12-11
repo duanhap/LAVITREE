@@ -4,7 +4,8 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import type { SloResponse } from './types';
-import { burnRateTone, computeBudgetView, formatMs, formatPct } from './monitoringUtils';
+import { formatPct } from '@/components/charts';
+import { burnRateTone, computeBudgetView, formatMs } from './monitoringUtils';
 
 const FAST_BURN_1H = 14.4;
 const FAST_BURN_6H = 6;

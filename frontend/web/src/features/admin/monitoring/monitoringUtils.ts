@@ -47,17 +47,10 @@ export function formatMsAxis(value: number): string {
   return `${vnDecimal(value / 1000, value % 1000 === 0 ? 0 : 1)}s`;
 }
 
-export function formatPct(value: number | null | undefined, digits = 1): string {
+/** % cho nhãn ngân sách lỗi (nội bộ); thành phần giao diện dùng `formatPct` của `@/components/charts`. */
+function pctLabel(value: number | null | undefined, digits = 1): string {
   if (value === null || value === undefined || Number.isNaN(value)) return '—';
   return `${vnDecimal(value, Number.isInteger(value) ? 0 : digits)}%`;
-}
-
-export function formatUsd(value: number | null | undefined): string {
-  if (value === null || value === undefined) return '—';
-  if (value === 0) return '$0';
-  if (value < 0.01) return `$${value.toFixed(4)}`;
-  if (value < 1) return `$${value.toFixed(3)}`;
-  return `$${value.toFixed(2)}`;
 }
 
 export function formatCompact(value: number): string {
@@ -86,11 +79,11 @@ export function computeBudgetView(remainingPct: number | null | undefined, windo
       remainingPct,
       barPct: 0,
       tone: 'critical',
-      label: `Đã vượt ngân sách lỗi ${windowDays} ngày (${formatPct(Math.abs(remainingPct), 0)} quá mức)`,
+      label: `Đã vượt ngân sách lỗi ${windowDays} ngày (${pctLabel(Math.abs(remainingPct), 0)} quá mức)`,
     };
   }
   const tone = remainingPct < 25 ? 'critical' : remainingPct < 50 ? 'warning' : 'ok';
-  return { remainingPct, barPct, tone, label: `Còn ${formatPct(remainingPct, 0)} ngân sách lỗi trong ${windowDays} ngày` };
+  return { remainingPct, barPct, tone, label: `Còn ${pctLabel(remainingPct, 0)} ngân sách lỗi trong ${windowDays} ngày` };
 }
 
 /**

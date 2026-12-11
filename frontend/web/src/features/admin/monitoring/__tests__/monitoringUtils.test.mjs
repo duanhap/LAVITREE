@@ -6,7 +6,6 @@ import {
   formatBucketRange,
   formatBucketTick,
   formatMs,
-  formatPct,
   normalizeWindowHours,
   resolveAutoBucket,
 } from '../monitoringUtils.ts';
@@ -34,12 +33,6 @@ test('formatMs: ms dưới 1 giây, giây có dấu phẩy thập phân', () => 
   assert.equal(formatMs(4500), '4,5 s');
   assert.equal(formatMs(9120.4), '9,1 s');
   assert.equal(formatMs(125000), '125 s');
-});
-
-test('formatPct: số nguyên không có phần thập phân', () => {
-  assert.equal(formatPct(98), '98%');
-  assert.equal(formatPct(31.82), '31,8%');
-  assert.equal(formatPct(null), '—');
 });
 
 test('computeBudgetView: còn X% ngân sách, kẹp thanh tiến độ, báo vượt', () => {

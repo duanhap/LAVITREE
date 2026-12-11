@@ -10,6 +10,7 @@ import {
   formatHours,
   formatMoney,
   formatPct,
+  formatUsd,
   percentChange,
 } from '../format.ts';
 
@@ -68,4 +69,16 @@ test('formatPct, formatCount, formatHours, ngày', () => {
   assert.equal(formatHours(null), '—');
   assert.equal(formatDayShort('2026-12-01'), '01/12');
   assert.equal(formatDayFull('2026-12-01'), '01/12/2026');
+});
+
+test('formatUsd: từ $0,01 tối đa 2 chữ số thập phân, nhỏ hơn giữ 4 chữ số', () => {
+  assert.equal(formatUsd(0.1), '$0.10');
+  assert.equal(formatUsd(0.1004), '$0.10');
+  assert.equal(formatUsd(0.01), '$0.01');
+  assert.equal(formatUsd(12.345), '$12.35');
+  assert.equal(formatUsd(1234.5), '$1,234.50');
+  assert.equal(formatUsd(0.0042), '$0.0042');
+  assert.equal(formatUsd(0), '$0');
+  assert.equal(formatUsd(null), '—');
+  assert.equal(formatUsd(undefined), '—');
 });

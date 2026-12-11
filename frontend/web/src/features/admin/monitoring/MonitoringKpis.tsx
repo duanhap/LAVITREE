@@ -4,7 +4,8 @@ import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import type { ObservabilitySummary } from '@/features/admin/observability/types';
 import type { MonitoringKpiFields } from './types';
-import { formatMs, formatPct, formatUsd } from './monitoringUtils';
+import { formatPct, formatUsd } from '@/components/charts';
+import { formatMs } from './monitoringUtils';
 
 interface KpiTileProps {
   label: string;

@@ -26,6 +26,22 @@ export function formatCompactMoney(value: number | null | undefined): string {
   return `${sign}${numberFmt.format(abs)}`;
 }
 
+const usdFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * Chi phí USD ước tính (TASK-43): từ $0,01 trở lên tối đa 2 chữ số thập phân ("$0.10", "$12.35", "$1,234.50");
+ * dưới $0,01 giữ 4 chữ số để không thành "$0.00" ("$0.0042"). Viết kiểu USD (dấu chấm thập phân).
+ * Thiếu số → "—" (không giả là 0).
+ */
+export function formatUsd(value: number | null | undefined): string {
+  if (isMissing(value)) return '—';
+  if (value === 0) return '$0';
+  const sign = value < 0 ? '-' : '';
+  const abs = Math.abs(value);
+  if (abs < 0.01) return `${sign}$${abs.toFixed(4)}`;
+  return `${sign}$${usdFmt.format(abs)}`;
+}
+
 /** Số nguyên kiểu Việt Nam: 12345 -> "12.345". */
 export function formatCount(value: number | null | undefined): string {
   if (isMissing(value)) return '—';
