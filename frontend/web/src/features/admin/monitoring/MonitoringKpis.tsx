@@ -7,7 +7,7 @@ import type { MonitoringKpiFields } from './types';
 import { formatPct, formatUsd } from '@/components/charts';
 import { formatMs } from './monitoringUtils';
 
-interface KpiTileProps {
+export interface KpiTileProps {
   label: string;
   icon: React.ElementType;
   value: React.ReactNode;
@@ -16,7 +16,7 @@ interface KpiTileProps {
   title?: string;
 }
 
-const KpiTile: React.FC<KpiTileProps> = ({ label, icon: Icon, value, sub, tone = 'default', title }) => (
+export const KpiTile: React.FC<KpiTileProps> = ({ label, icon: Icon, value, sub, tone = 'default', title }) => (
   <Card className="border-border bg-card">
     <CardContent className="space-y-1 p-3.5" title={title}>
       <div className="flex items-center justify-between text-xs text-muted-foreground">

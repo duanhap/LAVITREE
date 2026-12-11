@@ -1,6 +1,8 @@
 import type { UsageProfile } from './lib/usage-profile';
 
 export interface DiseaseOption {
+  /** Id bệnh (API `/diseases` luôn trả; dùng cho ô chọn bệnh đúng khi thẩm định, TASK-44). */
+  id: number;
   classCode: string;
   plantName: string;
   commonNameVi: string;
@@ -101,6 +103,11 @@ export interface EscalationItem {
   notes?: string;
   expertNotes?: string;
   expertReviewedAt?: string;
+  /** TASK-44: kết luận của chuyên gia về kết quả model. */
+  expertVerdict?: 'CORRECT' | 'INCORRECT' | 'INCONCLUSIVE' | null;
+  expertDiseaseId?: number | null;
+  expertDiseaseName?: string | null;
+  expertClassCode?: string | null;
   createdAt: string;
 }
 

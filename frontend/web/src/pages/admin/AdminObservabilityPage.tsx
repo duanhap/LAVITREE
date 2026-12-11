@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, FileCode2, Gauge, ListTree, RefreshCw } from 'lucide-react';
+import { Activity, Bot, FileCode2, Gauge, Leaf, ListTree, RefreshCw } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -12,8 +12,28 @@ import MonitoringTab from '@/features/admin/monitoring/MonitoringTab';
 import { useMonitoringAlerts, useObservabilitySummary } from '@/features/admin/monitoring/hooks';
 import { highestSeverity } from '@/features/admin/monitoring/alertUtils';
 import { WINDOW_PRESETS, formatMs, normalizeWindowHours } from '@/features/admin/monitoring/monitoringUtils';
+import VisionTab from '@/features/admin/vision/VisionTab';
+import { VISION_QUERY_KEY, useVisionAlertsLight } from '@/features/admin/vision/hooks';
+import type { AlertSeverity } from '@/features/admin/monitoring/types';
 
 type PageTab = 'monitor' | 'traces' | 'prompts';
+type AiService = 'agent' | 'vision';
+
+function parseService(value: string | null): AiService {
+  return value === 'vision' ? 'vision' : 'agent';
+}
+
+const BADGE_BG: Record<AlertSeverity, string> = { critical: 'bg-destructive', warning: 'bg-status-confusion', info: 'bg-info' };
+
+const AlertCountBadge: React.FC<{ count: number; severity: AlertSeverity | null }> = ({ count, severity }) =>
+  count > 0 ? (
+    <span
+      className={`inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold leading-none text-white ${BADGE_BG[severity ?? 'info']}`}
+      aria-label={`${count} cảnh báo đang bật`}
+    >
+      {count}
+    </span>
+  ) : null;
 
 function parseTab(value: string | null): PageTab {
   return value === 'traces' || value === 'prompts' ? value : 'monitor';
@@ -26,13 +46,14 @@ function parseEpoch(value: string | null): number | null {
 }
 
 /**
- * /admin/traces (TASK-11, TASK-43). Trạng thái nằm trên query string để chia sẻ link và để
- * link "Xem trace" của cảnh báo / bấm biểu đồ mở đúng tab, bộ lọc và khung giờ:
- * `?tab=monitor|traces|prompts&hours=24&filter=slow&from_epoch=..&to_epoch=..`.
+ * /admin/traces, trang "Quan sát AI" (TASK-11, TASK-43, TASK-44). Hai nhóm: Trợ lý AI (agent) và Nhận diện ảnh (vision).
+ * Trạng thái nằm trên query string để chia sẻ link và để link của cảnh báo / bấm biểu đồ mở đúng chỗ:
+ * `?service=agent|vision&tab=monitor|traces|prompts&hours=24&filter=slow&from_epoch=..&to_epoch=..`.
  */
 export const AdminObservabilityPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
+  const service = parseService(searchParams.get('service'));
   const tab = parseTab(searchParams.get('tab'));
   const hours = normalizeWindowHours(searchParams.get('hours'));
   const rawFilter = searchParams.get('filter');
@@ -58,17 +79,23 @@ export const AdminObservabilityPage: React.FC = () => {
     [setSearchParams],
   );
 
-  const summaryQuery = useObservabilitySummary(hours);
+  const isAgent = service === 'agent';
+  const summaryQuery = useObservabilitySummary(hours, isAgent);
   const alertsQuery = useMonitoringAlerts();
+  const visionAlertsQuery = useVisionAlertsLight();
   const promptsQuery = useQuery({
     queryKey: ['agent-observability', 'prompts'],
     queryFn: async () => (await apiClient.get<PromptsResponse>('/agent/observability/prompts')).data,
     staleTime: 5 * 60_000,
+    enabled: isAgent,
   });
   const summary = summaryQuery.data;
-  const isFetching = useIsFetching({ queryKey: ['agent-observability'] }) > 0;
+  const isFetching = useIsFetching({ queryKey: [isAgent ? 'agent-observability' : VISION_QUERY_KEY] }) > 0;
 
-  const handleRefresh = () => void queryClient.invalidateQueries({ queryKey: ['agent-observability'] });
+  const handleRefresh = () => void queryClient.invalidateQueries({ queryKey: [isAgent ? 'agent-observability' : VISION_QUERY_KEY] });
+
+  const switchService = (next: AiService) =>
+    updateParams({ service: next === 'agent' ? null : next, tab: null, filter: null, from_epoch: null, to_epoch: null });
 
   const handleDrilldown = (from: number, to: number) =>
     updateParams({ tab: 'traces', from_epoch: String(Math.floor(from)), to_epoch: String(Math.ceil(to)), filter: null });
@@ -81,6 +108,13 @@ export const AdminObservabilityPage: React.FC = () => {
 
   const alertCount = alertsQuery.data?.alerts.length ?? 0;
   const alertSeverity = highestSeverity(alertsQuery.data?.alerts);
+  const visionAlertCount = visionAlertsQuery.data?.alerts.length ?? 0;
+  const visionSeverity = highestSeverity(visionAlertsQuery.data?.alerts);
+  const visionModel = visionAlertsQuery.data?.health.model_version ?? '—';
+  const services: Array<{ id: AiService; label: string; icon: React.ElementType; count: number; severity: AlertSeverity | null }> = [
+    { id: 'agent', label: 'Trợ lý AI', icon: Bot, count: alertCount, severity: alertSeverity },
+    { id: 'vision', label: 'Nhận diện ảnh', icon: Leaf, count: visionAlertCount, severity: visionSeverity },
+  ];
   const description = `Agent có khỏe không, chậm hay lỗi từ lúc nào, chậm ở đâu và tốn bao nhiêu. Prompt ${
     summary?.active_prompt_version ?? '—'
   } · ${summary?.active_model ?? '—'}`;
@@ -93,16 +127,42 @@ export const AdminObservabilityPage: React.FC = () => {
         <div className="min-w-0">
           <h1 className="flex items-center gap-2 text-xl font-bold tracking-tight text-foreground">
             <Activity className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
-            Giám sát Trợ lý AI Lavi
+            Quan sát AI
           </h1>
-          <p className="truncate text-xs text-muted-foreground" title={description}>
-            LLMOps & Agent Observability · Prompt{' '}
-            <span className="font-mono font-semibold text-foreground">{summary?.active_prompt_version ?? '—'}</span> ·{' '}
-            {summary?.active_model ?? '—'}
-          </p>
+          {isAgent ? (
+            <p className="truncate text-xs text-muted-foreground" title={description}>
+              Trợ lý AI Lavi · Prompt{' '}
+              <span className="font-mono font-semibold text-foreground">{summary?.active_prompt_version ?? '—'}</span> ·{' '}
+              {summary?.active_model ?? '—'}
+            </p>
+          ) : (
+            <p className="truncate text-xs text-muted-foreground">
+              Nhận diện bệnh qua ảnh lá · ResNet-18 · model <span className="font-mono font-semibold text-foreground">{visionModel}</span>
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5" role="group" aria-label="Dịch vụ AI">
+            {services.map((sv) => {
+              const Icon = sv.icon;
+              return (
+                <button
+                  key={sv.id}
+                  type="button"
+                  onClick={() => switchService(sv.id)}
+                  aria-pressed={service === sv.id}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    service === sv.id ? 'bg-card text-primary shadow-2xs' : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                  {sv.label}
+                  <AlertCountBadge count={sv.count} severity={sv.severity} />
+                </button>
+              );
+            })}
+          </div>
           <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5" role="group" aria-label="Khoảng thời gian">
             {WINDOW_PRESETS.map((opt) => (
               <button
@@ -134,9 +194,10 @@ export const AdminObservabilityPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex items-center justify-between gap-2 border-b border-border">
-        <div className="-mb-px flex overflow-x-auto" role="tablist" aria-label="Chế độ xem">
+      {/* Tabs (chỉ nhóm Trợ lý AI); min-w-0 để danh sách tab cuộn ngang thay vì đẩy trang tràn trên mobile */}
+      {isAgent && (
+      <div className="flex min-w-0 items-center justify-between gap-2 border-b border-border">
+        <div className="-mb-px flex min-w-0 overflow-x-auto" role="tablist" aria-label="Chế độ xem">
           {tabs.map((t) => {
             const Icon = t.icon;
             const showBadge = t.id === 'monitor' && alertCount > 0;
@@ -155,16 +216,7 @@ export const AdminObservabilityPage: React.FC = () => {
               >
                 <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{t.label}</span>
-                {showBadge && (
-                  <span
-                    className={`inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold leading-none text-white ${
-                      alertSeverity === 'critical' ? 'bg-destructive' : alertSeverity === 'warning' ? 'bg-status-confusion' : 'bg-info'
-                    }`}
-                    aria-label={`${alertCount} cảnh báo đang bật`}
-                  >
-                    {alertCount}
-                  </span>
-                )}
+                {showBadge && <AlertCountBadge count={alertCount} severity={alertSeverity} />}
               </button>
             );
           })}
@@ -173,10 +225,13 @@ export const AdminObservabilityPage: React.FC = () => {
           <span className="hidden shrink-0 text-[11px] text-muted-foreground md:inline">Tự làm mới mỗi 60 giây</span>
         )}
       </div>
+      )}
 
-      {tab === 'monitor' && <MonitoringTab hours={hours} summaryQuery={summaryQuery} onDrilldown={handleDrilldown} />}
+      {!isAgent && <VisionTab hours={hours} />}
 
-      {tab === 'traces' && (
+      {isAgent && tab === 'monitor' && <MonitoringTab hours={hours} summaryQuery={summaryQuery} onDrilldown={handleDrilldown} />}
+
+      {isAgent && tab === 'traces' && (
         <TraceListTab
           filterMode={filterMode}
           fromEpoch={fromEpoch}
@@ -191,7 +246,7 @@ export const AdminObservabilityPage: React.FC = () => {
         />
       )}
 
-      {tab === 'prompts' && (
+      {isAgent && tab === 'prompts' && (
         <div className="space-y-4">
           {summary && summary.by_prompt_version.length > 0 && (
             <Card className="border-border bg-card">

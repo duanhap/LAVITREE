@@ -462,7 +462,7 @@ export const AdminKnowledgePage: React.FC = () => {
                   setSourceFilterClass(e.target.value);
                   setCurationPage(1);
                 }}
-                className="h-9 px-2.5 bg-background border border-border rounded-lg text-xs"
+                className="h-9 px-2.5 bg-background border border-border rounded-lg text-xs max-w-full min-w-0"
               >
                 <option value="ALL">
                   {sourceFilterPlant === 'ALL'

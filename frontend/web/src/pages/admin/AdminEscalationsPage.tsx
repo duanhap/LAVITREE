@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -13,12 +13,19 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
-import { RefreshCw, CheckCircle2, ShieldCheck, ShieldAlert, Clock, FileCheck2, Calendar, MapPin } from 'lucide-react';
+import { RefreshCw, CheckCircle2, ShieldCheck, ShieldAlert, Clock, FileCheck2, Calendar, MapPin, Filter, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { EscalationItem } from '@/features/admin/types';
 import type { PlanApprovalItem, PlanApprovalStatus } from '@/features/chat/types';
 import { fetchAdminPlanApprovals, reviewPlanApproval } from '@/features/chat/planApprovalApi';
 import { cn } from '@/lib/utils';
+import ExpertVerdictPicker, { type ExpertVerdict } from '@/features/admin/escalations/ExpertVerdictPicker';
+
+const VERDICT_BADGE: Record<ExpertVerdict, { label: string; className: string }> = {
+  CORRECT: { label: 'Model đúng', className: 'border-status-ok/40 bg-status-ok-bg text-status-ok' },
+  INCORRECT: { label: 'Model sai', className: 'border-destructive/40 bg-status-uncertain-bg text-status-uncertain' },
+  INCONCLUSIVE: { label: 'Chưa kết luận', className: 'border-status-confusion/40 bg-status-confusion-bg text-status-confusion' },
+};
 
 type AdminEscalationsTab = 'diagnoses' | 'plan_approvals';
 type PlanFilter = 'ALL' | 'PENDING' | 'APPROVED' | 'MODIFIED' | 'REJECTED';
@@ -38,6 +45,12 @@ function statusBadgeMeta(status: PlanApprovalStatus): { label: string; className
 
 export const AdminEscalationsPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<AdminEscalationsTab>('diagnoses');
+  // TASK-44: lọc theo cặp nhầm lẫn từ tab Nhận diện ảnh (?predicted_class=..&expert_disease_id=..&verdict=..)
+  const [searchParams, setSearchParams] = useSearchParams();
+  const filterPredicted = searchParams.get('predicted_class');
+  const filterExpertDisease = searchParams.get('expert_disease_id');
+  const filterVerdict = searchParams.get('verdict');
+  const hasCaseFilter = !!(filterPredicted || filterExpertDisease || filterVerdict);
 
   // Tab 1: Ca khám ảnh cần thẩm định (DiagnosisRecords)
   const [escalations, setEscalations] = useState<EscalationItem[]>([]);
@@ -45,6 +58,9 @@ export const AdminEscalationsPage: React.FC = () => {
   const [selectedEscalation, setSelectedEscalation] = useState<EscalationItem | null>(null);
   const [expertNoteInput, setExpertNoteInput] = useState<string>('');
   const [reviewSubmitting, setReviewSubmitting] = useState<boolean>(false);
+  const [verdictInput, setVerdictInput] = useState<ExpertVerdict | null>(null);
+  const [verdictDiseaseId, setVerdictDiseaseId] = useState<number | null>(null);
+  const [verdictError, setVerdictError] = useState<string | null>(null);
 
   // Tab 2: Phác đồ AI Lavi chờ duyệt (TASK-36 / DAY27 HITL)
   const [planFilter, setPlanFilter] = useState<PlanFilter>('ALL');
@@ -60,14 +76,18 @@ export const AdminEscalationsPage: React.FC = () => {
   const fetchEscalations = useCallback(async () => {
     try {
       setLoadingEscalations(true);
-      const res = await apiClient.get<EscalationItem[]>('/diagnose/escalations');
+      const params: Record<string, string> = {};
+      if (filterPredicted) params.predicted_class = filterPredicted;
+      if (filterExpertDisease) params.expert_disease_id = filterExpertDisease;
+      if (filterVerdict) params.verdict = filterVerdict;
+      const res = await apiClient.get<EscalationItem[]>('/diagnose/escalations', { params });
       setEscalations(res.data || []);
     } catch (err) {
       toast.error(getErrorMessage(err));
     } finally {
       setLoadingEscalations(false);
     }
-  }, []);
+  }, [filterPredicted, filterExpertDisease, filterVerdict]);
 
   const fetchPlanApprovals = useCallback(async (filter: PlanFilter = planFilter) => {
     try {
@@ -96,17 +116,32 @@ export const AdminEscalationsPage: React.FC = () => {
       toast.error('Vui lòng nhập kết luận và hướng dẫn điều trị của chuyên gia.');
       return;
     }
+    if (verdictInput === 'INCORRECT' && !verdictDiseaseId) {
+      setVerdictError('Model sai: vui lòng chọn bệnh đúng.');
+      return;
+    }
+    setVerdictError(null);
 
     try {
       setReviewSubmitting(true);
       const res = await apiClient.patch(`/diagnose/${selectedEscalation.id}/expert-review`, {
         expert_notes: expertNoteInput.trim(),
+        // Không chọn kết luận thì không gửi: backend giữ kết luận cũ (client cũ vẫn chạy như trước).
+        ...(verdictInput
+          ? { expert_verdict: verdictInput, expert_disease_id: verdictInput === 'INCORRECT' ? verdictDiseaseId : null }
+          : {}),
       });
 
       setEscalations((prev) =>
         prev.map((e) =>
           e.id === selectedEscalation.id
-            ? { ...e, expertNotes: res.data.expert_notes, expertReviewedAt: res.data.expert_reviewed_at }
+            ? {
+                ...e,
+                expertNotes: res.data.expert_notes,
+                expertReviewedAt: res.data.expert_reviewed_at,
+                expertVerdict: res.data.expert_verdict ?? e.expertVerdict,
+                expertDiseaseId: res.data.expert_disease_id ?? null,
+              }
             : e
         )
       );
@@ -229,6 +264,34 @@ export const AdminEscalationsPage: React.FC = () => {
       {/* TAB 1: CA KHÁM ẢNH */}
       {activeTab === 'diagnoses' && (
         <div className="space-y-4">
+          {hasCaseFilter && (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs">
+              <Filter className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              <span>
+                Đang lọc các ca chuyên gia đã kết luận
+                {filterPredicted && (
+                  <>
+                    {' '}· model đoán <strong className="font-mono">{filterPredicted}</strong>
+                  </>
+                )}
+                {filterExpertDisease && (
+                  <>
+                    {' '}· bệnh đúng{' '}
+                    <strong>{escalations[0]?.expertDiseaseName ?? `#${filterExpertDisease}`}</strong>
+                  </>
+                )}
+                {filterVerdict && <> · kết luận <strong>{filterVerdict}</strong></>}
+              </span>
+              <button
+                type="button"
+                onClick={() => setSearchParams({})}
+                className="ml-auto inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold text-primary hover:underline"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" /> Bỏ lọc
+              </button>
+            </div>
+          )}
+
           <div className="pb-2">
             <h3 className="text-base font-bold text-foreground">
               Ca bệnh có yêu cầu Bác sĩ Cây trồng thẩm định
@@ -257,11 +320,17 @@ export const AdminEscalationsPage: React.FC = () => {
               {escalations.map((item) => (
                 <Card key={item.id} className="border-border bg-card shadow-xs flex flex-col justify-between">
                   <CardHeader className="p-4 pb-2 space-y-1">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
                       <Badge variant="outline" className="bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 border-amber-300 dark:border-amber-800/60 text-xs">
                         {item.plantName} – {item.diseaseName}
                       </Badge>
-                      <span className="text-[11px] text-muted-foreground">
+                      <span className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 text-[11px] text-muted-foreground">
+                        {item.expertVerdict && VERDICT_BADGE[item.expertVerdict] && (
+                          <span className={cn('rounded-full border px-1.5 py-px text-[10px] font-semibold', VERDICT_BADGE[item.expertVerdict].className)}>
+                            {VERDICT_BADGE[item.expertVerdict].label}
+                            {item.expertVerdict === 'INCORRECT' && item.expertDiseaseName ? ` → ${item.expertDiseaseName}` : ''}
+                          </span>
+                        )}
                         {new Date(item.createdAt).toLocaleDateString('vi-VN')}
                       </span>
                     </div>
@@ -318,6 +387,9 @@ export const AdminEscalationsPage: React.FC = () => {
                       onClick={() => {
                         setSelectedEscalation(item);
                         setExpertNoteInput(item.expertNotes || '');
+                        setVerdictInput(item.expertVerdict ?? null);
+                        setVerdictDiseaseId(item.expertDiseaseId ?? null);
+                        setVerdictError(null);
                       }}
                     >
                       {item.expertNotes ? 'Cập nhật phác đồ điều trị' : 'Thẩm định & Viết phác đồ'}
@@ -469,7 +541,7 @@ export const AdminEscalationsPage: React.FC = () => {
 
       {/* DIALOG THẨM ĐỊNH CA BỆNH KHÓ (TAB 1) */}
       <Dialog open={!!selectedEscalation} onOpenChange={() => setSelectedEscalation(null)}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold">
               Thẩm định Chuyên môn &amp; Phác đồ điều trị
@@ -485,6 +557,23 @@ export const AdminEscalationsPage: React.FC = () => {
                 <div>Nông dân: <strong>{selectedEscalation.userName}</strong> ({selectedEscalation.userPhone || 'Không có SĐT'})</div>
                 {selectedEscalation.notes && <div>Ghi chú vườn: <em>&quot;{selectedEscalation.notes}&quot;</em></div>}
               </div>
+
+              <ExpertVerdictPicker
+                predictedClassCode={selectedEscalation.classCode}
+                predictedLabel={`${selectedEscalation.diseaseName} · ${(selectedEscalation.confidence * 100).toFixed(1)}%`}
+                verdict={verdictInput}
+                diseaseId={verdictDiseaseId}
+                onVerdictChange={(v) => {
+                  setVerdictInput(v);
+                  setVerdictError(null);
+                  if (v !== 'INCORRECT') setVerdictDiseaseId(null);
+                }}
+                onDiseaseChange={(id) => {
+                  setVerdictDiseaseId(id);
+                  setVerdictError(null);
+                }}
+                diseaseError={verdictError}
+              />
 
               <div>
                 <label className="font-semibold block mb-1">

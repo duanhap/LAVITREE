@@ -74,14 +74,36 @@ export function alertChipLabel(alert: Pick<MonitoringAlert, 'name' | 'value'>): 
       return has ? `P95 ${seconds(v)}` : 'P95 chậm';
     case 'AgentStreamFinalSyncHigh':
       return has ? `Lệch stream ${pct(v)}` : 'Lệch stream';
+    // Nhận diện ảnh (TASK-44)
+    case 'VisionServiceDown':
+      return 'Ảnh: AI không trả lời';
+    case 'VisionHighErrorRate':
+      return has ? `Ảnh: lỗi ${pct(v)}` : 'Ảnh: lỗi';
+    case 'VisionHighLatencyP95':
+      return has ? `Ảnh: P95 ${seconds(v)}` : 'Ảnh: P95 chậm';
+    case 'VisionOodSpike':
+      return has ? `Ảnh: OOD ${pct(v)}` : 'Ảnh: OOD tăng';
+    case 'VisionConfidenceDrift':
+      return has ? `Drift −${vn(Math.abs(v), 2)}` : 'Drift confidence';
+    case 'VisionExpertAccuracyLow':
+      return has ? `Độ chính xác ${pct(v)}` : 'Độ chính xác thấp';
     default:
-      return alert.name.replace(/^Agent/, '');
+      return alert.name.replace(/^(Agent|Vision)/, '');
   }
 }
 
 /** "hh:mm" từ `since` ISO có offset +07:00 (đã là giờ VN). */
 export function sinceClock(since: string): string {
   return since.length >= 16 ? since.slice(11, 16) : since;
+}
+
+/**
+ * Mốc "từ ..." theo cửa sổ: cảnh báo cửa sổ ≥ 1 ngày (drift 7 ngày, độ chính xác 30 ngày) hiện ngày "dd/MM",
+ * còn lại hiện giờ "hh:mm".
+ */
+export function sinceLabel(since: string, windowMinutes?: number | null): string {
+  if ((windowMinutes ?? 0) >= 1440 && since.length >= 10) return `${since.slice(8, 10)}/${since.slice(5, 7)}`;
+  return sinceClock(since);
 }
 
 /** Thời điểm bắt đầu sớm nhất (so chuỗi ISO cùng offset là đủ). */
@@ -135,4 +157,42 @@ export function decideAutoOpen(alerts: ReadonlyArray<AlertLike>, seen: ReadonlyA
   const criticalKeys = alerts.filter((a) => a.severity === 'critical').map(alertKey);
   const freshKeys = criticalKeys.filter((k) => !seenSet.has(k));
   return { open: freshKeys.length > 0, freshKeys, seen: criticalKeys };
+}
+
+/** Cửa sổ đánh giá dễ đọc: 30 → "30 phút", 60 → "1 giờ", 10080 → "7 ngày". */
+export function formatWindowMinutes(minutes: number | null | undefined): string {
+  const m = Number(minutes);
+  if (!Number.isFinite(m) || m <= 0) return '—';
+  if (m < 60 || m % 60 !== 0) return `${Math.round(m)} phút`;
+  if (m < 1440 || m % 1440 !== 0) return `${m / 60} giờ`;
+  return `${m / 1440} ngày`;
+}
+
+export type AlertSource = 'agent' | 'vision';
+
+/**
+ * Gộp cảnh báo Trợ lý AI và Nhận diện ảnh cho chấm báo chung ở sidebar (TASK-44).
+ * Nguồn nào lỗi/không có thì bỏ qua nguồn đó (không làm mất nguồn còn lại);
+ * cả hai đều không có dữ liệu thì trả `null` để UI không hiện gì.
+ */
+export function mergeAlerts<T extends Pick<MonitoringAlert, 'name' | 'severity'>>(
+  agent: ReadonlyArray<T> | null | undefined,
+  vision: ReadonlyArray<T> | null | undefined,
+): Array<T & { source: AlertSource }> | null {
+  if (!agent && !vision) return null;
+  const out: Array<T & { source: AlertSource }> = [];
+  for (const a of agent ?? []) out.push({ ...a, source: 'agent' });
+  for (const a of vision ?? []) out.push({ ...a, source: 'vision' });
+  return sortBySeverity(out);
+}
+
+/** "2 cảnh báo Agent, 1 cảnh báo Nhận diện ảnh" cho nhãn trình đọc màn hình của chấm báo. */
+export function mergedAlertLabel(alerts: ReadonlyArray<{ source: AlertSource; severity: string }>): string {
+  const agent = alerts.filter((a) => a.source === 'agent').length;
+  const vision = alerts.filter((a) => a.source === 'vision').length;
+  const parts: string[] = [];
+  if (agent > 0) parts.push(`${agent} cảnh báo Trợ lý AI`);
+  if (vision > 0) parts.push(`${vision} cảnh báo Nhận diện ảnh`);
+  const critical = alerts.some((a) => a.severity === 'critical');
+  return `${parts.join(', ')} đang bật${critical ? ', có mức nghiêm trọng' : ''}`;
 }
