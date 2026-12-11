@@ -38,7 +38,12 @@ from app.agent.product_cards import build_suggested_products
 from app.mcp.client import CoreApiClient
 from app.mcp.server import mcp_server
 from app.mcp.schema import MCPCallResponse
-from app.mcp.tools import reset_authenticated_user_id, set_authenticated_user_id
+from app.mcp.tools import (
+    reset_agent_turn_context,
+    reset_authenticated_user_id,
+    set_agent_turn_context,
+    set_authenticated_user_id,
+)
 
 logger = logging.getLogger("agent.react")
 core_api_client = CoreApiClient()
@@ -187,6 +192,8 @@ class AgentResponse:
     citations: List[Dict[str, Any]] = field(default_factory=list)
     reference_images: List[Dict[str, Any]] = field(default_factory=list)
     suggested_products: List[Dict[str, Any]] = field(default_factory=list)
+    plan_updates: List[Dict[str, Any]] = field(default_factory=list)
+    plan_proposals: List[Dict[str, Any]] = field(default_factory=list)
     is_offline_fallback: bool = False
     guardrail_triggered: Optional[str] = None
     latency_ms: float = 0.0
@@ -205,6 +212,8 @@ class AgentResponse:
             ],
             "reference_images": self.reference_images,
             "suggested_products": self.suggested_products,
+            "plan_updates": self.plan_updates,
+            "plan_proposals": self.plan_proposals,
             "guardrail_triggered": self.guardrail_triggered,
             "is_offline_fallback": self.is_offline_fallback,
             "latency_ms": round(self.latency_ms, 2)
@@ -299,9 +308,10 @@ class ReActAgent:
         harvest_days_left: Optional[int] = None,
         owner_id: Optional[str] = None,
         image_context: Optional[Dict[str, Any]] = None,
-        plan_id: Optional[str] = None
+        plan_id: Optional[str] = None,
+        step_id: Optional[str] = None
     ) -> AgentResponse:
-        events = self._events(message, conversation_id, disease_code, location, harvest_days_left, owner_id, image_context, plan_id)
+        events = self._events(message, conversation_id, disease_code, location, harvest_days_left, owner_id, image_context, plan_id, step_id)
         while True:
             done, value = _advance(events)
             if done:
@@ -316,13 +326,14 @@ class ReActAgent:
         harvest_days_left: Optional[int] = None,
         owner_id: Optional[str] = None,
         image_context: Optional[Dict[str, Any]] = None,
-        plan_id: Optional[str] = None
+        plan_id: Optional[str] = None,
+        step_id: Optional[str] = None
     ) -> AsyncGenerator[AgentEvent, None]:
         """
         Streaming SSE chuẩn api-contracts.md Mục 4.1: trace_start, thought, action, observation phát ngay khi có.
         Token 'delta' chỉ được cắt từ câu trả lời SAU KHI đã qua toàn bộ chốt chặn hậu kiểm.
         """
-        events = self._events(message, conversation_id, disease_code, location, harvest_days_left, owner_id, image_context, plan_id)
+        events = self._events(message, conversation_id, disease_code, location, harvest_days_left, owner_id, image_context, plan_id, step_id)
         streamed_delta_emitted = False
         while True:
             # Gemini và MCP là lời gọi chặn: chạy ở luồng khác để không làm đứng các luồng SSE khác
@@ -351,6 +362,8 @@ class ReActAgent:
             "citations": response.to_dict()["citations"],
             "reference_images": response.reference_images,
             "suggested_products": response.suggested_products,
+            "plan_updates": response.plan_updates,
+            "plan_proposals": response.plan_proposals,
             "total_latency_ms": int(response.latency_ms)
         })
 
@@ -363,7 +376,8 @@ class ReActAgent:
         harvest_days_left: Optional[int],
         owner_id: Optional[str],
         image_context: Optional[Dict[str, Any]] = None,
-        plan_id: Optional[str] = None
+        plan_id: Optional[str] = None,
+        step_id: Optional[str] = None
     ) -> Generator[AgentEvent, None, AgentResponse]:
         start_time = time.perf_counter()
         conv_id = conversation_id or f"conv-{uuid.uuid4().hex[:12]}"
@@ -436,6 +450,7 @@ class ReActAgent:
             care_plan=care_plan,
             plan_id=resolved_plan_id,
             requested_plan_id=plan_id,
+            step_id=step_id,
             cache_key=cache_key,
             prompt_version=active_prompt.version,
             system_prompt=active_prompt.content,
@@ -660,6 +675,8 @@ class ReActAgent:
         if care_plan and isinstance(care_plan, dict):
             context_lines.append("")
             context_lines.append("[KẾ HOẠCH CHĂM VƯỜN ĐANG CHỌN]")
+            if care_plan.get("id"):
+                context_lines.append(f"- ID kế hoạch (dùng khi gọi tool): {care_plan.get('id')}")
             context_lines.append(f"- Tên kế hoạch: {care_plan.get('title') or '(Chưa đặt tên)'}")
             if care_plan.get("plant_name"):
                 context_lines.append(f"- Cây trồng: {care_plan.get('plant_name')}")
@@ -694,7 +711,36 @@ class ReActAgent:
                         phi_part = f", PHI {st.get('product_phi_days')} ngày" if st.get("product_phi_days") is not None else ""
                         disallowed_part = " [KHÔNG CÒN ĐƯỢC PHÉP - CẤM KHUYÊN DÙNG]" if st.get("product_is_allowed") is False else ""
                         prod_part = f" | Thuốc: {st.get('product_name')}{phi_part}{disallowed_part}"
-                    context_lines.append(f"  + [{dt}] ({st_type}) {st.get('title', '')}{prod_part}")
+                    context_lines.append(
+                        f"  + [step_id={st.get('id', '')}] [{dt}] ({st_type}) {st.get('title', '')}{prod_part}"
+                    )
+
+            focused_step_id = context.get("step_id")
+            if focused_step_id:
+                focused_step = next(
+                    (
+                        st for st in (care_plan.get("steps") or [])
+                        if isinstance(st, dict) and str(st.get("id", "")).lower() == str(focused_step_id).lower()
+                    ),
+                    None,
+                )
+                if focused_step is not None:
+                    context_lines.append("")
+                    context_lines.append("[BƯỚC ĐANG ĐƯỢC HỎI CỤ THỂ]")
+                    context_lines.append(f"- step_id: {focused_step.get('id')}")
+                    context_lines.append(f"- Tên bước: {focused_step.get('title')}")
+                    context_lines.append(f"- Loại bước: {focused_step.get('step_type')} | Trạng thái: {focused_step.get('status')}")
+                    context_lines.append(f"- Ngày thực hiện: {focused_step.get('scheduled_date') or 'chưa đặt ngày'}")
+                    if focused_step.get("product_name"):
+                        context_lines.append(
+                            f"- Thuốc: {focused_step.get('product_name')} "
+                            f"(PHI: {focused_step.get('product_phi_days')} ngày)"
+                        )
+                    if focused_step.get("dosage_text"):
+                        context_lines.append(f"- Liều lượng: {focused_step.get('dosage_text')}")
+                    if focused_step.get("notes"):
+                        context_lines.append(f"- Ghi chú bước: {focused_step.get('notes')}")
+                    context_lines.append("- HƯỚNG DẪN: Hãy tập trung trả lời trực tiếp vào bước này.")
 
             phi_warnings = care_plan.get("phi_warnings") or []
             if phi_warnings:
@@ -714,8 +760,9 @@ class ReActAgent:
                 missing_labels = [missing_vi.get(str(m), str(m)) for m in missing]
                 context_lines.append(f"- Thông tin còn thiếu trong kế hoạch: {', '.join(missing_labels)}")
                 context_lines.append(
-                    "- HƯỚNG DẪN BẮT BUỘC: Hãy hỏi lại nông dân các thông tin còn thiếu ở trên và nhắc họ "
-                    "có thể tự cập nhật trực tiếp trong khung Kế hoạch chăm vườn (Lavi không tự chỉnh sửa kế hoạch)."
+                    "- HƯỚNG DẪN BẮT BUỘC: Hãy hỏi lại nông dân các thông tin còn thiếu ở trên. "
+                    "Khi họ trả lời, hãy dùng edit_care_plan (cho địa điểm/loài cây còn trống) hoặc "
+                    "propose_care_plan_change (cho ngày thu hoạch) để cập nhật vào kế hoạch."
                 )
 
         img_ctx = context.get("image_context")
@@ -757,6 +804,8 @@ class ReActAgent:
         allowed_medicines: List[Dict[str, Any]] = []
         blocked_medicines: List[Dict[str, Any]] = []
         collected_reference_images: List[Dict[str, Any]] = []
+        collected_plan_updates: List[Dict[str, Any]] = []
+        collected_plan_proposals: List[Dict[str, Any]] = []
         seen_image_urls = set()
         image_disease_code: Optional[str] = context.get("disease_code") or None
         image_uncertain = bool((context.get("image_context") or {}).get("is_uncertain", False))
@@ -1011,6 +1060,7 @@ class ReActAgent:
 
                     total_tool_calls_count += 1
                     tools_called_in_turn.append(fn_name)
+                    call_seq = total_tool_calls_count
 
                     # Ghi bước action trước để giữ đúng thứ tự và phát SSE ngay; duration_ms sẽ cập nhật
                     # bằng thời gian chạy tool thật (tool_duration), KHÔNG dùng nhầm call_duration của LLM.
@@ -1027,12 +1077,18 @@ class ReActAgent:
                         "skipped": False,
                         "fn_name": fn_name,
                         "fn_args": fn_args,
+                        "call_seq": call_seq,
                         "action_step": action_step,
                     })
 
                 auth_user_id_for_tools = context.get("auth_user_id")
+                trace_id_for_tools = context["trace_id"]
 
-                def _execute_single_tool(fn_name: str, fn_args: Dict[str, Any]) -> Tuple[MCPCallResponse, float]:
+                def _execute_single_tool(
+                    fn_name: str,
+                    fn_args: Dict[str, Any],
+                    call_seq: int,
+                ) -> Tuple[MCPCallResponse, float]:
                     tool_start = time.perf_counter()
                     if fn_name == "query_pesticide_store" and image_uncertain:
                         # TASK-25: chốt cứng bằng code. Ảnh nhận diện KHÔNG CHẮC CHẮN thì không tra kho thuốc,
@@ -1053,13 +1109,20 @@ class ReActAgent:
 
                     def _call_with_user_ctx() -> MCPCallResponse:
                         user_ctx_token = set_authenticated_user_id(auth_user_id_for_tools)
+                        turn_ctx_token = set_agent_turn_context(
+                            trace_id=trace_id_for_tools,
+                            conversation_id=conv_id,
+                            tool_call_index=call_seq,
+                            harvest_days_left=effective_harvest_days,
+                        )
                         try:
                             return mcp_server.call_tool(fn_name, fn_args)
                         finally:
+                            reset_agent_turn_context(turn_ctx_token)
                             reset_authenticated_user_id(user_ctx_token)
 
                     try:
-                        # Giữ ContextVar riêng cho từng luồng worker (TASK-41 mục 2.1)
+                        # Giữ ContextVar riêng cho từng luồng worker (TASK-41 mục 2.1 + TASK-39 idempotency)
                         resp_obj = contextvars.copy_context().run(_call_with_user_ctx)
                     except Exception as exc:
                         logger.error(f"[ReActAgent] Unexpected exception executing tool '{fn_name}': {exc}")
@@ -1082,6 +1145,7 @@ class ReActAgent:
                                 _execute_single_tool,
                                 planned_calls[idx]["fn_name"],
                                 planned_calls[idx]["fn_args"],
+                                planned_calls[idx]["call_seq"],
                             )
                             for idx in runnable_indices
                         }
@@ -1092,6 +1156,7 @@ class ReActAgent:
                     tool_results[idx] = _execute_single_tool(
                         planned_calls[idx]["fn_name"],
                         planned_calls[idx]["fn_args"],
+                        planned_calls[idx]["call_seq"],
                     )
 
                 for idx, item in enumerate(planned_calls):
@@ -1195,6 +1260,33 @@ class ReActAgent:
                         duration_ms=0.0
                     ))
                     yield ("observation", {"step": current_iteration, "result": clean_payload_for_client(tool_data)})
+
+                    # TASK-39: Phát sự kiện SSE plan_update (Nhóm A) và plan_proposal (Nhóm B)
+                    if fn_name == "edit_care_plan" and not tool_resp.is_error and isinstance(tool_data, dict):
+                        if tool_data.get("status") == "APPLIED":
+                            update_ev = {
+                                "step": current_iteration,
+                                "plan_id": tool_data.get("plan_id"),
+                                "plan_title": tool_data.get("plan_title") or "",
+                                "revision_ids": list(tool_data.get("revision_ids") or []),
+                                "summary": tool_data.get("summary") or "",
+                            }
+                            collected_plan_updates.append(update_ev)
+                            yield ("plan_update", update_ev)
+                    elif fn_name == "propose_care_plan_change" and not tool_resp.is_error and isinstance(tool_data, dict):
+                        if tool_data.get("status") == "PROPOSED" and tool_data.get("proposal_id"):
+                            proposal_ev = {
+                                "step": current_iteration,
+                                "proposal_id": tool_data.get("proposal_id"),
+                                "care_plan_id": tool_data.get("care_plan_id"),
+                                "care_plan_title": tool_data.get("care_plan_title"),
+                                "summary": tool_data.get("summary") or "",
+                                "operations": list(tool_data.get("operations") or []),
+                                "expires_at": tool_data.get("expires_at"),
+                                "preview_last_safe_spray_date": tool_data.get("preview_last_safe_spray_date"),
+                            }
+                            collected_plan_proposals.append(proposal_ev)
+                            yield ("plan_proposal", proposal_ev)
 
                     # Thêm function_response vào danh sách parts (giữ đúng thứ tự gốc của function_calls)
                     function_responses_parts.append({
@@ -1325,6 +1417,8 @@ class ReActAgent:
                 "citations": client_citations,
                 "reference_images": collected_reference_images,
                 "suggested_products": suggested_products,
+                "plan_updates": collected_plan_updates,
+                "plan_proposals": collected_plan_proposals,
                 "guardrail_triggered": guardrail_code,
                 "is_offline_fallback": False,
             },
@@ -1367,6 +1461,8 @@ class ReActAgent:
             citations=list(collected_citations.values()),
             reference_images=collected_reference_images,
             suggested_products=suggested_products,
+            plan_updates=collected_plan_updates,
+            plan_proposals=collected_plan_proposals,
             is_offline_fallback=False,
             guardrail_triggered=HARVEST_BEFORE_PHI_VIOLATION if PHI_WARNING_TITLE in final_answer_text else None,
             latency_ms=total_latency_ms,

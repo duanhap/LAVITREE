@@ -242,5 +242,15 @@
 
 - [x] **TASK-38: Khung "Kế hoạch chăm vườn" bên phải khung Chat (MVP)** *(P1)*
   - Trách nhiệm: **Trưởng nhóm** (AI Agent)
-  - Trạng thái: `[x] DONE` *(Nhánh `feat/task-38-care-plan-panel`: xong toàn bộ Core API + `CarePlanValidator`/`CarePlanService` + migration `20261206092201_AddCarePlans` + Agent `plan_id` & loại cache + Web panel/sheet + script E2E `scripts/verify-task38-care-plans.ps1`; `pytest` 158/158 PASS, `dotnet build` 0 lỗi 0 cảnh báo, `npm run build` 0 lỗi, `npm test` 10/10 PASS, E2E Postgres 16 cục bộ PASS 7/7; chưa bấm thử trình duyệt live & Gemini thật; chờ xác nhận commit)*
+  - Trạng thái: `[x] DONE` *(Đã merge PR #89 vào `main`)*
   - Đầu ra: Bảng `CarePlans` & `CarePlanSteps` (lưu `HarvestDate` cụ thể, `xmin` concurrency token); `CarePlanValidator` & `CarePlanService` dùng chung (tính `days_to_harvest`, `last_safe_spray_date`, chặn bước phun vi phạm PHI/thuốc cấm/gỡ phép `422`, chặn dời `HarvestDate` sớm `422`, anti-IDOR `404`, xung đột `409`, giới hạn 30 kế hoạch/40 bước); Agent đọc kế hoạch từ Core theo JWT & loại khỏi Response Cache; khung phải `340px` (`lg+`) và bottom sheet (`< lg`) trên `/chat`, chip "Đang hỏi về" & chip "Thiếu". Chi tiết: `tasks/sprint-03/task-38-care-plan-panel-mvp.md`.
+
+- [x] **TASK-39: Lavi đọc & sửa Kế hoạch chăm vườn trong lúc chat (Thẻ đề xuất, Chip thiếu thông tin, Kéo thả & Làm mới giao diện) — Giai đoạn 2** *(P1)*
+  - Trách nhiệm: **Trưởng nhóm** (AI Agent)
+  - Trạng thái: `[x] DONE` *(Nhánh `feat/task-39-care-plan-agent-write`: xong Core API + migration `20261208155123_AddCarePlanRevisionsAndProposals` + Agent 4 MCP tools & `Prompt v1.3` + làm mới UI Web CarePlan, thẻ `plan_update`/`plan_proposal`, Lịch sử & Hoàn tác, kéo thả + "Hỏi về bước này"; `dotnet build` 0 lỗi, `pytest` 177/177 + `test_mcp_tools.py` 11/11 PASS, `npm run build` 0 lỗi, `npm test` 14/14 PASS, E2E Postgres 16 cục bộ PASS 7/7, kiểm tra Chrome thật 0 lỗi console/network; chưa áp migration Supabase & chưa chạy live Gemini; chờ xác nhận commit)*
+  - Đầu ra: Bảng `CarePlanRevisions` & `CarePlanProposals`; mô hình lai Nhóm A (tự ghi + Hoàn tác, tối đa 5/trace) vs Nhóm B (`403 PROPOSAL_REQUIRED` -> thẻ đề xuất bấm Áp dụng, tối đa 3/trace, chống `409 PLAN_CONFLICT`); 4 MCP tools không nhận `user_id` và bị loại khỏi Response Cache; 2 sự kiện SSE `plan_update`/`plan_proposal` + `step_id`; làm mới toàn bộ khung phải `Kế hoạch chăm vườn` kèm hộp thoại Lịch sử & kéo thả HTML5. Chi tiết: `tasks/sprint-03/task-39-care-plan-agent-write.md`.
+
+- [ ] **TASK-49: Bộ lập lịch Kế hoạch chăm vườn — Code tính giới hạn, Lavi đề xuất, Người dùng duyệt (Thời tiết, Ngày bận, Tránh trùng thuốc) — Giai đoạn 4** *(P2)*
+  - Trách nhiệm: **Trưởng nhóm** (AI Agent)
+  - Trạng thái: `[ ] PENDING` *(Chờ TASK-39 merge và nhóm trả lời 5 câu hỏi ở mục 3 của phiếu)*
+  - Đầu ra: Hàm thuần `CareScheduler.Plan` (khoảng cách, số lần tối đa / `no_season_limit`, PHI, luân phiên `ActionGroup`, dời vì mưa / ngày bận / trùng kế hoạch khác); bảng `CareSchedulePreferences` & `CareScheduleBusyDates`; API `schedule-preview` / `schedule-apply` (`409 SCHEDULE_STALE`); MCP tool `suggest_care_schedule` tạo thẻ đề xuất; hộp thoại "Gợi ý lịch" trên Web. Chi tiết: `tasks/sprint-03/task-49-care-plan-scheduler.md`.

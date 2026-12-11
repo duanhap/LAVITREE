@@ -33,6 +33,11 @@ NON_CACHEABLE_TOOLS = frozenset({
     "check_weather_risk",
     "query_pesticide_store",
     "lookup_farmer_history",
+    # TASK-39: toàn bộ tool đọc/ghi kế hoạch chăm vườn thuộc dữ liệu cá nhân, tuyệt đối không cache
+    "list_my_care_plans",
+    "get_care_plan",
+    "edit_care_plan",
+    "propose_care_plan_change",
 })
 
 _WS_RE = re.compile(r"\s+")

@@ -299,6 +299,7 @@ public class CarePlanConflictingStepDto
 public class CarePlanValidationException : Exception
 {
     public int StatusCode { get; }
+    public string? ErrorCode { get; }
     public string? Field { get; }
     public DateOnly? LastSafeSprayDate { get; }
     public List<CarePlanConflictingStepDto>? ConflictingSteps { get; }
@@ -308,12 +309,295 @@ public class CarePlanValidationException : Exception
         int statusCode = 422,
         string? field = null,
         DateOnly? lastSafeSprayDate = null,
-        List<CarePlanConflictingStepDto>? conflictingSteps = null)
+        List<CarePlanConflictingStepDto>? conflictingSteps = null,
+        string? errorCode = null)
         : base(message)
     {
         StatusCode = statusCode;
+        ErrorCode = errorCode;
         Field = field;
         LastSafeSprayDate = lastSafeSprayDate;
         ConflictingSteps = conflictingSteps;
     }
+}
+
+// =============================================================================
+// TASK-39: DTOs cho Agent ghi kế hoạch (Nhóm A / Nhóm B), Proposals & Revisions
+// =============================================================================
+
+public class CarePlanOperationDto
+{
+    /// <summary>create_plan | update_plan | delete_plan | add_step | update_step | delete_step</summary>
+    [JsonPropertyName("op")]
+    public string Op { get; set; } = string.Empty;
+
+    [JsonPropertyName("step_id")]
+    public Guid? StepId { get; set; }
+
+    [JsonPropertyName("title")]
+    public string? Title { get; set; }
+
+    [JsonPropertyName("plant_id")]
+    public int? PlantId { get; set; }
+
+    [JsonPropertyName("clear_plant_id")]
+    public bool ClearPlantId { get; set; }
+
+    [JsonPropertyName("disease_code")]
+    public string? DiseaseCode { get; set; }
+
+    [JsonPropertyName("clear_disease_code")]
+    public bool ClearDiseaseCode { get; set; }
+
+    [JsonPropertyName("location")]
+    public string? Location { get; set; }
+
+    [JsonPropertyName("clear_location")]
+    public bool ClearLocation { get; set; }
+
+    [JsonPropertyName("harvest_date")]
+    public DateOnly? HarvestDate { get; set; }
+
+    [JsonPropertyName("clear_harvest_date")]
+    public bool ClearHarvestDate { get; set; }
+
+    [JsonPropertyName("status")]
+    public string? Status { get; set; }
+
+    [JsonPropertyName("notes")]
+    public string? Notes { get; set; }
+
+    [JsonPropertyName("step_type")]
+    public string? StepType { get; set; }
+
+    [JsonPropertyName("scheduled_date")]
+    public DateOnly? ScheduledDate { get; set; }
+
+    [JsonPropertyName("clear_scheduled_date")]
+    public bool ClearScheduledDate { get; set; }
+
+    [JsonPropertyName("product_id")]
+    public int? ProductId { get; set; }
+
+    [JsonPropertyName("clear_product_id")]
+    public bool ClearProductId { get; set; }
+
+    [JsonPropertyName("dosage_text")]
+    public string? DosageText { get; set; }
+
+    [JsonPropertyName("step_order")]
+    public int? StepOrder { get; set; }
+
+    [JsonPropertyName("steps")]
+    public List<CreateCarePlanStepRequest>? Steps { get; set; }
+}
+
+public class AgentCarePlanEditRequest
+{
+    [JsonPropertyName("operations")]
+    public List<CarePlanOperationDto> Operations { get; set; } = new();
+
+    [JsonPropertyName("trace_id")]
+    public string TraceId { get; set; } = string.Empty;
+
+    [JsonPropertyName("conversation_id")]
+    public string ConversationId { get; set; } = string.Empty;
+
+    [JsonPropertyName("idempotency_key")]
+    public string? IdempotencyKey { get; set; }
+}
+
+public class AgentCarePlanEditResponse
+{
+    [JsonPropertyName("plan_id")]
+    public Guid PlanId { get; set; }
+
+    [JsonPropertyName("plan_title")]
+    public string PlanTitle { get; set; } = string.Empty;
+
+    [JsonPropertyName("revision_ids")]
+    public List<Guid> RevisionIds { get; set; } = new();
+
+    [JsonPropertyName("summary")]
+    public string Summary { get; set; } = string.Empty;
+
+    [JsonPropertyName("idempotent_replay")]
+    public bool IdempotentReplay { get; set; }
+
+    [JsonPropertyName("plan")]
+    public CarePlanResponse Plan { get; set; } = new();
+}
+
+public class CreateCarePlanProposalRequest
+{
+    [JsonPropertyName("care_plan_id")]
+    public Guid? CarePlanId { get; set; }
+
+    [JsonPropertyName("operations")]
+    public List<CarePlanOperationDto> Operations { get; set; } = new();
+
+    [JsonPropertyName("summary")]
+    public string Summary { get; set; } = string.Empty;
+
+    [JsonPropertyName("trace_id")]
+    public string TraceId { get; set; } = string.Empty;
+
+    [JsonPropertyName("conversation_id")]
+    public string ConversationId { get; set; } = string.Empty;
+
+    [JsonPropertyName("idempotency_key")]
+    public string? IdempotencyKey { get; set; }
+}
+
+public class CarePlanProposalResponse
+{
+    [JsonPropertyName("id")]
+    public Guid Id { get; set; }
+
+    [JsonPropertyName("care_plan_id")]
+    public Guid? CarePlanId { get; set; }
+
+    [JsonPropertyName("care_plan_title")]
+    public string? CarePlanTitle { get; set; }
+
+    [JsonPropertyName("conversation_id")]
+    public string ConversationId { get; set; } = string.Empty;
+
+    [JsonPropertyName("trace_id")]
+    public string TraceId { get; set; } = string.Empty;
+
+    [JsonPropertyName("operations")]
+    public List<CarePlanOperationDto> Operations { get; set; } = new();
+
+    [JsonPropertyName("summary")]
+    public string Summary { get; set; } = string.Empty;
+
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = "PENDING";
+
+    [JsonPropertyName("failure_reason")]
+    public string? FailureReason { get; set; }
+
+    [JsonPropertyName("base_plan_xmin")]
+    public uint? BasePlanXmin { get; set; }
+
+    [JsonPropertyName("preview_last_safe_spray_date")]
+    public DateOnly? PreviewLastSafeSprayDate { get; set; }
+
+    [JsonPropertyName("expires_at")]
+    public DateTime ExpiresAt { get; set; }
+
+    [JsonPropertyName("created_at")]
+    public DateTime CreatedAt { get; set; }
+
+    [JsonPropertyName("resolved_at")]
+    public DateTime? ResolvedAt { get; set; }
+
+    [JsonPropertyName("idempotent_replay")]
+    public bool IdempotentReplay { get; set; }
+}
+
+public class ApplyCarePlanProposalResponse
+{
+    [JsonPropertyName("proposal")]
+    public CarePlanProposalResponse Proposal { get; set; } = new();
+
+    [JsonPropertyName("plan")]
+    public CarePlanResponse? Plan { get; set; }
+
+    [JsonPropertyName("revision_ids")]
+    public List<Guid> RevisionIds { get; set; } = new();
+}
+
+public class CarePlanRevisionResponse
+{
+    [JsonPropertyName("id")]
+    public Guid Id { get; set; }
+
+    [JsonPropertyName("care_plan_id")]
+    public Guid CarePlanId { get; set; }
+
+    [JsonPropertyName("step_id")]
+    public Guid? StepId { get; set; }
+
+    [JsonPropertyName("actor_type")]
+    public string ActorType { get; set; } = "USER";
+
+    [JsonPropertyName("actor_user_id")]
+    public Guid? ActorUserId { get; set; }
+
+    [JsonPropertyName("action")]
+    public string Action { get; set; } = string.Empty;
+
+    [JsonPropertyName("summary")]
+    public string? Summary { get; set; }
+
+    [JsonPropertyName("before_json")]
+    public string? BeforeJson { get; set; }
+
+    [JsonPropertyName("after_json")]
+    public string AfterJson { get; set; } = "{}";
+
+    [JsonPropertyName("trace_id")]
+    public string? TraceId { get; set; }
+
+    [JsonPropertyName("conversation_id")]
+    public string? ConversationId { get; set; }
+
+    [JsonPropertyName("proposal_id")]
+    public Guid? ProposalId { get; set; }
+
+    [JsonPropertyName("undone_by_revision_id")]
+    public Guid? UndoneByRevisionId { get; set; }
+
+    [JsonPropertyName("can_undo")]
+    public bool CanUndo { get; set; }
+
+    [JsonPropertyName("created_at")]
+    public DateTime CreatedAt { get; set; }
+}
+
+public class CarePlanSummaryResponse
+{
+    [JsonPropertyName("id")]
+    public Guid Id { get; set; }
+
+    [JsonPropertyName("title")]
+    public string Title { get; set; } = string.Empty;
+
+    [JsonPropertyName("plant_name")]
+    public string? PlantName { get; set; }
+
+    [JsonPropertyName("disease_code")]
+    public string? DiseaseCode { get; set; }
+
+    [JsonPropertyName("disease_name_vi")]
+    public string? DiseaseNameVi { get; set; }
+
+    [JsonPropertyName("location")]
+    public string? Location { get; set; }
+
+    [JsonPropertyName("harvest_date")]
+    public DateOnly? HarvestDate { get; set; }
+
+    [JsonPropertyName("days_to_harvest")]
+    public int? DaysToHarvest { get; set; }
+
+    [JsonPropertyName("last_safe_spray_date")]
+    public DateOnly? LastSafeSprayDate { get; set; }
+
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = "ACTIVE";
+
+    [JsonPropertyName("missing_fields")]
+    public List<string> MissingFields { get; set; } = new();
+
+    [JsonPropertyName("total_steps")]
+    public int TotalSteps { get; set; }
+
+    [JsonPropertyName("todo_steps")]
+    public int TodoSteps { get; set; }
+
+    [JsonPropertyName("updated_at")]
+    public DateTime UpdatedAt { get; set; }
 }

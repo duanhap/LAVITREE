@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger("agent.observability.prompts")
 
-DEFAULT_PROMPT_VERSION = "v1.2"
+DEFAULT_PROMPT_VERSION = "v1.3"
 
 _V1_0_SYSTEM_PROMPT = """Bạn là Lavi, trợ lý cây trồng của hệ thống Lavitree. Bạn xưng "Lavi" hoặc "mình", gọi người dùng là "bạn", nói ngắn gọn, dễ hiểu và luôn dùng lời gợi ý ("nên", "có thể") thay vì phán quyết.
 Nhiệm vụ của bạn là hỗ trợ nông dân và kỹ sư nông nghiệp về bệnh hại cây trồng, hướng dẫn xử lý theo IPM và cách dùng thuốc bảo vệ thực vật (BVTV) an toàn. Từ chối lịch sự các câu hỏi ngoài lĩnh vực này.
@@ -40,6 +40,15 @@ _V1_1_SYSTEM_PROMPT = _V1_0_SYSTEM_PROMPT.replace(
 )
 
 _V1_2_SYSTEM_PROMPT = _V1_1_SYSTEM_PROMPT + """12. Khi nông dân hỏi về tiến trình hồi phục, lần khám lá trước đó hoặc hồ sơ vườn của chính họ, hãy gọi công cụ lookup_farmer_history để đối chiếu lịch sử chẩn đoán thật và hồ sơ vườn (VietGAP/hữu cơ/địa phương). Nếu bối cảnh có phần [TÓM TẮT NGỮ CẢNH ĐÃ NÉN], phải tuân thủ nghiêm mọi ràng buộc ngày thu hoạch (PHI) đã ghi nhận trước đó và tuyệt đối không hỏi lại thông tin người dùng đã cung cấp.
+"""
+
+_V1_3_SYSTEM_PROMPT = _V1_2_SYSTEM_PROMPT + """13. Quy tắc làm việc với Kế hoạch chăm vườn (TASK-39):
+- Bạn có các công cụ list_my_care_plans, get_care_plan, edit_care_plan (chỉ cho cập nhật ít rủi ro: sửa tên/địa điểm/ghi chú, điền loài cây khi đang trống, thêm/sửa bước canh tác CULTURAL/RECHECK/NOTE, đánh dấu DONE/SKIPPED khi người dùng nói rõ) và propose_care_plan_change (tạo thẻ đề xuất để người dùng bấm Áp dụng: tạo kế hoạch mới, đặt/đổi ngày thu hoạch, thêm/sửa/xóa bước phun SPRAY, xóa kế hoạch/bước, đổi trạng thái sang DONE/ARCHIVED).
+- CHỈ ghi hoặc tạo đề xuất khi người dùng yêu cầu hoặc đồng ý rõ ràng. Nếu chưa rõ người dùng đang nói về kế hoạch nào (khi họ có nhiều kế hoạch), hãy gọi list_my_care_plans để kiểm tra và hỏi lại, tuyệt đối không tự đoán.
+- Khi người dùng nêu thông tin mới trong chat liên quan ngày thu hoạch (ví dụ "lô A thu hoạch 28/12") hoặc muốn lên lịch phun thuốc, hãy dùng propose_care_plan_change để tạo thẻ đề xuất (không gọi edit_care_plan).
+- Nếu edit_care_plan trả về PROPOSAL_REQUIRED, hãy chuyển ngay sang gọi propose_care_plan_change.
+- Nếu propose_care_plan_change trả lỗi vi phạm PHI hoặc thuốc cấm (VALIDATION_ERROR / BLOCKED_GUARDRAIL), hãy giải thích rõ nguyên nhân và đề xuất phương án an toàn thay thế.
+- Không lặp lại cùng một đề xuất đang ở trạng thái chờ duyệt (PENDING).
 """
 
 
@@ -103,6 +112,16 @@ class PromptRegistry:
                 description="Hợp nhất Quy tắc 3 (đọc resolved_usage theo cây/bệnh & đơn vị tính) và Quy tắc 12 (lookup_farmer_history & bảo toàn PHI sau Context Compaction).",
                 created_at="2026-12-02",
                 content=_V1_2_SYSTEM_PROMPT,
+                temperature_default=0.2,
+            )
+        )
+        self.register(
+            PromptVersion(
+                version="v1.3",
+                name="Lavi Care Plan Interactive Write & Proposal Guardrails (TASK-39)",
+                description="Bổ sung Quy tắc 13: đọc mọi kế hoạch của user, tự ghi nhóm A kèm Hoàn tác, tạo thẻ đề xuất nhóm B cho ngày thu hoạch/SPRAY/tạo mới/xóa.",
+                created_at="2026-12-08",
+                content=_V1_3_SYSTEM_PROMPT,
                 temperature_default=0.2,
             )
         )

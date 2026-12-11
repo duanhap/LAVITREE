@@ -37,6 +37,8 @@ public class LavitreeDbContext : DbContext
     public DbSet<ChatPlanApproval> ChatPlanApprovals => Set<ChatPlanApproval>();
     public DbSet<CarePlan> CarePlans => Set<CarePlan>();
     public DbSet<CarePlanStep> CarePlanSteps => Set<CarePlanStep>();
+    public DbSet<CarePlanRevision> CarePlanRevisions => Set<CarePlanRevision>();
+    public DbSet<CarePlanProposal> CarePlanProposals => Set<CarePlanProposal>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -383,6 +385,75 @@ public class LavitreeDbContext : DbContext
             entity.HasOne(e => e.Product)
                 .WithMany()
                 .HasForeignKey(e => e.ProductId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // TASK-39: CarePlanRevisions & CarePlanProposals (Nhật ký sửa đổi, Hoàn tác & Đề xuất Nhóm B)
+        modelBuilder.Entity<CarePlanRevision>(entity =>
+        {
+            entity.ToTable("CarePlanRevisions", t =>
+            {
+                t.HasCheckConstraint("CK_CarePlanRevisions_ActorType", "\"ActorType\" IN ('USER', 'LAVI', 'ENGINEER')");
+                t.HasCheckConstraint("CK_CarePlanRevisions_Action", "\"Action\" IN ('CREATE_PLAN', 'UPDATE_PLAN', 'ADD_STEP', 'UPDATE_STEP', 'DELETE_STEP', 'DELETE_PLAN', 'UNDO')");
+            });
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.ActorType).IsRequired().HasMaxLength(20).HasDefaultValue("USER");
+            entity.Property(e => e.Action).IsRequired().HasMaxLength(30);
+            entity.Property(e => e.BeforeJson).HasColumnType("jsonb");
+            entity.Property(e => e.AfterJson).IsRequired().HasColumnType("jsonb");
+            entity.Property(e => e.Summary).HasMaxLength(500);
+            entity.Property(e => e.TraceId).HasMaxLength(100);
+            entity.Property(e => e.ConversationId).HasMaxLength(100);
+            entity.Property(e => e.IdempotencyKey).HasMaxLength(150);
+
+            entity.HasIndex(e => new { e.CarePlanId, e.CreatedAt })
+                .HasDatabaseName("IX_CarePlanRevisions_Plan_CreatedAt");
+            entity.HasIndex(e => new { e.UserId, e.TraceId })
+                .HasDatabaseName("IX_CarePlanRevisions_User_Trace");
+            entity.HasIndex(e => new { e.UserId, e.IdempotencyKey })
+                .IsUnique()
+                .HasFilter("\"IdempotencyKey\" IS NOT NULL")
+                .HasDatabaseName("UX_CarePlanRevisions_User_Idempotency");
+
+            entity.HasOne(e => e.CarePlan)
+                .WithMany()
+                .HasForeignKey(e => e.CarePlanId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CarePlanProposal>(entity =>
+        {
+            entity.ToTable("CarePlanProposals", t =>
+            {
+                t.HasCheckConstraint("CK_CarePlanProposals_Status", "\"Status\" IN ('PENDING', 'APPLIED', 'DISMISSED', 'EXPIRED', 'FAILED')");
+            });
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.ConversationId).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.TraceId).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.Operations).IsRequired().HasColumnType("jsonb");
+            entity.Property(e => e.Summary).IsRequired().HasMaxLength(500);
+            entity.Property(e => e.Status).IsRequired().HasMaxLength(20).HasDefaultValue("PENDING");
+            entity.Property(e => e.FailureReason).HasMaxLength(500);
+            entity.Property(e => e.IdempotencyKey).HasMaxLength(150);
+            entity.Property(e => e.RowVersion).IsRowVersion();
+
+            entity.HasIndex(e => new { e.UserId, e.Status, e.CreatedAt })
+                .HasDatabaseName("IX_CarePlanProposals_User_Status_CreatedAt");
+            entity.HasIndex(e => new { e.UserId, e.TraceId })
+                .HasDatabaseName("IX_CarePlanProposals_User_Trace");
+            entity.HasIndex(e => new { e.UserId, e.IdempotencyKey })
+                .IsUnique()
+                .HasFilter("\"IdempotencyKey\" IS NOT NULL")
+                .HasDatabaseName("UX_CarePlanProposals_User_Idempotency");
+
+            entity.HasOne(e => e.User)
+                .WithMany()
+                .HasForeignKey(e => e.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(e => e.CarePlan)
+                .WithMany()
+                .HasForeignKey(e => e.CarePlanId)
                 .OnDelete(DeleteBehavior.SetNull);
         });
     }

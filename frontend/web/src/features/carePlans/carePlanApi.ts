@@ -1,10 +1,13 @@
 import apiClient from '@/lib/api-client';
 import type {
+  ApplyCarePlanProposalResponse,
   CarePlan,
   CarePlanApiError,
   CarePlanDiseaseOption,
   CarePlanMedicineOption,
   CarePlanPlantOption,
+  CarePlanProposal,
+  CarePlanRevision,
   CreateCarePlanPayload,
   CreateCarePlanStepPayload,
   UpdateCarePlanPayload,
@@ -29,6 +32,7 @@ export function extractCarePlanError(err: unknown): CarePlanApiError {
   return {
     status,
     detail,
+    error_code: typeof data.error_code === 'string' ? data.error_code : null,
     field: typeof data.field === 'string' ? data.field : null,
     last_safe_spray_date:
       typeof data.last_safe_spray_date === 'string' ? data.last_safe_spray_date : null,
@@ -120,4 +124,53 @@ export async function fetchAllowedMedicines(): Promise<CarePlanMedicineOption[]>
     params: { allowedOnly: true },
   });
   return res.data?.items || [];
+}
+
+// ============================================================================
+// TASK-39: Proposals & Revision History APIs
+// ============================================================================
+
+export async function fetchCarePlanProposals(status: string = 'PENDING'): Promise<CarePlanProposal[]> {
+  const res = await apiClient.get<{ total: number; items: CarePlanProposal[] }>(
+    '/care-plans/proposals',
+    { params: status ? { status } : undefined }
+  );
+  return res.data?.items || [];
+}
+
+export async function applyCarePlanProposal(
+  proposalId: string
+): Promise<ApplyCarePlanProposalResponse> {
+  const res = await apiClient.post<ApplyCarePlanProposalResponse>(
+    `/care-plan-proposals/${encodeURIComponent(proposalId)}/apply`
+  );
+  return res.data;
+}
+
+export async function dismissCarePlanProposal(proposalId: string): Promise<CarePlanProposal> {
+  const res = await apiClient.post<CarePlanProposal>(
+    `/care-plan-proposals/${encodeURIComponent(proposalId)}/dismiss`
+  );
+  return res.data;
+}
+
+export async function fetchCarePlanRevisions(
+  planId: string,
+  limit: number = 30
+): Promise<CarePlanRevision[]> {
+  const res = await apiClient.get<{ total: number; items: CarePlanRevision[] }>(
+    `/care-plans/${encodeURIComponent(planId)}/revisions`,
+    { params: { limit } }
+  );
+  return res.data?.items || [];
+}
+
+export async function undoCarePlanRevision(
+  planId: string,
+  revisionId: string
+): Promise<CarePlan | null> {
+  const res = await apiClient.post<{ undone: boolean; plan?: CarePlan | null }>(
+    `/care-plans/${encodeURIComponent(planId)}/revisions/${encodeURIComponent(revisionId)}/undo`
+  );
+  return res.data?.plan ?? null;
 }

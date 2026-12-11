@@ -60,6 +60,7 @@ public class CarePlansController : ControllerBase
         StatusCode(ex.StatusCode, new
         {
             detail = ex.Message,
+            error_code = ex.ErrorCode,
             field = ex.Field,
             last_safe_spray_date = ex.LastSafeSprayDate,
             conflicting_steps = ex.ConflictingSteps
@@ -255,8 +256,143 @@ public class CarePlansController : ControllerBase
     }
 
     // =========================================================================
-    // INTERNAL ROUTE FOR AGENT SERVICE (X-Internal-Key FAIL-CLOSED, BLOCKED BY NGINX)
+    // TASK-39: PROPOSALS & REVISIONS (USER JWT — STRICT OWNER ISOLATION)
     // =========================================================================
+
+    [HttpGet("api/v1/care-plans/proposals")]
+    [Authorize]
+    public async Task<IActionResult> ListMyProposals(
+        [FromQuery] string? status = "PENDING",
+        CancellationToken ct = default)
+    {
+        var userId = GetAuthenticatedUserId();
+        if (userId == null) return Unauthorized(new { detail = "Không xác định được tài khoản." });
+
+        var items = await _carePlanService.ListProposalsForUserAsync(userId.Value, status, ct);
+        return Ok(new { total = items.Count, items });
+    }
+
+    [HttpPost("api/v1/care-plan-proposals/{id:guid}/apply")]
+    [Authorize]
+    [EnableRateLimiting("care_plan_policy")]
+    public async Task<IActionResult> ApplyProposal(Guid id, CancellationToken ct = default)
+    {
+        var userId = GetAuthenticatedUserId();
+        if (userId == null) return Unauthorized(new { detail = "Không xác định được tài khoản." });
+
+        try
+        {
+            var result = await _carePlanService.ApplyProposalAsync(userId.Value, id, ct);
+            if (result == null)
+                return NotFound(new { detail = "Không tìm thấy đề xuất thay đổi kế hoạch." });
+            return Ok(result);
+        }
+        catch (CarePlanValidationException ex)
+        {
+            return MapValidationError(ex);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict(new
+            {
+                detail = "Kế hoạch hoặc đề xuất vừa thay đổi đồng thời. Vui lòng tải lại trước khi áp dụng.",
+                error_code = "PLAN_CONFLICT"
+            });
+        }
+    }
+
+    [HttpPost("api/v1/care-plan-proposals/{id:guid}/dismiss")]
+    [Authorize]
+    [EnableRateLimiting("care_plan_policy")]
+    public async Task<IActionResult> DismissProposal(Guid id, CancellationToken ct = default)
+    {
+        var userId = GetAuthenticatedUserId();
+        if (userId == null) return Unauthorized(new { detail = "Không xác định được tài khoản." });
+
+        try
+        {
+            var result = await _carePlanService.DismissProposalAsync(userId.Value, id, ct);
+            if (result == null)
+                return NotFound(new { detail = "Không tìm thấy đề xuất thay đổi kế hoạch." });
+            return Ok(result);
+        }
+        catch (CarePlanValidationException ex)
+        {
+            return MapValidationError(ex);
+        }
+    }
+
+    [HttpGet("api/v1/care-plans/{id:guid}/revisions")]
+    [Authorize]
+    public async Task<IActionResult> ListPlanRevisions(Guid id, CancellationToken ct = default)
+    {
+        var userId = GetAuthenticatedUserId();
+        if (userId == null) return Unauthorized(new { detail = "Không xác định được tài khoản." });
+
+        var items = await _carePlanService.ListRevisionsForPlanAsync(userId.Value, id, ct);
+        if (items == null)
+            return NotFound(new { detail = "Không tìm thấy kế hoạch chăm vườn." });
+
+        return Ok(new { total = items.Count, items });
+    }
+
+    [HttpPost("api/v1/care-plans/{id:guid}/revisions/{revisionId:guid}/undo")]
+    [Authorize]
+    [EnableRateLimiting("care_plan_policy")]
+    public async Task<IActionResult> UndoRevision(
+        Guid id,
+        Guid revisionId,
+        CancellationToken ct = default)
+    {
+        var userId = GetAuthenticatedUserId();
+        if (userId == null) return Unauthorized(new { detail = "Không xác định được tài khoản." });
+
+        try
+        {
+            var ownsPlan = await _dbContext.CarePlans
+                .AsNoTracking()
+                .AnyAsync(p => p.Id == id && p.UserId == userId.Value, ct);
+            if (!ownsPlan)
+                return NotFound(new { detail = "Không tìm thấy kế hoạch chăm vườn." });
+
+            var revExists = await _dbContext.CarePlanRevisions
+                .AsNoTracking()
+                .AnyAsync(r => r.Id == revisionId && r.CarePlanId == id && r.UserId == userId.Value && !r.IsDeleted, ct);
+            if (!revExists)
+                return NotFound(new { detail = "Không tìm thấy lịch sử sửa đổi cần hoàn tác." });
+
+            var updated = await _carePlanService.UndoRevisionAsync(userId.Value, id, revisionId, ct);
+            return Ok(new { undone = true, plan = updated });
+        }
+        catch (CarePlanValidationException ex)
+        {
+            return MapValidationError(ex);
+        }
+    }
+
+    // =========================================================================
+    // INTERNAL ROUTES FOR AGENT SERVICE (X-Internal-Key FAIL-CLOSED, BLOCKED BY NGINX)
+    // =========================================================================
+
+    [HttpGet("api/v1/internal/farmers/{userId:guid}/care-plans")]
+    public async Task<IActionResult> InternalListFarmerCarePlans(
+        Guid userId,
+        [FromQuery] string? status = "ACTIVE",
+        CancellationToken ct = default)
+    {
+        var authErr = ValidateInternalKey();
+        if (authErr != null) return authErr;
+
+        try
+        {
+            var items = await _carePlanService.ListSummariesForUserAsync(userId, status, ct);
+            return Ok(new { total = items.Count, items });
+        }
+        catch (CarePlanValidationException ex)
+        {
+            return MapValidationError(ex);
+        }
+    }
 
     [HttpGet("api/v1/internal/farmers/{userId:guid}/care-plans/{planId:guid}")]
     public async Task<IActionResult> InternalGetFarmerCarePlan(
@@ -274,5 +410,50 @@ public class CarePlansController : ControllerBase
         }
 
         return Ok(plan);
+    }
+
+    [HttpPost("api/v1/internal/farmers/{userId:guid}/care-plans/{planId:guid}/agent-edits")]
+    public async Task<IActionResult> InternalAgentEditCarePlan(
+        Guid userId,
+        Guid planId,
+        [FromBody] AgentCarePlanEditRequest payload,
+        CancellationToken ct = default)
+    {
+        var authErr = ValidateInternalKey();
+        if (authErr != null) return authErr;
+
+        try
+        {
+            var result = await _carePlanService.ApplyAgentDirectEditsAsync(userId, planId, payload, ct);
+            if (result == null)
+                return NotFound(new { detail = "Care plan not found for this user." });
+            return Ok(result);
+        }
+        catch (CarePlanValidationException ex)
+        {
+            return MapValidationError(ex);
+        }
+    }
+
+    [HttpPost("api/v1/internal/farmers/{userId:guid}/care-plan-proposals")]
+    public async Task<IActionResult> InternalCreateCarePlanProposal(
+        Guid userId,
+        [FromBody] CreateCarePlanProposalRequest payload,
+        CancellationToken ct = default)
+    {
+        var authErr = ValidateInternalKey();
+        if (authErr != null) return authErr;
+
+        try
+        {
+            var result = await _carePlanService.CreateProposalAsync(userId, payload, ct);
+            if (result == null)
+                return NotFound(new { detail = "Care plan not found for this user." });
+            return Created($"/api/v1/care-plan-proposals/{result.Id}", result);
+        }
+        catch (CarePlanValidationException ex)
+        {
+            return MapValidationError(ex);
+        }
     }
 }

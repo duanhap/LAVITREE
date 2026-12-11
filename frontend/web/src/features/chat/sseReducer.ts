@@ -5,6 +5,7 @@ import type {
   SuggestedProduct,
   TraceStep,
 } from './types';
+import type { PlanProposalEvent, PlanUpdateEvent } from '../carePlans/types';
 
 export interface SseStreamState {
   conversationId: string | null;
@@ -14,6 +15,8 @@ export interface SseStreamState {
   citations?: Citation[];
   referenceImages: ReferenceImage[];
   suggestedProducts: SuggestedProduct[];
+  planUpdates: PlanUpdateEvent[];
+  planProposals: PlanProposalEvent[];
   guardrailTriggered: string | null;
   isOfflineFallback: boolean;
   draftOrder: DraftOrder | null;
@@ -30,6 +33,8 @@ export function createInitialSseStreamState(): SseStreamState {
     citations: undefined,
     referenceImages: [],
     suggestedProducts: [],
+    planUpdates: [],
+    planProposals: [],
     guardrailTriggered: null,
     isOfflineFallback: false,
     draftOrder: null,
@@ -114,6 +119,47 @@ export function applySseEvent(
         accumulatedContent: '',
       };
 
+    case 'plan_update': {
+      const planId = typeof data.plan_id === 'string' ? data.plan_id : '';
+      if (!planId) return state;
+      const item: PlanUpdateEvent = {
+        plan_id: planId,
+        plan_title: typeof data.plan_title === 'string' ? data.plan_title : '',
+        revision_ids: Array.isArray(data.revision_ids)
+          ? data.revision_ids.map((v) => String(v))
+          : [],
+        summary: typeof data.summary === 'string' ? data.summary : '',
+        idempotent_replay: Boolean(data.idempotent_replay),
+      };
+      const key = `${item.plan_id}:${item.revision_ids.join(',')}`;
+      const exists = state.planUpdates.some(
+        (u) => `${u.plan_id}:${u.revision_ids.join(',')}` === key
+      );
+      return exists ? state : { ...state, planUpdates: [...state.planUpdates, item] };
+    }
+
+    case 'plan_proposal': {
+      const proposalId = typeof data.proposal_id === 'string' ? data.proposal_id : '';
+      if (!proposalId) return state;
+      const item: PlanProposalEvent = {
+        proposal_id: proposalId,
+        care_plan_id: typeof data.care_plan_id === 'string' ? data.care_plan_id : null,
+        care_plan_title: typeof data.care_plan_title === 'string' ? data.care_plan_title : null,
+        summary: typeof data.summary === 'string' ? data.summary : '',
+        operations: Array.isArray(data.operations)
+          ? (data.operations as PlanProposalEvent['operations'])
+          : [],
+        expires_at: typeof data.expires_at === 'string' ? data.expires_at : null,
+        preview_last_safe_spray_date:
+          typeof data.preview_last_safe_spray_date === 'string'
+            ? data.preview_last_safe_spray_date
+            : null,
+        idempotent_replay: Boolean(data.idempotent_replay),
+      };
+      const exists = state.planProposals.some((p) => p.proposal_id === item.proposal_id);
+      return exists ? state : { ...state, planProposals: [...state.planProposals, item] };
+    }
+
     case 'final_answer':
       return {
         ...state,
@@ -125,6 +171,14 @@ export function applySseEvent(
         citations: data.citations as Citation[] | undefined,
         referenceImages: (data.reference_images as ReferenceImage[] | undefined) || [],
         suggestedProducts: (data.suggested_products as SuggestedProduct[] | undefined) || [],
+        planUpdates:
+          Array.isArray(data.plan_updates) && data.plan_updates.length > 0
+            ? (data.plan_updates as PlanUpdateEvent[])
+            : state.planUpdates,
+        planProposals:
+          Array.isArray(data.plan_proposals) && data.plan_proposals.length > 0
+            ? (data.plan_proposals as PlanProposalEvent[])
+            : state.planProposals,
         guardrailTriggered: data.guardrail_triggered ? String(data.guardrail_triggered) : null,
         isOfflineFallback: Boolean(data.is_offline_fallback),
         draftOrder: (data.draft_order as DraftOrder | null | undefined) || null,

@@ -1,12 +1,15 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   AlertTriangle,
   Calendar,
   CheckCircle2,
   Circle,
+  GripVertical,
+  History,
   MapPin,
   MessageSquarePlus,
   Pencil,
+  Plus,
   ShieldAlert,
   Sprout,
   Trash2,
@@ -14,24 +17,52 @@ import {
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
-import type { CarePlan, CarePlanStep, CarePlanStepType } from './types';
+import {
+  CARE_PLAN_DRAG_MIME,
+  type CarePlan,
+  type CarePlanDragPayload,
+  type CarePlanStep,
+  type CarePlanStepType,
+} from './types';
 
 interface CarePlanCardProps {
   plan: CarePlan;
   isActive: boolean;
+  activeStepId?: string | null;
   onAskLavi: (plan: CarePlan) => void;
+  onAskStep: (plan: CarePlan, step: CarePlanStep) => void;
   onEdit: (plan: CarePlan) => void;
+  onViewHistory: (plan: CarePlan) => void;
   onDelete: (plan: CarePlan) => void;
   onToggleStep: (planId: string, step: CarePlanStep) => void;
   onClickMissingField: (plan: CarePlan, field: string) => void;
 }
 
-const STEP_TYPE_LABEL: Record<CarePlanStepType, string> = {
-  SPRAY: 'Phun thuốc',
-  CULTURAL: 'Canh tác',
-  RECHECK: 'Kiểm tra lại',
-  HARVEST: 'Thu hoạch',
-  NOTE: 'Ghi chú',
+const STEP_TYPE_META: Record<CarePlanStepType, { label: string; className: string }> = {
+  SPRAY: {
+    label: 'Phun thuốc',
+    className:
+      'border-amber-300/80 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200',
+  },
+  CULTURAL: {
+    label: 'Canh tác',
+    className:
+      'border-emerald-300/80 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200',
+  },
+  RECHECK: {
+    label: 'Kiểm tra',
+    className:
+      'border-sky-300/80 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-sky-200',
+  },
+  HARVEST: {
+    label: 'Thu hoạch',
+    className:
+      'border-orange-300/80 dark:border-orange-800 bg-orange-50 dark:bg-orange-950/40 text-orange-800 dark:text-orange-200',
+  },
+  NOTE: {
+    label: 'Ghi chú',
+    className: 'border-border bg-muted text-muted-foreground',
+  },
 };
 
 const MISSING_FIELD_LABEL: Record<string, string> = {
@@ -47,215 +78,397 @@ function formatDateDdMm(isoDate: string | null | undefined): string {
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
 }
 
+function writeDragPayload(e: React.DragEvent, payload: CarePlanDragPayload) {
+  e.dataTransfer.effectAllowed = 'copy';
+  e.dataTransfer.setData(CARE_PLAN_DRAG_MIME, JSON.stringify(payload));
+  const fallbackText =
+    payload.kind === 'step' && payload.stepTitle
+      ? `${payload.planTitle} › ${payload.stepTitle}`
+      : payload.planTitle;
+  e.dataTransfer.setData('text/plain', fallbackText);
+}
+
 export const CarePlanCard: React.FC<CarePlanCardProps> = ({
   plan,
   isActive,
+  activeStepId,
   onAskLavi,
+  onAskStep,
   onEdit,
+  onViewHistory,
   onDelete,
   onToggleStep,
   onClickMissingField,
 }) => {
+  const [isDraggingPlan, setIsDraggingPlan] = useState(false);
+  const [draggingStepId, setDraggingStepId] = useState<string | null>(null);
+
+  const totalSteps = plan.steps?.length || 0;
+  const doneSteps = plan.steps?.filter((s) => s.status === 'DONE').length || 0;
+  const progressPct = totalSteps > 0 ? Math.round((doneSteps / totalSteps) * 100) : 0;
+
   const daysText =
     plan.days_to_harvest === null || plan.days_to_harvest === undefined
       ? null
       : plan.days_to_harvest > 0
         ? `còn ${plan.days_to_harvest} ngày`
         : plan.days_to_harvest === 0
-          ? 'hôm nay thu hoạch'
+          ? 'thu hoạch hôm nay'
           : `quá hạn ${Math.abs(plan.days_to_harvest)} ngày`;
+
+  const daysBadgeClass =
+    plan.days_to_harvest === null || plan.days_to_harvest === undefined
+      ? ''
+      : plan.days_to_harvest <= 3
+        ? 'border-destructive/40 bg-destructive/10 text-destructive'
+        : plan.days_to_harvest <= 7
+          ? 'border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200'
+          : 'border-emerald-300/80 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200';
+
+  const handlePlanDragStart = (e: React.DragEvent<HTMLElement>) => {
+    setIsDraggingPlan(true);
+    writeDragPayload(e, {
+      kind: 'plan',
+      planId: plan.id,
+      planTitle: plan.title,
+    });
+  };
 
   return (
     <article
+      draggable
+      onDragStart={handlePlanDragStart}
+      onDragEnd={() => setIsDraggingPlan(false)}
       className={cn(
-        'rounded-xl border bg-card p-3 space-y-2.5 text-xs transition-all',
+        'group rounded-2xl border bg-card transition-all overflow-hidden text-xs',
         isActive
-          ? 'border-primary ring-1 ring-primary/30 shadow-xs'
-          : 'border-border hover:border-border/80'
+          ? 'border-primary ring-2 ring-primary/20 shadow-sm'
+          : 'border-border/90 hover:border-primary/40 shadow-2xs hover:shadow-xs',
+        isDraggingPlan && 'opacity-55 scale-[0.99]'
       )}
     >
-      {/* Tiêu đề & nhãn đang hỏi */}
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h3 className="font-semibold text-sm text-foreground leading-snug truncate">
-            {plan.title}
-          </h3>
-          {(plan.plant_name || plan.disease_name_vi) && (
-            <div className="flex items-center gap-1 text-[11px] text-muted-foreground mt-0.5 flex-wrap">
-              <Sprout className="w-3 h-3 text-primary shrink-0" />
-              {plan.plant_name && <span>{plan.plant_name}</span>}
-              {plan.plant_name && plan.disease_name_vi && <span>·</span>}
-              {plan.disease_name_vi && <span className="truncate">{plan.disease_name_vi}</span>}
-            </div>
-          )}
-        </div>
-        {isActive && (
-          <Badge variant="secondary" className="text-[10px] shrink-0 bg-primary/10 text-primary border-primary/20">
-            Đang hỏi
-          </Badge>
-        )}
-      </div>
+      {/* Thanh nhấn đầu thẻ khi đang được gắn hỏi Lavi */}
+      {isActive && <div className="h-1 w-full bg-primary" />}
 
-      {/* Địa điểm & Ngày thu hoạch */}
-      <div className="space-y-1 text-[11px] text-muted-foreground">
-        {plan.location && (
-          <div className="flex items-center gap-1.5">
-            <MapPin className="w-3 h-3 shrink-0 text-primary" />
-            <span className="truncate">{plan.location}</span>
+      <div className="p-3.5 space-y-3">
+        {/* Header: Tay nắm kéo thả + Tiêu đề + Trạng thái đang hỏi */}
+        <div className="flex items-start gap-2">
+          <div
+            className="mt-0.5 text-muted-foreground/60 group-hover:text-muted-foreground cursor-grab active:cursor-grabbing shrink-0"
+            title="Kéo thẻ kế hoạch vào khung chat để hỏi Lavi"
+            aria-hidden="true"
+          >
+            <GripVertical className="w-4 h-4" />
           </div>
-        )}
-        {plan.harvest_date && (
-          <div className="flex items-center gap-1.5">
-            <Calendar className="w-3 h-3 shrink-0 text-primary" />
-            <span>
-              Thu hoạch: <strong className="text-foreground">{formatDateDdMm(plan.harvest_date)}</strong>
-              {daysText ? ` (${daysText})` : ''}
-            </span>
-          </div>
-        )}
-      </div>
 
-      {/* Ngày cuối được phun thuốc (màu cảnh báo từ theme token, không hardcode hex) */}
-      {plan.last_safe_spray_date && (
-        <div className="rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 px-2.5 py-1.5 text-[11px] text-amber-900 dark:text-amber-200 flex items-center gap-1.5 font-medium">
-          <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-          <span>
-            Ngày cuối được phun thuốc:{' '}
-            <strong>{formatDateDdMm(plan.last_safe_spray_date)}</strong>
-            {plan.max_phi_days !== null && ` (PHI ${plan.max_phi_days} ngày)`}
-          </span>
-        </div>
-      )}
-
-      {/* Cảnh báo PHI / thuốc không còn được phép */}
-      {plan.phi_warnings && plan.phi_warnings.length > 0 && (
-        <div className="space-y-1">
-          {plan.phi_warnings.map((w, idx) => (
-            <div
-              key={`${w.code}-${w.step_id || idx}`}
-              className={cn(
-                'rounded-lg border px-2.5 py-1.5 text-[11px] flex items-start gap-1.5 leading-snug',
-                w.code === 'MISSING_HARVEST_DATE'
-                  ? 'border-amber-200 dark:border-amber-900 bg-amber-50/70 dark:bg-amber-950/20 text-amber-900 dark:text-amber-200'
-                  : 'border-destructive/40 bg-destructive/10 text-destructive'
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start justify-between gap-2">
+              <h3 className="font-bold text-[13px] text-foreground leading-snug break-words">
+                {plan.title}
+              </h3>
+              {isActive && (
+                <Badge
+                  variant="secondary"
+                  className="text-[10px] px-2 py-0.5 shrink-0 bg-primary/15 text-primary border border-primary/25 font-semibold"
+                >
+                  Đang hỏi
+                </Badge>
               )}
-            >
-              <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-              <span>{w.message}</span>
             </div>
-          ))}
-        </div>
-      )}
 
-      {/* Chip thông tin còn thiếu */}
-      {plan.missing_fields && plan.missing_fields.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {plan.missing_fields.map((field) => {
-            const label = MISSING_FIELD_LABEL[field] || field;
-            return (
-              <button
-                key={field}
-                type="button"
-                onClick={() => onClickMissingField(plan, field)}
-                aria-label={`Hỏi Lavi bổ sung ${label} cho ${plan.title}`}
-                className="inline-flex items-center gap-1 rounded-full border border-amber-300 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/30 px-2 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/40 focus:outline-hidden focus:ring-2 focus:ring-ring transition-colors"
-              >
-                <span>Thiếu: {label}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Danh sách các bước */}
-      {plan.steps && plan.steps.length > 0 && (
-        <div className="border-t border-border/70 pt-2 space-y-1.5">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Các bước ({plan.steps.filter((s) => s.status === 'DONE').length}/{plan.steps.length})
+            {(plan.plant_name || plan.disease_name_vi) && (
+              <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground mt-1 flex-wrap">
+                <span className="inline-flex items-center gap-1 font-medium text-foreground/85">
+                  <Sprout className="w-3 h-3 text-primary shrink-0" />
+                  {plan.plant_name || 'Chưa rõ cây'}
+                </span>
+                {plan.disease_name_vi && (
+                  <>
+                    <span className="text-border">•</span>
+                    <span className="truncate">{plan.disease_name_vi}</span>
+                  </>
+                )}
+              </div>
+            )}
           </div>
-          <ul className="space-y-1">
-            {plan.steps.map((step) => {
-              const isDone = step.status === 'DONE';
-              const isSkipped = step.status === 'SKIPPED';
-              return (
-                <li key={step.id} className="flex items-start gap-2 text-[11px]">
-                  <button
-                    type="button"
-                    onClick={() => onToggleStep(plan.id, step)}
-                    aria-label={`${isDone ? 'Bỏ đánh dấu xong' : 'Đánh dấu đã xong'} bước ${step.title}`}
-                    className="mt-0.5 shrink-0 text-muted-foreground hover:text-primary focus:outline-hidden focus:ring-2 focus:ring-ring rounded"
-                  >
-                    {isDone ? (
-                      <CheckCircle2 className="w-3.5 h-3.5 text-primary" />
-                    ) : (
-                      <Circle className="w-3.5 h-3.5" />
+        </div>
+
+        {/* Metadata pills: Địa điểm & Ngày thu hoạch */}
+        {(plan.location || plan.harvest_date) && (
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            {plan.location && (
+              <div className="inline-flex items-center gap-1 rounded-lg bg-muted/60 border border-border/60 px-2 py-1 text-muted-foreground max-w-full">
+                <MapPin className="w-3 h-3 shrink-0 text-primary" />
+                <span className="truncate">{plan.location}</span>
+              </div>
+            )}
+            {plan.harvest_date && (
+              <div className="inline-flex items-center gap-1.5 rounded-lg bg-muted/60 border border-border/60 px-2 py-1 text-muted-foreground">
+                <Calendar className="w-3 h-3 shrink-0 text-primary" />
+                <span>
+                  Thu hoạch: <strong className="text-foreground">{formatDateDdMm(plan.harvest_date)}</strong>
+                </span>
+                {daysText && (
+                  <span
+                    className={cn(
+                      'rounded-full border px-1.5 py-0 text-[10px] font-medium',
+                      daysBadgeClass
                     )}
-                  </button>
-                  <div className="min-w-0 flex-1 leading-snug">
-                    <span
-                      className={cn(
-                        'text-foreground',
-                        (isDone || isSkipped) && 'line-through text-muted-foreground'
-                      )}
-                    >
-                      {step.title}
-                    </span>
-                    <div className="text-[10px] text-muted-foreground flex items-center gap-1.5 flex-wrap mt-0.5">
-                      <span>{STEP_TYPE_LABEL[step.step_type] || step.step_type}</span>
-                      {step.scheduled_date && <span>· {formatDateDdMm(step.scheduled_date)}</span>}
-                      {step.product_name && (
-                        <span className={cn(step.product_is_allowed === false && 'text-destructive font-medium')}>
-                          · {step.product_name}
-                          {step.product_phi_days !== null ? ` (PHI ${step.product_phi_days}n)` : ''}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </li>
+                  >
+                    {daysText}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Ghi chú ngắn của kế hoạch nếu có */}
+        {plan.notes && (
+          <p className="text-[11px] text-muted-foreground bg-muted/40 rounded-lg px-2.5 py-1.5 border border-border/50 leading-relaxed">
+            {plan.notes}
+          </p>
+        )}
+
+        {/* Ngày cuối được phun thuốc (PHI Safety Callout) */}
+        {plan.last_safe_spray_date && (
+          <div className="rounded-xl border border-amber-300/90 dark:border-amber-800 bg-amber-50/90 dark:bg-amber-950/35 px-3 py-2 text-[11px] text-amber-950 dark:text-amber-100 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+            <div className="leading-snug">
+              <span className="text-amber-800 dark:text-amber-300">Hạn cuối phun thuốc: </span>
+              <strong className="font-bold">{formatDateDdMm(plan.last_safe_spray_date)}</strong>
+              {plan.max_phi_days !== null && (
+                <span className="text-amber-800/90 dark:text-amber-300/90">
+                  {' '}
+                  (PHI {plan.max_phi_days} ngày)
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Cảnh báo PHI / thuốc không còn được phép */}
+        {plan.phi_warnings && plan.phi_warnings.length > 0 && (
+          <div className="space-y-1.5">
+            {plan.phi_warnings.map((w, idx) => (
+              <div
+                key={`${w.code}-${w.step_id || idx}`}
+                className={cn(
+                  'rounded-xl border px-2.5 py-1.5 text-[11px] flex items-start gap-1.5 leading-snug',
+                  w.code === 'MISSING_HARVEST_DATE'
+                    ? 'border-amber-200 dark:border-amber-900 bg-amber-50/70 dark:bg-amber-950/20 text-amber-900 dark:text-amber-200'
+                    : 'border-destructive/40 bg-destructive/10 text-destructive'
+                )}
+              >
+                <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                <span>{w.message}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Chip thông tin còn thiếu (bấm để hỏi Lavi điền hộ) */}
+        {plan.missing_fields && plan.missing_fields.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {plan.missing_fields.map((field) => {
+              const label = MISSING_FIELD_LABEL[field] || field;
+              return (
+                <button
+                  key={field}
+                  type="button"
+                  onClick={() => onClickMissingField(plan, field)}
+                  aria-label={`Hỏi Lavi bổ sung ${label} cho ${plan.title}`}
+                  className="inline-flex items-center gap-1 rounded-full border border-dashed border-amber-400 dark:border-amber-700 bg-amber-50/70 dark:bg-amber-950/25 px-2.5 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/40 hover:border-solid focus:outline-hidden focus:ring-2 focus:ring-ring transition-all"
+                >
+                  <Plus className="w-2.5 h-2.5" />
+                  <span>Thiếu: {label}</span>
+                </button>
               );
             })}
-          </ul>
-        </div>
-      )}
+          </div>
+        )}
 
-      {/* Thanh hành động */}
-      <div className="flex items-center gap-1.5 pt-1 border-t border-border/60">
-        <Button
-          type="button"
-          size="sm"
-          variant={isActive ? 'default' : 'outline'}
-          onClick={() => onAskLavi(plan)}
-          aria-label={`Hỏi Lavi về kế hoạch ${plan.title}`}
-          className="h-7 flex-1 text-[11px] gap-1"
-        >
-          <MessageSquarePlus className="w-3 h-3" />
-          <span>{isActive ? 'Đang hỏi Lavi' : 'Hỏi Lavi'}</span>
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => onEdit(plan)}
-          aria-label={`Sửa kế hoạch ${plan.title}`}
-          className="h-7 px-2 text-[11px] gap-1"
-        >
-          <Pencil className="w-3 h-3" />
-          <span>Sửa</span>
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          onClick={() => {
-            if (window.confirm(`Xóa kế hoạch "${plan.title}"?`)) {
-              onDelete(plan);
-            }
-          }}
-          aria-label={`Xóa kế hoạch ${plan.title}`}
-          className="h-7 px-2 text-[11px] text-muted-foreground hover:text-destructive"
-        >
-          <Trash2 className="w-3 h-3" />
-        </Button>
+        {/* Tiến độ & Danh sách từng bước (mỗi bước kéo thả được + nút "Hỏi về bước này") */}
+        {totalSteps > 0 && (
+          <div className="border-t border-border/70 pt-2.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Lịch trình ({doneSteps}/{totalSteps} bước)
+              </span>
+              <div className="w-20 h-1.5 rounded-full bg-muted overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-primary transition-all duration-300"
+                  style={{ width: `${progressPct}%` }}
+                />
+              </div>
+            </div>
+
+            <ul className="space-y-1.5">
+              {plan.steps.map((step) => {
+                const isDone = step.status === 'DONE';
+                const isSkipped = step.status === 'SKIPPED';
+                const isStepFocused = isActive && activeStepId === step.id;
+                const typeMeta = STEP_TYPE_META[step.step_type] || STEP_TYPE_META.NOTE;
+
+                return (
+                  <li
+                    key={step.id}
+                    draggable
+                    onDragStart={(e) => {
+                      e.stopPropagation();
+                      setDraggingStepId(step.id);
+                      writeDragPayload(e, {
+                        kind: 'step',
+                        planId: plan.id,
+                        planTitle: plan.title,
+                        stepId: step.id,
+                        stepTitle: step.title,
+                      });
+                    }}
+                    onDragEnd={(e) => {
+                      e.stopPropagation();
+                      setDraggingStepId(null);
+                    }}
+                    className={cn(
+                      'group/step flex items-start gap-1.5 rounded-xl border px-2 py-1.5 text-[11px] transition-all',
+                      isStepFocused
+                        ? 'border-primary/70 bg-primary/8 ring-1 ring-primary/20'
+                        : 'border-border/60 bg-muted/25 hover:bg-muted/55 hover:border-border',
+                      draggingStepId === step.id && 'opacity-50'
+                    )}
+                  >
+                    <span
+                      className="mt-1 text-muted-foreground/45 group-hover/step:text-muted-foreground cursor-grab active:cursor-grabbing shrink-0"
+                      title="Kéo bước này vào khung chat để hỏi Lavi"
+                      aria-hidden="true"
+                    >
+                      <GripVertical className="w-3 h-3" />
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() => onToggleStep(plan.id, step)}
+                      aria-label={`${isDone ? 'Bỏ đánh dấu xong' : 'Đánh dấu đã xong'} bước ${step.title}`}
+                      className="mt-0.5 shrink-0 text-muted-foreground hover:text-primary focus:outline-hidden focus:ring-2 focus:ring-ring rounded"
+                    >
+                      {isDone ? (
+                        <CheckCircle2 className="w-3.5 h-3.5 text-primary" />
+                      ) : (
+                        <Circle className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+
+                    <div className="min-w-0 flex-1 leading-snug">
+                      <div
+                        className={cn(
+                          'font-medium text-foreground break-words',
+                          (isDone || isSkipped) && 'line-through text-muted-foreground font-normal'
+                        )}
+                      >
+                        {step.title}
+                      </div>
+                      <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                        <span
+                          className={cn(
+                            'inline-flex items-center rounded-md border px-1.5 py-0 text-[9.5px] font-medium',
+                            typeMeta.className
+                          )}
+                        >
+                          {typeMeta.label}
+                        </span>
+                        {step.scheduled_date && (
+                          <span className="text-[10px] text-muted-foreground">
+                            {formatDateDdMm(step.scheduled_date)}
+                          </span>
+                        )}
+                      </div>
+                      {step.product_name && (
+                        <div
+                          className={cn(
+                            'text-[10px] text-muted-foreground mt-0.5 truncate',
+                            step.product_is_allowed === false && 'text-destructive font-semibold'
+                          )}
+                        >
+                          Thuốc: {step.product_name}
+                          {step.product_phi_days !== null ? ` (PHI ${step.product_phi_days}n)` : ''}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Nút "Hỏi về bước này" cho bàn phím / cảm ứng (bắt buộc theo TASK-39) */}
+                    <button
+                      type="button"
+                      onClick={() => onAskStep(plan, step)}
+                      aria-label={`Hỏi về bước này: ${step.title}`}
+                      title="Hỏi Lavi về bước này"
+                      className={cn(
+                        'shrink-0 mt-0.5 p-1 rounded-lg transition-colors focus:outline-hidden focus:ring-2 focus:ring-ring',
+                        isStepFocused
+                          ? 'bg-primary text-primary-foreground'
+                          : 'text-muted-foreground hover:text-primary hover:bg-primary/10'
+                      )}
+                    >
+                      <MessageSquarePlus className="w-3.5 h-3.5" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+
+        {/* Thanh hành động chân thẻ */}
+        <div className="flex items-center gap-1.5 pt-2 border-t border-border/60">
+          <Button
+            type="button"
+            size="sm"
+            variant={isActive ? 'default' : 'outline'}
+            onClick={() => onAskLavi(plan)}
+            aria-label={`Hỏi Lavi về kế hoạch ${plan.title}`}
+            className="h-7.5 flex-1 text-[11px] gap-1.5 rounded-xl font-medium"
+          >
+            <MessageSquarePlus className="w-3.5 h-3.5" />
+            <span>{isActive ? 'Đang hỏi Lavi' : 'Hỏi Lavi'}</span>
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => onViewHistory(plan)}
+            aria-label={`Xem lịch sử thay đổi kế hoạch ${plan.title}`}
+            title="Lịch sử thay đổi & Hoàn tác"
+            className="h-7.5 px-2 text-[11px] gap-1 rounded-xl"
+          >
+            <History className="w-3.5 h-3.5" />
+            <span className="hidden xl:inline">Lịch sử</span>
+          </Button>
+          <Button
+            type="button"
+            size="icon"
+            variant="outline"
+            onClick={() => onEdit(plan)}
+            aria-label={`Sửa kế hoạch ${plan.title}`}
+            title="Sửa kế hoạch"
+            className="h-7.5 w-7.5 rounded-xl shrink-0"
+          >
+            <Pencil className="w-3.5 h-3.5" />
+          </Button>
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            onClick={() => {
+              if (window.confirm(`Xóa kế hoạch "${plan.title}"?`)) {
+                onDelete(plan);
+              }
+            }}
+            aria-label={`Xóa kế hoạch ${plan.title}`}
+            title="Xóa kế hoạch"
+            className="h-7.5 w-7.5 rounded-xl shrink-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </Button>
+        </div>
       </div>
     </article>
   );

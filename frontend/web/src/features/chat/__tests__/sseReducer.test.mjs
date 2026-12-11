@@ -65,3 +65,41 @@ test('lỗi giữa chừng sau delta -> answer_reset -> final_answer offline: kh
   assert.equal(state.isOfflineFallback, true);
   assert.equal(state.accumulatedContent, '[DRAFT_RECOMMENDATION] Phác đồ IPM cục bộ.');
 });
+
+test('plan_update và plan_proposal (TASK-39): thu thập sự kiện và chống trùng lặp', () => {
+  let state = createInitialSseStreamState();
+  state = applySseEvent(state, 'plan_update', {
+    plan_id: 'plan-1',
+    plan_title: 'Cà chua lô A',
+    revision_ids: ['rev-1'],
+    summary: 'Cập nhật ghi chú: gần giếng nước',
+  });
+  // Gửi lặp lại cùng revision -> không trùng
+  state = applySseEvent(state, 'plan_update', {
+    plan_id: 'plan-1',
+    plan_title: 'Cà chua lô A',
+    revision_ids: ['rev-1'],
+    summary: 'Cập nhật ghi chú: gần giếng nước',
+  });
+  assert.equal(state.planUpdates.length, 1);
+  assert.equal(state.planUpdates[0].plan_title, 'Cà chua lô A');
+
+  state = applySseEvent(state, 'plan_proposal', {
+    proposal_id: 'prop-1',
+    care_plan_id: 'plan-1',
+    care_plan_title: 'Cà chua lô A',
+    summary: 'Đổi ngày thu hoạch sang 2026-12-25',
+    operations: [{ op: 'update_plan', harvest_date: '2026-12-25' }],
+    preview_last_safe_spray_date: '2026-12-18',
+  });
+  assert.equal(state.planProposals.length, 1);
+  assert.equal(state.planProposals[0].preview_last_safe_spray_date, '2026-12-18');
+
+  state = applySseEvent(state, 'final_answer', {
+    trace_id: 'tr-39',
+    answer: 'Mình đã cập nhật ghi chú và tạo thẻ đề xuất đổi ngày thu hoạch.',
+  });
+  assert.equal(state.receivedFinal, true);
+  assert.equal(state.planUpdates.length, 1);
+  assert.equal(state.planProposals.length, 1);
+});

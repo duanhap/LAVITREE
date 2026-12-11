@@ -40,7 +40,12 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { CarePlanPanel } from '@/features/carePlans/CarePlanPanel';
 import { useCarePlans } from '@/features/carePlans/useCarePlans';
-import type { CarePlan } from '@/features/carePlans/types';
+import {
+  CARE_PLAN_DRAG_MIME,
+  type CarePlan,
+  type CarePlanDragPayload,
+  type CarePlanStep,
+} from '@/features/carePlans/types';
 import LeafCropper from '@/features/diagnose/components/LeafCropper';
 import { prepareImageForUpload } from '@/features/diagnose/prepare-image';
 import { getResultStatus } from '@/features/diagnose/status';
@@ -127,9 +132,16 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
   const [isCarePlanPanelOpen, setIsCarePlanPanelOpen] = useState<boolean>(() => readSavedCarePlanPanelOpen());
   const [isMobilePlanSheetOpen, setIsMobilePlanSheetOpen] = useState(false);
   const [activePlanId, setActivePlanId] = useState<string | null>(null);
+  const [activeStepId, setActiveStepId] = useState<string | null>(null);
+  const [isDragOverChat, setIsDragOverChat] = useState(false);
+  const dragDepthRef = useRef(0);
 
   const carePlans = useCarePlans(isAuthenticated);
   const activePlan = carePlans.plans.find(p => p.id === activePlanId) || null;
+  const activeStep =
+    activePlan && activeStepId
+      ? activePlan.steps.find(s => s.id === activeStepId) || null
+      : null;
 
   useEffect(() => {
     try {
@@ -143,8 +155,15 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
   useEffect(() => {
     if (activePlanId && !carePlans.loading && !carePlans.plans.some(p => p.id === activePlanId)) {
       setActivePlanId(null);
+      setActiveStepId(null);
     }
   }, [activePlanId, carePlans.loading, carePlans.plans]);
+
+  useEffect(() => {
+    if (activeStepId && activePlan && !activePlan.steps.some(s => s.id === activeStepId)) {
+      setActiveStepId(null);
+    }
+  }, [activePlan, activeStepId]);
 
   // Quản lý danh sách các phiên trò chuyện (Chat Sessions History)
   const [sessions, setSessions] = useState<ChatSession[]>(() => readStoredSessions(userId));
@@ -166,6 +185,12 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
   } = useAgentChat({
     initialDiseaseCode: classCodeParam,
     initialLocation: readSavedLocation(),
+    onPlanUpdate: () => {
+      carePlans.refresh();
+    },
+    onPlanProposal: evt => {
+      carePlans.upsertProposalFromSse(evt);
+    },
   });
 
   const [inputMessage, setInputMessage] = useState('');
@@ -324,6 +349,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     clearMessages();
     setActiveSessionId(null);
     setActivePlanId(null);
+    setActiveStepId(null);
     setInputMessage('');
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
@@ -387,6 +413,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
       if (session.id === activeSessionId) return;
       setActiveSessionId(session.id);
       setActivePlanId(session.activePlanId ?? null);
+      setActiveStepId(null);
 
       if (isAuthenticated && session.fromServer && session.messages.length === 0) {
         try {
@@ -404,18 +431,91 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     [activeSessionId, isAuthenticated, loadSession]
   );
 
-  // TASK-38: Bấm chip "Thiếu: ..." trên kế hoạch -> chọn kế hoạch và điền sẵn câu hỏi (không tự gửi)
+  // TASK-38 / TASK-39: Bấm chip "Thiếu: ..." trên kế hoạch -> chọn kế hoạch và điền sẵn câu hỏi (không tự gửi)
   const handleClickMissingPlanField = useCallback((plan: CarePlan, field: string) => {
     setActivePlanId(plan.id);
+    setActiveStepId(null);
     const promptMap: Record<string, string> = {
-      harvest_date: `Giúp mình xác định ngày thu hoạch cho ${plan.title}`,
+      harvest_date: `Giúp mình cập nhật ngày thu hoạch cho ${plan.title}`,
       location: `Giúp mình cập nhật địa điểm canh tác cho ${plan.title}`,
-      plant: `Giúp mình xác định loài cây trồng phù hợp cho ${plan.title}`,
+      plant: `Giúp mình xác định và cập nhật loài cây trồng cho ${plan.title}`,
     };
     setInputMessage(promptMap[field] || `Giúp mình bổ sung thông tin còn thiếu cho ${plan.title}`);
     setIsMobilePlanSheetOpen(false);
     focusInput();
   }, []);
+
+  // TASK-39: Chọn bước cụ thể từ nút "Hỏi về bước này" hoặc kéo thả
+  const handleSelectStepForChat = useCallback((plan: CarePlan, step: CarePlanStep) => {
+    setActivePlanId(plan.id);
+    setActiveStepId(prev => (prev === step.id && activePlanId === plan.id ? null : step.id));
+    setIsMobilePlanSheetOpen(false);
+    focusInput();
+  }, [activePlanId]);
+
+  const handleAskRepropose = useCallback(
+    (planId: string | null, summary: string, errorDetail: string) => {
+      if (planId) {
+        setActivePlanId(planId);
+        setActiveStepId(null);
+      }
+      setInputMessage(
+        `Đề xuất trước ("${summary}") không áp dụng được vì: ${errorDetail}. Nhờ Lavi kiểm tra kế hoạch hiện tại và đề xuất lại giúp mình nhé.`
+      );
+      setIsMobilePlanSheetOpen(false);
+      focusInput();
+    },
+    []
+  );
+
+  // TASK-39: Kéo thả kế hoạch hoặc từng bước vào khung chat
+  const hasCarePlanDrag = (e: React.DragEvent) =>
+    Array.from(e.dataTransfer?.types || []).includes(CARE_PLAN_DRAG_MIME);
+
+  const handleChatDragEnter = (e: React.DragEvent) => {
+    if (!hasCarePlanDrag(e)) return;
+    e.preventDefault();
+    dragDepthRef.current += 1;
+    setIsDragOverChat(true);
+  };
+
+  const handleChatDragOver = (e: React.DragEvent) => {
+    if (!hasCarePlanDrag(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  };
+
+  const handleChatDragLeave = (e: React.DragEvent) => {
+    if (!hasCarePlanDrag(e)) return;
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setIsDragOverChat(false);
+    }
+  };
+
+  const handleChatDrop = (e: React.DragEvent) => {
+    if (!hasCarePlanDrag(e)) return;
+    e.preventDefault();
+    dragDepthRef.current = 0;
+    setIsDragOverChat(false);
+    try {
+      const raw = e.dataTransfer.getData(CARE_PLAN_DRAG_MIME);
+      if (!raw) return;
+      const payload = JSON.parse(raw) as CarePlanDragPayload;
+      if (!payload?.planId) return;
+      setActivePlanId(payload.planId);
+      if (payload.kind === 'step' && payload.stepId) {
+        setActiveStepId(payload.stepId);
+        toast.info(`Đã gắn bước "${payload.stepTitle || 'đã chọn'}" vào khung chat.`);
+      } else {
+        setActiveStepId(null);
+        toast.info(`Đã gắn kế hoạch "${payload.planTitle}" vào khung chat.`);
+      }
+      focusInput();
+    } catch {
+      // ignore invalid drag payload
+    }
+  };
 
   // Hành động: Xóa một phiên trò chuyện
   const handleDeleteSession = useCallback(
@@ -853,7 +953,8 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
           storedImageUrl,
           imageContext,
           imageDiagnosis,
-          activePlan?.id || null
+          activePlan?.id || null,
+          activeStep?.id || null
         );
       } catch (err: any) {
         console.error('Lỗi khi chẩn đoán ảnh trước khi chat:', err);
@@ -878,7 +979,15 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
       const textToSend = inputMessage.trim();
       const planOverride =
         activePlan && !activePlan.harvest_date ? { harvest_days_left: null } : undefined;
-      sendMessage(textToSend, planOverride, undefined, undefined, undefined, activePlan?.id || null);
+      sendMessage(
+        textToSend,
+        planOverride,
+        undefined,
+        undefined,
+        undefined,
+        activePlan?.id || null,
+        activeStep?.id || null
+      );
       setInputMessage('');
     }
 
@@ -900,7 +1009,15 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     stickToBottomRef.current = true;
     const planOverride =
       activePlan && !activePlan.harvest_date ? { harvest_days_left: null } : undefined;
-    sendMessage(question, planOverride, undefined, undefined, undefined, activePlan?.id || null);
+    sendMessage(
+      question,
+      planOverride,
+      undefined,
+      undefined,
+      undefined,
+      activePlan?.id || null,
+      activeStep?.id || null
+    );
     focusInput();
   };
 
@@ -1046,12 +1163,20 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
       onValueChange={value => setRightPanelTab(value as 'plans' | 'garden')}
       className="flex flex-col h-full min-h-0"
     >
-      <TabsList className={`grid grid-cols-2 m-2 mb-0 h-10 shrink-0 ${tabsListClassName}`}>
-        <TabsTrigger value="plans" className="text-xs gap-1.5">
+      <TabsList className={`grid grid-cols-2 m-2.5 mb-0 h-9 shrink-0 rounded-xl ${tabsListClassName}`}>
+        <TabsTrigger value="plans" className="text-xs gap-1.5 rounded-lg">
           <CalendarCheck2 className="w-3.5 h-3.5" />
-          Kế hoạch
+          <span>Kế hoạch</span>
+          {carePlans.proposals.length > 0 && (
+            <span
+              className="ml-0.5 inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-amber-500 text-[10px] font-bold text-white"
+              title={`${carePlans.proposals.length} đề xuất chờ áp dụng`}
+            >
+              {carePlans.proposals.length}
+            </span>
+          )}
         </TabsTrigger>
-        <TabsTrigger value="garden" className="text-xs gap-1.5">
+        <TabsTrigger value="garden" className="text-xs gap-1.5 rounded-lg">
           <MapPin className="w-3.5 h-3.5" />
           Ngữ cảnh vườn
         </TabsTrigger>
@@ -1190,7 +1315,27 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
       {/* ========================================================================= */}
       {/* 2. KHU VỰC CHAT CHÍNH (FULL SCREEN CONTAINER) */}
       {/* ========================================================================= */}
-      <section className="flex-1 flex flex-col h-full min-w-0 bg-background relative">
+      <section
+        onDragEnter={handleChatDragEnter}
+        onDragOver={handleChatDragOver}
+        onDragLeave={handleChatDragLeave}
+        onDrop={handleChatDrop}
+        className="flex-1 flex flex-col h-full min-w-0 bg-background relative"
+      >
+        {/* Vùng thả trực quan khi đang kéo kế hoạch / bước vào khung chat (TASK-39) */}
+        {isDragOverChat && (
+          <div className="pointer-events-none absolute inset-3 z-40 rounded-2xl border-2 border-dashed border-primary bg-primary/10 backdrop-blur-[1px] flex flex-col items-center justify-center gap-2 text-center p-6 animate-in fade-in duration-150">
+            <div className="w-12 h-12 rounded-2xl bg-primary/15 text-primary flex items-center justify-center">
+              <CalendarCheck2 className="w-6 h-6" />
+            </div>
+            <p className="text-sm font-bold text-foreground">
+              Thả vào đây để hỏi Lavi về kế hoạch / bước này
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Lavi sẽ tự đọc đúng lịch trình, ngày thu hoạch và hạn cuối phun thuốc an toàn (PHI).
+            </p>
+          </div>
+        )}
         {/* Thanh Tiêu đề Trên cùng của Khung Chat */}
         <header className="border-b border-border bg-card/80 backdrop-blur-md px-4 py-2.5 flex items-center justify-between shrink-0 z-20">
           <div className="flex items-center gap-3 min-w-0">
@@ -1374,6 +1519,12 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
                     approval={matchedApproval}
                     canRequestApproval={isAuthenticated && Boolean(realConvId) && Boolean(msg.trace_id)}
                     onRequestApproval={handleRequestPlanApproval}
+                    carePlans={carePlans.plans}
+                    carePlanProposals={carePlans.proposals}
+                    onUndoPlanRevision={carePlans.handleUndoRevision}
+                    onApplyPlanProposal={carePlans.handleApplyProposal}
+                    onDismissPlanProposal={carePlans.handleDismissProposal}
+                    onAskRepropose={handleAskRepropose}
                   />
                 );
               })
@@ -1386,19 +1537,40 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
         {/* ========================================================================= */}
         <div className="shrink-0 p-3 sm:p-4 bg-background border-t border-border/80">
           <div className="max-w-3xl sm:max-w-4xl mx-auto w-full">
-            {/* Chip Kế hoạch chăm vườn đang hỏi (TASK-38) */}
+            {/* Chip Kế hoạch / Bước chăm vườn đang hỏi (TASK-38 & TASK-39) */}
             {activePlan && (
-              <div className="mb-2 flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border border-primary/30 bg-primary/5 text-xs text-foreground">
-                <div className="flex items-center gap-1.5 min-w-0">
+              <div className="mb-2 flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border border-primary/35 bg-primary/8 text-xs text-foreground">
+                <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                   <CalendarCheck2 className="w-3.5 h-3.5 text-primary shrink-0" />
                   <span className="truncate">
                     Đang hỏi về: <strong>{activePlan.title}</strong>
-                    {activePlan.last_safe_spray_date ? ` · Hạn cuối phun: ${activePlan.last_safe_spray_date}` : ''}
                   </span>
+                  {activeStep ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 text-primary px-2 py-0.5 text-[11px] font-medium max-w-xs truncate">
+                      <span className="truncate">› Bước: {activeStep.title}</span>
+                      <button
+                        type="button"
+                        onClick={() => setActiveStepId(null)}
+                        aria-label="Bỏ chọn bước đang hỏi"
+                        className="hover:text-foreground focus:outline-hidden"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  ) : (
+                    activePlan.last_safe_spray_date && (
+                      <span className="text-[11px] text-muted-foreground">
+                        · Hạn cuối phun: {activePlan.last_safe_spray_date}
+                      </span>
+                    )
+                  )}
                 </div>
                 <button
                   type="button"
-                  onClick={() => setActivePlanId(null)}
+                  onClick={() => {
+                    setActivePlanId(null);
+                    setActiveStepId(null);
+                  }}
                   aria-label="Bỏ chọn kế hoạch đang hỏi"
                   className="p-0.5 rounded text-muted-foreground hover:text-foreground focus:outline-hidden focus:ring-2 focus:ring-ring shrink-0"
                 >
@@ -1530,12 +1702,15 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
                         ? 'Lavi đang phân tích ảnh lá cây…'
                         : isListening
                           ? 'Lavi đang nghe bạn nói... hãy nói câu hỏi...'
-                          : 'Hỏi Lavi về bệnh cây, thời tiết hoặc thuốc (Enter để gửi, Shift+Enter xuống dòng)'
+                          : 'Hỏi Lavi về bệnh cây, thời tiết hoặc kế hoạch chăm vườn...'
                   }
                   maxLength={2000}
                   disabled={isAnalyzingImage}
                   aria-label="Câu hỏi cho Lavi"
-                  className="w-full resize-none bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-hidden px-1.5 py-1.5 max-h-36 leading-relaxed disabled:opacity-50"
+                  className={cn(
+                    'w-full resize-none bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-hidden px-1.5 py-1.5 max-h-36 leading-relaxed disabled:opacity-50',
+                    !inputMessage && 'overflow-hidden'
+                  )}
                 />
 
                 <div className="shrink-0 mb-0.5 mr-0.5">
@@ -1593,24 +1768,30 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
       </section>
 
       {/* ========================================================================= */}
-      {/* 3. KHUNG KẾ HOẠCH CHĂM VƯỜN BÊN PHẢI (DESKTOP lg+ 340px, TOGGLEABLE) */}
+      {/* 3. KHUNG KẾ HOẠCH CHĂM VƯỜN BÊN PHẢI (DESKTOP lg+ 360-385px, TOGGLEABLE) */}
       {/* ========================================================================= */}
       {isCarePlanPanelOpen && (
         <aside
           aria-label="Khung Vườn & Kế hoạch"
-          className="hidden lg:flex flex-col w-[340px] shrink-0 h-full border-l border-border bg-card/95"
+          className="hidden lg:flex flex-col w-[360px] xl:w-[385px] shrink-0 h-full border-l border-border bg-card/95"
         >
           {renderRightPanelTabs(
           <CarePlanPanel
             isAuthenticated={isAuthenticated}
             plans={carePlans.plans}
+            proposals={carePlans.proposals}
             loading={carePlans.loading}
             activePlanId={activePlanId}
+            activeStepId={activeStepId}
             plants={carePlans.plants}
             diseases={carePlans.diseases}
             medicines={carePlans.medicines}
             onRefresh={carePlans.refresh}
-            onSelectPlanForChat={plan => setActivePlanId(plan ? plan.id : null)}
+            onSelectPlanForChat={plan => {
+              setActivePlanId(plan ? plan.id : null);
+              setActiveStepId(null);
+            }}
+            onSelectStepForChat={handleSelectStepForChat}
             onClickMissingField={handleClickMissingPlanField}
             onCreatePlan={carePlans.handleCreate}
             onUpdatePlan={carePlans.handleUpdate}
@@ -1620,6 +1801,10 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
               carePlans.handleToggleStepStatus(planId, step.id, step.status)
             }
             onDeleteStep={carePlans.handleDeleteStep}
+            onApplyProposal={carePlans.handleApplyProposal}
+            onDismissProposal={carePlans.handleDismissProposal}
+            onUndoRevision={carePlans.handleUndoRevision}
+            onAskRepropose={handleAskRepropose}
           />
           )}
         </aside>
@@ -1635,16 +1820,20 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
           <CarePlanPanel
             isAuthenticated={isAuthenticated}
             plans={carePlans.plans}
+            proposals={carePlans.proposals}
             loading={carePlans.loading}
             activePlanId={activePlanId}
+            activeStepId={activeStepId}
             plants={carePlans.plants}
             diseases={carePlans.diseases}
             medicines={carePlans.medicines}
             onRefresh={carePlans.refresh}
             onSelectPlanForChat={plan => {
               setActivePlanId(plan ? plan.id : null);
+              setActiveStepId(null);
               if (plan) setIsMobilePlanSheetOpen(false);
             }}
+            onSelectStepForChat={handleSelectStepForChat}
             onClickMissingField={handleClickMissingPlanField}
             onCreatePlan={carePlans.handleCreate}
             onUpdatePlan={carePlans.handleUpdate}
@@ -1654,6 +1843,10 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
               carePlans.handleToggleStepStatus(planId, step.id, step.status)
             }
             onDeleteStep={carePlans.handleDeleteStep}
+            onApplyProposal={carePlans.handleApplyProposal}
+            onDismissProposal={carePlans.handleDismissProposal}
+            onUndoRevision={carePlans.handleUndoRevision}
+            onAskRepropose={handleAskRepropose}
           />,
             'mr-12' // chừa chỗ cho nút đóng (X) của Sheet
           )}

@@ -134,12 +134,15 @@ class MCPServer:
         for tool in self._tools.values():
             props = {}
             for prop_name, prop_val in tool.inputSchema.properties.items():
-                props[prop_name] = {
+                prop_schema: Dict[str, Any] = {
                     "type": prop_val.type.upper(),
                     "description": prop_val.description or ""
                 }
                 if prop_val.enum:
-                    props[prop_name]["enum"] = prop_val.enum
+                    prop_schema["enum"] = prop_val.enum
+                if prop_val.items:
+                    prop_schema["items"] = prop_val.items
+                props[prop_name] = prop_schema
 
             declarations.append({
                 "name": tool.name,
@@ -262,6 +265,118 @@ class MCPServer:
             },
             required=[],
             handler=tools.lookup_farmer_history
+        )
+
+        # Tools 6-9: Kế hoạch chăm vườn (TASK-39) — KHÔNG nhận user_id từ LLM
+        _operation_item_schema: Dict[str, Any] = {
+            "type": "OBJECT",
+            "properties": {
+                "op": {
+                    "type": "STRING",
+                    "enum": ["create_plan", "update_plan", "delete_plan", "add_step", "update_step", "delete_step"],
+                    "description": "Loại thao tác trên kế hoạch."
+                },
+                "step_id": {"type": "STRING", "description": "UUID của bước khi update_step hoặc delete_step."},
+                "title": {"type": "STRING", "description": "Tên kế hoạch hoặc tên bước."},
+                "plant_id": {"type": "INTEGER", "description": "ID loài cây trồng (từ danh mục)."},
+                "disease_code": {"type": "STRING", "description": "Mã bệnh (ClassCode)."},
+                "location": {"type": "STRING", "description": "Địa điểm canh tác."},
+                "harvest_date": {"type": "STRING", "description": "Ngày thu hoạch dự kiến định dạng YYYY-MM-DD."},
+                "clear_harvest_date": {"type": "BOOLEAN", "description": "Đặt true để xóa ngày thu hoạch."},
+                "status": {"type": "STRING", "description": "Trạng thái kế hoạch (ACTIVE/DONE/ARCHIVED) hoặc bước (TODO/DONE/SKIPPED)."},
+                "notes": {"type": "STRING", "description": "Ghi chú chi tiết."},
+                "step_type": {
+                    "type": "STRING",
+                    "enum": ["SPRAY", "CULTURAL", "RECHECK", "HARVEST", "NOTE"],
+                    "description": "Loại bước thực hiện."
+                },
+                "scheduled_date": {"type": "STRING", "description": "Ngày thực hiện bước định dạng YYYY-MM-DD."},
+                "product_id": {"type": "INTEGER", "description": "ID sản phẩm thuốc từ kho (chỉ dùng cho bước SPRAY)."},
+                "dosage_text": {"type": "STRING", "description": "Liều lượng pha chế đúng nguồn."},
+            },
+            "required": ["op"],
+        }
+
+        self.register_tool(
+            name="list_my_care_plans",
+            description=(
+                "Liệt kê danh sách tóm tắt các Kế hoạch chăm vườn (tối đa 30) của CHÍNH nông dân đang đăng nhập "
+                "để chọn đúng kế hoạch khi họ nhắc tới tên lô/cây. Không cần truyền user_id."
+            ),
+            properties={
+                "status": ToolParameterProperty(
+                    type="string",
+                    enum=["ACTIVE", "DONE", "ARCHIVED", "ALL"],
+                    description="Trạng thái kế hoạch cần lọc (mặc định ACTIVE)."
+                )
+            },
+            required=[],
+            handler=tools.list_my_care_plans
+        )
+
+        self.register_tool(
+            name="get_care_plan",
+            description=(
+                "Đọc chi tiết một Kế hoạch chăm vườn (ngày thu hoạch, ngày cuối được phun PHI, toàn bộ các bước) "
+                "của CHÍNH người dùng đang đăng nhập. Không cần truyền user_id."
+            ),
+            properties={
+                "plan_id": ToolParameterProperty(
+                    type="string",
+                    description="UUID của kế hoạch chăm vườn cần xem chi tiết."
+                )
+            },
+            required=["plan_id"],
+            handler=tools.get_care_plan
+        )
+
+        self.register_tool(
+            name="edit_care_plan",
+            description=(
+                "Cập nhật trực tiếp (Nhóm A, ít rủi ro, tự có Hoàn tác) một kế hoạch đã có: "
+                "sửa title/location/notes, điền plant_id khi đang trống, thêm/sửa bước CULTURAL/RECHECK/NOTE, "
+                "đánh dấu bước DONE/SKIPPED khi người dùng nói rõ đã làm/bỏ. "
+                "Không dùng cho ngày thu hoạch, bước SPRAY, tạo mới hay xóa (những thao tác đó dùng propose_care_plan_change)."
+            ),
+            properties={
+                "plan_id": ToolParameterProperty(
+                    type="string",
+                    description="UUID kế hoạch cần cập nhật."
+                ),
+                "operations": ToolParameterProperty(
+                    type="array",
+                    description="Danh sách thao tác Nhóm A (tối đa 5).",
+                    items=_operation_item_schema,
+                )
+            },
+            required=["plan_id", "operations"],
+            handler=tools.edit_care_plan
+        )
+
+        self.register_tool(
+            name="propose_care_plan_change",
+            description=(
+                "Tạo thẻ đề xuất (Nhóm B, người dùng bấm Áp dụng mới lưu) cho các thay đổi ảnh hưởng an toàn: "
+                "tạo kế hoạch mới (care_plan_id=null, op=create_plan), đặt/đổi harvest_date, "
+                "thêm/sửa/xóa bước SPRAY (thuốc/ngày/liều), xóa kế hoạch/bước, hoặc đổi status sang DONE/ARCHIVED."
+            ),
+            properties={
+                "care_plan_id": ToolParameterProperty(
+                    type="string",
+                    description="UUID kế hoạch cần sửa (bỏ trống khi op là create_plan)."
+                ),
+                "operations": ToolParameterProperty(
+                    type="array",
+                    description="Danh sách thao tác đề xuất.",
+                    items=_operation_item_schema,
+                ),
+                "summary": ToolParameterProperty(
+                    type="string",
+                    description="Câu tóm tắt ngắn gọn, dễ hiểu bằng tiếng Việt mô tả đề xuất cho nông dân."
+                )
+            },
+            required=["operations", "summary"],
+            handler=tools.propose_care_plan_change
         )
 
 

@@ -1148,7 +1148,7 @@ export const AdminInventoryPage: React.FC = () => {
       return false;
     }
     // TASK-30: cả 2 luồng đều hiện phiếu cách dùng nên đều kiểm tra (trước đây luồng "Thêm sản phẩm" lưu ngầm phiếu do AI điền)
-    const usageError = validateUsageProfile(newMedUsage);
+    const usageError = validateUsageProfile(newMedUsage, newMedType === 'Vật tư canh tác');
     if (usageError) {
       toast.error(`Phiếu liều bao bì: ${usageError}`);
       return false;
@@ -1176,7 +1176,7 @@ export const AdminInventoryPage: React.FC = () => {
     const isSupply = newMedType === 'Vật tư canh tác';
     const isBanned = isIngredientBanned(newMedName) || (!isSupply && isIngredientBanned(newMedActiveIngredient));
     if (fromSuggestion) {
-      const cropError = validateUsageProfile(newCropUsage);
+      const cropError = validateUsageProfile(newCropUsage, isSupply);
       if (cropError) {
         toast.error(`Liều cho cây: ${cropError}`);
         return;

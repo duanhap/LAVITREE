@@ -2,31 +2,39 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
   addCarePlanStep,
+  applyCarePlanProposal,
   createCarePlan,
   deleteCarePlan,
   deleteCarePlanStep,
+  dismissCarePlanProposal,
   extractCarePlanError,
   fetchAllowedMedicines,
   fetchCarePlanDiseases,
   fetchCarePlanPlants,
+  fetchCarePlanProposals,
   fetchCarePlans,
+  undoCarePlanRevision,
   updateCarePlan,
   updateCarePlanStep,
 } from './carePlanApi';
 import type {
+  ApplyCarePlanProposalResponse,
   CarePlan,
   CarePlanDiseaseOption,
   CarePlanMedicineOption,
   CarePlanPlantOption,
+  CarePlanProposal,
   CarePlanStepStatus,
   CreateCarePlanPayload,
   CreateCarePlanStepPayload,
+  PlanProposalEvent,
   UpdateCarePlanPayload,
   UpdateCarePlanStepPayload,
 } from './types';
 
 export function useCarePlans(isAuthenticated: boolean) {
   const [plans, setPlans] = useState<CarePlan[]>([]);
+  const [proposals, setProposals] = useState<CarePlanProposal[]>([]);
   const [loading, setLoading] = useState(false);
   const [plants, setPlants] = useState<CarePlanPlantOption[]>([]);
   const [diseases, setDiseases] = useState<CarePlanDiseaseOption[]>([]);
@@ -39,16 +47,25 @@ export function useCarePlans(isAuthenticated: boolean) {
   const refresh = useCallback(async () => {
     if (!isAuthenticated) {
       setPlans([]);
+      setProposals([]);
       return;
     }
     setLoading(true);
     try {
-      const list = await fetchCarePlans('ACTIVE');
-      setPlans(list);
-    } catch (err) {
-      const parsed = extractCarePlanError(err);
-      if (parsed.status !== 401) {
-        toast.error(parsed.detail);
+      const [listRes, proposalsRes] = await Promise.allSettled([
+        fetchCarePlans('ACTIVE'),
+        fetchCarePlanProposals('PENDING'),
+      ]);
+      if (listRes.status === 'fulfilled') {
+        setPlans(listRes.value);
+      } else {
+        const parsed = extractCarePlanError(listRes.reason);
+        if (parsed.status !== 401) {
+          toast.error(parsed.detail);
+        }
+      }
+      if (proposalsRes.status === 'fulfilled') {
+        setProposals(proposalsRes.value);
       }
     } finally {
       setLoading(false);
@@ -58,6 +75,7 @@ export function useCarePlans(isAuthenticated: boolean) {
   useEffect(() => {
     if (!isAuthenticated) {
       setPlans([]);
+      setProposals([]);
       return;
     }
     refresh();
@@ -174,8 +192,78 @@ export function useCarePlans(isAuthenticated: boolean) {
     return updated;
   }, []);
 
+  const upsertProposalFromSse = useCallback((evt: PlanProposalEvent) => {
+    if (!evt.proposal_id) return;
+    setProposals((prev) => {
+      if (prev.some((p) => p.id === evt.proposal_id)) return prev;
+      const item: CarePlanProposal = {
+        id: evt.proposal_id,
+        care_plan_id: evt.care_plan_id ?? null,
+        care_plan_title: evt.care_plan_title ?? null,
+        operations: evt.operations || [],
+        summary: evt.summary,
+        status: 'PENDING',
+        expires_at: evt.expires_at || new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+        created_at: new Date().toISOString(),
+        preview_last_safe_spray_date: evt.preview_last_safe_spray_date ?? null,
+      };
+      return [item, ...prev];
+    });
+  }, []);
+
+  const handleApplyProposal = useCallback(
+    async (proposalId: string): Promise<ApplyCarePlanProposalResponse> => {
+      const res = await applyCarePlanProposal(proposalId);
+      setProposals((prev) => prev.filter((p) => p.id !== proposalId));
+      if (res.plan) {
+        const updatedPlan = res.plan;
+        setPlans((prev) => {
+          if (updatedPlan.status !== 'ACTIVE') {
+            return prev.filter((p) => p.id !== updatedPlan.id);
+          }
+          const exists = prev.some((p) => p.id === updatedPlan.id);
+          return exists
+            ? prev.map((p) => (p.id === updatedPlan.id ? updatedPlan : p))
+            : [updatedPlan, ...prev];
+        });
+      } else {
+        await refresh();
+      }
+      toast.success('Đã áp dụng đề xuất vào kế hoạch chăm vườn.');
+      return res;
+    },
+    [refresh]
+  );
+
+  const handleDismissProposal = useCallback(async (proposalId: string) => {
+    const dismissed = await dismissCarePlanProposal(proposalId);
+    setProposals((prev) => prev.filter((p) => p.id !== proposalId));
+    toast.info('Đã bỏ qua đề xuất thay đổi kế hoạch.');
+    return dismissed;
+  }, []);
+
+  const handleUndoRevision = useCallback(
+    async (planId: string, revisionId: string): Promise<CarePlan | null> => {
+      const restored = await undoCarePlanRevision(planId, revisionId);
+      if (!restored || restored.status !== 'ACTIVE') {
+        setPlans((prev) => prev.filter((p) => p.id !== planId));
+      } else {
+        setPlans((prev) => {
+          const exists = prev.some((p) => p.id === restored.id);
+          return exists
+            ? prev.map((p) => (p.id === restored.id ? restored : p))
+            : [restored, ...prev];
+        });
+      }
+      toast.success('Đã hoàn tác thay đổi kế hoạch chăm vườn.');
+      return restored;
+    },
+    []
+  );
+
   return {
     plans,
+    proposals,
     loading,
     plants,
     diseases,
@@ -188,5 +276,9 @@ export function useCarePlans(isAuthenticated: boolean) {
     handleUpdateStep,
     handleToggleStepStatus,
     handleDeleteStep,
+    upsertProposalFromSse,
+    handleApplyProposal,
+    handleDismissProposal,
+    handleUndoRevision,
   };
 }

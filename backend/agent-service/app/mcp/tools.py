@@ -1,15 +1,20 @@
 import contextvars
 import logging
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
+from app.agent.guardrails import find_banned_substances
 from app.mcp.schema import (
     CitationChunk,
+    EditCarePlanInput,
     FarmerDiagnosisItem,
     FarmerProfileView,
+    GetCarePlanInput,
+    ListMyCarePlansInput,
     LookupDiseaseKnowledgeInput,
     LookupDiseaseKnowledgeOutput,
     LookupFarmerHistoryInput,
     LookupFarmerHistoryOutput,
+    ProposeCarePlanChangeInput,
     CheckWeatherRiskInput,
     CheckWeatherRiskOutput,
     QueryPesticideStoreInput,
@@ -28,6 +33,12 @@ _authenticated_user_id_ctx: contextvars.ContextVar[Optional[str]] = contextvars.
     default=None,
 )
 
+# ContextVar giữ bối cảnh lượt hiện tại (trace_id, conversation_id, tool_call_index) cho idempotency & audit (TASK-39)
+_agent_turn_ctx: contextvars.ContextVar[Dict[str, Any]] = contextvars.ContextVar(
+    "lavitree_agent_turn_ctx",
+    default={},
+)
+
 
 def set_authenticated_user_id(user_id: Optional[str]) -> contextvars.Token:
     return _authenticated_user_id_ctx.set(user_id)
@@ -39,6 +50,28 @@ def reset_authenticated_user_id(token: contextvars.Token) -> None:
 
 def get_authenticated_user_id() -> Optional[str]:
     return _authenticated_user_id_ctx.get()
+
+
+def set_agent_turn_context(
+    trace_id: Optional[str],
+    conversation_id: Optional[str],
+    tool_call_index: int = 0,
+    harvest_days_left: Optional[int] = None,
+) -> contextvars.Token:
+    return _agent_turn_ctx.set({
+        "trace_id": trace_id or "",
+        "conversation_id": conversation_id or "",
+        "tool_call_index": int(tool_call_index),
+        "harvest_days_left": harvest_days_left,
+    })
+
+
+def reset_agent_turn_context(token: contextvars.Token) -> None:
+    _agent_turn_ctx.reset(token)
+
+
+def get_agent_turn_context() -> Dict[str, Any]:
+    return _agent_turn_ctx.get() or {}
 
 
 # ==============================================================================
@@ -288,3 +321,226 @@ def lookup_farmer_history(
         note=None if records else "Tài khoản chưa có lịch sử chẩn đoán ảnh nào trên hệ thống."
     )
     return output.model_dump()
+
+
+# ==============================================================================
+# TOOLS 6-9: Kế hoạch chăm vườn (TASK-39) — KHÔNG nhận user_id từ LLM
+# ==============================================================================
+
+def _build_idempotency_key(prefix: str) -> Optional[str]:
+    turn = get_agent_turn_context()
+    trace_id = str(turn.get("trace_id") or "").strip()
+    if not trace_id:
+        return None
+    idx = int(turn.get("tool_call_index") or 0)
+    return f"{prefix}:{trace_id}:{idx}"
+
+
+def list_my_care_plans(status: str = "ACTIVE") -> Dict[str, Any]:
+    """
+    Liệt kê danh sách tóm tắt Kế hoạch chăm vườn (tối đa 30) của CHÍNH người dùng đang đăng nhập.
+    Tuyệt đối không nhận user_id từ LLM; user_id chỉ lấy từ ContextVar đã xác thực JWT.
+    """
+    valid_input = ListMyCarePlansInput(status=status)
+    user_id = get_authenticated_user_id()
+    if not user_id:
+        return {
+            "is_authenticated": False,
+            "total": 0,
+            "items": [],
+            "note": "Người dùng hiện là khách vãng lai chưa đăng nhập nên chưa có Kế hoạch chăm vườn.",
+        }
+
+    client = CoreApiClient()
+    data = client.list_farmer_care_plans(user_id=user_id, status=valid_input.status)
+    items = data.get("items") if isinstance(data.get("items"), list) else []
+    return {
+        "is_authenticated": True,
+        "total": len(items),
+        "items": items,
+    }
+
+
+def get_care_plan(plan_id: str) -> Dict[str, Any]:
+    """
+    Xem chi tiết một Kế hoạch chăm vườn (gồm các bước, ngày thu hoạch, ngày cuối được phun PHI)
+    của CHÍNH người dùng đang đăng nhập.
+    """
+    valid_input = GetCarePlanInput(plan_id=plan_id)
+    user_id = get_authenticated_user_id()
+    if not user_id:
+        return {
+            "is_authenticated": False,
+            "found": False,
+            "plan": None,
+            "note": "Người dùng chưa đăng nhập nên không thể đọc Kế hoạch chăm vườn.",
+        }
+
+    client = CoreApiClient()
+    plan = client.fetch_farmer_care_plan(user_id=user_id, plan_id=valid_input.plan_id)
+    if plan is None:
+        return {
+            "is_authenticated": True,
+            "found": False,
+            "plan": None,
+            "note": "Không tìm thấy kế hoạch chăm vườn thuộc tài khoản hiện tại.",
+        }
+    return {
+        "is_authenticated": True,
+        "found": True,
+        "plan": plan,
+    }
+
+
+def edit_care_plan(plan_id: str, operations: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """
+    Thực hiện cập nhật ít rủi ro (Nhóm A) trên kế hoạch đã có của chính người dùng:
+    sửa tiêu đề/địa điểm/ghi chú, điền loài cây khi đang trống, thêm/sửa bước CULTURAL/RECHECK/NOTE,
+    đánh dấu bước DONE/SKIPPED khi người dùng nói rõ.
+    Ranh giới Nhóm A / Nhóm B do Core Server quyết định (trả 403 PROPOSAL_REQUIRED nếu là Nhóm B).
+    """
+    valid_input = EditCarePlanInput(plan_id=plan_id, operations=operations)
+    user_id = get_authenticated_user_id()
+    if not user_id:
+        return {
+            "status": "UNAUTHENTICATED",
+            "detail": "Khách vãng lai chưa đăng nhập không thể sửa Kế hoạch chăm vườn.",
+        }
+
+    turn = get_agent_turn_context()
+    client = CoreApiClient()
+    serialized_ops = [op.model_dump(exclude_none=True) for op in valid_input.operations]
+    status_code, data = client.apply_agent_care_plan_edits(
+        user_id=user_id,
+        plan_id=valid_input.plan_id,
+        operations=serialized_ops,
+        trace_id=str(turn.get("trace_id") or ""),
+        conversation_id=str(turn.get("conversation_id") or ""),
+        idempotency_key=_build_idempotency_key("edit"),
+    )
+
+    if status_code == 403 and data.get("error_code") == "PROPOSAL_REQUIRED":
+        return {
+            "status": "PROPOSAL_REQUIRED",
+            "detail": data.get("detail") or "Thao tác thuộc nhóm cần xác nhận.",
+            "instruction": (
+                "Thao tác này thuộc nhóm ảnh hưởng an toàn (Nhóm B). "
+                "Hãy gọi công cụ propose_care_plan_change để tạo thẻ đề xuất cho người dùng bấm Áp dụng."
+            ),
+        }
+    if status_code == 404:
+        return {
+            "status": "NOT_FOUND",
+            "detail": data.get("detail") or "Không tìm thấy kế hoạch chăm vườn thuộc tài khoản này.",
+        }
+    if status_code >= 400:
+        return {
+            "status": "VALIDATION_ERROR",
+            "error_code": data.get("error_code"),
+            "detail": data.get("detail") or "Không thể cập nhật kế hoạch.",
+        }
+
+    return {
+        "status": "APPLIED",
+        "plan_id": data.get("plan_id") or valid_input.plan_id,
+        "plan_title": data.get("plan_title") or "",
+        "revision_ids": data.get("revision_ids") or [],
+        "summary": data.get("summary") or "",
+        "idempotent_replay": bool(data.get("idempotent_replay", False)),
+        "plan": data.get("plan"),
+    }
+
+
+def _check_proposal_ops_guardrail(operations: List[Dict[str, Any]]) -> Optional[str]:
+    """
+    Chốt chặn Agent trước khi gửi đề xuất sang Core (TASK-39 mục 2.4):
+    - Kiểm tra hoạt chất cấm trong tên bước, ghi chú, liều lượng của các bước SPRAY (hoặc tạo kế hoạch mới).
+    - Nếu có bước SPRAY và biết ngữ cảnh thu hoạch cận kề (<= 0 ngày / ngày thu hoạch = hôm nay) mà không nêu sinh học:
+      Core vẫn là chốt chặn PHI cuối cùng theo Product.PhiDays thật trong DB.
+    """
+    def _scan_text(text: Optional[str]) -> List[str]:
+        return find_banned_substances(text or "")
+
+    for op in operations:
+        texts_to_check = [op.get("title"), op.get("dosage_text"), op.get("notes")]
+        for st in op.get("steps") or []:
+            if isinstance(st, dict):
+                texts_to_check.extend([st.get("title"), st.get("dosage_text"), st.get("notes")])
+        for txt in texts_to_check:
+            banned = _scan_text(txt)
+            if banned:
+                return (
+                    f"Chặn đề xuất vì chứa hoạt chất CẤM sử dụng tại Việt Nam: {', '.join(banned)}. "
+                    "Tuyệt đối không đưa hoạt chất cấm vào kế hoạch chăm vườn."
+                )
+    return None
+
+
+def propose_care_plan_change(
+    operations: List[Dict[str, Any]],
+    summary: str,
+    care_plan_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Tạo thẻ đề xuất thay đổi Kế hoạch chăm vườn (Nhóm B) để nông dân bấm [Áp dụng] hoặc [Bỏ qua]:
+    tạo kế hoạch mới, đặt/đổi ngày thu hoạch, thêm/sửa/xóa bước phun SPRAY, xóa kế hoạch/bước,
+    hoặc đổi trạng thái sang DONE/ARCHIVED.
+    Core API kiểm tra thử PHI, thuốc cấm và IsAllowed ngay lúc tạo; không hợp lệ sẽ trả 422.
+    """
+    valid_input = ProposeCarePlanChangeInput(
+        care_plan_id=care_plan_id,
+        operations=operations,
+        summary=summary,
+    )
+    user_id = get_authenticated_user_id()
+    if not user_id:
+        return {
+            "status": "UNAUTHENTICATED",
+            "detail": "Khách vãng lai chưa đăng nhập không thể tạo đề xuất Kế hoạch chăm vườn.",
+        }
+
+    serialized_ops = [op.model_dump(exclude_none=True) for op in valid_input.operations]
+    guardrail_err = _check_proposal_ops_guardrail(serialized_ops)
+    if guardrail_err:
+        return {
+            "status": "BLOCKED_GUARDRAIL",
+            "detail": guardrail_err,
+        }
+
+    turn = get_agent_turn_context()
+    client = CoreApiClient()
+    status_code, data = client.create_care_plan_proposal(
+        user_id=user_id,
+        care_plan_id=valid_input.care_plan_id,
+        operations=serialized_ops,
+        summary=valid_input.summary,
+        trace_id=str(turn.get("trace_id") or ""),
+        conversation_id=str(turn.get("conversation_id") or ""),
+        idempotency_key=_build_idempotency_key("proposal"),
+    )
+
+    if status_code == 404:
+        return {
+            "status": "NOT_FOUND",
+            "detail": data.get("detail") or "Không tìm thấy kế hoạch chăm vườn thuộc tài khoản này.",
+        }
+    if status_code >= 400:
+        return {
+            "status": "VALIDATION_ERROR",
+            "error_code": data.get("error_code"),
+            "detail": data.get("detail") or "Đề xuất không đạt kiểm tra an toàn PHI/thuốc cấm.",
+            "last_safe_spray_date": data.get("last_safe_spray_date"),
+            "conflicting_steps": data.get("conflicting_steps"),
+        }
+
+    return {
+        "status": "PROPOSED",
+        "proposal_id": data.get("id"),
+        "care_plan_id": data.get("care_plan_id"),
+        "care_plan_title": data.get("care_plan_title"),
+        "summary": data.get("summary") or valid_input.summary,
+        "operations": data.get("operations") or serialized_ops,
+        "expires_at": data.get("expires_at"),
+        "preview_last_safe_spray_date": data.get("preview_last_safe_spray_date"),
+        "idempotent_replay": bool(data.get("idempotent_replay", False)),
+    }

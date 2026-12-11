@@ -41,6 +41,8 @@ export interface UsageProfile {
   times_per_day: number | null;
   interval_days: NumberRange | null;
   max_applications_per_season: number | null;
+  /** true = không giới hạn số lần / vụ (chỉ vật tư canh tác, VD phân trùn quế). Khi đó max_applications_per_season để trống. */
+  no_season_limit?: boolean | null;
   start_when: string | null;
   stop_when: string | null;
   weather_note: string | null;
@@ -66,6 +68,7 @@ export const emptyUsageProfile = (): UsageProfile => ({
   times_per_day: null,
   interval_days: null,
   max_applications_per_season: null,
+  no_season_limit: null,
   start_when: null,
   stop_when: null,
   weather_note: null,
@@ -167,6 +170,7 @@ export const normalizeUsageProfile = (raw: unknown): UsageProfile => {
     times_per_day: toInt(o.times_per_day),
     interval_days: toRange(o.interval_days),
     max_applications_per_season: toInt(o.max_applications_per_season),
+    no_season_limit: o.no_season_limit === true ? true : null,
     start_when: toText(o.start_when),
     stop_when: toText(o.stop_when),
     weather_note: toText(o.weather_note),
@@ -250,6 +254,7 @@ export const formatUsageLines = (p: UsageProfile, phiDays?: number | null, isSup
   const iv = fmtRange(p.interval_days);
   if (iv) repeatParts.push(`cách ${iv} ngày`);
   if (p.max_applications_per_season !== null) repeatParts.push(`tối đa ${p.max_applications_per_season} lần/vụ`);
+  else if (p.no_season_limit) repeatParts.push('không giới hạn số lần/vụ');
   if (repeatParts.length) lines.push(`• ${L.repeat}: ${repeatParts.join(', ')}`);
 
   if (p.start_when) lines.push(`• ${L.start}: ${p.start_when}`);
@@ -308,6 +313,8 @@ export const formatUsageProfileSummary = (p: UsageProfile | null | undefined): s
   // Tối đa lần / vụ
   if (p.max_applications_per_season !== null) {
     parts.push(`tối đa ${p.max_applications_per_season} lần/vụ`);
+  } else if (p.no_season_limit) {
+    parts.push('không giới hạn lần/vụ');
   }
 
   // Tránh mưa
@@ -364,7 +371,7 @@ export const splitDescriptionDosage = (text: string): { description: string; dos
 const isInt = (n: number) => Number.isInteger(n);
 
 /** Trả về câu báo lỗi đầu tiên, hoặc null nếu phiếu hợp lệ. Phiếu trống luôn hợp lệ. */
-export const validateUsageProfile = (p: UsageProfile | null | undefined): string | null => {
+export const validateUsageProfile = (p: UsageProfile | null | undefined, isSupply = false): string | null => {
   if (!p) return null;
   const iv = p.interval_days;
   const hasInterval = !!iv && (iv.min !== null || iv.max !== null);
@@ -377,9 +384,17 @@ export const validateUsageProfile = (p: UsageProfile | null | undefined): string
     if (iv!.min !== null && iv!.max !== null && iv!.min > iv!.max) {
       return 'Ô "Cách nhau (ngày)": số đầu phải nhỏ hơn hoặc bằng số sau (VD: 7-10).';
     }
-    if (p.max_applications_per_season === null) {
-      return 'Đã nhập "Cách nhau (ngày)" thì phải nhập "Tối đa lần / vụ", nếu không lịch nhắc sẽ lặp mãi.';
+    if (p.max_applications_per_season === null && !p.no_season_limit) {
+      return isSupply
+        ? 'Đã nhập "Cách nhau (ngày)" thì phải nhập "Tối đa lần / vụ" hoặc tick "Không giới hạn", nếu không lịch nhắc sẽ lặp mãi.'
+        : 'Đã nhập "Cách nhau (ngày)" thì phải nhập "Tối đa lần / vụ", nếu không lịch nhắc sẽ lặp mãi.';
     }
+  }
+  if (p.no_season_limit && !isSupply) {
+    return '"Không giới hạn lần / vụ" chỉ dùng cho vật tư canh tác (phân bón, chế phẩm). Thuốc phải nhập số lần tối đa theo nhãn.';
+  }
+  if (p.no_season_limit && p.max_applications_per_season !== null) {
+    return 'Đã tick "Không giới hạn" thì để trống ô "Tối đa lần / vụ".';
   }
   const m = p.max_applications_per_season;
   if (m !== null && (!isInt(m) || m < 1 || m > 50)) {

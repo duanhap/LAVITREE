@@ -7,11 +7,14 @@ import {
   ImageDiagnosisInfo,
 } from './types';
 import { applySseEvent, createInitialSseStreamState } from './sseReducer';
+import type { PlanProposalEvent, PlanUpdateEvent } from '../carePlans/types';
 import apiClient from '@/lib/api-client';
 
 export interface UseAgentChatOptions {
   initialDiseaseCode?: string | null;
   initialLocation?: string;
+  onPlanUpdate?: (evt: PlanUpdateEvent) => void;
+  onPlanProposal?: (evt: PlanProposalEvent) => void;
 }
 
 export function useAgentChat(options: UseAgentChatOptions = {}) {
@@ -39,6 +42,10 @@ export function useAgentChat(options: UseAgentChatOptions = {}) {
   }, [options.initialDiseaseCode]);
 
   const abortControllerRef = useRef<AbortController | null>(null);
+  const onPlanUpdateRef = useRef(options.onPlanUpdate);
+  onPlanUpdateRef.current = options.onPlanUpdate;
+  const onPlanProposalRef = useRef(options.onPlanProposal);
+  onPlanProposalRef.current = options.onPlanProposal;
 
   // Rời trang Chat khi đang stream: hủy kết nối để không giữ luồng và không cập nhật state đã unmount
   useEffect(() => {
@@ -75,7 +82,8 @@ export function useAgentChat(options: UseAgentChatOptions = {}) {
       imageUrl?: string,
       imageContext?: ImageContext,
       imageDiagnosis?: ImageDiagnosisInfo,
-      planId?: string | null
+      planId?: string | null,
+      stepId?: string | null
     ) => {
       const trimmed = userInput.trim();
       if (!trimmed || isStreaming) return;
@@ -138,6 +146,9 @@ export function useAgentChat(options: UseAgentChatOptions = {}) {
         };
         if (planId) {
           payload.plan_id = planId;
+        }
+        if (stepId) {
+          payload.step_id = stepId;
         }
         if (imageContext) {
           payload.image_context = imageContext;
@@ -257,10 +268,20 @@ export function useAgentChat(options: UseAgentChatOptions = {}) {
             try {
               const data = JSON.parse(dataStr) as Record<string, unknown>;
               const prevConvId = streamState.conversationId;
+              const prevUpdateCount = streamState.planUpdates.length;
+              const prevProposalCount = streamState.planProposals.length;
               streamState = applySseEvent(streamState, eventName, data);
 
               if (streamState.conversationId && streamState.conversationId !== prevConvId) {
                 setConversationId(streamState.conversationId);
+              }
+              if (eventName === 'plan_update' && streamState.planUpdates.length > prevUpdateCount) {
+                const latest = streamState.planUpdates[streamState.planUpdates.length - 1];
+                onPlanUpdateRef.current?.(latest);
+              }
+              if (eventName === 'plan_proposal' && streamState.planProposals.length > prevProposalCount) {
+                const latest = streamState.planProposals[streamState.planProposals.length - 1];
+                onPlanProposalRef.current?.(latest);
               }
 
               // Cập nhật state tin nhắn assistant đang stream
@@ -276,6 +297,8 @@ export function useAgentChat(options: UseAgentChatOptions = {}) {
                     citations: snapshot.citations,
                     reference_images: snapshot.referenceImages,
                     suggested_products: snapshot.suggestedProducts,
+                    plan_updates: snapshot.planUpdates,
+                    plan_proposals: snapshot.planProposals,
                     guardrail_triggered: snapshot.guardrailTriggered,
                     is_offline_fallback: snapshot.isOfflineFallback,
                     draft_order: snapshot.draftOrder,

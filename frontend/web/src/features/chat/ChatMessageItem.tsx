@@ -32,6 +32,12 @@ import laviAvatarImg from '@/assets/brand/lavi-avatar-96.webp';
 import { ReferenceImageGallery } from './ReferenceImageGallery';
 import { ProductSuggestionCards } from './ProductSuggestionCards';
 import { ResultStatusBadge } from '@/features/diagnose/components/ResultStatusBadge';
+import { CarePlanActionCards } from '@/features/carePlans/CarePlanActionCards';
+import type {
+  ApplyCarePlanProposalResponse,
+  CarePlan,
+  CarePlanProposal,
+} from '@/features/carePlans/types';
 
 interface ChatMessageItemProps {
   message: ChatMessage;
@@ -39,6 +45,12 @@ interface ChatMessageItemProps {
   approval?: PlanApprovalItem | null;
   canRequestApproval?: boolean;
   onRequestApproval?: (message: ChatMessage) => Promise<void>;
+  carePlans?: CarePlan[];
+  carePlanProposals?: CarePlanProposal[];
+  onUndoPlanRevision?: (planId: string, revisionId: string) => Promise<CarePlan | null>;
+  onApplyPlanProposal?: (proposalId: string) => Promise<ApplyCarePlanProposalResponse>;
+  onDismissPlanProposal?: (proposalId: string) => Promise<unknown>;
+  onAskRepropose?: (planId: string | null, summary: string, errorDetail: string) => void;
 }
 
 // Bộ nhớ đệm âm thanh MP3 Neural TTS đã tạo (tránh gọi lại API khi nghe lại)
@@ -102,6 +114,12 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   approval,
   canRequestApproval = false,
   onRequestApproval,
+  carePlans,
+  carePlanProposals,
+  onUndoPlanRevision,
+  onApplyPlanProposal,
+  onDismissPlanProposal,
+  onAskRepropose,
 }) => {
   const isUser = message.role === 'user';
   const [isStepsOpen, setIsStepsOpen] = useState(false);
@@ -697,6 +715,21 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
             {displayContent}
           </ReactMarkdown>
         </div>
+
+        {/* Thẻ cập nhật / đề xuất Kế hoạch chăm vườn (TASK-39) */}
+        {((message.plan_updates && message.plan_updates.length > 0) ||
+          (message.plan_proposals && message.plan_proposals.length > 0)) && (
+          <CarePlanActionCards
+            updates={message.plan_updates}
+            proposals={message.plan_proposals}
+            plans={carePlans}
+            liveProposals={carePlanProposals}
+            onUndoRevision={onUndoPlanRevision}
+            onApplyProposal={onApplyPlanProposal}
+            onDismissProposal={onDismissPlanProposal}
+            onAskRepropose={onAskRepropose}
+          />
+        )}
 
         {/* Ảnh mẫu triệu chứng bệnh đã kiểm duyệt từ Kho tri thức */}
         {message.reference_images && message.reference_images.length > 0 && (

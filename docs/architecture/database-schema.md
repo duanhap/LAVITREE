@@ -356,9 +356,9 @@ Lưu trữ vòng đời phê duyệt phác đồ dự kiến (`[DRAFT_RECOMMENDA
 
 ---
 
-### Nhóm 9: Kế hoạch Chăm vườn Cá nhân (`CarePlans`, `CarePlanSteps` — TASK-38)
+### Nhóm 9: Kế hoạch Chăm vườn Cá nhân (`CarePlans`, `CarePlanSteps`, `CarePlanRevisions`, `CarePlanProposals` — TASK-38 & TASK-39)
 
-Lưu trữ kế hoạch chăm sóc theo từng cây hoặc lô của nông dân với ngày thu hoạch cụ thể (`DateOnly`), phục vụ tự tính `days_to_harvest`, `last_safe_spray_date`, chặn bước phun vi phạm PHI/thuốc cấm ở server và bơm ngữ cảnh kế hoạch cho Trợ lý Lavi. Migration: `20261206092201_AddCarePlans`.
+Lưu trữ kế hoạch chăm sóc theo từng cây hoặc lô của nông dân với ngày thu hoạch cụ thể (`DateOnly`), phục vụ tự tính `days_to_harvest`, `last_safe_spray_date`, chặn bước phun vi phạm PHI/thuốc cấm ở server, bơm ngữ cảnh kế hoạch cho Trợ lý Lavi, lưu lịch sử chỉnh sửa (Hoàn tác 1 bấm) và hàng đợi đề xuất thay đổi cần nông dân xác nhận. Migrations: `20261206092201_AddCarePlans`, `20261208155123_AddCarePlanRevisionsAndProposals`.
 
 #### Bảng `CarePlans`
 | Cột (Column) | Kiểu dữ liệu | Ràng buộc | Mô tả |
@@ -394,6 +394,47 @@ Lưu trữ kế hoạch chăm sóc theo từng cây hoặc lô của nông dân 
 | `Notes` | `VARCHAR(500)` | NULL | Ghi chú bước |
 
 - **Chỉ mục**: `IX_CarePlanSteps_Plan_Order` trên `("CarePlanId", "StepOrder")`, `IX_CarePlanSteps_ProductId`.
+
+#### Bảng `CarePlanRevisions` *(TASK-39)*
+| Cột (Column) | Kiểu dữ liệu | Ràng buộc | Mô tả |
+|---|---|---|---|
+| `Id` | `UUID` | PK | Khóa chính bản ghi lịch sử chỉnh sửa |
+| `CarePlanId` | `UUID` | FK $\rightarrow$ CarePlans (CASCADE), NOT NULL | Kế hoạch bị tác động |
+| `StepId` | `UUID` | NULL | Mã bước nếu thao tác ở cấp bước |
+| `UserId` | `UUID` | FK $\rightarrow$ Users (CASCADE), NOT NULL | Chủ sở hữu kế hoạch |
+| `ActorType` | `VARCHAR(16)` | NOT NULL, CHECK (`USER`, `LAVI`, `EXPERT`) | Tác nhân thực hiện |
+| `ActorUserId` | `UUID` | NULL | Tài khoản thực hiện (nếu là người dùng/kỹ sư) |
+| `Action` | `VARCHAR(32)` | NOT NULL, CHECK (`CREATE_PLAN`, `UPDATE_PLAN`, `DELETE_PLAN`, `ADD_STEP`, `UPDATE_STEP`, `DELETE_STEP`, `UNDO`) | Loại thao tác |
+| `BeforeJson` | `jsonb` | NULL | Ảnh chụp trước khi sửa (phục vụ Hoàn tác) |
+| `AfterJson` | `jsonb` | NULL | Ảnh chụp sau khi sửa |
+| `Summary` | `VARCHAR(300)` | NOT NULL | Mô tả tiếng Việt hiển thị trên timeline Lịch sử |
+| `TraceId` | `VARCHAR(64)` | NULL | Trace ID của lượt Agent (nếu do Lavi tạo) |
+| `ConversationId` | `VARCHAR(100)` | NULL | Phiên chat phát sinh |
+| `ProposalId` | `UUID` | NULL | Mã đề xuất nếu được áp dụng từ Nhóm B |
+| `UndoneByRevisionId` | `UUID` | NULL | Mã bản ghi `UNDO` đã hoàn tác bản ghi này |
+| `IdempotencyKey` | `VARCHAR(120)` | NULL | Khóa chống ghi trùng khi Agent retry (`edit:{trace_id}:{call_seq}`) |
+
+- **Chỉ mục**: `IX_CarePlanRevisions_Plan_CreatedAt` trên `("CarePlanId", "CreatedAt")`, `IX_CarePlanRevisions_User_Trace`, `UX_CarePlanRevisions_User_IdempotencyKey` (UNIQUE filtered `WHERE "IdempotencyKey" IS NOT NULL`).
+
+#### Bảng `CarePlanProposals` *(TASK-39)*
+| Cột (Column) | Kiểu dữ liệu | Ràng buộc | Mô tả |
+|---|---|---|---|
+| `Id` | `UUID` | PK | Khóa chính đề xuất thay đổi Nhóm B |
+| `UserId` | `UUID` | FK $\rightarrow$ Users (CASCADE), NOT NULL | Chủ sở hữu đề xuất |
+| `CarePlanId` | `UUID` | FK $\rightarrow$ CarePlans (SET NULL), NULL | Kế hoạch mục tiêu (`NULL` nếu là `create_plan`) |
+| `ConversationId` | `VARCHAR(100)` | NULL | Phiên chat tạo đề xuất |
+| `TraceId` | `VARCHAR(64)` | NULL | Trace ID của lượt Agent |
+| `Operations` | `jsonb` | NOT NULL | Danh sách thao tác JSON đã kiểm tra thử qua `CarePlanValidator` |
+| `Summary` | `VARCHAR(300)` | NOT NULL | Tóm tắt tiếng Việt hiển thị trên thẻ đề xuất |
+| `Status` | `VARCHAR(16)` | NOT NULL, DEFAULT `'PENDING'`, CHECK (`PENDING`, `APPLIED`, `DISMISSED`, `EXPIRED`, `FAILED`) | Trạng thái vòng đời đề xuất |
+| `FailureReason` | `VARCHAR(500)` | NULL | Lý do thất bại nếu kiểm tra lại lúc Áp dụng không còn hợp lệ |
+| `BasePlanXmin` | `xid` (uint) | NULL | `xmin` của `CarePlan` lúc tạo đề xuất (chống ghi đè `409 PLAN_CONFLICT`) |
+| `ExpiresAt` | `TIMESTAMPTZ` | NOT NULL | Hạn hiệu lực của đề xuất (mặc định 7 ngày) |
+| `ResolvedAt` | `TIMESTAMPTZ` | NULL | Thời điểm áp dụng / bỏ qua / hết hạn / lỗi |
+| `IdempotencyKey` | `VARCHAR(120)` | NULL | Khóa chống tạo trùng (`proposal:{trace_id}:{call_seq}`) |
+| `xmin` *(RowVersion)* | `xid` (system) | Concurrency Token | Chống bấm Áp dụng 2 lần đồng thời |
+
+- **Chỉ mục**: `IX_CarePlanProposals_User_Status_CreatedAt`, `IX_CarePlanProposals_CarePlanId`, `IX_CarePlanProposals_User_Trace`, `UX_CarePlanProposals_User_IdempotencyKey` (UNIQUE filtered `WHERE "IdempotencyKey" IS NOT NULL`).
 
 ## 3. CHIẾN LƯỢC SEED DATA (NẠP DỮ LIỆU BAN ĐẦU)
 
