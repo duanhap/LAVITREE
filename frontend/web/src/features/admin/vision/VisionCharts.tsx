@@ -22,6 +22,7 @@ import { cn } from '@/lib/utils';
 import type { VisionStats, VisionTimeseriesPoint } from './types';
 import {
   EXPERT_EMPTY_TEXT,
+  expertWindowLabel,
   accuracyView,
   classLabels,
   classShiftTone,
@@ -279,18 +280,20 @@ export const ConfidenceHistogram: React.FC<ChartBaseProps> = ({ data, loading, e
   );
   type Bin = (typeof bins)[number];
   const total = bins.reduce((s, b) => s + b.count, 0);
-  const below = bins.filter((b) => b.below).reduce((s, b) => s + b.count, 0);
+  // Cùng nguồn với thẻ "Chưa chắc chắn": số UNCERTAIN và recognized lấy từ kpis (backend bảo đảm = tổng histogram).
+  const recognized = data?.kpis.recognized ?? total;
+  const uncertain = data?.kpis.outcomes.uncertain ?? bins.filter((b) => b.below).reduce((s, b) => s + b.count, 0);
   return (
     <ChartCard
       title="Phân bố confidence"
-      subtitle={total > 0 ? `${formatRate((below * 100) / total)} kết quả dưới ngưỡng ${formatConfidence(threshold)} (chưa chắc chắn)` : 'Chỉ tính kết quả không OOD'}
-      info="Histogram 10 ngăn 0–0,1 … 0,9–1,0 của confidence top-1, chỉ tính các lượt không bị OOD. Vạch dọc là ngưỡng 0,70: bên trái, nông dân nhận cảnh báo &quot;chưa chắc chắn&quot;."
+      subtitle={total > 0 ? `${uncertain.toLocaleString('vi-VN')} / ${recognized.toLocaleString('vi-VN')} kết quả nhận diện (${formatRate(data?.kpis.uncertain_of_recognized_pct)}) dưới ngưỡng ${formatConfidence(threshold)}` : 'Chỉ tính kết quả nhận diện được'}
+      info="Histogram 10 ngăn 0–0,1 … 0,9–1,0 của confidence top-1, chỉ tính kết quả nhận diện được (chắc chắn + chưa chắc chắn; không tính OOD, ảnh lỗi, lỗi hệ thống). Phần dưới ngưỡng đúng bằng số ở thẻ Chưa chắc chắn. Vạch dọc là ngưỡng 0,70: bên trái, nông dân nhận cảnh báo &quot;chưa chắc chắn&quot;."
       ariaLabel="Histogram độ tin cậy của model, có vạch ngưỡng 0,70"
       loading={loading}
       error={error}
       onRetry={onRetry}
       isEmpty={!loading && !error && total === 0}
-      emptyText="Chưa có kết quả nào (không OOD) để vẽ phân bố"
+      emptyText="Chưa có kết quả nào nhận diện được để vẽ phân bố"
       height={CHART_HEIGHT}
       table={
         <table className="w-full border-collapse text-left text-xs">
@@ -376,13 +379,13 @@ export const MedianConfidenceChart: React.FC<RowChartProps> = ({ rows, data, loa
     <ChartCard
       title="Confidence trung vị theo thời gian"
       subtitle={<span className={cn(view.tone === 'bad' && 'font-medium text-destructive')}>{view.headline}</span>}
-      info="Trung vị confidence của các lượt không OOD trong từng khung. Vùng tô là dải trung vị theo tuần của 4 tuần trước (thấp nhất – cao nhất), đường nét đứt là trung bình 4 tuần đó. Rơi khỏi dải là dấu hiệu drift (đổi mùa vụ, cây mới, ảnh khác kiểu)."
+      info="Trung vị confidence của các kết quả nhận diện được (chắc chắn + chưa chắc chắn) trong từng khung. Vùng tô là dải trung vị theo tuần của 4 tuần trước (thấp nhất – cao nhất), đường nét đứt là trung bình 4 tuần đó. Rơi khỏi dải là dấu hiệu drift (đổi mùa vụ, cây mới, ảnh khác kiểu)."
       ariaLabel="Biểu đồ đường confidence trung vị theo thời gian, kèm vùng baseline 4 tuần"
       loading={loading}
       error={error}
       onRetry={onRetry}
       isEmpty={!loading && !error && values.length === 0}
-      emptyText="Chưa có kết quả nào (không OOD) trong khoảng này"
+      emptyText="Chưa có kết quả nhận diện nào trong khoảng này"
       height={CHART_HEIGHT}
       table={
         <RowsTable
@@ -597,19 +600,19 @@ export const ClassAccuracyChart: React.FC<ChartBaseProps> = ({ data, loading, er
   const height = Math.max(150, rows.length * 24 + 16);
   return (
     <ChartCard
-      title="Độ chính xác theo lớp"
+      title={`Độ chính xác theo lớp (${expertWindowLabel(acc)})`}
       subtitle={
         view.empty
           ? 'Theo kết luận của chuyên gia'
           : `${view.value} đúng trên ${view.sub}${(acc?.per_class.length ?? 0) > rows.length ? ` · ${rows.length} lớp nhiều ca nhất` : ''}`
       }
-      info="Tính trên các ca chuyên gia đã đánh dấu Đúng/Sai trong kỳ: % đúng = đúng / (đúng + sai). Ca &quot;chưa kết luận được&quot; không vào mẫu số. Lớp là bệnh model đoán."
+      info="Tính trên các ca chuyên gia đã đánh dấu Đúng/Sai trong 30 ngày qua (hoặc cả kỳ nếu kỳ dài hơn), cùng số với thẻ Đúng theo chuyên gia: % đúng = đúng / (đúng + sai). Ca &quot;chưa kết luận được&quot; không vào mẫu số. Lớp là bệnh model đoán."
       ariaLabel="Biểu đồ thanh ngang tỷ lệ model đoán đúng theo từng lớp bệnh, theo kết luận chuyên gia"
       loading={loading}
       error={error}
       onRetry={onRetry}
       isEmpty={!loading && !error && rows.length === 0}
-      emptyText={view.empty ? EXPERT_EMPTY_TEXT : 'Chưa có ca nào được kết luận Đúng/Sai trong kỳ'}
+      emptyText={view.empty ? EXPERT_EMPTY_TEXT : `Chưa có ca nào được kết luận Đúng/Sai trong ${expertWindowLabel(acc)} qua`}
       height={height}
       table={
         <table className="w-full border-collapse text-left text-xs">
@@ -700,15 +703,15 @@ export const ConfusionTable: React.FC<ChartBaseProps> = ({ data, loading, error,
   const max = Math.max(1, ...items.map((c) => c.count));
   return (
     <ChartCard
-      title="Bảng nhầm lẫn"
+      title={`Bảng nhầm lẫn (${expertWindowLabel(acc)})`}
       subtitle="Top cặp model đoán → chuyên gia kết luận (ca &quot;Model sai&quot;)"
-      info="Mỗi dòng là một cặp (bệnh model đoán → bệnh chuyên gia chọn) trong các ca chuyên gia đánh dấu Model sai trong kỳ. Bấm một dòng để mở mục Ca chuyên gia, lọc đúng các ca đó."
+      info="Mỗi dòng là một cặp (bệnh model đoán → bệnh chuyên gia chọn) trong các ca chuyên gia đánh dấu Model sai trong 30 ngày qua (hoặc cả kỳ nếu dài hơn). Bấm một dòng để mở mục Ca chuyên gia, lọc đúng các ca đó."
       ariaLabel="Bảng các cặp nhầm lẫn thường gặp giữa model và chuyên gia"
       loading={loading}
       error={error}
       onRetry={onRetry}
       isEmpty={!loading && !error && items.length === 0}
-      emptyText={view.empty ? EXPERT_EMPTY_TEXT : 'Chưa có ca nào chuyên gia kết luận Model sai trong kỳ'}
+      emptyText={view.empty ? EXPERT_EMPTY_TEXT : `Chưa có ca nào chuyên gia kết luận Model sai trong ${expertWindowLabel(acc)} qua`}
       height={150}
     >
       {view.lowSample && view.note && <LowSampleNote text={view.note} />}

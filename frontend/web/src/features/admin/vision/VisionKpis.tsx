@@ -4,7 +4,7 @@ import { KpiTile } from '@/features/admin/monitoring/MonitoringKpis';
 import { formatMs } from '@/features/admin/monitoring/monitoringUtils';
 import { cn } from '@/lib/utils';
 import type { VisionHealth, VisionStats } from './types';
-import { accuracyView, formatConfidence, formatRate, healthView } from './visionUtils';
+import { accuracyView, expertWindowLabel, formatConfidence, formatRate, healthView } from './visionUtils';
 
 const STATE_STYLE = {
   ok: 'border-status-ok/30 bg-status-ok-bg text-status-ok',
@@ -81,7 +81,8 @@ export const VisionKpis: React.FC<{ data: VisionStats | undefined }> = ({ data }
         icon={HelpCircle}
         value={formatRate(k?.uncertain_rate_pct)}
         tone={(k?.uncertain_rate_pct ?? 0) > 30 ? 'bad' : 'default'}
-        sub={`${outcomes?.uncertain ?? 0} lượt`}
+        sub={`${outcomes?.uncertain ?? 0} lượt · ${formatRate(k?.uncertain_of_recognized_pct)} kết quả nhận diện`}
+        title="Tỷ lệ trên mọi lượt chẩn đoán. Số sau là tỷ lệ trên các kết quả nhận diện được (chắc chắn + chưa chắc chắn), cũng là phần dưới ngưỡng của biểu đồ Phân bố confidence."
       />
       <KpiTile
         label="Không phải lá (OOD)"
@@ -116,11 +117,11 @@ export const VisionKpis: React.FC<{ data: VisionStats | undefined }> = ({ data }
         label="Confidence trung vị"
         icon={Gauge}
         value={formatConfidence(k?.median_confidence)}
-        sub="kết quả không OOD"
+        sub="trên kết quả nhận diện được"
       />
       <KpiTile label="Khách chưa đăng nhập" icon={UserRound} value={formatRate(k?.guest_share_pct)} sub="tỷ lệ lượt của khách" />
       <KpiTile
-        label="Đúng theo chuyên gia"
+        label={`Đúng theo chuyên gia (${expertWindowLabel(data?.expert_accuracy)})`}
         icon={CheckCircle2}
         value={acc.empty ? <span className="text-sm font-medium text-muted-foreground">Chưa có ca</span> : acc.value}
         tone={acc.tone}
@@ -133,7 +134,7 @@ export const VisionKpis: React.FC<{ data: VisionStats | undefined }> = ({ data }
             acc.sub
           )
         }
-        title={acc.note ?? 'Đúng / (đúng + sai), trên các ca chuyên gia đã kết luận trong kỳ'}
+        title={acc.note ?? `Đúng / (đúng + sai), trên các ca chuyên gia kết luận trong ${expertWindowLabel(data?.expert_accuracy)} qua (tối thiểu 30 ngày vì số ca ít). Cùng số với biểu đồ Độ chính xác theo lớp.`}
       />
     </div>
   );

@@ -41,6 +41,12 @@ export function formatDeltaPoints(value: number | null | undefined): string {
   return `${value < 0 ? '−' : '+'}${num} đ%`;
 }
 
+/** Nhãn cửa sổ độ chính xác: 720 → "30 ngày", 2160 → "90 ngày" (mặc định 30 ngày khi thiếu số). */
+export function expertWindowLabel(acc: { window_hours?: number | null } | null | undefined): string {
+  const h = acc?.window_hours && acc.window_hours > 0 ? acc.window_hours : 720;
+  return h % 24 === 0 ? `${h / 24} ngày` : `${h} giờ`;
+}
+
 export const EXPERT_EMPTY_TEXT =
   'Cần chuyên gia đánh dấu Đúng/Sai trong mục Ca chuyên gia để có số này';
 

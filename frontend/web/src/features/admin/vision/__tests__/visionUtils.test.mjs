@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   EXPERT_EMPTY_TEXT,
   accuracyView,
+  expertWindowLabel,
   classShiftTone,
   confusionLink,
   driftView,
@@ -145,4 +146,11 @@ test('classLabels: tên trùng thì thêm tên cây (bỏ ngoặc), tên riêng 
 test('truncateLabel', () => {
   assert.equal(truncateLabel('Bệnh gỉ sắt ngô', 20), 'Bệnh gỉ sắt ngô');
   assert.equal(truncateLabel('Bệnh đốm mắt chim / Target spot', 13), 'Bệnh đốm mắt…');
+});
+
+test('expertWindowLabel: nhãn cửa sổ độ chính xác dùng chung cho thẻ KPI và biểu đồ', () => {
+  assert.equal(expertWindowLabel({ window_hours: 720 }), '30 ngày');
+  assert.equal(expertWindowLabel({ window_hours: 2160 }), '90 ngày');
+  assert.equal(expertWindowLabel({ window_hours: 30 }), '30 giờ');
+  assert.equal(expertWindowLabel(undefined), '30 ngày');
 });

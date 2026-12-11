@@ -17,6 +17,10 @@ export interface VisionKpis {
   outcomes: VisionOutcomeCounts;
   confident_rate_pct: number | null;
   uncertain_rate_pct: number | null;
+  /** CONFIDENT + UNCERTAIN: mẫu số của histogram, trung vị confidence, phân bố lớp. */
+  recognized: number;
+  /** UNCERTAIN / recognized: đúng bằng phần dưới ngưỡng của histogram. */
+  uncertain_of_recognized_pct: number | null;
   ood_rate_pct: number | null;
   invalid_image_rate_pct: number | null;
   ai_unavailable_rate_pct: number | null;
@@ -117,6 +121,8 @@ export interface VisionExpertAccuracy {
   accuracy_pct: number | null;
   low_sample: boolean;
   min_sample: number;
+  /** Cửa sổ tính (giờ) = max(hours, 720): ca chuyên gia ít nên luôn xét tối thiểu 30 ngày. */
+  window_hours: number;
   per_class: VisionClassAccuracy[];
   confusions: VisionConfusion[];
 }
