@@ -255,24 +255,32 @@ Trả về:
 ---
 
 ## 5. NHẬT KÝ THỰC HIỆN
-*Người làm: Claude (phiên phụ), 11/12/2026. Nhánh `feat/task-44-vision-monitoring` tách từ `origin/main` @ `019dd59`. **Chưa push, chưa mở PR.***
+*Người làm: Claude (phiên phụ), 11/12/2026. Nhánh `feat/task-44-vision-monitoring`, **đã rebase lên `origin/main` @ `83bc97a`** (sau #95 TASK-39 và #96 TASK-49). **Chưa push, chưa mở PR.***
 
-### 5.1. Commit
+### 5.1. Commit (sau rebase)
 | Commit | Nội dung |
 |---|---|
-| `2880a74` | ai-service: `energy_score`, `vegetation_ratio`, `model_version`, `ood_threshold`; `/health` có thông tin model; CORS mặc định đóng; mock server có kịch bản lỗi |
-| `ff8995b` | Core: bảng `VisionInferenceLogs`, migration `AddVisionInferenceLogs`, ghi log mọi nhánh `DiagnoseLeaf`, dọn log 90 ngày, kết luận chuyên gia |
-| `88eaf71` | Core: `GET /admin/stats/vision`, `/vision/alerts`, 6 runbook |
-| `1235610` | Web: tab Nhận diện ảnh, `AiAlertDot`, hộp thẩm định Đúng/Sai, `min-w-0` trong `AdminShell` |
-| `dd268fe` | Seed demo `seed_demo_vision_logs.py` |
-| `666c6b5` | Tài liệu: `api-contracts.md`, `.env.example`, `docker-compose.yml`; sửa chiều `energy_score` trong seed |
-| `846b7d4` | Web: dòng phụ thẻ KPI ngắt từ dài (hết tràn `/admin/traces` ở 375 px) |
+| `d17068d` | ai-service: `energy_score`, `vegetation_ratio`, `model_version`, `ood_threshold`; `/health` có thông tin model; CORS mặc định đóng; mock server có kịch bản lỗi |
+| `852331d` | Core: bảng `VisionInferenceLogs`, migration `AddVisionInferenceLogs` (**tạo lại** sau rebase, mốc `20261211151310`), ghi log mọi nhánh `DiagnoseLeaf`, dọn log 90 ngày, kết luận chuyên gia |
+| `eebd82b` | Core: `GET /admin/stats/vision`, `/vision/alerts`, 6 runbook |
+| `a5715ee` | Web: tab Nhận diện ảnh, `AiAlertDot`, hộp thẩm định Đúng/Sai, `min-w-0` trong `AdminShell` |
+| `f952911` | Seed demo `seed_demo_vision_logs.py` |
+| `de0a205` | Tài liệu: `api-contracts.md`, `.env.example`, `docker-compose.yml`; sửa chiều `energy_score` trong seed |
+| `58de919` | Web: dòng phụ thẻ KPI ngắt từ dài (hết tràn `/admin/traces` ở 375 px) |
+| `11d5a31`, `412958c` | Phiếu, nhật ký mục 5, ảnh nghiệm thu |
+| `debe1f3` | Test migration trên DB local trống và DB đã ở `AddCareScheduler` có dữ liệu care plan |
+| `cd27103` | **Review:** số liệu Vision nhất quán giữa thẻ KPI và biểu đồ (xem 5.9); test `[6b]`, `[8b]`; seed OOD không có confidence |
+| `6ab0cda` | **Review:** web ghi cửa sổ "(30 ngày)" trên thẻ và biểu đồ độ chính xác; histogram lấy số từ cùng nguồn với thẻ "Chưa chắc chắn" |
+| `b0ded7b` | **Review:** `api-contracts.md` thêm `recognized`, `uncertain_of_recognized_pct`, `window_hours` |
+| *(commit này)* | Phiếu: cập nhật mục 5 sau review, chụp lại ảnh |
+
+**Rebase:** xung đột ở `LavitreeDbContext.cs` (giữ cả DbSet/cấu hình care plan của main lẫn vision) và `package.json` (gộp danh sách test). Snapshot lấy bản của `main`, **xóa** 2 file migration cũ `20261211082431_*`, tạo lại bằng `dotnet ef migrations add AddVisionInferenceLogs`.
 
 ### 5.2. File chính
 - **ai-service:** `app/services/predictor.py`, `app/api/endpoints/predict.py`, `app/main.py`, `mock_ai_server.py`, `.env.example`, `test_task44_monitoring.py` (mới).
 - **Core:**
   - `Lavitree.Domain/Entities/VisionInferenceLog.cs` (mới), `DiagnosisRecord.cs`, `LavitreeDbContext.cs`;
-  - migration `20261211082431_AddVisionInferenceLogs` (+ Designer, snapshot);
+  - migration `20261211151310_AddVisionInferenceLogs` (+ Designer, snapshot);
   - `Infrastructure/Services/VisionInferenceLogWriter.cs`, `VisionStatsService.cs` (mới), `AiVisionService.cs`;
   - `Api/Controllers/DiagnoseController.cs`, `VisionStatsController.cs` (mới), `Api/Services/VisionLogRetentionService.cs` (mới), `Program.cs`;
   - DTO: `DiagnosisDtos.cs`, `VisionStatsDtos.cs` (mới);
@@ -282,8 +290,8 @@ Trả về:
   - sửa: `AdminObservabilityPage.tsx`, `AdminEscalationsPage.tsx`, `AdminShell.tsx`, `AdminKnowledgePage.tsx` (select tràn ngang), `monitoring/AlertBanner.tsx` (prop `storageKey`, `tracesLabel`, cửa sổ dễ đọc), `monitoring/alertUtils.ts`, `monitoring/MonitoringKpis.tsx`, `AgentAlertDot.tsx` → `AiAlertDot.tsx`, `features/admin/types.ts`, `package.json` (script test).
 - **Tài liệu:** `docs/runbooks/vision-*.md` (6 file), `docs/runbooks/README.md`, `docs/architecture/api-contracts.md` (mục 2.1, 2.2, 3.8.1, 3.8.2, 3.16, 3.16.1), `.env.example`, `docker-compose.yml`.
 
-### 5.3. Migration `AddVisionInferenceLogs` (cần chủ dự án duyệt trước khi merge)
-Migration trước: `AddCarePlans`. Chỉ **thêm** cột/bảng/index/ràng buộc, không đổi hay xóa gì cũ. Xuất bằng `dotnet ef migrations script AddCarePlans AddVisionInferenceLogs`; bản đầy đủ ở `evidence/task-44/migration_AddVisionInferenceLogs.sql`.
+### 5.3. Migration `20261211151310_AddVisionInferenceLogs` (cần chủ dự án duyệt trước khi merge)
+Migration trước: **`20261211131827_AddCareScheduler`** (mới nhất của `main`). Mốc giờ mới nằm **sau** nó. File migration chỉ chứa thay đổi TASK-44 (2 cột `DiagnosisRecords`, bảng `VisionInferenceLogs`, CHECK, FK, index), không lặp thay đổi của TASK-39/49; snapshot chứa đủ bảng care plan lẫn bảng vision (`dotnet ef migrations has-pending-model-changes` báo không còn thay đổi). Xuất bằng `dotnet ef migrations script AddCareScheduler AddVisionInferenceLogs`; bản đầy đủ ở `evidence/task-44/migration_AddVisionInferenceLogs.sql`.
 
 ```sql
 START TRANSACTION;
@@ -325,36 +333,39 @@ CREATE INDEX "IX_VisionInferenceLogs_Outcome_CreatedAt" ON "VisionInferenceLogs"
 ALTER TABLE "DiagnosisRecords" ADD CONSTRAINT "FK_DiagnosisRecords_Diseases_ExpertDiseaseId" FOREIGN KEY ("ExpertDiseaseId") REFERENCES "Diseases" ("Id") ON DELETE RESTRICT;
 
 INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-VALUES ('20261211082431_AddVisionInferenceLogs', '8.0.11');
+VALUES ('20261211151310_AddVisionInferenceLogs', '8.0.11');
 
 COMMIT;
 ```
 
-**An toàn CSDL:** mọi lần chạy Core đều đặt `SUPABASE_CONNECTION_STRING` trỏ container local `lavi-task44-pg` (127.0.0.1:55434, DB `lavitree_t44`) trước khi chạy, và kiểm tra trong log khởi động / `pg_stat_activity`. Không chạy `dotnet ef database update` vào DB nào khác local (riêng test migration dùng `--connection` tới DB local `lavitree_t44_mig`, xóa sau khi chạy). Không chạm Supabase.
+**An toàn CSDL:** mọi lần chạy Core đều đặt `SUPABASE_CONNECTION_STRING` trỏ container local `lavi-task44-pg` (127.0.0.1:55434) trước khi chạy và kiểm tra log khởi động / `pg_stat_activity` (client 172.17.0.1 = máy dev qua Docker). Sau rebase, DB `lavitree_t44` được **xóa và tạo lại**, Core áp toàn bộ migration tới `20261211151310_AddVisionInferenceLogs`. Test migration dùng `--connection` tới DB local `lavitree_t44_mig` (xóa sau khi chạy). Không chạm Supabase.
 
-### 5.4. Kết quả test (số thật)
-- **ai-service pytest toàn bộ:** 33 passed, 2 skipped (2 skip có sẵn trong `test_stub_api.py`), 68 s.
+### 5.4. Kết quả test (số thật, chạy lại sau rebase)
+- **ai-service pytest toàn bộ:** 33 passed, 2 skipped (2 skip có sẵn trong `test_stub_api.py`).
 - **Core:**
-  - `test_task44_vision_stats.py` (e2e, Core thật + Postgres local + mock ai-service): **100 passed, 0 failed**.
-  - `test_task44_migration_retention.py`: **8 passed, 0 failed**. Migration Up → Down → Up trên DB local đã có dữ liệu ở `AddCarePlans`, dữ liệu cũ còn nguyên; dịch vụ dọn log xóa đúng 12.003 dòng quá 90 ngày, giữ dòng 89 ngày và 1 ngày.
-  - Migration trên DB local mới: Core khởi động áp toàn bộ migration tới `AddVisionInferenceLogs`.
-  - Bộ cũ: `test_task42_admin_stats.py` 57/0; `test_task_a02_e2e.py` 16/0; `test_task_a03_e2e.py` 17 đạt / 2 lỗi (tách đoạn bài tri thức mong ≥ 4 đoạn, nhận 2; **lỗi có sẵn, không liên quan TASK-44**); `test_task_a01_auth.py` chỉ lỗi phần 429 vì môi trường thử đặt `AUTH_RATE_LIMIT_PER_MINUTE=1000`; `test_task04_e2e.py` lỗi `diagnosis_id is None` vì test gửi dạng khách mà chính sách khách (có từ trước) không lưu hồ sơ, **không liên quan TASK-44**.
-- **Web:** `npm test` **53 passed, 0 failed** (thêm test `mergeAlerts`, nhãn chip Vision, `formatWindowMinutes`, `visionUtils`: tỷ lệ, độ chính xác có mẫu ít, drift, tìm bệnh không dấu, nhãn lớp). `npm run build` qua (`tsc` + vite).
+  - `test_task44_vision_stats.py` (e2e, Core thật + Postgres local + mock ai-service): **117 passed, 0 failed** (thêm 17 kiểm tra nhất quán số liệu `[6b]`, `[8b]`).
+  - `test_task44_migration_retention.py`: **15 passed, 0 failed**:
+    - `[0]` DB local **trống**: AddVisionInferenceLogs là migration mới nhất, sau AddCareScheduler; snapshot khớp model; áp toàn bộ → có đủ bảng care plan (TASK-39/49) và bảng vision; Down về AddCareScheduler (bảng care scheduler còn) → Up lại.
+    - `[1]` DB local đã ở **AddCareScheduler có dữ liệu** (hồ sơ chẩn đoán, `CarePlans`, `CareSchedulePreferences`): Up → dữ liệu cũ còn nguyên, cột mới NULL; CHECK chặn giá trị lạ; Down → Up.
+    - `[2]` dọn log xóa đúng 12.003 dòng > 90 ngày.
+  - Bộ cũ: `test_task42_admin_stats.py` 57/0; `test_task_a02_e2e.py` 16/0; `test_task_a03_e2e.py` 17 đạt / 2 lỗi (tách đoạn, **lỗi có sẵn**); `test_task_a01_auth.py` chỉ lỗi phần 429 vì env thử đặt `AUTH_RATE_LIMIT_PER_MINUTE=1000`; `test_task04_e2e.py` lỗi assert ở bước khách được lưu hồ sơ (chính sách khách có sẵn, **không liên quan TASK-44**). Kết quả giống hệt trước rebase.
+- **Web:** `npm test` **60 passed, 0 failed** (gồm test của main); `tsc --noEmit` và `npm run build` qua.
 
 ### 5.5. Số đo (Postgres local trong Docker, Core chạy Debug trên máy dev)
-- **`GET /admin/stats/vision?hours=720` với 49.780 log trong 30 ngày (92.734 log tổng):** 20 lần đo sau 2 lần khởi động, trung vị **321 ms**, P95 360 ms, max 402 ms (thời gian phía client gồm cả gọi `/health`). Log phía server: tính trong 313–325 ms. **Đạt mục tiêu < 500 ms.**
-- **Thời gian Core tăng thêm do ghi log:** chạy song song Core `origin/main` (không ghi log, cổng 15094, dựng từ `git archive`) và Core nhánh này (cổng 15091), cùng DB local, cùng mock ai-service; 200 lượt chẩn đoán khách mỗi bên, xen kẽ hai server, bỏ 20 lượt khởi động. main: trung vị 22,3 ms, P95 32,3 ms; TASK-44: trung vị 22,1 ms, P95 33,5 ms. **Chênh trung vị ≈ 0 ms (−0,2 ms, trong nhiễu đo), P95 +1,2 ms. Đạt mục tiêu < 10 ms.** Đã kiểm 220 dòng log được ghi trong lúc đo.
+- **`GET /admin/stats/vision?hours=720`, đo lại sau rebase và sửa số liệu**, 50.494 log trong 30 ngày (93.639 log tổng, seed `--per-day 1480`, đã ANALYZE): 20 lần đo sau 2 lần khởi động, min 257, trung vị **264 ms**, P95 303 ms, max 334 ms. Log phía server: 269–332 ms. **Đạt mục tiêu < 500 ms.** (Trước rebase: trung vị 321 ms, P95 360 ms trên 49.780 log.)
+- **Thời gian Core tăng thêm do ghi log** (đo trước rebase, phần ghi log không đổi): chạy song song Core `origin/main` (không ghi log) và Core nhánh này, cùng DB local, cùng mock ai-service; 200 lượt chẩn đoán khách mỗi bên, xen kẽ, bỏ 20 lượt khởi động. main: trung vị 22,3 ms, P95 32,3 ms; TASK-44: trung vị 22,1 ms, P95 33,5 ms. **Chênh trung vị ≈ 0 ms, P95 +1,2 ms. Đạt mục tiêu < 10 ms.**
 
 ### 5.6. Ảnh (`tasks/sprint-03/evidence/task-44/`, **dữ liệu seed demo** từ `seed_demo_vision_logs.py`, ai-service là `mock_ai_server.py`)
+- **Chụp lại sau review:** 01, 02, 03a, 03b, 04, 06, 07a, 07b, 08a, 08b. **01, 03a, 04 cùng kỳ 24 giờ** để đối chiếu: thẻ "Chưa chắc chắn" 279 lượt · 33,8% kết quả nhận diện = histogram "279 / 826 kết quả nhận diện (33,8%) dưới ngưỡng 0,70"; thẻ "Đúng theo chuyên gia (30 ngày)" 91,8% · 50 ca = biểu đồ "Độ chính xác theo lớp (30 ngày)" 91,8% trên 50 ca.
 - `01-vision-1440-dau-trang-canh-bao.png`: 1440×900, khung nhìn đầu thấy dải cảnh báo, trạng thái dịch vụ, KPI và đầu hàng biểu đồ đầu tiên.
 - `02-vision-chi-tiet-canh-bao.png`: chi tiết cảnh báo (tự mở 1 lần khi có critical mới).
-- `03a-vision-drift-confidence.png`, `03b-vision-drift-phan-bo-lop.png`: drift 7 ngày (histogram + trung vị so với 4 tuần, phân bố lớp có lớp mùa mới tô nổi).
-- `04-vision-do-chinh-xac-nham-lan.png`: độ chính xác theo lớp và bảng nhầm lẫn.
+- `03a-vision-drift-confidence.png` (24 giờ), `03b-vision-drift-phan-bo-lop.png` (7 ngày): drift (histogram + trung vị so với 4 tuần, phân bố lớp có lớp mùa mới tô nổi).
+- `04-vision-do-chinh-xac-nham-lan.png` (kỳ 24 giờ, độ chính xác tính 30 ngày): độ chính xác theo lớp và bảng nhầm lẫn.
 - `05-tham-dinh-dung-sai.png`: hộp thẩm định có Model đúng / Model sai / Chưa kết luận, ô tìm bệnh gõ không dấu.
 - `06-vision-che-do-toi.png`; `07a-vision-mobile-375.png`, `07b-vision-mobile-375-bieu-do.png`.
 - `08a-vision-trang-thai-rong.png`, `08b-vision-rong-chua-co-ca-chuyen-gia.png`: trạng thái rỗng.
 - `10a-admin-orders-375-truoc.png` (scrollWidth 892) → `10b-admin-orders-375-sau.png` (375); `10c-admin-escalations-375-truoc.png` → `10d-admin-escalations-375-sau.png`.
-- Kiểm lại **mọi** trang admin ở 375 px sau khi sửa: tất cả `scrollWidth = 375`. Trước khi sửa: `/admin/orders` 892, `/admin/diseases` 961, `/admin/knowledge` 863, `/admin/traces` 382.
+- Kiểm lại **mọi** trang admin ở 375 px sau khi sửa (đo lại sau rebase): tất cả `scrollWidth = 375`. Trước khi sửa: `/admin/orders` 892, `/admin/diseases` 961, `/admin/knowledge` 863, `/admin/traces` 382.
 
 ### 5.7. Kết luận CORS và 429
 - **CORS:** ai-service đọc `AI_CORS_ORIGINS`, mặc định rỗng nên **không thêm middleware CORS**; `*` bị bỏ qua. Đã kiểm: request có `Origin` lạ không nhận header `access-control-allow-origin`. Core gọi ai-service server-to-server (không có header `Origin`) vẫn chạy bình thường: test ai-service và toàn bộ e2e Core đều qua với cấu hình mặc định.
@@ -373,3 +384,15 @@ COMMIT;
 10. Seed đánh dấu bằng `ModelVersion` bắt đầu bằng `seed-demo` (lỗi `AI_UNAVAILABLE` ghi `seed-demo` vì không có phiên bản thật); ca chuyên gia là `DiagnosisRecords` mới có `Notes = "[seed-demo-vision]"` của 8 nông dân demo. Sự cố trong seed chỉ "nóng" khoảng 30 phút sau khi seed; chạy `reset` trước khi demo.
 11. Sửa thêm ngoài phiếu để mọi trang admin hết tràn ngang ở 375 px: select lọc ở `/admin/knowledge`, hàng tab và thẻ KPI ở `/admin/traces`.
 12. `AlertBanner` thêm prop `storageKey` (mỗi tab nhớ trạng thái riêng) và `tracesLabel` (tab vision ghi "Xem biểu đồ"); cửa sổ cảnh báo hiện dạng "30 phút"/"7 ngày".
+
+### 5.9. Giải thích số liệu lệch trong ảnh cũ (review) và cách sửa
+Ảnh cũ chụp ở **ba kỳ khác nhau** (01: 24 giờ; 03a: 7 ngày; 04: 30 ngày), nhưng nhãn không ghi kỳ. Ngoài ra có **hai lỗi thật**.
+
+| Chỉ số | Cửa sổ | Mẫu số | Trước | Sau |
+|---|---|---|---|---|
+| Thẻ "Chưa chắc chắn" (giá trị lớn) | kỳ đang chọn | **mọi lượt** chẩn đoán (như các thẻ outcome khác, cộng lại 100%) | như nhau | như nhau; dòng phụ thêm "x% kết quả nhận diện" = `uncertain_of_recognized_pct` |
+| Histogram "dưới ngưỡng 0,70" | kỳ đang chọn | kết quả **nhận diện được** = CONFIDENT + UNCERTAIN | **lỗi:** đếm mọi lượt có `Confidence`, gồm cả OOD (seed cũ gán confidence cho OOD), `STORAGE_ERROR`, `INTERNAL_ERROR`; nên 43,8% ≠ 533/(886+533) | chỉ tính CONFIDENT + UNCERTAIN; ở biên 0,70 xếp ngăn theo Outcome (float4 0,70 → 0,6999999), nên phần dưới ngưỡng **luôn = số UNCERTAIN**; dòng phụ lấy `uncertain / recognized` từ `kpis` |
+| Trung vị confidence (thẻ + theo bucket), phân bố lớp, drift | kỳ đang chọn / 7 ngày + 4 tuần | kết quả nhận diện được | cùng lỗi như histogram | đã sửa |
+| Thẻ "Đúng theo chuyên gia", biểu đồ "Độ chính xác theo lớp", "Bảng nhầm lẫn", cảnh báo `VisionExpertAccuracyLow` | **max(kỳ, 30 ngày)** (`window_hours`) | ca có kết luận; % đúng = đúng / (đúng + sai) | không lỗi tính toán (thẻ và biểu đồ dùng chung một đối tượng); 80% · 10 ca là kỳ 24 giờ, 78,6% · 44 ca là kỳ 30 ngày của ảnh khác. Cảnh báo lại dùng 30 ngày, nên có thể lệch với thẻ | **cố ý** luôn tính tối thiểu 30 ngày vì ca chuyên gia ít; nhãn ghi "(30 ngày)"; thẻ, biểu đồ, bảng nhầm lẫn, cảnh báo dùng **cùng một nguồn** |
+
+Test backend mới khẳng định (trên cùng dữ liệu): tổng histogram = `recognized` = `class_distribution.total`; phần dưới ngưỡng = thẻ "Chưa chắc chắn" (kể cả giá trị 0,70 đúng biên); trung vị chỉ tính lượt nhận diện được; `expert_accuracy` giống hệt ở kỳ 1 giờ/24 giờ/7 ngày/30 ngày; tổng biểu đồ theo lớp = số của thẻ; tổng bảng nhầm lẫn = số ca sai; giá trị cảnh báo độ chính xác = số của thẻ.

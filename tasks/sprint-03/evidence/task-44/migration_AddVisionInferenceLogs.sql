@@ -37,7 +37,7 @@ CREATE INDEX "IX_VisionInferenceLogs_Outcome_CreatedAt" ON "VisionInferenceLogs"
 ALTER TABLE "DiagnosisRecords" ADD CONSTRAINT "FK_DiagnosisRecords_Diseases_ExpertDiseaseId" FOREIGN KEY ("ExpertDiseaseId") REFERENCES "Diseases" ("Id") ON DELETE RESTRICT;
 
 INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-VALUES ('20261211082431_AddVisionInferenceLogs', '8.0.11');
+VALUES ('20261211151310_AddVisionInferenceLogs', '8.0.11');
 
 COMMIT;
 
