@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 Kiểm thử TASK-44 cần khởi động lại Core / chạy migration, nên tách khỏi test_task44_vision_stats.py:
+  - test_migration_on_fresh_local_db: DB local trống -> áp toàn bộ migration -> Down -> Up; snapshot khớp model.
   - test_migration_applies_on_existing_local_db: DB local ở migration trước (AddCareScheduler) CÓ DỮ LIỆU
     -> áp AddVisionInferenceLogs -> dữ liệu cũ còn nguyên, cột mới NULL -> Down về AddCareScheduler -> Up lại.
   - test_retention_cleanup_deletes_old_rows_only: chèn 12.003 dòng cũ > 90 ngày và vài dòng mới,
@@ -99,6 +100,44 @@ def scalar(cur, sql, args=()):
     return cur.fetchone()[0]
 
 
+def test_migration_on_fresh_local_db() -> None:
+    """DB local trống -> áp toàn bộ migration của main + TASK-44 -> Down về AddCareScheduler -> Up lại."""
+    print("\n[0] test_migration_on_fresh_local_db")
+    r = subprocess.run(["dotnet", "ef", "migrations", "list", "--project", "src/Lavitree.Infrastructure",
+                        "--startup-project", "src/Lavitree.Api", "--no-build", "--no-connect"],
+                       cwd=HERE, env=child_env(), capture_output=True, text=True, encoding="utf-8", errors="replace")
+    ids = [ln.strip().split()[0] for ln in r.stdout.splitlines() if ln.strip()[:8].isdigit()]
+    check("AddVisionInferenceLogs là migration MỚI NHẤT, sau AddCareScheduler",
+          bool(ids) and ids[-1].endswith("_" + NEW_MIGRATION) and ids[-2].endswith("_" + PREV_MIGRATION), str(ids[-3:]))
+    r = subprocess.run(["dotnet", "ef", "migrations", "has-pending-model-changes", "--project", "src/Lavitree.Infrastructure",
+                        "--startup-project", "src/Lavitree.Api", "--no-build"],
+                       cwd=HERE, env=child_env(), capture_output=True, text=True, encoding="utf-8", errors="replace")
+    check("snapshot khớp model (không còn thay đổi chưa có migration)", r.returncode == 0, (r.stdout + r.stderr)[-400:])
+    recreate_db()
+    ef_update(NEW_MIGRATION)
+    conn = psycopg2.connect(DB_DSN)
+    cur = conn.cursor()
+    tables = {t[0] for t in (cur.execute("SELECT table_name FROM information_schema.tables WHERE table_schema='public'") or cur.fetchall())}
+    check("DB mới có đủ bảng care plan (TASK-39/49) lẫn bảng vision",
+          {"CarePlans", "CarePlanRevisions", "CarePlanProposals", "CareSchedulePreferences", "CareScheduleBusyDates",
+           "VisionInferenceLogs"} <= tables, str(sorted(tables)))
+    hist = [x[0] for x in (cur.execute('SELECT "MigrationId" FROM "__EFMigrationsHistory" ORDER BY "MigrationId"') or cur.fetchall())]
+    check("lịch sử migration đủ và TASK-44 đứng cuối", hist == ids, f"{len(hist)} vs {len(ids)}")
+    conn.close()
+    ef_update(PREV_MIGRATION)
+    conn = psycopg2.connect(DB_DSN)
+    cur = conn.cursor()
+    check("Down trên DB mới: bảng log gỡ, bảng care scheduler còn",
+          scalar(cur, "SELECT count(*) FROM information_schema.tables WHERE table_name='VisionInferenceLogs'") == 0
+          and scalar(cur, "SELECT count(*) FROM information_schema.tables WHERE table_name='CareSchedulePreferences'") == 1)
+    conn.close()
+    ef_update(NEW_MIGRATION)
+    conn = psycopg2.connect(DB_DSN)
+    cur = conn.cursor()
+    check("Up lại trên DB mới", scalar(cur, "SELECT count(*) FROM information_schema.tables WHERE table_name='VisionInferenceLogs'") == 1)
+    conn.close()
+
+
 def test_migration_applies_on_existing_local_db() -> None:
     print("\n[1] test_migration_applies_on_existing_local_db")
     recreate_db()
@@ -116,6 +155,12 @@ def test_migration_applies_on_existing_local_db() -> None:
     cur.execute('INSERT INTO "DiagnosisRecords" ("Id","UserId","DiseaseId","OriginalImageUrl","Confidence","IsUncertain",'
                 '"RequiresExpert","ExpertNotes","ExpertReviewedAt","CreatedAt","IsDeleted") '
                 "VALUES (%s,%s,9001,'http://x/a.jpg',0.81,false,true,'đã duyệt trước TASK-44',%s,%s,false)", (rid, uid, now, now))
+    # Dữ liệu của TASK-38/49 (migration của main) cũng phải còn nguyên
+    pid = str(uuid.uuid4())
+    cur.execute('INSERT INTO "CarePlans" ("Id","UserId","Title","Status","CreatedAt","IsDeleted") '
+                "VALUES (%s,%s,'Vườn cà chua','ACTIVE',%s,false)", (pid, uid, now))
+    cur.execute('INSERT INTO "CareSchedulePreferences" ("UserId","BusyWeekdays","MaxSpraysPerDay","UpdatedAt") '
+                "VALUES (%s,65,2,%s)", (uid, now))
     conn.commit()
     conn.close()
 
@@ -127,6 +172,9 @@ def test_migration_applies_on_existing_local_db() -> None:
     check("dữ liệu cũ còn nguyên, ExpertVerdict/ExpertDiseaseId = NULL",
           row is not None and abs(row[0] - 0.81) < 1e-6 and row[1] == "đã duyệt trước TASK-44" and row[2] is None and row[3] is None,
           str(row))
+    check("kế hoạch chăm vườn và cài đặt lập lịch (TASK-38/49) còn nguyên",
+          scalar(cur, 'SELECT "Title" FROM "CarePlans" WHERE "Id"=%s', (pid,)) == "Vườn cà chua"
+          and scalar(cur, 'SELECT "MaxSpraysPerDay" FROM "CareSchedulePreferences" WHERE "UserId"=%s', (uid,)) == 2)
     check("bảng VisionInferenceLogs tồn tại",
           scalar(cur, "SELECT count(*) FROM information_schema.tables WHERE table_name='VisionInferenceLogs'") == 1)
     idx = {r[0] for r in (cur.execute("SELECT indexname FROM pg_indexes WHERE tablename='VisionInferenceLogs'") or cur.fetchall())}
@@ -202,6 +250,7 @@ def test_retention_cleanup_deletes_old_rows_only() -> None:
 
 def main() -> int:
     try:
+        test_migration_on_fresh_local_db()
         test_migration_applies_on_existing_local_db()
         test_retention_cleanup_deletes_old_rows_only()
     finally:
