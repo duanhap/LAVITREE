@@ -45,10 +45,21 @@ public partial class CarePlanService
         public DateOnly? ScheduledDate { get; set; }
         public int? ProductId { get; set; }
         public string? DosageText { get; set; }
+        public string? TimeOfDay { get; set; }
         public string Status { get; set; } = "TODO";
         public DateTime? DoneAt { get; set; }
         public string? Notes { get; set; }
         public bool IsDeleted { get; set; }
+    }
+
+    /// <summary>TASK-49: thao tác thêm / sửa bước có ảnh hưởng tới lịch (ngày, sản phẩm, loại bước, trạng thái).</summary>
+    private static bool TouchesSchedule(CarePlanOperationDto op)
+    {
+        var code = (op.Op ?? string.Empty).Trim().ToLowerInvariant();
+        if (code == "add_step") return true;
+        if (code != "update_step") return false;
+        return op.ScheduledDate.HasValue || op.ProductId.HasValue || op.StepType != null
+            || (op.Status != null && string.Equals(op.Status.Trim(), "TODO", StringComparison.OrdinalIgnoreCase));
     }
 
     private static string SerializePlanSnapshot(CarePlan plan) =>
@@ -76,6 +87,7 @@ public partial class CarePlanService
             ScheduledDate = step.ScheduledDate,
             ProductId = step.ProductId,
             DosageText = step.DosageText,
+            TimeOfDay = step.TimeOfDay,
             Status = step.Status,
             DoneAt = step.DoneAt,
             Notes = step.Notes,
@@ -156,7 +168,7 @@ public partial class CarePlanService
             case "add_step":
             {
                 var stepType = CarePlanValidator.NormalizeStepType(op.StepType ?? "CULTURAL");
-                if (stepType is "SPRAY" or "HARVEST" || op.ProductId.HasValue)
+                if (stepType is "SPRAY" or "FERTILIZE" or "HARVEST" || op.ProductId.HasValue)
                     return $"Thêm bước loại {stepType} (liên quan thuốc/PHI hoặc thu hoạch) cần thẻ đề xuất.";
                 return null;
             }
@@ -198,8 +210,8 @@ public partial class CarePlanService
                 if (isStatusOnlyDoneOrSkipped)
                     return null;
 
-                if (string.Equals(existing.StepType, "SPRAY", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(nextType, "SPRAY", StringComparison.OrdinalIgnoreCase)
+                if (IsProductStepType(existing.StepType)
+                    || IsProductStepType(nextType)
                     || string.Equals(existing.StepType, "HARVEST", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(nextType, "HARVEST", StringComparison.OrdinalIgnoreCase)
                     || op.ProductId.HasValue
@@ -577,6 +589,7 @@ public partial class CarePlanService
 
         await using var tx = await _dbContext.Database.BeginTransactionAsync(ct);
         var revisionIds = new List<Guid>();
+        var scheduleTargets = new List<Guid>();
 
         try
         {
@@ -619,11 +632,14 @@ public partial class CarePlanService
                         idempotencyKey: null,
                         ct: ct);
                     revisionIds.Add(rev.Id);
+                    if (rev.StepId.HasValue && TouchesSchedule(op)) scheduleTargets.Add(rev.StepId.Value);
                 }
             }
 
             if (plan != null)
             {
+                // TASK-49: kiểm tra lại R3/R4/R7/R8 trên dữ liệu mới nhất (kế hoạch khác có thể đã thêm bước)
+                await EnsureAgentScheduleRulesAsync(userId, plan, scheduleTargets, ct);
                 plan.UpdatedAt = DateTime.UtcNow;
             }
 
@@ -868,6 +884,7 @@ public partial class CarePlanService
                 step.ScheduledDate = snap.ScheduledDate;
                 step.ProductId = snap.ProductId;
                 step.DosageText = snap.DosageText;
+                step.TimeOfDay = snap.TimeOfDay;
                 step.Status = snap.Status;
                 step.DoneAt = snap.DoneAt;
                 step.Notes = snap.Notes;
@@ -1102,6 +1119,7 @@ public partial class CarePlanService
                     ScheduledDate = op.ScheduledDate,
                     ProductId = op.ProductId,
                     DosageText = op.DosageText,
+                    TimeOfDay = op.TimeOfDay,
                     Status = op.Status ?? "TODO",
                     Notes = op.Notes
                 };
@@ -1113,6 +1131,7 @@ public partial class CarePlanService
                 var stepTypeVi = step.StepType switch
                 {
                     "SPRAY" => "Phun thuốc",
+                    "FERTILIZE" => "Bón phân",
                     "CULTURAL" => "Canh tác",
                     "RECHECK" => "Kiểm tra lại",
                     "HARVEST" => "Thu hoạch",
@@ -1157,7 +1176,7 @@ public partial class CarePlanService
                 var nextDate = op.ClearScheduledDate ? null : (op.ScheduledDate ?? step.ScheduledDate);
                 var nextProductId = op.ClearProductId ? null : (op.ProductId ?? step.ProductId);
 
-                if (!string.Equals(nextType, "SPRAY", StringComparison.OrdinalIgnoreCase) && op.StepType != null && !op.ProductId.HasValue)
+                if (!IsProductStepType(nextType) && op.StepType != null && !op.ProductId.HasValue)
                 {
                     nextProductId = null;
                 }
@@ -1175,6 +1194,8 @@ public partial class CarePlanService
                 step.ScheduledDate = nextDate;
                 step.ProductId = nextProductId;
                 if (op.StepOrder.HasValue) step.StepOrder = Math.Max(1, op.StepOrder.Value);
+                if (op.ClearTimeOfDay) step.TimeOfDay = null;
+                else if (op.TimeOfDay != null) step.TimeOfDay = CarePlanValidator.NormalizeTimeOfDay(op.TimeOfDay);
                 if (op.DosageText != null) step.DosageText = TrimToNull(op.DosageText, 300);
                 if (op.Notes != null) step.Notes = TrimToNull(op.Notes, 500);
                 if (!string.Equals(step.Status, nextStatus, StringComparison.OrdinalIgnoreCase))
@@ -1282,6 +1303,7 @@ public partial class CarePlanService
                     .ToList()
             };
 
+        var scheduleTargets = new List<Guid>();
         foreach (var op in ops)
         {
             var opCode = (op.Op ?? string.Empty).Trim().ToLowerInvariant();
@@ -1365,11 +1387,13 @@ public partial class CarePlanService
                         ScheduledDate = op.ScheduledDate,
                         ProductId = op.ProductId,
                         DosageText = op.DosageText,
+                        TimeOfDay = op.TimeOfDay,
                         Status = op.Status ?? "TODO",
                         Notes = op.Notes
                     };
                     var built = await BuildValidatedStepAsync(simPlan, stepReq, activeCount + 1, ct);
                     simPlan.Steps.Add(built);
+                    if (TouchesSchedule(op)) scheduleTargets.Add(built.Id);
                     break;
                 }
                 case "update_step":
@@ -1385,7 +1409,7 @@ public partial class CarePlanService
                     var nextStatus = op.Status != null ? CarePlanValidator.NormalizeStepStatus(op.Status) : step.Status;
                     var nextDate = op.ClearScheduledDate ? null : (op.ScheduledDate ?? step.ScheduledDate);
                     var nextProductId = op.ClearProductId ? null : (op.ProductId ?? step.ProductId);
-                    if (!string.Equals(nextType, "SPRAY", StringComparison.OrdinalIgnoreCase) && op.StepType != null && !op.ProductId.HasValue)
+                    if (!IsProductStepType(nextType) && op.StepType != null && !op.ProductId.HasValue)
                         nextProductId = null;
 
                     await _validator.ValidateStepWriteAsync(nextType, nextStatus, simPlan.HarvestDate, nextDate, nextProductId, ct);
@@ -1394,6 +1418,7 @@ public partial class CarePlanService
                     step.Status = nextStatus;
                     step.ScheduledDate = nextDate;
                     step.ProductId = nextProductId;
+                    if (TouchesSchedule(op)) scheduleTargets.Add(step.Id);
                     break;
                 }
                 case "delete_step":
@@ -1408,6 +1433,12 @@ public partial class CarePlanService
                 default:
                     throw new CarePlanValidationException($"Loại thao tác '{op.Op}' không được hỗ trợ.", 422, "op");
             }
+        }
+
+        // TASK-49: Lavi đề xuất vi phạm khoảng cách / số lần tối đa / ngày bận / trùng lịch phun → 422
+        if (simPlan != null && !simPlan.IsDeleted && scheduleTargets.Count > 0)
+        {
+            await EnsureAgentScheduleRulesAsync(userId, simPlan, scheduleTargets, ct);
         }
 
         if (simPlan == null || simPlan.IsDeleted || !simPlan.HarvestDate.HasValue)

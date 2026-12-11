@@ -38,6 +38,8 @@ NON_CACHEABLE_TOOLS = frozenset({
     "get_care_plan",
     "edit_care_plan",
     "propose_care_plan_change",
+    # TASK-49: lịch gợi ý phụ thuộc kế hoạch, ngày bận và thời tiết của user
+    "suggest_care_schedule",
 })
 
 _WS_RE = re.compile(r"\s+")

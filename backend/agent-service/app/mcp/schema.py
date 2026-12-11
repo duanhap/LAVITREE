@@ -1,3 +1,4 @@
+import re
 from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -291,7 +292,7 @@ class GetCarePlanInput(BaseModel):
 
 class CarePlanStepDraftInput(BaseModel):
     step_order: Optional[int] = Field(None, ge=1, le=100)
-    step_type: Literal["SPRAY", "CULTURAL", "RECHECK", "HARVEST", "NOTE"] = "CULTURAL"
+    step_type: Literal["SPRAY", "FERTILIZE", "CULTURAL", "RECHECK", "HARVEST", "NOTE"] = "CULTURAL"
     title: str = Field(..., min_length=1, max_length=200)
     scheduled_date: Optional[str] = Field(None, pattern=_ISO_DATE_RE)
     product_id: Optional[int] = Field(None, ge=1)
@@ -314,7 +315,8 @@ class CarePlanOperationInput(BaseModel):
     clear_harvest_date: bool = False
     status: Optional[str] = Field(None, max_length=20)
     notes: Optional[str] = Field(None, max_length=1000)
-    step_type: Optional[Literal["SPRAY", "CULTURAL", "RECHECK", "HARVEST", "NOTE"]] = None
+    step_type: Optional[Literal["SPRAY", "FERTILIZE", "CULTURAL", "RECHECK", "HARVEST", "NOTE"]] = None
+    time_of_day: Optional[Literal["SANG_SOM", "CHIEU_MAT"]] = None
     scheduled_date: Optional[str] = Field(None, pattern=_ISO_DATE_RE)
     clear_scheduled_date: bool = False
     product_id: Optional[int] = Field(None, ge=1)
@@ -327,6 +329,31 @@ class CarePlanOperationInput(BaseModel):
 class EditCarePlanInput(BaseModel):
     plan_id: str = Field(..., min_length=8, max_length=100)
     operations: List[CarePlanOperationInput] = Field(..., min_length=1, max_length=5)
+
+
+class SuggestCareScheduleInput(BaseModel):
+    """TASK-49: gợi ý lịch phun / bón cho một kế hoạch. Ngày, số lần, liều do Core tính, Lavi không tự đặt."""
+    plan_id: str = Field(..., min_length=8, max_length=100)
+    product_ids: List[int] = Field(..., min_length=1, max_length=10)
+    start_date: Optional[str] = Field(None, pattern=_ISO_DATE_RE)
+    extra_busy_dates: Optional[List[str]] = Field(None, max_length=14)
+
+    @field_validator("product_ids")
+    @classmethod
+    def _positive_ids(cls, v: List[int]) -> List[int]:
+        if any(i < 1 for i in v):
+            raise ValueError("product_ids phải là số nguyên dương")
+        return list(dict.fromkeys(v))
+
+    @field_validator("extra_busy_dates")
+    @classmethod
+    def _iso_dates(cls, v: Optional[List[str]]) -> Optional[List[str]]:
+        if v is None:
+            return v
+        for d in v:
+            if not re.match(_ISO_DATE_RE, d or ""):
+                raise ValueError("extra_busy_dates phải có dạng YYYY-MM-DD")
+        return list(dict.fromkeys(v))
 
 
 class ProposeCarePlanChangeInput(BaseModel):

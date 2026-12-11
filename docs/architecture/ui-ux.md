@@ -231,6 +231,14 @@ frontend/web/src/
 
 ---
 
+## 12b. KẾ HOẠCH CHĂM VƯỜN: GỢI Ý LỊCH (TASK-49)
+- Nút **Gợi ý lịch** (icon `CalendarClock`) ở chân thẻ kế hoạch `ACTIVE`, mở hộp thoại 2 tab: **Lập lịch** và **Ngày bận & cài đặt**.
+- Tab Lập lịch: ô tìm + danh sách tích chọn tối đa 10 sản phẩm, ngày bắt đầu, nút **Xem trước lịch**, bảng `Ngày · Buổi · Việc · Sản phẩm / lý do`. Lý do hiện dạng huy hiệu hổ phách nhỏ ("Dời vì dự báo mưa (14/12 → 15/12)", "Dời vì ngày bận", "Dời vì trùng lịch phun", "Cùng ngày với lần phun"...). Cảnh báo cấp sản phẩm hiện thành dòng có `AlertTriangle` phía trên bảng.
+- Nhãn thời tiết: "Dữ liệu mô phỏng: chưa xét mưa" / "Kế hoạch chưa có địa điểm nên không xét dự báo mưa" / "Có dự báo mưa đến dd/mm/yyyy".
+- `409 SCHEDULE_STALE`: thay bản nháp bằng bản mới server trả về và hiện khung xanh "Lịch vừa thay đổi..., vui lòng xem lại rồi bấm Áp dụng". Không tự áp dụng lại.
+- Tab cài đặt: chip thứ T2…CN (bật = nền `primary`), danh sách ngày bận có nút xóa, chọn số lần phun / ngày (1–3) và buổi ưu tiên.
+- Trên thẻ kế hoạch: huy hiệu loại `Bón phân` (tông lime), buổi làm sau ngày ("16/12/2026 · Chiều mát"), dòng cảnh báo `schedule_warnings` (icon `CalendarClock`, tông hổ phách).
+
 ## 13. THƯƠNG HIỆU: LOGO & MASCOT LAVI
 
 ### 13.1. Câu chuyện nhân vật

@@ -456,4 +456,116 @@ public class CarePlansController : ControllerBase
             return MapValidationError(ex);
         }
     }
+
+    // =========================================================================
+    // TASK-49: BỘ LẬP LỊCH (CÀI ĐẶT NGÀY BẬN, XEM TRƯỚC, ÁP DỤNG, ĐỀ XUẤT QUA LAVI)
+    // =========================================================================
+
+    [HttpGet("api/v1/care-schedule/preferences")]
+    [Authorize]
+    public async Task<IActionResult> GetSchedulePreferences(CancellationToken ct = default)
+    {
+        var userId = GetAuthenticatedUserId();
+        if (userId == null) return Unauthorized(new { detail = "Không xác định được tài khoản." });
+        return Ok(await _carePlanService.GetSchedulePreferencesAsync(userId.Value, ct));
+    }
+
+    [HttpPut("api/v1/care-schedule/preferences")]
+    [Authorize]
+    [EnableRateLimiting("care_plan_policy")]
+    public async Task<IActionResult> SaveSchedulePreferences(
+        [FromBody] CareSchedulePreferencesDto payload,
+        CancellationToken ct = default)
+    {
+        var userId = GetAuthenticatedUserId();
+        if (userId == null) return Unauthorized(new { detail = "Không xác định được tài khoản." });
+        try
+        {
+            return Ok(await _carePlanService.SaveSchedulePreferencesAsync(userId.Value, payload, ct));
+        }
+        catch (CarePlanValidationException ex)
+        {
+            return MapValidationError(ex);
+        }
+    }
+
+    /// <summary>Bản nháp lịch: không ghi DB.</summary>
+    [HttpPost("api/v1/care-plans/{id:guid}/schedule-preview")]
+    [Authorize]
+    [EnableRateLimiting("care_schedule_preview_policy")]
+    public async Task<IActionResult> PreviewSchedule(
+        Guid id,
+        [FromBody] SchedulePreviewRequest payload,
+        CancellationToken ct = default)
+    {
+        var userId = GetAuthenticatedUserId();
+        if (userId == null) return Unauthorized(new { detail = "Không xác định được tài khoản." });
+        try
+        {
+            var preview = await _carePlanService.PreviewScheduleAsync(userId.Value, id, payload, ct);
+            if (preview == null) return NotFound(new { detail = "Không tìm thấy kế hoạch chăm vườn." });
+            return Ok(preview);
+        }
+        catch (CarePlanValidationException ex)
+        {
+            return MapValidationError(ex);
+        }
+    }
+
+    /// <summary>Server tính lại bản nháp; khác bản đã xem thì 409 SCHEDULE_STALE kèm bản nháp mới.</summary>
+    [HttpPost("api/v1/care-plans/{id:guid}/schedule-apply")]
+    [Authorize]
+    [EnableRateLimiting("care_plan_policy")]
+    public async Task<IActionResult> ApplySchedule(
+        Guid id,
+        [FromBody] ScheduleApplyRequest payload,
+        CancellationToken ct = default)
+    {
+        var userId = GetAuthenticatedUserId();
+        if (userId == null) return Unauthorized(new { detail = "Không xác định được tài khoản." });
+        try
+        {
+            var result = await _carePlanService.ApplyScheduleAsync(userId.Value, id, payload, ct);
+            if (result == null) return NotFound(new { detail = "Không tìm thấy kế hoạch chăm vườn." });
+            return Ok(result);
+        }
+        catch (ScheduleStaleException ex)
+        {
+            return Conflict(new { detail = ex.Message, error_code = "SCHEDULE_STALE", preview = ex.Preview });
+        }
+        catch (CarePlanValidationException ex)
+        {
+            return MapValidationError(ex);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict(new
+            {
+                detail = "Kế hoạch vừa được cập nhật ở cửa sổ khác. Vui lòng tải lại trước khi áp dụng.",
+                error_code = "PLAN_CONFLICT"
+            });
+        }
+    }
+
+    /// <summary>Agent: tạo bản nháp lịch và lưu thành thẻ đề xuất nhóm B. userId lấy từ ContextVar phía Agent.</summary>
+    [HttpPost("api/v1/internal/farmers/{userId:guid}/care-plans/{planId:guid}/schedule-proposals")]
+    public async Task<IActionResult> InternalCreateScheduleProposal(
+        Guid userId,
+        Guid planId,
+        [FromBody] InternalScheduleProposalRequest payload,
+        CancellationToken ct = default)
+    {
+        var authErr = ValidateInternalKey();
+        if (authErr != null) return authErr;
+        try
+        {
+            var result = await _carePlanService.CreateScheduleProposalAsync(userId, planId, payload, ct);
+            if (result == null) return NotFound(new { detail = "Care plan not found for this user." });
+            return result.Proposal == null ? Ok(result) : Created($"/api/v1/care-plan-proposals/{result.Proposal.Id}", result);
+        }
+        catch (CarePlanValidationException ex)
+        {
+            return MapValidationError(ex);
+        }
+    }
 }

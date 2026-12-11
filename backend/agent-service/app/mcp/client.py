@@ -384,6 +384,55 @@ class CoreApiClient:
             data = {"detail": resp.text[:300]}
         return resp.status_code, (data if isinstance(data, dict) else {"detail": str(data)})
 
+    def create_schedule_proposal(
+        self,
+        user_id: str,
+        plan_id: str,
+        product_ids: List[int],
+        start_date: Optional[str],
+        extra_busy_dates: Optional[List[str]],
+        trace_id: str,
+        conversation_id: str,
+        idempotency_key: Optional[str] = None,
+    ) -> Tuple[int, Dict[str, Any]]:
+        """
+        TASK-49: Core tính bản nháp lịch (code, tất định) rồi lưu thành thẻ đề xuất nhóm B.
+        Trả về (http_status, json_body): 201 có proposal, 200 khi bản nháp rỗng (proposal=null), 404, 422.
+        """
+        safe_user = _path_segment(user_id)
+        safe_plan = _path_segment(plan_id)
+        url = f"{self.base_url}/api/v1/internal/farmers/{safe_user}/care-plans/{safe_plan}/schedule-proposals"
+        payload: Dict[str, Any] = {
+            "product_ids": product_ids,
+            "trace_id": trace_id,
+            "conversation_id": conversation_id,
+        }
+        if start_date:
+            payload["start_date"] = start_date
+        if extra_busy_dates:
+            payload["extra_busy_dates"] = extra_busy_dates
+        if idempotency_key:
+            payload["idempotency_key"] = idempotency_key
+
+        try:
+            resp = _shared_client.post(
+                url,
+                json=payload,
+                headers=self._internal_headers(),
+                timeout=self.timeout,
+            )
+        except httpx.RequestError as e:
+            raise ConnectionError(f"Core API unreachable when creating schedule proposal: {type(e).__name__}") from e
+
+        if resp.status_code >= 500:
+            raise ConnectionError(f"Core API schedule-proposals failed with HTTP {resp.status_code}")
+
+        try:
+            data = resp.json()
+        except ValueError:
+            data = {"detail": resp.text[:300]}
+        return resp.status_code, (data if isinstance(data, dict) else {"detail": str(data)})
+
     def create_care_plan_proposal(
         self,
         user_id: str,

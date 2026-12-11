@@ -422,6 +422,10 @@ namespace Lavitree.Infrastructure.Migrations
                         .HasColumnType("character varying(20)")
                         .HasDefaultValue("CULTURAL");
 
+                    b.Property<string>("TimeOfDay")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -441,7 +445,67 @@ namespace Lavitree.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_CarePlanSteps_Status", "\"Status\" IN ('TODO', 'DONE', 'SKIPPED')");
 
-                            t.HasCheckConstraint("CK_CarePlanSteps_StepType", "\"StepType\" IN ('SPRAY', 'CULTURAL', 'RECHECK', 'HARVEST', 'NOTE')");
+                            t.HasCheckConstraint("CK_CarePlanSteps_StepType", "\"StepType\" IN ('SPRAY', 'FERTILIZE', 'CULTURAL', 'RECHECK', 'HARVEST', 'NOTE')");
+                        });
+                });
+
+            modelBuilder.Entity("Lavitree.Domain.Entities.CareScheduleBusyDate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "Date")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CareScheduleBusyDates_User_Date");
+
+                    b.ToTable("CareScheduleBusyDates", (string)null);
+                });
+
+            modelBuilder.Entity("Lavitree.Domain.Entities.CareSchedulePreference", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("BusyWeekdays")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("MaxSpraysPerDay")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
+                    b.Property<string>("PreferredTimeOfDay")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("CareSchedulePreferences", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CareSchedulePreferences_BusyWeekdays", "\"BusyWeekdays\" BETWEEN 0 AND 127");
+
+                            t.HasCheckConstraint("CK_CareSchedulePreferences_MaxSpraysPerDay", "\"MaxSpraysPerDay\" BETWEEN 1 AND 3");
+
+                            t.HasCheckConstraint("CK_CareSchedulePreferences_TimeOfDay", "\"PreferredTimeOfDay\" IS NULL OR \"PreferredTimeOfDay\" IN ('SANG_SOM', 'CHIEU_MAT')");
                         });
                 });
 
@@ -1555,6 +1619,28 @@ namespace Lavitree.Infrastructure.Migrations
                     b.Navigation("CarePlan");
 
                     b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("Lavitree.Domain.Entities.CareScheduleBusyDate", b =>
+                {
+                    b.HasOne("Lavitree.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Lavitree.Domain.Entities.CareSchedulePreference", b =>
+                {
+                    b.HasOne("Lavitree.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Lavitree.Domain.Entities.ChatMessage", b =>

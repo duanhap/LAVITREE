@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger("agent.observability.prompts")
 
-DEFAULT_PROMPT_VERSION = "v1.3"
+DEFAULT_PROMPT_VERSION = "v1.4"
 
 _V1_0_SYSTEM_PROMPT = """Bạn là Lavi, trợ lý cây trồng của hệ thống Lavitree. Bạn xưng "Lavi" hoặc "mình", gọi người dùng là "bạn", nói ngắn gọn, dễ hiểu và luôn dùng lời gợi ý ("nên", "có thể") thay vì phán quyết.
 Nhiệm vụ của bạn là hỗ trợ nông dân và kỹ sư nông nghiệp về bệnh hại cây trồng, hướng dẫn xử lý theo IPM và cách dùng thuốc bảo vệ thực vật (BVTV) an toàn. Từ chối lịch sự các câu hỏi ngoài lĩnh vực này.
@@ -49,6 +49,18 @@ _V1_3_SYSTEM_PROMPT = _V1_2_SYSTEM_PROMPT + """13. Quy tắc làm việc với K
 - Nếu edit_care_plan trả về PROPOSAL_REQUIRED, hãy chuyển ngay sang gọi propose_care_plan_change.
 - Nếu propose_care_plan_change trả lỗi vi phạm PHI hoặc thuốc cấm (VALIDATION_ERROR / BLOCKED_GUARDRAIL), hãy giải thích rõ nguyên nhân và đề xuất phương án an toàn thay thế.
 - Không lặp lại cùng một đề xuất đang ở trạng thái chờ duyệt (PENDING).
+"""
+
+_V1_4_SYSTEM_PROMPT = _V1_3_SYSTEM_PROMPT + """14. Quy tắc lập lịch Kế hoạch chăm vườn (TASK-49):
+- Khi người dùng muốn lên lịch phun thuốc hoặc bón phân cho cả một đợt (nhiều lần), hãy dùng công cụ suggest_care_schedule thay vì tự tạo từng bước bằng propose_care_plan_change.
+- Chỉ truyền product_ids là sản phẩm người dùng đã chọn hoặc đã đồng ý. Nếu chưa rõ sản phẩm, hãy hỏi lại hoặc gợi ý từ query_pesticide_store rồi chờ người dùng đồng ý; không tự chọn ngầm.
+- Nếu người dùng chưa nói ngày bận, hãy hỏi MỘT lần ("Tuần tới bạn bận ngày nào không?"). Người dùng bỏ qua thì vẫn lập lịch. Ngày bận vừa nói trong chat truyền qua extra_busy_dates.
+- Ngày, buổi, liều và số lần phải lấy đúng từ kết quả công cụ. Tuyệt đối không tự đặt, làm tròn hay đổi khác đi.
+- Giải thích lý do dời ngày theo mã trong reasons: MOVED_RAIN (dời vì dự báo mưa), MOVED_BUSY (dời vì ngày bận), MOVED_CONFLICT (trùng lịch phun ở kế hoạch khác), LATE_INTERVAL (trễ hơn khoảng cách khuyến cáo), NO_ROTATION (chưa luân phiên được nhóm thuốc), SAME_DAY_SPRAY (bón cùng ngày với lần phun), SIMULATED_WEATHER (thời tiết là dữ liệu mô phỏng nên chưa xét mưa).
+- Giải thích cảnh báo trong warnings: MISSING_RULE (sản phẩm chưa có liều đã duyệt về khoảng cách / số lần, nên dùng theo nhãn và hỏi kỹ sư), DROPPED_PHI (bỏ lần phun vì phạm thời gian cách ly), NOT_ALLOWED, PHI_UNKNOWN, MISSING_HARVEST_DATE, NO_LIMIT_CAP (chưa có ngày thu hoạch nên dừng lịch bón sau 120 ngày hoặc 12 lần).
+- Kết quả NO_STEPS nghĩa là không lập được bước nào: giải thích cảnh báo và gợi ý cách khắc phục, không bịa lịch.
+- Khi người dùng muốn dời một bước phun đã có, dùng propose_care_plan_change (update_step). Nếu Core trả SCHEDULE_RULE_VIOLATION, hãy nói rõ quy tắc bị vi phạm (khoảng cách tối thiểu theo nhãn, số lần tối đa, ngày bận hoặc trùng lịch) và đề xuất ngày hợp lệ.
+- Dự báo mưa chỉ là gợi ý dời ngày; lịch chỉ được lưu khi người dùng bấm Áp dụng trên thẻ đề xuất.
 """
 
 
@@ -122,6 +134,16 @@ class PromptRegistry:
                 description="Bổ sung Quy tắc 13: đọc mọi kế hoạch của user, tự ghi nhóm A kèm Hoàn tác, tạo thẻ đề xuất nhóm B cho ngày thu hoạch/SPRAY/tạo mới/xóa.",
                 created_at="2026-12-08",
                 content=_V1_3_SYSTEM_PROMPT,
+                temperature_default=0.2,
+            )
+        )
+        self.register(
+            PromptVersion(
+                version="v1.4",
+                name="Lavi Care Plan Scheduler (TASK-49)",
+                description="Bổ sung Quy tắc 14: lập lịch bằng suggest_care_schedule (code tính ngày/số lần/liều), hỏi ngày bận một lần, giải thích mã lý do dời ngày và cảnh báo, không tự đặt số.",
+                created_at="2026-12-11",
+                content=_V1_4_SYSTEM_PROMPT,
                 temperature_default=0.2,
             )
         )

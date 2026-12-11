@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Lavitree.Application.DTOs;
+using Lavitree.Application.Interfaces;
 using Lavitree.Domain.Entities;
 using Lavitree.Infrastructure.Persistence;
 
@@ -19,11 +20,13 @@ public partial class CarePlanService
 {
     private readonly LavitreeDbContext _dbContext;
     private readonly CarePlanValidator _validator;
+    private readonly IWeatherService _weatherService;
 
-    public CarePlanService(LavitreeDbContext dbContext, CarePlanValidator validator)
+    public CarePlanService(LavitreeDbContext dbContext, CarePlanValidator validator, IWeatherService weatherService)
     {
         _dbContext = dbContext;
         _validator = validator;
+        _weatherService = weatherService;
     }
 
     public async Task<List<CarePlanResponse>> ListForUserAsync(
@@ -332,7 +335,7 @@ public partial class CarePlanService
             ? null
             : (req.ProductId ?? step.ProductId);
 
-        if (!string.Equals(nextType, "SPRAY", StringComparison.OrdinalIgnoreCase) && req.StepType != null && !req.ProductId.HasValue)
+        if (!IsProductStepType(nextType) && req.StepType != null && !req.ProductId.HasValue)
         {
             nextProductId = null;
         }
@@ -350,6 +353,8 @@ public partial class CarePlanService
         step.ScheduledDate = nextDate;
         step.ProductId = nextProductId;
         if (req.StepOrder.HasValue) step.StepOrder = Math.Max(1, req.StepOrder.Value);
+        if (req.ClearTimeOfDay) step.TimeOfDay = null;
+        else if (req.TimeOfDay != null) step.TimeOfDay = CarePlanValidator.NormalizeTimeOfDay(req.TimeOfDay);
         if (req.DosageText != null) step.DosageText = TrimToNull(req.DosageText, 300);
         if (req.Notes != null) step.Notes = TrimToNull(req.Notes, 500);
 
@@ -461,6 +466,7 @@ public partial class CarePlanService
             ScheduledDate = req.ScheduledDate,
             ProductId = req.ProductId,
             DosageText = TrimToNull(req.DosageText, 300),
+            TimeOfDay = CarePlanValidator.NormalizeTimeOfDay(req.TimeOfDay),
             Status = stepStatus,
             DoneAt = stepStatus == "DONE" ? DateTime.UtcNow : null,
             Notes = TrimToNull(req.Notes, 500)
@@ -529,6 +535,7 @@ public partial class CarePlanService
                         ProductPhiDays = prod?.PhiDays,
                         ProductIsAllowed = prod != null ? !CarePlanValidator.IsProductDisallowedOrBanned(prod) : null,
                         DosageText = s.DosageText,
+                        TimeOfDay = s.TimeOfDay,
                         Status = s.Status,
                         DoneAt = s.DoneAt,
                         Notes = s.Notes
@@ -561,8 +568,15 @@ public partial class CarePlanService
             });
         }
 
+        // TASK-49: cảnh báo quy tắc lịch (mọi kế hoạch trong danh sách thuộc cùng một user)
+        await FillScheduleWarningsAsync(plans[0].UserId, plans, results, ct);
         return results;
     }
+
+    /// <summary>Bước được gắn sản phẩm: phun thuốc (SPRAY) hoặc bón vật tư (FERTILIZE, TASK-49).</summary>
+    private static bool IsProductStepType(string stepType) =>
+        string.Equals(stepType, "SPRAY", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(stepType, "FERTILIZE", StringComparison.OrdinalIgnoreCase);
 
     private static string? TrimToNull(string? value, int maxLength)
     {

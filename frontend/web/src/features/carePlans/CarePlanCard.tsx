@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   AlertTriangle,
   Calendar,
+  CalendarClock,
   CheckCircle2,
   Circle,
   GripVertical,
@@ -24,6 +25,7 @@ import {
   type CarePlanStep,
   type CarePlanStepType,
 } from './types';
+import { TIME_OF_DAY_LABEL } from './scheduleText';
 
 interface CarePlanCardProps {
   plan: CarePlan;
@@ -33,6 +35,7 @@ interface CarePlanCardProps {
   onAskStep: (plan: CarePlan, step: CarePlanStep) => void;
   onEdit: (plan: CarePlan) => void;
   onViewHistory: (plan: CarePlan) => void;
+  onSuggestSchedule: (plan: CarePlan) => void;
   onDelete: (plan: CarePlan) => void;
   onToggleStep: (planId: string, step: CarePlanStep) => void;
   onClickMissingField: (plan: CarePlan, field: string) => void;
@@ -43,6 +46,11 @@ const STEP_TYPE_META: Record<CarePlanStepType, { label: string; className: strin
     label: 'Phun thuốc',
     className:
       'border-amber-300/80 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200',
+  },
+  FERTILIZE: {
+    label: 'Bón phân',
+    className:
+      'border-lime-300/80 dark:border-lime-800 bg-lime-50 dark:bg-lime-950/40 text-lime-800 dark:text-lime-200',
   },
   CULTURAL: {
     label: 'Canh tác',
@@ -96,6 +104,7 @@ export const CarePlanCard: React.FC<CarePlanCardProps> = ({
   onAskStep,
   onEdit,
   onViewHistory,
+  onSuggestSchedule,
   onDelete,
   onToggleStep,
   onClickMissingField,
@@ -267,6 +276,21 @@ export const CarePlanCard: React.FC<CarePlanCardProps> = ({
           </div>
         )}
 
+        {/* TASK-49: cảnh báo quy tắc lịch (khoảng cách, số lần tối đa, ngày bận, trùng lịch) */}
+        {plan.schedule_warnings && plan.schedule_warnings.length > 0 && (
+          <div className="space-y-1.5">
+            {plan.schedule_warnings.map((w, idx) => (
+              <div
+                key={`${w.code}-${w.step_id || idx}`}
+                className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50/70 dark:bg-amber-950/20 text-amber-900 dark:text-amber-200 px-2.5 py-1.5 text-[11px] flex items-start gap-1.5 leading-snug"
+              >
+                <CalendarClock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                <span>{w.message || w.code}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
         {/* Chip thông tin còn thiếu (bấm để hỏi Lavi điền hộ) */}
         {plan.missing_fields && plan.missing_fields.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
@@ -379,6 +403,7 @@ export const CarePlanCard: React.FC<CarePlanCardProps> = ({
                         {step.scheduled_date && (
                           <span className="text-[10px] text-muted-foreground">
                             {formatDateDdMm(step.scheduled_date)}
+                            {step.time_of_day ? ` · ${TIME_OF_DAY_LABEL[step.time_of_day]}` : ''}
                           </span>
                         )}
                       </div>
@@ -389,7 +414,7 @@ export const CarePlanCard: React.FC<CarePlanCardProps> = ({
                             step.product_is_allowed === false && 'text-destructive font-semibold'
                           )}
                         >
-                          Thuốc: {step.product_name}
+                          {step.step_type === 'FERTILIZE' ? 'Vật tư' : 'Thuốc'}: {step.product_name}
                           {step.product_phi_days !== null ? ` (PHI ${step.product_phi_days}n)` : ''}
                         </div>
                       )}
@@ -430,6 +455,20 @@ export const CarePlanCard: React.FC<CarePlanCardProps> = ({
             <MessageSquarePlus className="w-3.5 h-3.5" />
             <span>{isActive ? 'Đang hỏi Lavi' : 'Hỏi Lavi'}</span>
           </Button>
+          {plan.status === 'ACTIVE' && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => onSuggestSchedule(plan)}
+              aria-label={`Gợi ý lịch phun / bón cho ${plan.title}`}
+              title="Gợi ý lịch phun / bón"
+              className="h-7.5 px-2 text-[11px] gap-1 rounded-xl"
+            >
+              <CalendarClock className="w-3.5 h-3.5" />
+              <span className="hidden xl:inline">Gợi ý lịch</span>
+            </Button>
+          )}
           <Button
             type="button"
             size="sm"

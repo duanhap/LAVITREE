@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { CarePlanCard } from './CarePlanCard';
 import { CarePlanEditor } from './CarePlanEditor';
 import { CarePlanHistoryDialog } from './CarePlanHistoryDialog';
+import { CareScheduleDialog } from './CareScheduleDialog';
 import { CarePlanProposalCard } from './CarePlanActionCards';
 import type {
   ApplyCarePlanProposalResponse,
@@ -81,6 +82,7 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingPlan, setEditingPlan] = useState<CarePlan | null>(null);
   const [historyPlan, setHistoryPlan] = useState<CarePlan | null>(null);
+  const [schedulePlan, setSchedulePlan] = useState<CarePlan | null>(null);
 
   if (!isAuthenticated) {
     return (
@@ -230,6 +232,7 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
                 setEditorOpen(true);
               }}
               onViewHistory={(p) => setHistoryPlan(p)}
+              onSuggestSchedule={(p) => setSchedulePlan(p)}
               onDelete={async (p) => {
                 await onDeletePlan(p.id);
                 if (activePlanId === p.id) {
@@ -254,6 +257,14 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
         onUpdatePlan={onUpdatePlan}
         onAddStep={onAddStep}
         onDeleteStep={onDeleteStep}
+      />
+
+      <CareScheduleDialog
+        open={Boolean(schedulePlan)}
+        plan={schedulePlan}
+        medicines={medicines}
+        onClose={() => setSchedulePlan(null)}
+        onApplied={() => onRefresh()}
       />
 
       <CarePlanHistoryDialog

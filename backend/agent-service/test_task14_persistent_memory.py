@@ -406,7 +406,7 @@ class TestFarmerLtmToolAndReActIntegration:
 
     def test_prompt_registry_v1_2_unified_and_rollback_intact(self):
         reg = PromptRegistry()
-        assert reg.active_version_id() == "v1.3"
+        assert reg.active_version_id() == "v1.4"
         active_content = reg.get_active().content
         assert "lookup_farmer_history" in active_content
         assert "[TÓM TẮT NGỮ CẢNH ĐÃ NÉN]" in active_content

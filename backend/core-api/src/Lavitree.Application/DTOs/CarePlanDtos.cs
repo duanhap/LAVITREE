@@ -27,6 +27,10 @@ public class CreateCarePlanStepRequest
     [JsonPropertyName("status")]
     public string? Status { get; set; }
 
+    /// <summary>TASK-49: buổi làm SANG_SOM | CHIEU_MAT.</summary>
+    [JsonPropertyName("time_of_day")]
+    public string? TimeOfDay { get; set; }
+
     [JsonPropertyName("notes")]
     public string? Notes { get; set; }
 
@@ -63,6 +67,13 @@ public class UpdateCarePlanStepRequest
 
     [JsonPropertyName("status")]
     public string? Status { get; set; }
+
+    /// <summary>TASK-49: buổi làm SANG_SOM | CHIEU_MAT.</summary>
+    [JsonPropertyName("time_of_day")]
+    public string? TimeOfDay { get; set; }
+
+    [JsonPropertyName("clear_time_of_day")]
+    public bool ClearTimeOfDay { get; set; }
 
     [JsonPropertyName("notes")]
     public string? Notes { get; set; }
@@ -180,6 +191,10 @@ public class CarePlanStepResponse
     [JsonPropertyName("done_at")]
     public DateTime? DoneAt { get; set; }
 
+    /// <summary>TASK-49: buổi làm SANG_SOM | CHIEU_MAT.</summary>
+    [JsonPropertyName("time_of_day")]
+    public string? TimeOfDay { get; set; }
+
     [JsonPropertyName("notes")]
     public string? Notes { get; set; }
 }
@@ -261,6 +276,10 @@ public class CarePlanResponse
 
     [JsonPropertyName("missing_fields")]
     public List<string> MissingFields { get; set; } = new();
+
+    /// <summary>TASK-49: cảnh báo quy tắc lịch (khoảng cách, số lần tối đa, ngày bận, trùng lịch phun).</summary>
+    [JsonPropertyName("schedule_warnings")]
+    public List<CarePlanScheduleWarningDto> ScheduleWarnings { get; set; } = new();
 
     [JsonPropertyName("phi_warnings")]
     public List<CarePlanPhiWarningDto> PhiWarnings { get; set; } = new();
@@ -384,6 +403,13 @@ public class CarePlanOperationDto
 
     [JsonPropertyName("dosage_text")]
     public string? DosageText { get; set; }
+
+    /// <summary>TASK-49: buổi làm SANG_SOM | CHIEU_MAT.</summary>
+    [JsonPropertyName("time_of_day")]
+    public string? TimeOfDay { get; set; }
+
+    [JsonPropertyName("clear_time_of_day")]
+    public bool ClearTimeOfDay { get; set; }
 
     [JsonPropertyName("step_order")]
     public int? StepOrder { get; set; }

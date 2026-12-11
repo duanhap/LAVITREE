@@ -287,8 +287,13 @@ class MCPServer:
                 "notes": {"type": "STRING", "description": "Ghi chú chi tiết."},
                 "step_type": {
                     "type": "STRING",
-                    "enum": ["SPRAY", "CULTURAL", "RECHECK", "HARVEST", "NOTE"],
-                    "description": "Loại bước thực hiện."
+                    "enum": ["SPRAY", "FERTILIZE", "CULTURAL", "RECHECK", "HARVEST", "NOTE"],
+                    "description": "Loại bước thực hiện (FERTILIZE = bón vật tư canh tác)."
+                },
+                "time_of_day": {
+                    "type": "STRING",
+                    "enum": ["SANG_SOM", "CHIEU_MAT"],
+                    "description": "Buổi làm: sáng sớm hoặc chiều mát."
                 },
                 "scheduled_date": {"type": "STRING", "description": "Ngày thực hiện bước định dạng YYYY-MM-DD."},
                 "product_id": {"type": "INTEGER", "description": "ID sản phẩm thuốc từ kho (chỉ dùng cho bước SPRAY)."},
@@ -377,6 +382,38 @@ class MCPServer:
             },
             required=["operations", "summary"],
             handler=tools.propose_care_plan_change
+        )
+
+        # TASK-49: gợi ý lịch do Core tính (ngày, số lần, liều, PHI, luân phiên, mưa, ngày bận, trùng lịch)
+        self.register_tool(
+            name="suggest_care_schedule",
+            description=(
+                "Lập lịch phun thuốc / bón phân cho một Kế hoạch chăm vườn và tạo thẻ đề xuất (người dùng bấm Áp dụng). "
+                "Core tự tính ngày, số lần, liều, thời gian cách ly, luân phiên nhóm thuốc, dời ngày vì mưa, ngày bận "
+                "và trùng lịch với kế hoạch khác. Chỉ truyền product_ids người dùng đã chọn hoặc đồng ý."
+            ),
+            properties={
+                "plan_id": ToolParameterProperty(
+                    type="string",
+                    description="UUID kế hoạch chăm vườn cần lập lịch."
+                ),
+                "product_ids": ToolParameterProperty(
+                    type="array",
+                    description="ID sản phẩm (thuốc hoặc vật tư) người dùng đã chọn, tối đa 10.",
+                    items={"type": "INTEGER"},
+                ),
+                "start_date": ToolParameterProperty(
+                    type="string",
+                    description="Ngày bắt đầu YYYY-MM-DD (bỏ trống = hôm nay)."
+                ),
+                "extra_busy_dates": ToolParameterProperty(
+                    type="array",
+                    description="Ngày bận người dùng vừa nói trong chat (YYYY-MM-DD, tối đa 14), chỉ dùng cho lần gợi ý này.",
+                    items={"type": "STRING"},
+                ),
+            },
+            required=["plan_id", "product_ids"],
+            handler=tools.suggest_care_schedule
         )
 
 

@@ -298,6 +298,23 @@ builder.Services.AddRateLimiter(options =>
         });
     });
 
+    // TASK-49: xem trước lịch gợi ý (tính toán + gọi thời tiết): 20 lần / 10 phút / user
+    var schedulePreviewRateLimit = int.TryParse(Environment.GetEnvironmentVariable("CARE_SCHEDULE_PREVIEW_RATE_LIMIT_PER_10M"), out var spLimit) ? spLimit : 20;
+    options.AddPolicy("care_schedule_preview_policy", httpContext =>
+    {
+        var userId = httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+            ?? httpContext.User.FindFirst("sub")?.Value;
+        var partitionKey = !string.IsNullOrEmpty(userId)
+            ? $"schedule-user:{userId}"
+            : $"schedule-ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown_client"}";
+        return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
+        {
+            Window = TimeSpan.FromMinutes(10),
+            PermitLimit = schedulePreviewRateLimit,
+            QueueLimit = 0
+        });
+    });
+
     options.RejectionStatusCode = Microsoft.AspNetCore.Http.StatusCodes.Status429TooManyRequests;
 });
 

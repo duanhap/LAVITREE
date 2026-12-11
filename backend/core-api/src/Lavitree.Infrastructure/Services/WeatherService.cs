@@ -80,6 +80,96 @@ public class WeatherService : IWeatherService
     }
 
     /// <summary>
+    /// TASK-49: dự báo từng khung 3 giờ (5 ngày) cho bộ lập lịch. Dùng lại đúng API 5-day/3-hour đang gọi,
+    /// cache 1 giờ theo địa điểm. Giả lập chỉ khi môi trường cho phép, và luôn gắn IsSimulated = true.
+    /// </summary>
+    public async Task<WeatherSlotsDto> GetForecastSlotsAsync(string location, CancellationToken cancellationToken = default)
+    {
+        var displayLocation = string.IsNullOrWhiteSpace(location) ? "Hà Nam" : location.Trim();
+        var cacheKey = $"weather_slots_{Regex.Replace(displayLocation.ToLowerInvariant(), @"\s+", "_")}";
+        if (_cache.TryGetValue<WeatherSlotsDto>(cacheKey, out var cached) && cached != null)
+        {
+            return cached;
+        }
+
+        var apiKey = Environment.GetEnvironmentVariable("OPENWEATHER_API_KEY")
+            ?? Environment.GetEnvironmentVariable("OPENWEATHERMAP_API_KEY")
+            ?? Environment.GetEnvironmentVariable("WEATHER_API_KEY");
+
+        if (!string.IsNullOrWhiteSpace(apiKey) && !apiKey.StartsWith("YOUR_", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                var queryCity = MapLocationToOpenWeatherQuery(displayLocation);
+                var url = $"https://api.openweathermap.org/data/2.5/forecast?q={queryCity}&appid={apiKey}&units=metric&lang=vi";
+                using var response = await _httpClient.GetAsync(url, cancellationToken);
+                response.EnsureSuccessStatusCode();
+                using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
+
+                var result = new WeatherSlotsDto { Location = displayLocation, IsSimulated = false };
+                foreach (var item in doc.RootElement.GetProperty("list").EnumerateArray())
+                {
+                    if (!item.TryGetProperty("dt", out var dtProp)) continue;
+                    var localStart = DateTimeOffset.FromUnixTimeSeconds(dtProp.GetInt64()).UtcDateTime.AddHours(7);
+                    var pop = item.TryGetProperty("pop", out var popProp) ? (int)Math.Round(popProp.GetDouble() * 100) : 0;
+                    var mm = item.TryGetProperty("rain", out var rainProp) && rainProp.TryGetProperty("3h", out var r3h) ? r3h.GetDouble() : 0.0;
+                    result.Slots.Add(new WeatherSlotDto
+                    {
+                        LocalStart = DateTime.SpecifyKind(localStart, DateTimeKind.Unspecified),
+                        RainProbabilityPercent = Math.Clamp(pop, 0, 100),
+                        RainMm = Math.Round(mm, 1),
+                    });
+                }
+                if (result.Slots.Count == 0)
+                {
+                    throw new InvalidOperationException("OpenWeatherMap returned an empty forecast list.");
+                }
+                _cache.Set(cacheKey, result, CacheOptions(TimeSpan.FromHours(1)));
+                return result;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning("OpenWeatherMap slots error for '{Location}': {ErrorType}: {Error}",
+                    displayLocation, ex.GetType().Name, RedactApiKey(ex.Message, apiKey));
+            }
+        }
+        else
+        {
+            _logger.LogWarning("OPENWEATHER_API_KEY is not configured.");
+        }
+
+        if (!IsSimulationAllowed())
+        {
+            throw new WeatherUnavailableException();
+        }
+
+        // Giả lập: lấy mức mưa giả lập của địa điểm cho mọi khung 5 ngày tới, đánh dấu IsSimulated
+        var sim = GenerateSimulatedForecast(displayLocation, 3);
+        var nowVn = DateTime.UtcNow.AddHours(7);
+        var firstSlot = new DateTime(nowVn.Year, nowVn.Month, nowVn.Day, nowVn.Hour / 3 * 3, 0, 0, DateTimeKind.Unspecified);
+        var simulated = new WeatherSlotsDto { Location = displayLocation, IsSimulated = true };
+        for (var i = 0; i < 40; i++)
+        {
+            simulated.Slots.Add(new WeatherSlotDto
+            {
+                LocalStart = firstSlot.AddHours(3 * i),
+                RainProbabilityPercent = sim.RainfallProbabilityPercent,
+                RainMm = sim.RainfallMm,
+            });
+        }
+        _cache.Set(cacheKey, simulated, CacheOptions(TimeSpan.FromMinutes(1)));
+        return simulated;
+    }
+
+    private static bool IsSimulationAllowed() =>
+        string.Equals(Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT"), "Development", StringComparison.OrdinalIgnoreCase)
+        || Environment.GetEnvironmentVariable("ENABLE_DEV_FALLBACK") == "true";
+
+    /// <summary>
     /// Production không được trả thời tiết giả: nông dân có thể phun thuốc ngay trước cơn mưa.
     /// Chỉ giả lập khi chạy Development hoặc bật rõ ENABLE_DEV_FALLBACK=true (giống danh mục thuốc).
     /// </summary>

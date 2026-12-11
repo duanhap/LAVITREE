@@ -24,6 +24,7 @@ import type {
   CreateCarePlanStepPayload,
   UpdateCarePlanPayload,
 } from './types';
+import { SUPPLY_MEDICINE_TYPE } from './types';
 
 interface CarePlanEditorProps {
   open: boolean;
@@ -40,6 +41,7 @@ interface CarePlanEditorProps {
 
 const STEP_TYPE_OPTIONS: Array<{ value: CarePlanStepType; label: string }> = [
   { value: 'SPRAY', label: 'Phun thuốc (kiểm tra PHI)' },
+  { value: 'FERTILIZE', label: 'Bón phân / vật tư canh tác' },
   { value: 'CULTURAL', label: 'Biện pháp canh tác' },
   { value: 'RECHECK', label: 'Kiểm tra lại vườn' },
   { value: 'HARVEST', label: 'Thu hoạch' },
@@ -109,15 +111,20 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
 
   const filteredMedicines = useMemo(() => {
     const q = stepMedicineSearch.trim().toLowerCase();
-    if (!q) return medicines.slice(0, 30);
-    return medicines
+    // TASK-49: bước bón chỉ chọn vật tư canh tác
+    const pool =
+      stepType === 'FERTILIZE'
+        ? medicines.filter((m) => m.medicine_type === SUPPLY_MEDICINE_TYPE)
+        : medicines;
+    if (!q) return pool.slice(0, 30);
+    return pool
       .filter(
         (m) =>
           m.name.toLowerCase().includes(q) ||
           (m.active_ingredient || '').toLowerCase().includes(q)
       )
       .slice(0, 30);
-  }, [medicines, stepMedicineSearch]);
+  }, [medicines, stepMedicineSearch, stepType]);
 
   const selectedMedicine = useMemo(
     () => medicines.find((m) => m.id === selectedProductId) || null,
@@ -189,7 +196,7 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
         step_type: stepType,
         title: trimmed,
         scheduled_date: stepDate || null,
-        product_id: stepType === 'SPRAY' ? selectedProductId : null,
+        product_id: stepType === 'SPRAY' || stepType === 'FERTILIZE' ? selectedProductId : null,
         dosage_text: stepDosage.trim() || null,
       });
       setLivePlan(updated);
@@ -417,7 +424,8 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
                     onChange={(e) => {
                       const next = e.target.value as CarePlanStepType;
                       setStepType(next);
-                      if (next !== 'SPRAY') setSelectedProductId(null);
+                      if (next !== 'SPRAY' && next !== 'FERTILIZE') setSelectedProductId(null);
+                      else if (next !== stepType) setSelectedProductId(null);
                     }}
                     className="w-full h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
                   >
@@ -457,7 +465,7 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
                 />
               </div>
 
-              {stepType === 'SPRAY' && (
+              {(stepType === 'SPRAY' || stepType === 'FERTILIZE') && (
                 <div className="space-y-1.5">
                   <Label htmlFor="cp-med-search" className="text-[11px]">
                     Chọn thuốc từ danh mục cho phép (không nhập mã tự do)
