@@ -416,7 +416,7 @@ export const AdminImagesPage: React.FC = () => {
                 setNewImageCredit('');
                 setAddImageModalOpen(true);
               }}
-              className="gap-1.5 h-8 text-xs bg-primary hover:bg-primary-hover text-white font-semibold"
+              className="gap-1.5 h-8 text-xs bg-primary hover:bg-primary-hover text-white dark:text-primary-foreground font-semibold"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Thêm ảnh triệu chứng</span>
@@ -449,7 +449,7 @@ export const AdminImagesPage: React.FC = () => {
                 setNewImageCredit('');
                 setAddImageModalOpen(true);
               }}
-              className="gap-1.5 text-xs bg-primary text-white"
+              className="gap-1.5 text-xs bg-primary text-white dark:text-primary-foreground"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Thêm ảnh đầu tiên</span>
@@ -644,7 +644,7 @@ export const AdminImagesPage: React.FC = () => {
                     onClick={() => setNewImagePlantPart(part.id)}
                     className={`rounded-lg py-1.5 px-2 text-xs font-semibold border transition-all ${
                       newImagePlantPart === part.id
-                        ? 'bg-primary text-white border-primary shadow-2xs'
+                        ? 'bg-primary text-white dark:text-primary-foreground border-primary shadow-2xs'
                         : 'bg-secondary text-foreground border-border hover:bg-secondary/80'
                     }`}
                   >
@@ -663,7 +663,7 @@ export const AdminImagesPage: React.FC = () => {
                   onClick={() => setNewImageMode('URL')}
                   className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold border flex items-center justify-center gap-1.5 transition-colors ${
                     newImageMode === 'URL'
-                      ? 'bg-primary text-white border-primary shadow-2xs'
+                      ? 'bg-primary text-white dark:text-primary-foreground border-primary shadow-2xs'
                       : 'bg-background text-foreground border-border hover:bg-muted'
                   }`}
                 >
@@ -674,7 +674,7 @@ export const AdminImagesPage: React.FC = () => {
                   onClick={() => setNewImageMode('FILE')}
                   className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold border flex items-center justify-center gap-1.5 transition-colors ${
                     newImageMode === 'FILE'
-                      ? 'bg-primary text-white border-primary shadow-2xs'
+                      ? 'bg-primary text-white dark:text-primary-foreground border-primary shadow-2xs'
                       : 'bg-background text-foreground border-border hover:bg-muted'
                   }`}
                 >
@@ -852,7 +852,7 @@ export const AdminImagesPage: React.FC = () => {
                 type="submit"
                 size="sm"
                 disabled={submittingImage}
-                className="bg-primary hover:bg-primary-hover text-white font-semibold"
+                className="bg-primary hover:bg-primary-hover text-white dark:text-primary-foreground font-semibold"
               >
                 {submittingImage ? 'Đang lưu ảnh...' : 'Lưu ảnh triệu chứng'}
               </Button>
@@ -870,8 +870,8 @@ export const AdminImagesPage: React.FC = () => {
       >
         <DialogContent className="sm:max-w-md w-[95vw] flex flex-col p-0 overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
           <DialogHeader className="p-4 sm:p-5 pb-3 border-b border-border/60 pr-12 relative shrink-0">
-            <DialogTitle className="flex items-center gap-2 text-rose-600 text-base font-bold">
-              <Trash2 className="w-5 h-5 text-rose-600 shrink-0" />
+            <DialogTitle className="flex items-center gap-2 text-rose-600 dark:text-rose-400 text-base font-bold">
+              <Trash2 className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0" />
               <span>Gỡ ảnh triệu chứng này?</span>
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground mt-1">

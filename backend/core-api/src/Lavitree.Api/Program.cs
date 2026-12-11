@@ -126,6 +126,7 @@ builder.Services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
 builder.Services.AddSingleton<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<CarePlanValidator>();
 builder.Services.AddScoped<CarePlanService>();
+builder.Services.AddScoped<AdminStatsService>(); // TASK-42: thống kê trang Tổng quan Admin
 
 // Danh mục chất cấm (TASK-19): nạp lại định kỳ để quyết định có ngày hiệu lực tự áp dụng
 builder.Services.AddHostedService<Lavitree.Api.Services.BannedSubstanceRefreshService>();

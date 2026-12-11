@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Package, Clock, CheckCircle2, AlertCircle,
   Truck, RefreshCw, Search, Eye, MoreVertical,
   Check, X, Phone, MapPin, User, Calendar, CreditCard,
-  Copy, ExternalLink, Filter, ShoppingBag
+  Copy, ExternalLink, Filter, ShoppingBag, CalendarRange
 } from 'lucide-react';
 import { toast } from 'sonner';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
@@ -60,13 +61,33 @@ interface AdminOrderDto {
 }
 
 type StatusFilterType = 'ALL' | 'PENDING' | 'CONFIRMED' | 'SHIPPING' | 'COMPLETED' | 'CANCELLED';
+const STATUS_FILTER_VALUES: StatusFilterType[] = ['ALL', 'PENDING', 'CONFIRMED', 'SHIPPING', 'COMPLETED', 'CANCELLED'];
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** 2026-03-01 -> 01/03/2026 */
+const formatIsoDay = (d: string) => d.split('-').reverse().join('/');
 
 export const AdminOrdersPage: React.FC = () => {
   const [orders, setOrders] = useState<AdminOrderDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<StatusFilterType>('ALL');
+  // TASK-42: trang Tổng quan mở /admin/orders?status=... từ phễu đơn hàng
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Kỳ (from/to, giờ VN) mang theo từ phễu/KPI của trang Tổng quan; lọc ở server
+  const periodFrom = searchParams.get('from') ?? '';
+  const periodTo = searchParams.get('to') ?? '';
+  const period = ISO_DAY.test(periodFrom) && ISO_DAY.test(periodTo) ? { from: periodFrom, to: periodTo } : null;
+  const clearPeriod = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete('from');
+    next.delete('to');
+    setSearchParams(next, { replace: true });
+  };
+  const [statusFilter, setStatusFilter] = useState<StatusFilterType>(() => {
+    const s = (searchParams.get('status') || '').toUpperCase();
+    return (STATUS_FILTER_VALUES as string[]).includes(s) ? (s as StatusFilterType) : 'ALL';
+  });
   const [selectedOrder, setSelectedOrder] = useState<AdminOrderDto | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [actionSuccessMsg, setActionSuccessMsg] = useState<string | null>(null);
@@ -78,14 +99,16 @@ export const AdminOrdersPage: React.FC = () => {
     try {
       setLoading(true);
       setError(null);
-      const res = await apiClient.get<AdminOrderDto[]>('/orders/admin');
+      const res = await apiClient.get<AdminOrderDto[]>('/orders/admin', {
+        params: period ? { from: period.from, to: period.to } : undefined,
+      });
       setOrders(res.data || []);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [period?.from, period?.to]);
 
   useEffect(() => {
     fetchOrders();
@@ -144,21 +167,21 @@ export const AdminOrdersPage: React.FC = () => {
     switch (s) {
       case 'PENDING':
         return (
-          <Badge className="bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950 dark:text-amber-200">
+          <Badge className="bg-amber-100 text-amber-900 border-amber-300 dark:border-amber-800/60 dark:bg-amber-950 dark:text-amber-200">
             <Clock className="w-3 h-3 mr-1" />
             Chờ xác nhận
           </Badge>
         );
       case 'CONFIRMED':
         return (
-          <Badge className="bg-sky-100 text-sky-900 border-sky-300 dark:bg-sky-950 dark:text-sky-200">
+          <Badge className="bg-sky-100 text-sky-900 border-sky-300 dark:border-sky-800/60 dark:bg-sky-950 dark:text-sky-200">
             <Check className="w-3 h-3 mr-1" />
             Đã xác nhận
           </Badge>
         );
       case 'SHIPPING':
         return (
-          <Badge className="bg-blue-100 text-blue-900 border-blue-300 dark:bg-blue-950 dark:text-blue-200">
+          <Badge className="bg-blue-100 text-blue-900 border-blue-300 dark:border-blue-800/60 dark:bg-blue-950 dark:text-blue-200">
             <Truck className="w-3 h-3 mr-1" />
             Đang giao
           </Badge>
@@ -166,14 +189,14 @@ export const AdminOrdersPage: React.FC = () => {
       case 'COMPLETED':
       case 'DELIVERED':
         return (
-          <Badge className="bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-200">
+          <Badge className="bg-emerald-100 text-emerald-900 border-emerald-300 dark:border-emerald-800/60 dark:bg-emerald-950 dark:text-emerald-200">
             <CheckCircle2 className="w-3 h-3 mr-1" />
             Hoàn thành
           </Badge>
         );
       case 'CANCELLED':
         return (
-          <Badge variant="destructive" className="bg-rose-100 text-rose-900 border-rose-300 dark:bg-rose-950 dark:text-rose-200">
+          <Badge variant="destructive" className="bg-rose-100 text-rose-900 border-rose-300 dark:border-rose-800/60 dark:bg-rose-950 dark:text-rose-200">
             <AlertCircle className="w-3 h-3 mr-1" />
             Đã hủy
           </Badge>
@@ -270,12 +293,12 @@ export const AdminOrdersPage: React.FC = () => {
 
       {/* Thông báo thành công */}
       {actionSuccessMsg && (
-        <div className="p-3 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg text-sm flex items-center justify-between animate-fade-in dark:bg-emerald-950 dark:text-emerald-200">
+        <div className="p-3 bg-emerald-50 text-emerald-800 border border-emerald-200 dark:border-emerald-800/60 rounded-lg text-sm flex items-center justify-between animate-fade-in dark:bg-emerald-950 dark:text-emerald-200">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <span>{actionSuccessMsg}</span>
           </div>
-          <button onClick={() => setActionSuccessMsg(null)} className="text-emerald-600 hover:text-emerald-800">
+          <button onClick={() => setActionSuccessMsg(null)} className="text-emerald-600 dark:text-emerald-400 hover:text-emerald-800 dark:hover:text-emerald-300">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -333,6 +356,27 @@ export const AdminOrdersPage: React.FC = () => {
           </CardContent>
         </Card>
       </div>
+
+      {/* Kỳ lọc mang theo từ trang Tổng quan */}
+      {period && (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span>Đang lọc đơn đặt trong kỳ:</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted pl-3 pr-1 py-1 font-medium text-foreground whitespace-nowrap">
+            <CalendarRange className="w-3.5 h-3.5 text-muted-foreground" aria-hidden="true" />
+            {formatIsoDay(period.from)} – {formatIsoDay(period.to)}
+            <button
+              type="button"
+              onClick={clearPeriod}
+              className="ml-0.5 rounded-full p-1 text-muted-foreground hover:bg-background hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label="Bỏ lọc theo kỳ"
+              title="Bỏ lọc theo kỳ"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </span>
+          <span>(giờ Việt Nam, theo ngày đặt)</span>
+        </div>
+      )}
 
       {/* Bộ lọc & Tìm kiếm */}
       <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 pt-2">
@@ -415,8 +459,8 @@ export const AdminOrdersPage: React.FC = () => {
           <p className="text-sm">Đang tải danh sách đơn hàng...</p>
         </div>
       ) : error ? (
-        <div className="p-6 border border-rose-200 bg-rose-50 text-rose-800 rounded-xl text-center space-y-3 dark:bg-rose-950 dark:text-rose-200">
-          <AlertCircle className="w-8 h-8 mx-auto text-rose-600" />
+        <div className="p-6 border border-rose-200 dark:border-rose-800/60 bg-rose-50 text-rose-800 rounded-xl text-center space-y-3 dark:bg-rose-950 dark:text-rose-200">
+          <AlertCircle className="w-8 h-8 mx-auto text-rose-600 dark:text-rose-400" />
           <p className="text-sm font-medium">{error}</p>
           <Button variant="outline" size="sm" onClick={fetchOrders}>
             Thử lại
@@ -427,17 +471,18 @@ export const AdminOrdersPage: React.FC = () => {
           <Package className="w-10 h-10 mx-auto text-muted-foreground/60" />
           <h3 className="text-base font-semibold text-foreground">Không tìm thấy đơn hàng nào</h3>
           <p className="text-sm text-muted-foreground max-w-md mx-auto">
-            {search || statusFilter !== 'ALL'
+            {search || statusFilter !== 'ALL' || period
               ? 'Không có đơn nào khớp với bộ lọc hiện tại. Thử xóa tìm kiếm hoặc chọn bộ lọc khác.'
               : 'Hiện chưa có đơn hàng nào phát sinh trên hệ thống.'}
           </p>
-          {(search || statusFilter !== 'ALL') && (
+          {(search || statusFilter !== 'ALL' || period) && (
             <Button
               variant="outline"
               size="sm"
               onClick={() => {
                 setSearch('');
                 setStatusFilter('ALL');
+                if (period) clearPeriod();
               }}
             >
               Xóa bộ lọc
@@ -534,8 +579,8 @@ export const AdminOrdersPage: React.FC = () => {
                           variant="outline"
                           className={
                             order.payment_method === 'VIETQR'
-                              ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950 dark:text-blue-300'
-                              : 'bg-stone-50 text-stone-700 border-stone-200 dark:bg-stone-900 dark:text-stone-300'
+                              ? 'bg-blue-50 text-blue-700 border-blue-200 dark:border-blue-800/60 dark:bg-blue-950 dark:text-blue-300'
+                              : 'bg-stone-50 text-stone-700 border-stone-200 dark:border-border dark:bg-stone-900 dark:text-stone-300'
                           }
                         >
                           {order.payment_method === 'VIETQR' ? 'VietQR' : 'COD'}
@@ -696,7 +741,7 @@ export const AdminOrdersPage: React.FC = () => {
                     </div>
                   )}
                   {selectedOrder.notes && (
-                    <div className="sm:col-span-2 p-2 bg-amber-50/70 border border-amber-200/60 rounded text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                    <div className="sm:col-span-2 p-2 bg-amber-50/70 border border-amber-200/60 dark:border-amber-800/60 rounded text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
                       <strong>Ghi chú từ nông dân:</strong> {selectedOrder.notes}
                     </div>
                   )}
@@ -789,7 +834,7 @@ export const AdminOrdersPage: React.FC = () => {
                     variant={(selectedOrder.order_status || '').toUpperCase() === 'COMPLETED' ? 'default' : 'outline'}
                     disabled={updatingId === selectedOrder.order_id || !canMoveTo(selectedOrder.order_status, 'COMPLETED')}
                     onClick={() => handleUpdateStatus(selectedOrder.order_id, 'COMPLETED')}
-                    className="h-8 text-xs gap-1 text-emerald-600 hover:text-emerald-700"
+                    className="h-8 text-xs gap-1 text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     Hoàn tất giao hàng
@@ -824,7 +869,7 @@ export const AdminOrdersPage: React.FC = () => {
         {cancelTargetOrder && (
           <DialogContent className="max-w-md">
             <DialogHeader>
-              <DialogTitle className="text-rose-600 flex items-center gap-2">
+              <DialogTitle className="text-rose-600 dark:text-rose-400 flex items-center gap-2">
                 <AlertCircle className="w-5 h-5" />
                 Xác nhận hủy đơn hàng?
               </DialogTitle>
@@ -833,7 +878,7 @@ export const AdminOrdersPage: React.FC = () => {
                   Bạn có chắc chắn muốn hủy đơn hàng <strong>{cancelTargetOrder.order_id}</strong> của khách hàng{' '}
                   <strong>{cancelTargetOrder.receiver_name || cancelTargetOrder.phone_number}</strong> không?
                 </p>
-                <div className="p-2.5 bg-amber-50 text-amber-900 border border-amber-200 rounded text-xs dark:bg-amber-950 dark:text-amber-200">
+                <div className="p-2.5 bg-amber-50 text-amber-900 border border-amber-200 dark:border-amber-800/60 rounded text-xs dark:bg-amber-950 dark:text-amber-200">
                   ⚠️ <strong>Lưu ý:</strong> Khi hủy đơn hàng, hệ thống sẽ tự động hoàn trả số lượng tồn kho cho các sản phẩm trong đơn.
                 </div>
               </DialogDescription>

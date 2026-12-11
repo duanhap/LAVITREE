@@ -450,7 +450,7 @@ export const BannedSubstancesTab: React.FC<{ onChanged?: () => void }> = ({ onCh
         <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col p-6 overflow-hidden">
           <DialogHeader className="pb-2 border-b border-border">
             <DialogTitle className="text-base flex items-center gap-2">
-              <FileUp className="w-4 h-4 text-emerald-700" />
+              <FileUp className="w-4 h-4 text-emerald-700 dark:text-emerald-300" />
               <span>Nạp danh mục chất cấm từ PDF thông tư</span>
             </DialogTitle>
             <DialogDescription className="text-xs">
@@ -461,7 +461,7 @@ export const BannedSubstancesTab: React.FC<{ onChanged?: () => void }> = ({ onCh
           <div className="flex-1 overflow-y-auto space-y-3 py-2 pr-1">
             {pdfParseError && !pdfRows.length && (
               <div className="p-3 rounded-lg border border-red-300/80 bg-red-50 dark:bg-red-950/30 dark:border-red-800 text-red-900 dark:text-red-200 text-xs flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
                 <div className="space-y-0.5">
                   <div className="font-semibold">Đọc file PDF thất bại {uploadedFileName ? `(${uploadedFileName})` : ''}</div>
                   <div className="text-[11px] text-red-800 dark:text-red-300">{pdfParseError}</div>
@@ -494,7 +494,7 @@ export const BannedSubstancesTab: React.FC<{ onChanged?: () => void }> = ({ onCh
               >
                 {busy ? (
                   <>
-                    <Loader2 className="w-8 h-8 text-emerald-700 animate-spin" />
+                    <Loader2 className="w-8 h-8 text-emerald-700 dark:text-emerald-300 animate-spin" />
                     <div className="font-semibold text-sm">Đang đọc và trích xuất dữ liệu từ PDF...</div>
                     <div className="text-[11px] text-muted-foreground">Vui lòng đợi trong giây lát</div>
                   </>
@@ -514,7 +514,7 @@ export const BannedSubstancesTab: React.FC<{ onChanged?: () => void }> = ({ onCh
               <>
                 <div className="flex items-center justify-between p-2.5 rounded-lg bg-muted/40 border border-border">
                   <div className="flex items-center gap-2 min-w-0">
-                    <FileUp className="w-4 h-4 text-emerald-700 shrink-0" />
+                    <FileUp className="w-4 h-4 text-emerald-700 dark:text-emerald-300 shrink-0" />
                     <span className="font-semibold text-xs text-foreground truncate max-w-sm">{uploadedFileName || 'Tệp PDF thông tư'}</span>
                     <span className="text-[11px] text-muted-foreground shrink-0">({pdfRows.length} hoạt chất trích xuất)</span>
                   </div>

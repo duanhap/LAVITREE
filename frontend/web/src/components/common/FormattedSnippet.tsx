@@ -156,7 +156,7 @@ export const FormattedSnippet: React.FC<FormattedSnippetProps> = ({
               <DialogContent className="max-w-xl max-h-[85vh] flex flex-col p-5 rounded-2xl">
                 <DialogHeader className="border-b border-border/60 pb-3">
                   <DialogTitle className="text-sm sm:text-base font-bold flex items-center gap-2 text-foreground">
-                    <BookOpen className="w-4 h-4 text-emerald-600" />
+                    <BookOpen className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                     <span>Chi tiết đoạn trích tài liệu</span>
                   </DialogTitle>
                 </DialogHeader>

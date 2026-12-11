@@ -49,6 +49,62 @@
     --brand-mint: #A6E3CC;
     --brand-mint-soft: #E6F7F0;
     --brand-glow: #5EEAD4;
+
+    /* Biểu đồ (TASK-42). Thứ tự màu cố định, đã chạy bộ kiểm tra mù màu (CVD) cho 3 màu đầu.
+       Màu 2, 3 dưới 3:1 trên nền trắng: mỗi biểu đồ có chú thích và nút "Xem dạng bảng". */
+    --chart-1: #257DE0;
+    --chart-2: #F47230;
+    --chart-3: #00B894;
+    --chart-muted: #A3ABA6; /* đơn hủy, phần "khác" */
+    --chart-grid: #E3E6E1;
+    --chart-axis: #5B6660;
+    --chart-cursor: rgba(28, 36, 32, 0.06);
+  }
+
+  /* Giao diện tối cho khu Admin (TASK-42): bật bằng class .dark trên <html>, nút ở thanh bên Admin. */
+  .dark {
+    color-scheme: dark;
+    --background: #0F1412;
+    --card: #161C19;
+    --card-foreground: #E6ECE8;
+    --popover: #161C19;
+    --popover-foreground: #E6ECE8;
+    --foreground: #E6ECE8;
+    --muted: #1E2622;
+    --muted-foreground: #9AA59F;
+    --border: #2A332E;
+    --input: #2A332E;
+    --primary: #5DBB7C;
+    --primary-foreground: #0C1710;
+    --primary-hover: #74C98F;
+    --secondary: #1C2A21;
+    --secondary-foreground: #9AD8AE;
+    --accent: #17302A;
+    --accent-foreground: #9AD8AE;
+    --destructive: #F87171;
+    --destructive-foreground: #1A0B0B;
+    --ring: #5DBB7C;
+    --status-ok: #5EEAD4;
+    --status-ok-bg: #12403B;
+    --status-confusion: #FCD34D;
+    --status-confusion-bg: #3B2A0A;
+    --status-uncertain: #FCA5A5;
+    --status-uncertain-bg: #3F1212;
+    --status-ood: #CBD5E1;
+    --status-ood-bg: #1E293B;
+    --info: #93C5FD;
+    --info-bg: #172B4D;
+    --brand-mint: #2F6F57;
+    --brand-mint-soft: #15302A;
+    --brand-glow: #2DD4BF;
+
+    --chart-1: #338CED;
+    --chart-2: #E76624;
+    --chart-3: #00A888;
+    --chart-muted: #5E6862;
+    --chart-grid: #2A332E;
+    --chart-axis: #9AA59F;
+    --chart-cursor: rgba(230, 236, 232, 0.06);
   }
 }
 

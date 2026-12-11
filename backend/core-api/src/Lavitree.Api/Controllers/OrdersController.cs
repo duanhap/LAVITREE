@@ -13,6 +13,7 @@ using Lavitree.Api.Security;
 using Lavitree.Application.DTOs;
 using Lavitree.Domain.Entities;
 using Lavitree.Infrastructure.Persistence;
+using Lavitree.Infrastructure.Services;
 
 namespace Lavitree.Api.Controllers;
 
@@ -223,8 +224,24 @@ public class OrdersController : ControllerBase
     public async Task<IActionResult> GetAllOrdersForAdmin(
         [FromQuery] string? status,
         [FromQuery] string? search,
+        [FromQuery] string? from,
+        [FromQuery] string? to,
         CancellationToken cancellationToken)
     {
+        // Lọc theo kỳ (YYYY-MM-DD, tính theo ngày giờ Việt Nam, bao gồm cả hai đầu) — cùng quy ước với
+        // GET /admin/stats/overview để phễu đơn hàng mở sang đúng tập đơn.
+        DateTime? fromUtc = null, toUtcExclusive = null;
+        if (!string.IsNullOrWhiteSpace(from) || !string.IsNullOrWhiteSpace(to))
+        {
+            if (!AdminStatsService.TryResolvePeriod(null, from, to,
+                    AdminStatsService.TodayInVietnam(DateTime.UtcNow), out var period, out var periodError))
+            {
+                return BadRequest(new { detail = periodError });
+            }
+            fromUtc = AdminStatsService.VietnamMidnightUtc(period.From);
+            toUtcExclusive = AdminStatsService.VietnamMidnightUtc(period.To.AddDays(1));
+        }
+
         var query = _dbContext.Orders
             .Where(o => !o.IsDeleted)
             .Include(o => o.Items)
@@ -236,6 +253,13 @@ public class OrdersController : ControllerBase
         {
             var targetStatus = status.Trim();
             query = query.Where(o => EF.Functions.ILike(o.Status, targetStatus));
+        }
+
+        if (fromUtc.HasValue && toUtcExclusive.HasValue)
+        {
+            var lower = fromUtc.Value;
+            var upper = toUtcExclusive.Value;
+            query = query.Where(o => o.CreatedAt >= lower && o.CreatedAt < upper);
         }
 
         if (!string.IsNullOrWhiteSpace(search))

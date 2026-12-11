@@ -2295,7 +2295,7 @@ export const AdminIngestPage: React.FC = () => {
           part.toLowerCase() === term.toLowerCase() ? (
             <mark
               key={i}
-              className="bg-amber-300 text-stone-900 font-bold px-1 py-0.5 rounded shadow-xs"
+              className="bg-amber-300 dark:bg-amber-800/60 text-stone-900 dark:text-foreground font-bold px-1 py-0.5 rounded shadow-xs"
               title={`Cụm từ trích xuất: "${term}"`}
             >
               {part}
@@ -2409,31 +2409,31 @@ export const AdminIngestPage: React.FC = () => {
     switch (norm) {
       case 'PREVENTION':
         return (
-          <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+          <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60">
             Phòng ngừa
           </span>
         );
       case 'CAUSE_CONDITIONS':
         return (
-          <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200">
+          <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800/60">
             Nguyên nhân & ĐK
           </span>
         );
       case 'SYMPTOMS':
         return (
-          <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+          <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
             Triệu chứng
           </span>
         );
       case 'TREATMENT':
         return (
-          <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+          <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
             Điều trị / Trị bệnh
           </span>
         );
       case 'SUMMARY':
         return (
-          <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+          <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60">
             Tổng quan / FAQ
           </span>
         );
@@ -2461,7 +2461,7 @@ export const AdminIngestPage: React.FC = () => {
           if (h1Match) {
             const h1Text = h1Match[1].replace(/^(?:(?:\d+|[IVX]+|[a-zđ])[.)/]\s*)+/i, '').trim();
             return (
-              <h4 key={idx} className="font-bold text-emerald-950 text-sm mb-1 pb-1 border-b border-emerald-100">
+              <h4 key={idx} className="font-bold text-emerald-950 dark:text-emerald-300 text-sm mb-1 pb-1 border-b border-emerald-100 dark:border-emerald-800/60">
                 {renderInlineMarkdownWithHighlight(h1Text, paraId)}
               </h4>
             );
@@ -2472,7 +2472,7 @@ export const AdminIngestPage: React.FC = () => {
           if (headingMatch) {
             const hText = headingMatch[1].replace(/^(?:(?:\d+|[IVX]+|[a-zđ])[.)/]\s*)+/i, '').trim();
             return (
-              <h5 key={idx} className="font-bold text-emerald-900 text-xs sm:text-[13px] mt-2 mb-1">
+              <h5 key={idx} className="font-bold text-emerald-900 dark:text-emerald-300 text-xs sm:text-[13px] mt-2 mb-1">
                 {renderInlineMarkdownWithHighlight(hText, paraId)}
               </h5>
             );
@@ -2483,7 +2483,7 @@ export const AdminIngestPage: React.FC = () => {
           if (tagMatch) {
             return (
               <div key={idx} className="my-1 text-xs text-foreground/90 leading-relaxed">
-                <span className="inline-block font-semibold text-emerald-800 bg-emerald-100/70 border border-emerald-300/60 rounded px-1.5 py-0.5 mr-1.5 text-[11px]">
+                <span className="inline-block font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-100/70 dark:bg-emerald-950/40 border border-emerald-300/60 dark:border-emerald-800/60 rounded px-1.5 py-0.5 mr-1.5 text-[11px]">
                   {tagMatch[1].replace(/:$/, '')}
                 </span>
                 <span>{renderInlineMarkdownWithHighlight(tagMatch[2], paraId)}</span>
@@ -2499,7 +2499,7 @@ export const AdminIngestPage: React.FC = () => {
           );
           if (isSectionHeader) {
             return (
-              <div key={idx} className="font-bold text-emerald-900 text-xs sm:text-[13px] mt-2 mb-1 flex items-center gap-1.5">
+              <div key={idx} className="font-bold text-emerald-900 dark:text-emerald-300 text-xs sm:text-[13px] mt-2 mb-1 flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0" />
                 <span className="flex-1">{renderInlineMarkdownWithHighlight(cleanHeadingText, paraId)}</span>
               </div>
@@ -2517,9 +2517,9 @@ export const AdminIngestPage: React.FC = () => {
               .replace(/^(?:(?:\d+(?:\.\d+)*|[a-zđ])[.)/]\s*|(?:câu|hỏi)\s*\d+[:.]\s*)/i, '')
               .trim();
             return (
-              <div key={idx} className="font-semibold text-emerald-950 text-xs sm:text-[13px] mt-2.5 mb-1 flex items-start gap-1.5 bg-emerald-50/80 dark:bg-emerald-950/20 px-2.5 py-1.5 rounded-md border border-emerald-200/80 shadow-2xs">
-                <span className="font-bold text-emerald-800 text-[10px] bg-emerald-200/70 px-1.5 py-0.5 rounded shrink-0 mt-0.5">Hỏi</span>
-                <span className="flex-1 text-emerald-900 font-medium">{renderInlineMarkdownWithHighlight(displayQuestionText, paraId)}</span>
+              <div key={idx} className="font-semibold text-emerald-950 dark:text-emerald-300 text-xs sm:text-[13px] mt-2.5 mb-1 flex items-start gap-1.5 bg-emerald-50/80 dark:bg-emerald-950/20 px-2.5 py-1.5 rounded-md border border-emerald-200/80 dark:border-emerald-800/60 shadow-2xs">
+                <span className="font-bold text-emerald-800 dark:text-emerald-300 text-[10px] bg-emerald-200/70 dark:bg-emerald-900/50 px-1.5 py-0.5 rounded shrink-0 mt-0.5">Hỏi</span>
+                <span className="flex-1 text-emerald-900 dark:text-emerald-300 font-medium">{renderInlineMarkdownWithHighlight(displayQuestionText, paraId)}</span>
               </div>
             );
           }
@@ -2536,9 +2536,9 @@ export const AdminIngestPage: React.FC = () => {
             if (subLabelMatch && !content.startsWith('**')) {
               return (
                 <div key={idx} className="flex items-start gap-1.5 pl-2 my-1 text-xs text-foreground/90 leading-relaxed">
-                  <span className="text-emerald-700 font-bold shrink-0 mt-0.5">•</span>
+                  <span className="text-emerald-700 dark:text-emerald-300 font-bold shrink-0 mt-0.5">•</span>
                   <span className="flex-1">
-                    <strong className="font-semibold text-emerald-950">{subLabelMatch[1]}</strong>
+                    <strong className="font-semibold text-emerald-950 dark:text-emerald-300">{subLabelMatch[1]}</strong>
                     {renderInlineMarkdownWithHighlight(subLabelMatch[2], paraId)}
                   </span>
                 </div>
@@ -2546,7 +2546,7 @@ export const AdminIngestPage: React.FC = () => {
             }
             return (
               <div key={idx} className="flex items-start gap-1.5 pl-2 my-1 text-xs text-foreground/90 leading-relaxed">
-                <span className="text-emerald-700 font-bold shrink-0 mt-0.5">•</span>
+                <span className="text-emerald-700 dark:text-emerald-300 font-bold shrink-0 mt-0.5">•</span>
                 <span className="flex-1">
                   {renderInlineMarkdownWithHighlight(content, paraId)}
                 </span>
@@ -2603,7 +2603,7 @@ export const AdminIngestPage: React.FC = () => {
             const h1 = line.match(/^#\s+(.+)$/);
             if (h1) {
               return (
-                <h4 key={lIdx} className="text-sm font-bold text-emerald-950 border-b border-emerald-100 pb-1.5">
+                <h4 key={lIdx} className="text-sm font-bold text-emerald-950 dark:text-emerald-300 border-b border-emerald-100 dark:border-emerald-800/60 pb-1.5">
                   {renderInlineMarkdownWithHighlight(h1[1], null)}
                 </h4>
               );
@@ -2612,7 +2612,7 @@ export const AdminIngestPage: React.FC = () => {
             const h2 = line.match(/^##\s+(.+)$/);
             if (h2) {
               return (
-                <h5 key={lIdx} className="text-[13px] font-bold text-emerald-800 pt-1">
+                <h5 key={lIdx} className="text-[13px] font-bold text-emerald-800 dark:text-emerald-300 pt-1">
                   {renderInlineMarkdownWithHighlight(h2[1], null)}
                 </h5>
               );
@@ -2621,7 +2621,7 @@ export const AdminIngestPage: React.FC = () => {
             const h3 = line.match(/^#{3,6}\s+(.+)$/);
             if (h3) {
               return (
-                <h6 key={lIdx} className="text-xs font-bold text-emerald-700 pt-0.5">
+                <h6 key={lIdx} className="text-xs font-bold text-emerald-700 dark:text-emerald-300 pt-0.5">
                   {renderInlineMarkdownWithHighlight(h3[1], null)}
                 </h6>
               );
@@ -2631,7 +2631,7 @@ export const AdminIngestPage: React.FC = () => {
             if (bullet) {
               return (
                 <div key={lIdx} className="flex items-start gap-1.5 pl-2 text-xs text-foreground/90 leading-relaxed">
-                  <span className="text-emerald-700 font-bold shrink-0">•</span>
+                  <span className="text-emerald-700 dark:text-emerald-300 font-bold shrink-0">•</span>
                   <span className="flex-1">{renderInlineMarkdownWithHighlight(bullet[1], null)}</span>
                 </div>
               );
@@ -2698,8 +2698,8 @@ export const AdminIngestPage: React.FC = () => {
               <span
                 key={topicCode}
                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold border shadow-2xs ${isHealthy
-                  ? 'bg-sky-50 text-sky-900 border-sky-300'
-                  : 'bg-emerald-50 text-emerald-900 border-emerald-300'
+                  ? 'bg-sky-50 dark:bg-sky-950/40 text-sky-900 dark:text-sky-300 border-sky-300 dark:border-sky-800/60'
+                  : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800/60'
                   }`}
               >
                 <span>{label}</span>
@@ -2746,7 +2746,7 @@ export const AdminIngestPage: React.FC = () => {
               setSelectedTopicToAdd('');
             }
           }}
-          className="h-8 text-xs font-semibold gap-1 text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border-emerald-300 shrink-0"
+          className="h-8 text-xs font-semibold gap-1 text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 border-emerald-300 dark:border-emerald-800/60 shrink-0"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>Thêm vào bài</span>
@@ -2778,8 +2778,8 @@ export const AdminIngestPage: React.FC = () => {
     <span
       className={`inline-flex items-center rounded font-semibold border ${compact ? 'px-1.5 py-0 text-[10px]' : 'px-2 py-0.5 text-[11px]'
         } ${scope === 'Quốc tế'
-          ? 'bg-purple-50 text-purple-800 border-purple-200'
-          : 'bg-sky-50 text-sky-800 border-sky-200'
+          ? 'bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300 border-purple-200 dark:border-purple-800/60'
+          : 'bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-sky-300 border-sky-200 dark:border-sky-800/60'
         }`}
     >
       {scope === 'Quốc tế'
@@ -2794,7 +2794,7 @@ export const AdminIngestPage: React.FC = () => {
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-muted-foreground text-[11px]">
         <span>
           <strong className="text-foreground">Cây:</strong>{' '}
-          <span className="text-emerald-800 font-semibold">{selectedPlant || 'Chưa chọn'}</span>
+          <span className="text-emerald-800 dark:text-emerald-300 font-semibold">{selectedPlant || 'Chưa chọn'}</span>
         </span>
         <span>•</span>
         <span>
@@ -2806,7 +2806,7 @@ export const AdminIngestPage: React.FC = () => {
         <span>•</span>
         <span>
           <strong className="text-foreground">Chuyên đề:</strong>{' '}
-          <span className="text-emerald-800 font-semibold">
+          <span className="text-emerald-800 dark:text-emerald-300 font-semibold">
             {articleTopics
               .map((code) => {
                 const f = diseases.find((d) => d.classCode === code);
@@ -2825,7 +2825,7 @@ export const AdminIngestPage: React.FC = () => {
       <button
         type="button"
         onClick={() => setIsMetaCardCollapsed(false)}
-        className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 hover:underline"
+        className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 hover:text-emerald-800 dark:hover:text-emerald-300 hover:underline"
       >
         <Edit3 className="w-3 h-3" />
         <span>Mở ra chỉnh sửa</span>
@@ -2864,10 +2864,10 @@ export const AdminIngestPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveAiPopoverField(activeAiPopoverField === fieldKey ? null : fieldKey)}
-            className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-full px-2 py-0.5 animate-pulse cursor-pointer shadow-2xs transition-colors shrink-0"
+            className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-900 dark:text-amber-300 bg-amber-100 dark:bg-amber-950/40 hover:bg-amber-200 dark:hover:bg-amber-900/50 border border-amber-300 dark:border-amber-800/60 rounded-full px-2 py-0.5 animate-pulse cursor-pointer shadow-2xs transition-colors shrink-0"
             title="Nhấp để xem gợi ý AI"
           >
-            <Sparkles className="w-3 h-3 text-amber-600 animate-spin-slow" />
+            <Sparkles className="w-3 h-3 text-amber-600 dark:text-amber-400 animate-spin-slow" />
             <span>AI có gợi ý</span>
           </button>
         )}
@@ -2882,13 +2882,13 @@ export const AdminIngestPage: React.FC = () => {
           }}
           placeholder={placeholder}
           className={`text-xs bg-background transition-all ${mutedPlaceholder ? 'placeholder:text-muted-foreground/35 placeholder:italic ' : ''
-            }${hasDiff ? 'ring-2 ring-amber-400/80 border-amber-400 bg-amber-50/20 pr-8 shadow-xs' : ''}`}
+            }${hasDiff ? 'ring-2 ring-amber-400/80 border-amber-400 dark:border-amber-700 bg-amber-50/20 dark:bg-amber-950/40 pr-8 shadow-xs' : ''}`}
         />
         {hasDiff && (
           <button
             type="button"
             onClick={() => setActiveAiPopoverField(activeAiPopoverField === fieldKey ? null : fieldKey)}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-amber-600 hover:text-amber-800 transition-transform active:scale-95"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-amber-600 dark:text-amber-400 hover:text-amber-800 dark:hover:text-amber-300 transition-transform active:scale-95"
             title="Nhấp để xem gợi ý AI"
           >
             <Sparkles className="w-3.5 h-3.5 animate-pulse" />
@@ -2897,15 +2897,15 @@ export const AdminIngestPage: React.FC = () => {
 
         {hasDiff && activeAiPopoverField === fieldKey && (
           <div
-            className={`absolute z-30 top-full mt-1.5 p-3 bg-card border-2 border-amber-300 rounded-xl shadow-xl text-xs space-y-2 animate-in fade-in zoom-in-95 ${popoverAlign === 'right'
+            className={`absolute z-30 top-full mt-1.5 p-3 bg-card border-2 border-amber-300 dark:border-amber-800/60 rounded-xl shadow-xl text-xs space-y-2 animate-in fade-in zoom-in-95 ${popoverAlign === 'right'
               ? 'left-0 right-0 sm:left-auto sm:min-w-[320px]'
               : 'left-0 right-0 sm:right-auto sm:min-w-[340px]'
               }`}
           >
             <div className="flex items-start gap-2">
-              <Sparkles className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <Sparkles className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
               <div className="min-w-0 flex-1">
-                <span className="text-[11px] font-bold text-amber-950 block">AI đọc được từ bài báo:</span>
+                <span className="text-[11px] font-bold text-amber-950 dark:text-amber-300 block">AI đọc được từ bài báo:</span>
                 <p className="text-xs font-semibold text-foreground mt-0.5 bg-muted/40 p-1.5 rounded border border-border/60 break-words">
                   "{suggestedValue}"
                 </p>
@@ -2976,12 +2976,12 @@ export const AdminIngestPage: React.FC = () => {
               }
               className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium transition-all cursor-pointer ${isHighlighted ? 'ring-2 ring-amber-400 shadow-xs ' : ''
                 }${m.kind === 'CHEMICAL'
-                  ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                  ? 'bg-amber-100 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800/60'
                   : m.kind === 'BIOLOGICAL'
-                    ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
+                    ? 'bg-emerald-100 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800/60'
                     : m.kind === 'SUPPLY'
-                      ? 'bg-blue-100 text-blue-900 border border-blue-300'
-                      : 'bg-purple-100 text-purple-900 border border-purple-300'
+                      ? 'bg-blue-100 dark:bg-blue-950/40 text-blue-900 dark:text-blue-300 border border-blue-300 dark:border-blue-800/60'
+                      : 'bg-purple-100 dark:bg-purple-950/40 text-purple-900 dark:text-purple-300 border border-purple-300 dark:border-purple-800/60'
                 }`}
               title={
                 translation
@@ -3028,7 +3028,7 @@ export const AdminIngestPage: React.FC = () => {
               setNewMentionText('');
               setNewMentionKind('CHEMICAL');
             }}
-            className="inline-flex items-center gap-1 text-[10px] text-emerald-700 hover:text-emerald-800 font-medium px-1.5 py-0.5 border border-dashed border-emerald-300 rounded hover:bg-emerald-50 transition-colors"
+            className="inline-flex items-center gap-1 text-[10px] text-emerald-700 dark:text-emerald-300 hover:text-emerald-800 dark:hover:text-emerald-300 font-medium px-1.5 py-0.5 border border-dashed border-emerald-300 dark:border-emerald-800/60 rounded hover:bg-emerald-50 dark:hover:bg-emerald-900/40 transition-colors"
             title="Bấm để thêm cụm từ nguyên văn trong đoạn này"
           >
             <Plus className="w-2.5 h-2.5" />
@@ -3091,7 +3091,7 @@ export const AdminIngestPage: React.FC = () => {
       <div
         key={para.id}
         className={`rounded-lg border transition-colors ${isNoise ? 'p-3 border-dashed ' : 'p-3.5 '}${state.selected
-          ? 'bg-emerald-50/70 border-emerald-300 shadow-2xs opacity-100'
+          ? 'bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800/60 shadow-2xs opacity-100'
           : isNoise
             ? 'bg-muted/10 border-border/80 opacity-80 hover:opacity-100 hover:bg-muted/30'
             : 'bg-card border-border hover:bg-muted/40'
@@ -3123,12 +3123,12 @@ export const AdminIngestPage: React.FC = () => {
                   },
                 }));
               }}
-              className="w-4 h-4 rounded text-emerald-700 focus:ring-emerald-600"
+              className="w-4 h-4 rounded text-emerald-700 dark:text-emerald-300 focus:ring-emerald-600"
             />
-            <span className="text-emerald-800 font-mono">{para.id}</span>
+            <span className="text-emerald-800 dark:text-emerald-300 font-mono">{para.id}</span>
             <span className="text-muted-foreground font-normal text-[11px]">({para.text.length} ký tự)</span>
             {isSaved && (
-              <Badge variant="outline" className="text-[10px] h-5 border-emerald-300 text-emerald-800 bg-emerald-50">
+              <Badge variant="outline" className="text-[10px] h-5 border-emerald-300 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40">
                 Đã lưu
               </Badge>
             )}
@@ -3274,7 +3274,7 @@ export const AdminIngestPage: React.FC = () => {
                 <div className="h-4 w-1/2 bg-muted rounded" />
               </div>
               <div className="p-10 bg-card border border-border rounded-xl flex flex-col items-center justify-center text-center space-y-3">
-                <RefreshCw className="w-6 h-6 text-emerald-600 animate-spin" />
+                <RefreshCw className="w-6 h-6 text-emerald-600 dark:text-emerald-400 animate-spin" />
                 <div className="text-sm font-semibold text-foreground">
                   Đang tải chi tiết bài viết từ kho tri thức...
                 </div>
@@ -3293,11 +3293,11 @@ export const AdminIngestPage: React.FC = () => {
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-1 border-b border-border/70">
                   <TabsList className="grid grid-cols-2 max-w-md bg-muted/60 p-1">
                     <TabsTrigger value="approved" className="gap-2 text-xs py-1.5 font-semibold">
-                      <BookOpen className="w-4 h-4 text-emerald-700" />
+                      <BookOpen className="w-4 h-4 text-emerald-700 dark:text-emerald-300" />
                       <span>1. Xem &amp; Sửa chi tiết ({editRows.length} đoạn{articleImages.length > 0 ? ` · ${articleImages.length} ảnh` : ''})</span>
                     </TabsTrigger>
                     <TabsTrigger value="reparse" className="gap-2 text-xs py-1.5 font-semibold">
-                      <Sparkles className="w-4 h-4 text-emerald-700" />
+                      <Sparkles className="w-4 h-4 text-emerald-700 dark:text-emerald-300" />
                       <span>2. Nạp thêm dữ liệu bài báo</span>
                     </TabsTrigger>
                   </TabsList>
@@ -3352,7 +3352,7 @@ export const AdminIngestPage: React.FC = () => {
                             href={(editUrl || ingestUrl)!.trim()}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="w-8 h-8 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 flex items-center justify-center transition-colors shadow-2xs"
+                            className="w-8 h-8 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 flex items-center justify-center transition-colors shadow-2xs"
                             title="Mở link bài báo gốc (trong tab mới)"
                           >
                             <ExternalLink className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
@@ -3367,7 +3367,7 @@ export const AdminIngestPage: React.FC = () => {
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                         <span>
                           <strong className="text-foreground">Loài cây:</strong>{' '}
-                          <span className="font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                          <span className="font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800/60">
                             {editOriginalMeta.plantName || selectedPlant || 'Chưa chọn'}
                           </span>
                         </span>
@@ -3375,8 +3375,8 @@ export const AdminIngestPage: React.FC = () => {
                         <span className="text-muted-foreground/40">•</span>
                         <span
                           className={`px-2 py-0.5 rounded text-[11px] font-semibold border ${editOriginalMeta.sourceScope === 'Quốc tế'
-                            ? 'bg-purple-50 text-purple-800 border-purple-200'
-                            : 'bg-sky-50 text-sky-800 border-sky-200'
+                            ? 'bg-purple-50 dark:bg-purple-950/40 text-purple-800 dark:text-purple-300 border-purple-200 dark:border-purple-800/60'
+                            : 'bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-sky-300 border-sky-200 dark:border-sky-800/60'
                             }`}
                         >
                           {editOriginalMeta.sourceScope === 'Quốc tế'
@@ -3393,8 +3393,8 @@ export const AdminIngestPage: React.FC = () => {
                                 <span
                                   key={idx}
                                   className={`px-2 py-0.5 rounded text-[11px] font-medium border ${t.isHealthy
-                                    ? 'bg-sky-50 text-sky-800 border-sky-200'
-                                    : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                    ? 'bg-sky-50 dark:bg-sky-950/40 text-sky-800 dark:text-sky-300 border-sky-200 dark:border-sky-800/60'
+                                    : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
                                     }`}
                                 >
                                   {t.label}
@@ -3438,7 +3438,7 @@ export const AdminIngestPage: React.FC = () => {
                             href={(editUrl || ingestUrl)!.trim()}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="font-mono text-muted-foreground hover:text-emerald-700 hover:underline truncate max-w-xl"
+                            className="font-mono text-muted-foreground hover:text-emerald-700 dark:hover:text-emerald-300 hover:underline truncate max-w-xl"
                             title={(editUrl || ingestUrl)!.trim()}
                           >
                             {(editUrl || ingestUrl)!.trim()}
@@ -3450,11 +3450,11 @@ export const AdminIngestPage: React.FC = () => {
 
                   {/* Bảng chỉnh sửa thông tin: Chỉ hiển thị khi Admin nhấn "Sửa thông tin" */}
                   {showMetaEditPanel && (
-                    <Card className="border-emerald-300 bg-card shadow-sm animate-in fade-in duration-200">
-                      <CardHeader className="py-2.5 px-4 border-b border-border bg-emerald-50/60">
+                    <Card className="border-emerald-300 dark:border-emerald-800/60 bg-card shadow-sm animate-in fade-in duration-200">
+                      <CardHeader className="py-2.5 px-4 border-b border-border bg-emerald-50/60 dark:bg-emerald-950/40">
                         <div className="flex items-center justify-between">
-                          <CardTitle className="text-xs font-bold flex items-center gap-2 text-emerald-950">
-                            <Edit3 className="w-4 h-4 text-emerald-700" />
+                          <CardTitle className="text-xs font-bold flex items-center gap-2 text-emerald-950 dark:text-emerald-300">
+                            <Edit3 className="w-4 h-4 text-emerald-700 dark:text-emerald-300" />
                             <span>Chỉnh sửa thông tin bài viết &amp; Nguồn gốc</span>
                           </CardTitle>
                           <Button
@@ -3597,7 +3597,7 @@ export const AdminIngestPage: React.FC = () => {
                   <div className="bg-card border border-border rounded-xl shadow-xs p-4 space-y-3">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-2 border-b border-border/60">
                       <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 flex items-center justify-center shrink-0">
+                        <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
                           <Camera className="w-4 h-4" />
                         </div>
                         <div>
@@ -3609,8 +3609,8 @@ export const AdminIngestPage: React.FC = () => {
                               variant={articleImages.length > 0 ? 'secondary' : 'outline'}
                               className={
                                 articleImages.length > 0
-                                  ? 'bg-emerald-100 text-emerald-800 border-emerald-300 text-[11px] font-bold px-2 py-0.5'
-                                  : 'bg-amber-50 text-amber-800 border-amber-300 text-[11px] font-semibold px-2 py-0.5'
+                                  ? 'bg-emerald-100 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800/60 text-[11px] font-bold px-2 py-0.5'
+                                  : 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800/60 text-[11px] font-semibold px-2 py-0.5'
                               }
                             >
                               {articleImages.length > 0 ? `${articleImages.length} ảnh đã nạp` : 'Chưa có ảnh'}
@@ -3638,12 +3638,12 @@ export const AdminIngestPage: React.FC = () => {
                     {/* Danh sách ảnh hoặc trạng thái cảnh báo trống */}
                     {loadingArticleImages ? (
                       <div className="flex items-center justify-center py-6 text-xs text-muted-foreground gap-2">
-                        <RefreshCw className="w-3.5 h-3.5 animate-spin text-emerald-700" />
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin text-emerald-700 dark:text-emerald-300" />
                         <span>Đang tải danh sách ảnh triệu chứng...</span>
                       </div>
                     ) : articleImages.length === 0 ? (
                       <div className="border-2 border-dashed border-amber-300 dark:border-amber-700/60 bg-amber-50/50 dark:bg-amber-950/10 rounded-xl p-4 sm:p-5 text-center flex flex-col items-center justify-center gap-2">
-                        <div className="w-10 h-10 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-700 flex items-center justify-center">
+                        <div className="w-10 h-10 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 flex items-center justify-center">
                           <ImageIcon className="w-5 h-5" />
                         </div>
                         <div className="space-y-0.5">
@@ -3694,7 +3694,7 @@ export const AdminIngestPage: React.FC = () => {
                                     e.stopPropagation();
                                     setPreviewingImage(img);
                                   }}
-                                  className="w-7 h-7 rounded-full bg-white/90 text-foreground hover:bg-white flex items-center justify-center shadow"
+                                  className="w-7 h-7 rounded-full bg-white/90 dark:bg-card/90 text-foreground hover:bg-white dark:hover:bg-muted flex items-center justify-center shadow"
                                   title="Xem ảnh phóng to"
                                 >
                                   <ZoomIn className="w-3.5 h-3.5" />
@@ -3721,7 +3721,7 @@ export const AdminIngestPage: React.FC = () => {
                                 <span className="truncate max-w-[70%]" title={img.credit || ''}>
                                   {img.credit || 'Khuyết nguồn'}
                                 </span>
-                                <span className="text-emerald-700 font-semibold shrink-0">
+                                <span className="text-emerald-700 dark:text-emerald-300 font-semibold shrink-0">
                                   #{img.id}
                                 </span>
                               </div>
@@ -3732,9 +3732,9 @@ export const AdminIngestPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={openAddImageModal}
-                          className="flex flex-col items-center justify-center min-h-[120px] aspect-4/3 rounded-lg border-2 border-dashed border-border hover:border-emerald-600 hover:bg-emerald-50/30 text-muted-foreground hover:text-emerald-700 transition-colors p-3 gap-1.5 text-center group"
+                          className="flex flex-col items-center justify-center min-h-[120px] aspect-4/3 rounded-lg border-2 border-dashed border-border hover:border-emerald-600 hover:bg-emerald-50/30 dark:hover:bg-emerald-900/40 text-muted-foreground hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors p-3 gap-1.5 text-center group"
                         >
-                          <div className="w-7 h-7 rounded-full bg-muted group-hover:bg-emerald-100 flex items-center justify-center">
+                          <div className="w-7 h-7 rounded-full bg-muted group-hover:bg-emerald-100 dark:group-hover:bg-emerald-900/40 flex items-center justify-center">
                             <Plus className="w-4 h-4" />
                           </div>
                           <span className="text-[11px] font-semibold">Thêm ảnh khác</span>
@@ -3748,7 +3748,7 @@ export const AdminIngestPage: React.FC = () => {
                     const duplicates = findDuplicateChunks(editRows);
                     if (duplicates.length === 0) return null;
                     return (
-                      <div className="rounded-xl border border-amber-300/80 bg-amber-50/80 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 text-xs overflow-hidden transition-all shadow-2xs">
+                      <div className="rounded-xl border border-amber-300/80 dark:border-amber-800/60 bg-amber-50/80 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 text-xs overflow-hidden transition-all shadow-2xs">
                         <button
                           type="button"
                           onClick={() => setDuplicateWarningExpanded((v) => !v)}
@@ -3757,7 +3757,7 @@ export const AdminIngestPage: React.FC = () => {
                           <div className="flex items-center gap-2 font-bold text-amber-950 dark:text-amber-100">
                             <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                             <span>Phát hiện {duplicates.length} cặp đoạn trích có nội dung trùng lặp / tương đồng cao</span>
-                            <Badge variant="outline" className="bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200 border-amber-300 text-[10px] py-0 px-1.5 font-bold">
+                            <Badge variant="outline" className="bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200 border-amber-300 dark:border-amber-800/60 text-[10px] py-0 px-1.5 font-bold">
                               {duplicates.length} cặp
                             </Badge>
                           </div>
@@ -3793,7 +3793,7 @@ export const AdminIngestPage: React.FC = () => {
                     <CardHeader className="py-2.5 px-4 border-b border-border bg-muted/20">
                       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <Layers className="w-4 h-4 text-emerald-700" />
+                          <Layers className="w-4 h-4 text-emerald-700 dark:text-emerald-300" />
                           <span className="text-xs font-bold text-foreground">
                             Các đoạn trích đã lưu ({editRows.length})
                           </span>
@@ -3806,12 +3806,12 @@ export const AdminIngestPage: React.FC = () => {
                                 Đã duyệt toàn bộ ({editRows.length}/{editRows.length})
                               </Badge>
                             ) : editRows.filter((r) => r.isManualApproved).length === 0 ? (
-                              <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-300 text-[11px] gap-1 font-semibold py-0.5 px-2">
+                              <Badge variant="outline" className="bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800/60 text-[11px] gap-1 font-semibold py-0.5 px-2">
                                 <Clock className="w-3 h-3" />
                                 Chờ duyệt (0/{editRows.length})
                               </Badge>
                             ) : (
-                              <Badge variant="outline" className="bg-blue-50 text-blue-800 border-blue-300 text-[11px] gap-1 font-semibold py-0.5 px-2">
+                              <Badge variant="outline" className="bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300 border-blue-300 dark:border-blue-800/60 text-[11px] gap-1 font-semibold py-0.5 px-2">
                                 Duyệt một phần ({editRows.filter((r) => r.isManualApproved).length}/{editRows.length})
                               </Badge>
                             )
@@ -3826,7 +3826,7 @@ export const AdminIngestPage: React.FC = () => {
                         <div className="flex flex-wrap items-center gap-2">
                           {selectedEditRowIds.length > 0 ? (
                             <>
-                              <Badge variant="secondary" className="bg-emerald-100 text-emerald-900 border border-emerald-300 text-xs font-semibold py-0.5 px-2">
+                              <Badge variant="secondary" className="bg-emerald-100 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800/60 text-xs font-semibold py-0.5 px-2">
                                 Đã chọn {selectedEditRowIds.length}/{editRows.length} đoạn
                               </Badge>
 
@@ -3846,7 +3846,7 @@ export const AdminIngestPage: React.FC = () => {
                                 size="sm"
                                 variant="outline"
                                 onClick={() => handleApproveSelectedEditRows(false)}
-                                className="h-7 px-2.5 text-xs font-semibold gap-1 text-muted-foreground hover:text-amber-800 border-amber-300 hover:bg-amber-50"
+                                className="h-7 px-2.5 text-xs font-semibold gap-1 text-muted-foreground hover:text-amber-800 dark:hover:text-amber-300 border-amber-300 dark:border-amber-800/60 hover:bg-amber-50 dark:hover:bg-amber-900/40"
                                 title="Bỏ duyệt các đoạn trích đã chọn"
                               >
                                 <span>Bỏ duyệt ({selectedEditRowIds.length})</span>
@@ -3905,10 +3905,10 @@ export const AdminIngestPage: React.FC = () => {
                                   variant="outline"
                                   disabled={deletingAllEditRows}
                                   onClick={handleDeletePendingEditRows}
-                                  className="h-7 px-2.5 text-xs font-semibold gap-1.5 border-amber-300 text-amber-900 bg-amber-50 hover:bg-amber-100"
+                                  className="h-7 px-2.5 text-xs font-semibold gap-1.5 border-amber-300 dark:border-amber-800/60 text-amber-900 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/40"
                                   title="Xóa toàn bộ các đoạn chưa duyệt để giải phóng hạn mức, giữ nguyên các đoạn đã duyệt"
                                 >
-                                  <Trash2 className="w-3.5 h-3.5 text-amber-700" />
+                                  <Trash2 className="w-3.5 h-3.5 text-amber-700 dark:text-amber-300" />
                                   <span>{deletingAllEditRows ? 'Đang xóa...' : `Xóa ${editRows.filter((r) => !r.isManualApproved).length} đoạn chưa duyệt`}</span>
                                 </Button>
                               )}
@@ -3938,7 +3938,7 @@ export const AdminIngestPage: React.FC = () => {
                                   setSelectedEditRowIds([]);
                                 }
                               }}
-                              className="w-4 h-4 rounded text-emerald-700 focus:ring-emerald-600 cursor-pointer"
+                              className="w-4 h-4 rounded text-emerald-700 dark:text-emerald-300 focus:ring-emerald-600 cursor-pointer"
                             />
                             <span>Chọn tất cả ({editRows.length})</span>
                           </label>
@@ -3950,7 +3950,7 @@ export const AdminIngestPage: React.FC = () => {
                                 onClick={() =>
                                   setSelectedEditRowIds(editRows.filter((r) => !r.isManualApproved).map((r) => r.id))
                                 }
-                                className="text-[11px] text-amber-800 hover:text-amber-950 font-semibold underline cursor-pointer"
+                                className="text-[11px] text-amber-800 dark:text-amber-300 hover:text-amber-950 dark:hover:text-amber-300 font-semibold underline cursor-pointer"
                               >
                                 Chỉ chọn {editRows.filter((r) => !r.isManualApproved).length} đoạn chưa duyệt
                               </button>
@@ -3963,7 +3963,7 @@ export const AdminIngestPage: React.FC = () => {
                                 onClick={() =>
                                   setSelectedEditRowIds(editRows.filter((r) => r.isManualApproved).map((r) => r.id))
                                 }
-                                className="text-[11px] text-emerald-800 hover:text-emerald-950 font-semibold underline cursor-pointer"
+                                className="text-[11px] text-emerald-800 dark:text-emerald-300 hover:text-emerald-950 dark:hover:text-emerald-300 font-semibold underline cursor-pointer"
                               >
                                 Chỉ chọn {editRows.filter((r) => r.isManualApproved).length} đoạn đã duyệt
                               </button>
@@ -4017,8 +4017,8 @@ export const AdminIngestPage: React.FC = () => {
                               <div
                                 key={row.id}
                                 className={`p-4 rounded-xl border flex flex-col justify-between gap-3 shadow-xs transition-all duration-150 ${isRowSelected
-                                  ? 'border-emerald-500 bg-emerald-50/30 ring-2 ring-emerald-500/20'
-                                  : 'border-border bg-card hover:border-emerald-300 hover:shadow-sm'
+                                  ? 'border-emerald-500 bg-emerald-50/30 dark:bg-emerald-950/40 ring-2 ring-emerald-500/20'
+                                  : 'border-border bg-card hover:border-emerald-300 dark:hover:border-emerald-800/60 hover:shadow-sm'
                                   }`}
                               >
                                 <div className="space-y-2.5">
@@ -4035,17 +4035,17 @@ export const AdminIngestPage: React.FC = () => {
                                             setSelectedEditRowIds((prev) => prev.filter((id) => id !== row.id));
                                           }
                                         }}
-                                        className="w-4 h-4 rounded text-emerald-700 focus:ring-emerald-600 cursor-pointer shrink-0"
+                                        className="w-4 h-4 rounded text-emerald-700 dark:text-emerald-300 focus:ring-emerald-600 cursor-pointer shrink-0"
                                         title="Tick chọn để duyệt hoặc xóa đoạn này"
                                       />
-                                      <span className="font-bold text-emerald-900 font-mono text-xs bg-emerald-100/70 text-emerald-800 px-2 py-0.5 rounded-md shrink-0">
+                                      <span className="font-bold text-emerald-900 dark:text-emerald-300 font-mono text-xs bg-emerald-100/70 dark:bg-emerald-950/40 text-emerald-800 px-2 py-0.5 rounded-md shrink-0">
                                         Đoạn #{rIdx + 1}
                                       </span>
                                       <Badge
                                         variant="outline"
                                         className={`text-[10px] px-1.5 py-0 font-medium ${row.isVerbatim
-                                          ? 'text-emerald-700 border-emerald-300 bg-emerald-50/60'
-                                          : 'text-amber-800 border-amber-300 bg-amber-50/70'
+                                          ? 'text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800/60 bg-emerald-50/60 dark:bg-emerald-950/40'
+                                          : 'text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/40'
                                           }`}
                                       >
                                         {row.isVerbatim ? 'Nguyên văn' : 'Tóm tắt tổng hợp'}
@@ -4078,7 +4078,7 @@ export const AdminIngestPage: React.FC = () => {
                                           <span>Đã duyệt</span>
                                         </Badge>
                                       ) : (
-                                        <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-300 text-[10px] font-semibold gap-1 px-2 py-0.5">
+                                        <Badge variant="outline" className="bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800/60 text-[10px] font-semibold gap-1 px-2 py-0.5">
                                           <Clock className="w-3 h-3" />
                                           <span>Chờ duyệt</span>
                                         </Badge>
@@ -4091,7 +4091,7 @@ export const AdminIngestPage: React.FC = () => {
                                         variant={row.isManualApproved ? 'outline' : 'default'}
                                         onClick={() => handleToggleApproveSingleSource(row.id, row.isManualApproved)}
                                         className={`h-6 px-2 text-[11px] font-medium transition-colors ${row.isManualApproved
-                                          ? 'text-muted-foreground hover:text-amber-700 hover:border-amber-300'
+                                          ? 'text-muted-foreground hover:text-amber-700 dark:hover:text-amber-300 hover:border-amber-300 dark:hover:border-amber-800/60'
                                           : 'bg-emerald-700 hover:bg-emerald-800 text-white'
                                           }`}
                                       >
@@ -4105,7 +4105,7 @@ export const AdminIngestPage: React.FC = () => {
                                       <button
                                         type="button"
                                         onClick={() => handleOpenSplitModalForSaved(row)}
-                                        className="h-6 w-6 rounded-md flex items-center justify-center text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 hover:text-emerald-950 border border-emerald-300 dark:border-emerald-700 transition-colors shadow-2xs cursor-pointer"
+                                        className="h-6 w-6 rounded-md flex items-center justify-center text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 hover:text-emerald-950 dark:hover:text-emerald-300 border border-emerald-300 dark:border-emerald-700 transition-colors shadow-2xs cursor-pointer"
                                         title="Tách đoạn trích này thành các đoạn nhỏ"
                                       >
                                         <Scissors className="w-3 h-3" />
@@ -4125,7 +4125,7 @@ export const AdminIngestPage: React.FC = () => {
                                             }
                                           }}
                                           className={`h-6 w-6 rounded-md flex items-center justify-center transition-colors shadow-2xs border cursor-pointer ${editingRowId === row.id
-                                            ? 'bg-amber-100 text-amber-900 border-amber-400 font-bold'
+                                            ? 'bg-amber-100 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 border-amber-400 dark:border-amber-700 font-bold'
                                             : 'bg-muted/40 text-muted-foreground hover:text-foreground hover:bg-muted border-border'
                                             }`}
                                           title={editingRowId === row.id ? 'Đang sửa tóm tắt' : 'Sửa nội dung tóm tắt'}
@@ -4156,8 +4156,8 @@ export const AdminIngestPage: React.FC = () => {
                                         value={row.modelClass}
                                         onChange={(e) => updateSavedUnit(row, { model_class: e.target.value })}
                                         className={`px-2 py-1 rounded-md text-xs font-semibold border bg-background cursor-pointer max-w-[280px] truncate transition-colors focus:ring-1 focus:ring-emerald-500 ${isHealthyTopic(row.diseaseName, row.modelClass)
-                                          ? 'text-sky-900 border-sky-300 bg-sky-50/50 hover:bg-sky-50'
-                                          : 'text-emerald-950 border-emerald-300 bg-emerald-50/40 hover:bg-emerald-50'
+                                          ? 'text-sky-900 dark:text-sky-300 border-sky-300 dark:border-sky-800/60 bg-sky-50/50 dark:bg-sky-950/40 hover:bg-sky-50 dark:hover:bg-sky-900/40'
+                                          : 'text-emerald-950 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800/60 bg-emerald-50/40 dark:bg-emerald-950/40 hover:bg-emerald-50 dark:hover:bg-emerald-900/40'
                                           }`}
                                         title="Bấm để đổi chuyên đề / bệnh hại cho đoạn trích này"
                                       >
@@ -4175,10 +4175,10 @@ export const AdminIngestPage: React.FC = () => {
 
                                   {/* Hàng 3: Hộp nội dung văn bản hoặc Khung chỉnh sửa trực tiếp (Chỉ cho phép sửa với Tóm tắt / FAQ) */}
                                   {!row.isVerbatim && editingRowId === row.id ? (
-                                    <div className="space-y-2 rounded-lg bg-background border border-amber-400 p-2.5 shadow-sm animate-in fade-in-50">
-                                      <div className="flex items-center justify-between text-[11px] text-amber-900 font-medium">
+                                    <div className="space-y-2 rounded-lg bg-background border border-amber-400 dark:border-amber-700 p-2.5 shadow-sm animate-in fade-in-50">
+                                      <div className="flex items-center justify-between text-[11px] text-amber-900 dark:text-amber-300 font-medium">
                                         <span className="flex items-center gap-1 font-semibold">
-                                          <Edit3 className="w-3.5 h-3.5 text-amber-600" />
+                                          <Edit3 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                                           Chế độ chỉnh sửa trực tiếp Đoạn #{rIdx + 1}:
                                         </span>
                                         <span className={`font-mono text-xs ${editingText.length > MAX_SNIPPET_CHARS ? 'text-destructive font-bold' : 'text-muted-foreground'}`}>
@@ -4251,7 +4251,7 @@ export const AdminIngestPage: React.FC = () => {
                       <Card className="border-border bg-card shadow-xs">
                         <CardHeader className="pb-3">
                           <CardTitle className="text-base font-bold flex items-center gap-2">
-                            <Sparkles className="w-4 h-4 text-emerald-700" />
+                            <Sparkles className="w-4 h-4 text-emerald-700 dark:text-emerald-300" />
                             <span>Dán lại văn bản để bóc tách thêm</span>
                           </CardTitle>
                           <CardDescription className="text-xs">
@@ -4279,7 +4279,7 @@ export const AdminIngestPage: React.FC = () => {
                                     className="inline-flex items-center justify-center h-8 px-2.5 border border-border rounded-md bg-muted/40 hover:bg-muted text-muted-foreground hover:text-foreground text-xs shrink-0 transition-colors"
                                     title="Mở link bài viết trong tab mới để copy văn bản"
                                   >
-                                    <ExternalLink className="w-3.5 h-3.5 text-emerald-700" />
+                                    <ExternalLink className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
                                   </a>
                                 )}
                               </div>
@@ -4290,9 +4290,9 @@ export const AdminIngestPage: React.FC = () => {
                                 <button
                                   type="button"
                                   onClick={openAddImageModal}
-                                  className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 px-2 py-0.5 rounded border border-emerald-300 transition-colors"
+                                  className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 px-2 py-0.5 rounded border border-emerald-300 dark:border-emerald-800/60 transition-colors"
                                 >
-                                  <Camera className="w-3.5 h-3.5 text-emerald-700" />
+                                  <Camera className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
                                   <span>Thêm ảnh triệu chứng bài này</span>
                                   {articleImages.length > 0 && (
                                     <span className="px-1.5 py-0.2 bg-emerald-600 text-white rounded-full text-[10px] font-bold">
@@ -4363,13 +4363,13 @@ export const AdminIngestPage: React.FC = () => {
                                 <CardHeader className="py-2.5 px-4 border-b border-border bg-muted/20">
                                   <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div className="flex items-center gap-2">
-                                      <FileText className="w-4 h-4 text-emerald-700" />
+                                      <FileText className="w-4 h-4 text-emerald-700 dark:text-emerald-300" />
                                       <CardTitle className="text-xs font-bold text-foreground">
                                         Thông tin bài viết &amp; Phân loại
                                       </CardTitle>
                                       {pendingDiffCount > 0 && (
-                                        <Badge className="bg-amber-100 text-amber-900 border-amber-300 text-[10px] gap-1 animate-pulse">
-                                          <Sparkles className="w-3 h-3 text-amber-600" />
+                                        <Badge className="bg-amber-100 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 border-amber-300 dark:border-amber-800/60 text-[10px] gap-1 animate-pulse">
+                                          <Sparkles className="w-3 h-3 text-amber-600 dark:text-amber-400" />
                                           {pendingDiffCount} ô có AI đề xuất
                                         </Badge>
                                       )}
@@ -4567,10 +4567,10 @@ export const AdminIngestPage: React.FC = () => {
 
                             if (newParagraphs.length === 0) {
                               return (
-                                <div className="p-6 text-center bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-900 text-xs space-y-2">
-                                  <CheckCircle2 className="w-8 h-8 text-emerald-700 mx-auto" />
+                                <div className="p-6 text-center bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-xl text-emerald-900 dark:text-emerald-300 text-xs space-y-2">
+                                  <CheckCircle2 className="w-8 h-8 text-emerald-700 dark:text-emerald-300 mx-auto" />
                                   <div className="font-bold text-sm">Tất cả các đoạn trích đã được lưu trong CSDL!</div>
-                                  <p className="text-[11px] text-emerald-700 max-w-sm mx-auto">
+                                  <p className="text-[11px] text-emerald-700 dark:text-emerald-300 max-w-sm mx-auto">
                                     Không tìm thấy đoạn trích mới nào so với các đoạn đã lưu ở Tab 1. Bạn có thể quay lại Tab 1 để xem và duyệt các đoạn này.
                                   </p>
                                 </div>
@@ -4585,11 +4585,11 @@ export const AdminIngestPage: React.FC = () => {
                                       <CardTitle className="text-xs font-bold flex items-center gap-2">
                                         <span>Đoạn trích mới ({newParagraphs.length} đoạn chưa lưu)</span>
                                         {ingestionResult.ai_suggestion_available ? (
-                                          <Badge className="bg-emerald-100 text-emerald-900 border-emerald-300 text-[10px]">
+                                          <Badge className="bg-emerald-100 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800/60 text-[10px]">
                                             AI đã gợi ý nhãn
                                           </Badge>
                                         ) : (
-                                          <Badge variant="outline" className="text-amber-700 border-amber-300 text-[10px]">
+                                          <Badge variant="outline" className="text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800/60 text-[10px]">
                                             Tự gán nhãn
                                           </Badge>
                                         )}
@@ -4604,20 +4604,20 @@ export const AdminIngestPage: React.FC = () => {
                                         size="sm"
                                         variant="outline"
                                         onClick={handleSelectAllAiSuggested}
-                                        className="h-6 text-[10px] gap-1 text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border-emerald-300 font-semibold"
+                                        className="h-6 text-[10px] gap-1 text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 border-emerald-300 dark:border-emerald-800/60 font-semibold"
                                         title="Tự động tick chọn tất cả các đoạn trích theo gợi ý của AI"
                                       >
-                                        <Sparkles className="w-3 h-3 text-emerald-700" />
+                                        <Sparkles className="w-3 h-3 text-emerald-700 dark:text-emerald-300" />
                                         <span>Chọn tất cả đoạn AI gợi ý</span>
                                       </Button>
-                                      <Badge variant="secondary" className="bg-emerald-50 text-emerald-800 border border-emerald-300 text-[11px]">
+                                      <Badge variant="secondary" className="bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800/60 text-[11px]">
                                         Mới chọn: {countSelected}
                                       </Badge>
                                       <Badge
                                         variant="secondary"
                                         className={
                                           countWithSaved >= 30
-                                            ? 'bg-amber-100 text-amber-900 border border-amber-300 text-[11px]'
+                                            ? 'bg-amber-100 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800/60 text-[11px]'
                                             : 'bg-muted text-foreground text-[11px]'
                                         }
                                       >
@@ -4636,13 +4636,13 @@ export const AdminIngestPage: React.FC = () => {
                                 </CardHeader>
                                 <CardContent className="p-4 space-y-3 max-h-[480px] overflow-y-auto">
                                   {countWithSaved >= 30 && (
-                                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs flex items-start gap-2.5 shadow-2xs">
-                                      <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                                    <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/60 text-amber-950 dark:text-amber-300 text-xs flex items-start gap-2.5 shadow-2xs">
+                                      <AlertCircle className="w-4 h-4 text-amber-700 dark:text-amber-300 shrink-0 mt-0.5" />
                                       <div className="space-y-1">
-                                        <p className="font-semibold text-amber-900">
+                                        <p className="font-semibold text-amber-900 dark:text-amber-300">
                                           Bài viết đã đạt giới hạn tối đa 30 đoạn nguyên văn (Tab 1 đã lưu {existingVerbatimCount} đoạn).
                                         </p>
-                                        <p className="text-[11px] text-amber-800 leading-relaxed">
+                                        <p className="text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed">
                                           Các ô chọn đoạn mới đang được khóa để bảo đảm tính hợp lý khi trích dẫn. Bạn hãy chuyển sang <strong>Tab 1 (Các đoạn trích đã lưu)</strong> để xóa bớt đoạn cũ hoặc bấm <strong>"Xóa toàn bộ đoạn cũ"</strong> để nạp lại từ đầu.
                                         </p>
                                       </div>
@@ -4693,7 +4693,7 @@ export const AdminIngestPage: React.FC = () => {
               <Card className="border-border bg-card shadow-xs">
                 <CardHeader className="pb-3">
                   <CardTitle className="text-base font-bold flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-emerald-700" />
+                    <FileText className="w-4 h-4 text-emerald-700 dark:text-emerald-300" />
                     <span>Dán văn bản bài báo khuyến nông</span>
                   </CardTitle>
                   <CardDescription className="text-xs">
@@ -4727,7 +4727,7 @@ export const AdminIngestPage: React.FC = () => {
                             className="inline-flex items-center justify-center h-8 px-2.5 border border-border rounded-md bg-muted/40 hover:bg-muted text-muted-foreground hover:text-foreground text-xs shrink-0 transition-colors"
                             title="Mở link bài viết trong tab mới"
                           >
-                            <ExternalLink className="w-3.5 h-3.5 text-emerald-700" />
+                            <ExternalLink className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
                           </a>
                         )}
                       </div>
@@ -4738,9 +4738,9 @@ export const AdminIngestPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={openAddImageModal}
-                          className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 px-2 py-0.5 rounded border border-emerald-300 transition-colors"
+                          className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 px-2 py-0.5 rounded border border-emerald-300 dark:border-emerald-800/60 transition-colors"
                         >
-                          <Camera className="w-3.5 h-3.5 text-emerald-700" />
+                          <Camera className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
                           <span>Thêm ảnh triệu chứng từ bài này</span>
                           {articleImages.length > 0 && (
                             <span className="px-1.5 py-0.2 bg-emerald-600 text-white rounded-full text-[10px] font-bold">
@@ -4782,11 +4782,11 @@ export const AdminIngestPage: React.FC = () => {
                   <CardHeader className="py-3 px-4 border-b border-border bg-muted/20">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <CardTitle className="text-xs font-bold flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-emerald-700" />
+                        <Sparkles className="w-4 h-4 text-emerald-700 dark:text-emerald-300" />
                         <span>Thông tin bài viết &amp; Phân loại</span>
                       </CardTitle>
                       <div className="flex items-center gap-1.5">
-                        <Badge variant="outline" className="text-emerald-800 border-emerald-300 bg-emerald-50 text-[10px]">
+                        <Badge variant="outline" className="text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/40 text-[10px]">
                           AI đề xuất, vui lòng kiểm tra lại
                         </Badge>
                         <Button
@@ -4929,11 +4929,11 @@ export const AdminIngestPage: React.FC = () => {
                           <CardTitle className="text-base font-bold flex items-center gap-2">
                             <span>Đoạn văn bản trích dẫn ({ingestionResult.paragraphs.length} đoạn)</span>
                             {ingestionResult.ai_suggestion_available ? (
-                              <Badge className="bg-emerald-100 text-emerald-900 border-emerald-300 text-[10px]">
+                              <Badge className="bg-emerald-100 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800/60 text-[10px]">
                                 AI đã gợi ý nhãn
                               </Badge>
                             ) : (
-                              <Badge variant="outline" className="text-amber-700 border-amber-300 text-[10px]">
+                              <Badge variant="outline" className="text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800/60 text-[10px]">
                                 Tự gán nhãn
                               </Badge>
                             )}
@@ -4949,10 +4949,10 @@ export const AdminIngestPage: React.FC = () => {
                             size="sm"
                             variant="outline"
                             onClick={handleSelectAllAiSuggested}
-                            className="h-6 text-[10px] gap-1 text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border-emerald-300 font-semibold"
+                            className="h-6 text-[10px] gap-1 text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 border-emerald-300 dark:border-emerald-800/60 font-semibold"
                             title="Tự động tick chọn tất cả các đoạn trích theo gợi ý của AI"
                           >
-                            <Sparkles className="w-3 h-3 text-emerald-700" />
+                            <Sparkles className="w-3 h-3 text-emerald-700 dark:text-emerald-300" />
                             <span>Chọn tất cả đoạn AI gợi ý</span>
                           </Button>
                           <Badge
@@ -5060,7 +5060,7 @@ export const AdminIngestPage: React.FC = () => {
         <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-base font-bold flex items-center gap-2">
-              <Scissors className="w-4 h-4 text-emerald-700" />
+              <Scissors className="w-4 h-4 text-emerald-700 dark:text-emerald-300" />
               <span>
                 Chia đoạn trích dẫn {splitTargetSavedRow ? `(Đoạn #${editRows.findIndex((r) => r.id === splitTargetSavedRow.id) + 1})` : splitTargetPara ? `(${splitTargetPara.id})` : ''}
               </span>
@@ -5087,8 +5087,8 @@ export const AdminIngestPage: React.FC = () => {
 
             return (
               <div className="space-y-4 py-2 text-xs">
-                <div className="p-2.5 bg-blue-50 border border-blue-200 rounded text-blue-900 text-[11px] flex items-start gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" />
+                <div className="p-2.5 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60 rounded text-blue-900 dark:text-blue-300 text-[11px] flex items-start gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-blue-700 dark:text-blue-300 shrink-0 mt-0.5" />
                   <span>
                     <strong>Bảo vệ bản quyền nguyên văn:</strong> Nhấp vào nút <strong>[✂️ Đặt mốc cắt]</strong> sau câu mong muốn để chia đoạn. Nhấp lại để hủy mốc. Các đoạn con sẽ giữ 100% câu chữ nguyên gốc.
                   </span>
@@ -5098,7 +5098,7 @@ export const AdminIngestPage: React.FC = () => {
                   <div>
                     <span>Đoạn gốc: <strong className="font-mono text-foreground">{activeText.length}</strong> ký tự ({sents.length} câu)</span>
                     <span className="mx-2 text-muted-foreground/40">•</span>
-                    <span className="font-semibold text-emerald-800">
+                    <span className="font-semibold text-emerald-800 dark:text-emerald-300">
                       Đang chọn chia thành {parts.length} đoạn ({selectedCutIndices.length} mốc cắt)
                     </span>
                   </div>
@@ -5131,7 +5131,7 @@ export const AdminIngestPage: React.FC = () => {
 
                         return (
                           <React.Fragment key={idx}>
-                            <span className={isCutAfterThis ? 'text-emerald-950 font-medium bg-emerald-50/60 px-1 py-0.5 rounded' : 'text-foreground'}>
+                            <span className={isCutAfterThis ? 'text-emerald-950 dark:text-emerald-300 font-medium bg-emerald-50/60 dark:bg-emerald-950/40 px-1 py-0.5 rounded' : 'text-foreground'}>
                               {sent}{' '}
                             </span>
                             {!isLast && (
@@ -5148,7 +5148,7 @@ export const AdminIngestPage: React.FC = () => {
                                 }}
                                 className={`inline-flex items-center gap-1 mx-1 my-0.5 px-2 py-0.5 rounded text-[10px] font-semibold transition-all ${isCutAfterThis
                                   ? 'bg-emerald-700 text-white shadow-xs scale-105'
-                                  : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-300'
+                                  : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 border border-emerald-300 dark:border-emerald-800/60'
                                   }`}
                                 title={isCutAfterThis ? 'Bấm để hủy mốc cắt này' : 'Bấm để ngắt câu tại đây'}
                               >
@@ -5182,11 +5182,11 @@ export const AdminIngestPage: React.FC = () => {
                       return (
                         <div key={pIdx} className="p-2.5 bg-background rounded-lg border border-border space-y-1">
                           <div className="flex items-center justify-between">
-                            <span className="font-bold text-emerald-800 text-xs">
+                            <span className="font-bold text-emerald-800 dark:text-emerald-300 text-xs">
                               Đoạn #{pIdx + 1} ({targetTitle}_{pIdx + 1})
                             </span>
                             <span
-                              className={`text-[11px] font-mono font-medium ${isTooLong || isTooShort ? 'text-destructive font-bold' : 'text-emerald-700'
+                              className={`text-[11px] font-mono font-medium ${isTooLong || isTooShort ? 'text-destructive font-bold' : 'text-emerald-700 dark:text-emerald-300'
                                 }`}
                             >
                               {len} / {MAX_SNIPPET_CHARS.toLocaleString('vi-VN')} ký tự{' '}
@@ -5242,7 +5242,7 @@ export const AdminIngestPage: React.FC = () => {
         <DialogContent className="sm:max-w-xl w-[95vw] max-h-[90vh] flex flex-col p-0 overflow-hidden rounded-xl border border-border bg-card">
           <DialogHeader className="p-4 sm:p-5 pb-3 border-b border-border/60 pr-12 relative shrink-0">
             <DialogTitle className="flex items-center gap-2 text-base font-bold text-emerald-950 dark:text-emerald-300">
-              <Camera className="w-5 h-5 text-emerald-700" />
+              <Camera className="w-5 h-5 text-emerald-700 dark:text-emerald-300" />
               <span>Thêm ảnh triệu chứng cho bài viết</span>
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground mt-0.5">
@@ -5264,7 +5264,7 @@ export const AdminIngestPage: React.FC = () => {
                   href={(editUrl || ingestUrl)!.trim()}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-emerald-700 hover:text-emerald-800 shrink-0 inline-flex items-center gap-1 text-[11px] font-semibold"
+                  className="text-emerald-700 dark:text-emerald-300 hover:text-emerald-800 dark:hover:text-emerald-300 shrink-0 inline-flex items-center gap-1 text-[11px] font-semibold"
                 >
                   <ExternalLink className="w-3 h-3" />
                   <span>Mở bài</span>
@@ -5609,8 +5609,8 @@ export const AdminIngestPage: React.FC = () => {
       <Dialog open={!!deleteImageTarget} onOpenChange={(open) => !open && !deletingImage && setDeleteImageTarget(null)}>
         <DialogContent className="sm:max-w-md w-[95vw] flex flex-col p-0 overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
           <DialogHeader className="p-4 sm:p-5 pb-3 border-b border-border/60 pr-12 relative shrink-0">
-            <DialogTitle className="flex items-center gap-2 text-rose-600 text-base font-bold">
-              <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />
+            <DialogTitle className="flex items-center gap-2 text-rose-600 dark:text-rose-400 text-base font-bold">
+              <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0" />
               <span>Xác nhận gỡ ảnh triệu chứng</span>
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground mt-1">

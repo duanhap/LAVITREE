@@ -1378,7 +1378,7 @@ export const AdminInventoryPage: React.FC = () => {
               : 'border-transparent text-muted-foreground hover:text-foreground'
               }`}
           >
-            <Ban className="w-3.5 h-3.5 text-red-600" />
+            <Ban className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
             <span>Chất cấm</span>
           </button>
         </div>
@@ -1489,28 +1489,28 @@ export const AdminInventoryPage: React.FC = () => {
                             {med.medicine_type === 'Hóa chất cấm' || isIngredientBanned(med.active_ingredient) || isIngredientBanned(med.name) ? (
                               <Badge
                                 variant="outline"
-                                className="bg-red-50 text-red-700 border-red-300 dark:bg-red-950/40 dark:text-red-300 font-semibold"
+                                className="bg-red-50 text-red-700 border-red-300 dark:border-red-800/60 dark:bg-red-950/40 dark:text-red-300 font-semibold"
                               >
                                 {med.medicine_type === 'Hóa chất cấm' ? med.medicine_type : `${med.medicine_type} (Cấm)`}
                               </Badge>
                             ) : med.medicine_type === 'Sinh học' ? (
                               <Badge
                                 variant="outline"
-                                className="bg-emerald-50 text-emerald-800 border-emerald-300 dark:bg-emerald-950/30 dark:text-emerald-300"
+                                className="bg-emerald-50 text-emerald-800 border-emerald-300 dark:border-emerald-800/60 dark:bg-emerald-950/30 dark:text-emerald-300"
                               >
                                 {med.medicine_type}
                               </Badge>
                             ) : med.medicine_type === 'Vật tư canh tác' ? (
                               <Badge
                                 variant="outline"
-                                className="bg-blue-50 text-blue-800 border-blue-300 dark:bg-blue-950/30 dark:text-blue-300"
+                                className="bg-blue-50 text-blue-800 border-blue-300 dark:border-blue-800/60 dark:bg-blue-950/30 dark:text-blue-300"
                               >
                                 {med.medicine_type}
                               </Badge>
                             ) : (
                               <Badge
                                 variant="outline"
-                                className="bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/30 dark:text-amber-300"
+                                className="bg-amber-50 text-amber-800 border-amber-300 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300"
                               >
                                 {med.medicine_type}
                               </Badge>
@@ -1576,7 +1576,7 @@ export const AdminInventoryPage: React.FC = () => {
                                 Tạm hết hàng
                               </Badge>
                             ) : (
-                              <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px]">
+                              <Badge variant="outline" className="bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60 text-[10px]">
                                 Đang bán
                               </Badge>
                             )}
@@ -1713,7 +1713,7 @@ export const AdminInventoryPage: React.FC = () => {
                     type="button"
                     onClick={() => setSuggestionsViewMode('grouped')}
                     className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors ${suggestionsViewMode === 'grouped'
-                      ? 'bg-primary text-white shadow-2xs'
+                      ? 'bg-primary text-white dark:text-primary-foreground shadow-2xs'
                       : 'text-muted-foreground hover:text-foreground'
                       }`}
                   >
@@ -1723,7 +1723,7 @@ export const AdminInventoryPage: React.FC = () => {
                     type="button"
                     onClick={() => setSuggestionsViewMode('all')}
                     className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors ${suggestionsViewMode === 'all'
-                      ? 'bg-primary text-white shadow-2xs'
+                      ? 'bg-primary text-white dark:text-primary-foreground shadow-2xs'
                       : 'text-muted-foreground hover:text-foreground'
                       }`}
                   >
@@ -1801,12 +1801,12 @@ export const AdminInventoryPage: React.FC = () => {
                                   variant="outline"
                                   className={
                                     group.kind === 'CHEMICAL'
-                                      ? 'bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/30 dark:text-amber-300 text-[10px] py-0 px-1.5'
+                                      ? 'bg-amber-50 text-amber-800 border-amber-300 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300 text-[10px] py-0 px-1.5'
                                       : group.kind === 'BIOLOGICAL'
-                                        ? 'bg-emerald-50 text-emerald-800 border-emerald-300 dark:bg-emerald-950/30 dark:text-emerald-300 text-[10px] py-0 px-1.5'
+                                        ? 'bg-emerald-50 text-emerald-800 border-emerald-300 dark:border-emerald-800/60 dark:bg-emerald-950/30 dark:text-emerald-300 text-[10px] py-0 px-1.5'
                                         : group.kind === 'SUPPLY'
-                                          ? 'bg-blue-50 text-blue-800 border-blue-300 dark:bg-blue-950/30 dark:text-blue-300 text-[10px] py-0 px-1.5'
-                                          : 'bg-purple-50 text-purple-800 border-purple-300 dark:bg-purple-950/30 dark:text-purple-300 text-[10px] py-0 px-1.5'
+                                          ? 'bg-blue-50 text-blue-800 border-blue-300 dark:border-blue-800/60 dark:bg-blue-950/30 dark:text-blue-300 text-[10px] py-0 px-1.5'
+                                          : 'bg-purple-50 text-purple-800 border-purple-300 dark:border-purple-800/60 dark:bg-purple-950/30 dark:text-purple-300 text-[10px] py-0 px-1.5'
                                   }
                                 >
                                   {group.kind === 'CHEMICAL'
@@ -1918,12 +1918,12 @@ export const AdminInventoryPage: React.FC = () => {
                                         className="font-bold text-emerald-800 dark:text-emerald-400 hover:underline inline-flex items-center gap-1 max-w-[170px] truncate"
                                         title={`Xem sản phẩm "${group.productName}"`}
                                       >
-                                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                                         <span className="truncate">{group.productName}</span>
                                       </Link>
                                     ) : (
                                       <span className="font-bold text-emerald-800 dark:text-emerald-400 inline-flex items-center gap-1 max-w-[170px] truncate">
-                                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                                         <span className="truncate">{group.productName}</span>
                                       </span>
                                     )
@@ -1943,7 +1943,7 @@ export const AdminInventoryPage: React.FC = () => {
                                     size="sm"
                                     className={`h-7 px-2.5 text-xs font-semibold gap-1.5 transition-colors ${
                                       group.status === 'PENDING'
-                                        ? 'border-emerald-600/40 text-emerald-800 dark:text-emerald-300 bg-emerald-50/50 hover:bg-emerald-100/60 dark:bg-emerald-950/30'
+                                        ? 'border-emerald-600/40 text-emerald-800 dark:text-emerald-300 bg-emerald-50/50 hover:bg-emerald-100/60 dark:hover:bg-emerald-900/40 dark:bg-emerald-950/30'
                                         : 'border-border text-foreground hover:bg-muted'
                                     }`}
                                   >
@@ -1956,9 +1956,9 @@ export const AdminInventoryPage: React.FC = () => {
                                     <>
                                       <DropdownMenuItem
                                         onClick={() => openEvidenceModal(group.items)}
-                                        className="cursor-pointer gap-2 py-2 font-medium text-emerald-700 dark:text-emerald-400 focus:text-emerald-800 focus:bg-emerald-50 dark:focus:bg-emerald-950/40"
+                                        className="cursor-pointer gap-2 py-2 font-medium text-emerald-700 dark:text-emerald-400 focus:text-emerald-800 dark:focus:text-emerald-300 focus:bg-emerald-50 dark:focus:bg-emerald-950/40"
                                       >
-                                        <Plus className="w-3.5 h-3.5 text-emerald-600" />
+                                        <Plus className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                                         <span>{group.kind === 'PRACTICE' ? 'Tạo vật tư canh tác' : 'Tạo sản phẩm mới'}</span>
                                       </DropdownMenuItem>
                                       <DropdownMenuItem
@@ -1968,7 +1968,7 @@ export const AdminInventoryPage: React.FC = () => {
                                         }}
                                         className="cursor-pointer gap-2 py-2"
                                       >
-                                        <LinkIcon className="w-3.5 h-3.5 text-blue-600" />
+                                        <LinkIcon className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                                         <span>Gắn vào SP trong kho</span>
                                       </DropdownMenuItem>
                                       {group.kind === 'PRACTICE' && (
@@ -1976,7 +1976,7 @@ export const AdminInventoryPage: React.FC = () => {
                                           onClick={() => handleDismissSuggestion(actionItem.id, true)}
                                           className="cursor-pointer gap-2 py-2 text-purple-700 dark:text-purple-300"
                                         >
-                                          <Check className="w-3.5 h-3.5 text-purple-600" />
+                                          <Check className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
                                           <span>Ghi nhận vào sổ tay</span>
                                         </DropdownMenuItem>
                                       )}
@@ -2007,7 +2007,7 @@ export const AdminInventoryPage: React.FC = () => {
                                           {unlinkingId === actionItem.id ? (
                                             <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                                           ) : (
-                                            <RotateCcw className="w-3.5 h-3.5 text-amber-600" />
+                                            <RotateCcw className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                                           )}
                                           <span>Hủy gán liên kết</span>
                                         </DropdownMenuItem>
@@ -2019,14 +2019,14 @@ export const AdminInventoryPage: React.FC = () => {
                                         }}
                                         className="cursor-pointer gap-2 py-2"
                                       >
-                                        <LinkIcon className="w-3.5 h-3.5 text-blue-600" />
+                                        <LinkIcon className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                                         <span>Gắn lại sản phẩm khác</span>
                                       </DropdownMenuItem>
                                       <DropdownMenuItem
                                         onClick={() => openEvidenceModal(group.items)}
                                         className="cursor-pointer gap-2 py-2"
                                       >
-                                        <Plus className="w-3.5 h-3.5 text-emerald-600" />
+                                        <Plus className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                                         <span>Tạo thêm SP từ gợi ý này</span>
                                       </DropdownMenuItem>
                                       <DropdownMenuSeparator className="my-1" />
@@ -2060,12 +2060,12 @@ export const AdminInventoryPage: React.FC = () => {
                                   variant="outline"
                                   className={
                                     sug.kind === 'CHEMICAL'
-                                      ? 'bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/30 dark:text-amber-300 text-[10px] py-0 px-1.5'
+                                      ? 'bg-amber-50 text-amber-800 border-amber-300 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300 text-[10px] py-0 px-1.5'
                                       : sug.kind === 'BIOLOGICAL'
-                                        ? 'bg-emerald-50 text-emerald-800 border-emerald-300 dark:bg-emerald-950/30 dark:text-emerald-300 text-[10px] py-0 px-1.5'
+                                        ? 'bg-emerald-50 text-emerald-800 border-emerald-300 dark:border-emerald-800/60 dark:bg-emerald-950/30 dark:text-emerald-300 text-[10px] py-0 px-1.5'
                                         : sug.kind === 'SUPPLY'
-                                          ? 'bg-blue-50 text-blue-800 border-blue-300 dark:bg-blue-950/30 dark:text-blue-300 text-[10px] py-0 px-1.5'
-                                          : 'bg-purple-50 text-purple-800 border-purple-300 dark:bg-purple-950/30 dark:text-purple-300 text-[10px] py-0 px-1.5'
+                                          ? 'bg-blue-50 text-blue-800 border-blue-300 dark:border-blue-800/60 dark:bg-blue-950/30 dark:text-blue-300 text-[10px] py-0 px-1.5'
+                                          : 'bg-purple-50 text-purple-800 border-purple-300 dark:border-purple-800/60 dark:bg-purple-950/30 dark:text-purple-300 text-[10px] py-0 px-1.5'
                                   }
                                 >
                                   {sug.kind === 'CHEMICAL'
@@ -2177,12 +2177,12 @@ export const AdminInventoryPage: React.FC = () => {
                                         className="font-bold text-emerald-800 dark:text-emerald-400 hover:underline inline-flex items-center gap-1 max-w-[170px] truncate"
                                         title={`Xem sản phẩm "${sug.product_name}"`}
                                       >
-                                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                                         <span className="truncate">{sug.product_name}</span>
                                       </Link>
                                     ) : (
                                       <span className="font-bold text-emerald-800 dark:text-emerald-400 inline-flex items-center gap-1 max-w-[170px] truncate">
-                                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                                         <span className="truncate">{sug.product_name}</span>
                                       </span>
                                     )
@@ -2202,7 +2202,7 @@ export const AdminInventoryPage: React.FC = () => {
                                     size="sm"
                                     className={`h-7 px-2.5 text-xs font-semibold gap-1.5 transition-colors ${
                                       sug.status === 'PENDING'
-                                        ? 'border-emerald-600/40 text-emerald-800 dark:text-emerald-300 bg-emerald-50/50 hover:bg-emerald-100/60 dark:bg-emerald-950/30'
+                                        ? 'border-emerald-600/40 text-emerald-800 dark:text-emerald-300 bg-emerald-50/50 hover:bg-emerald-100/60 dark:hover:bg-emerald-900/40 dark:bg-emerald-950/30'
                                         : 'border-border text-foreground hover:bg-muted'
                                     }`}
                                   >
@@ -2215,9 +2215,9 @@ export const AdminInventoryPage: React.FC = () => {
                                     <>
                                       <DropdownMenuItem
                                         onClick={() => openEvidenceModal([sug])}
-                                        className="cursor-pointer gap-2 py-2 font-medium text-emerald-700 dark:text-emerald-400 focus:text-emerald-800 focus:bg-emerald-50 dark:focus:bg-emerald-950/40"
+                                        className="cursor-pointer gap-2 py-2 font-medium text-emerald-700 dark:text-emerald-400 focus:text-emerald-800 dark:focus:text-emerald-300 focus:bg-emerald-50 dark:focus:bg-emerald-950/40"
                                       >
-                                        <Plus className="w-3.5 h-3.5 text-emerald-600" />
+                                        <Plus className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                                         <span>{sug.kind === 'PRACTICE' ? 'Tạo vật tư canh tác' : 'Tạo sản phẩm mới'}</span>
                                       </DropdownMenuItem>
                                       <DropdownMenuItem
@@ -2227,7 +2227,7 @@ export const AdminInventoryPage: React.FC = () => {
                                         }}
                                         className="cursor-pointer gap-2 py-2"
                                       >
-                                        <LinkIcon className="w-3.5 h-3.5 text-blue-600" />
+                                        <LinkIcon className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                                         <span>Gắn vào SP trong kho</span>
                                       </DropdownMenuItem>
                                       {sug.kind === 'PRACTICE' && (
@@ -2235,7 +2235,7 @@ export const AdminInventoryPage: React.FC = () => {
                                           onClick={() => handleDismissSuggestion(sug.id, true)}
                                           className="cursor-pointer gap-2 py-2 text-purple-700 dark:text-purple-300"
                                         >
-                                          <Check className="w-3.5 h-3.5 text-purple-600" />
+                                          <Check className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
                                           <span>Ghi nhận vào sổ tay</span>
                                         </DropdownMenuItem>
                                       )}
@@ -2266,7 +2266,7 @@ export const AdminInventoryPage: React.FC = () => {
                                           {unlinkingId === sug.id ? (
                                             <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                                           ) : (
-                                            <RotateCcw className="w-3.5 h-3.5 text-amber-600" />
+                                            <RotateCcw className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                                           )}
                                           <span>Hủy gán liên kết</span>
                                         </DropdownMenuItem>
@@ -2278,14 +2278,14 @@ export const AdminInventoryPage: React.FC = () => {
                                         }}
                                         className="cursor-pointer gap-2 py-2"
                                       >
-                                        <LinkIcon className="w-3.5 h-3.5 text-blue-600" />
+                                        <LinkIcon className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                                         <span>Gắn lại sản phẩm khác</span>
                                       </DropdownMenuItem>
                                       <DropdownMenuItem
                                         onClick={() => openEvidenceModal([sug])}
                                         className="cursor-pointer gap-2 py-2"
                                       >
-                                        <Plus className="w-3.5 h-3.5 text-emerald-600" />
+                                        <Plus className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                                         <span>Tạo thêm SP từ gợi ý này</span>
                                       </DropdownMenuItem>
                                       <DropdownMenuSeparator className="my-1" />
@@ -2377,7 +2377,7 @@ export const AdminInventoryPage: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
               {/* Bên trái: Icon + Tiêu đề + Bệnh mục tiêu & Từ khóa */}
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
                   <LinkIcon className="w-4 h-4" />
                 </div>
                 <div className="min-w-0 space-y-0.5">
@@ -2385,7 +2385,7 @@ export const AdminInventoryPage: React.FC = () => {
                     <DialogTitle className="text-sm sm:text-base font-bold text-foreground">
                       Gắn gợi ý vào sản phẩm trong kho
                     </DialogTitle>
-                    <Badge variant="outline" className="bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 border-emerald-300 text-[11px] font-bold py-0 h-5">
+                    <Badge variant="outline" className="bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800/60 text-[11px] font-bold py-0 h-5">
                       Từ khóa: {linkingSuggestion?.mention_text}
                     </Badge>
                   </div>
@@ -2427,7 +2427,7 @@ export const AdminInventoryPage: React.FC = () => {
                   <div className="p-3 border-b border-border/60 bg-muted/20 shrink-0 space-y-2">
                     <div className="flex items-center justify-between">
                       <label className="font-bold text-xs flex items-center gap-1.5 text-foreground">
-                        <Package className="w-3.5 h-3.5 text-emerald-700" />
+                        <Package className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
                         <span>1. Chọn sản phẩm trong kho</span>
                       </label>
                       <span className="text-[10px] text-muted-foreground font-mono">
@@ -2513,11 +2513,11 @@ export const AdminInventoryPage: React.FC = () => {
                               {/* Huy hiệu tình trạng liều theo bệnh */}
                               <div className="pt-0.5 flex flex-wrap gap-1">
                                 {hasCustomRule ? (
-                                  <Badge variant="outline" className="text-[9px] py-0 px-1.5 bg-emerald-50 text-emerald-700 border-emerald-300 font-medium">
+                                  <Badge variant="outline" className="text-[9px] py-0 px-1.5 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800/60 font-medium">
                                     Đã có liều riêng cho bệnh này
                                   </Badge>
                                 ) : treatsDisease ? (
-                                  <Badge variant="outline" className="text-[9px] py-0 px-1.5 bg-blue-50 text-blue-700 border-blue-300 font-medium">
+                                  <Badge variant="outline" className="text-[9px] py-0 px-1.5 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-800/60 font-medium">
                                     Đã có bệnh này (dùng liều chung)
                                   </Badge>
                                 ) : (
@@ -2539,7 +2539,7 @@ export const AdminInventoryPage: React.FC = () => {
                   <div className="p-3 border-b border-border/60 bg-muted/10 shrink-0 flex items-center justify-between">
                     <div>
                       <label className="font-bold text-xs flex items-center gap-1.5 text-foreground">
-                        <Calendar className="w-3.5 h-3.5 text-emerald-700" />
+                        <Calendar className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" />
                         <span>2. Liều lượng &amp; Quy tắc dùng cho bệnh</span>
                       </label>
                       <p className="text-[10px] text-muted-foreground mt-0.5">
@@ -2564,7 +2564,7 @@ export const AdminInventoryPage: React.FC = () => {
                         <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/50 dark:bg-emerald-950/20 dark:border-emerald-900/60 space-y-2.5">
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-1.5 font-bold text-xs text-emerald-900 dark:text-emerald-300">
-                              <Check className="w-4 h-4 text-emerald-700" />
+                              <Check className="w-4 h-4 text-emerald-700 dark:text-emerald-300" />
                               <span>Sản phẩm đã có quy tắc liều riêng cho bệnh này</span>
                             </div>
                             <Button
@@ -2575,7 +2575,7 @@ export const AdminInventoryPage: React.FC = () => {
                                 setIsEditingExistingRule(true);
                                 setLinkCustomDosageOpen(true);
                               }}
-                              className="h-7 px-2.5 text-xs font-semibold border-emerald-300 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/60"
+                              className="h-7 px-2.5 text-xs font-semibold border-emerald-300 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/60 dark:hover:bg-emerald-900/40"
                             >
                               ✏️ Chỉnh sửa liều này
                             </Button>
@@ -2631,7 +2631,7 @@ export const AdminInventoryPage: React.FC = () => {
                                 href={existingDiseaseRule.source_url}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="text-blue-600 hover:underline inline-flex items-center gap-0.5 truncate max-w-[280px]"
+                                className="text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-0.5 truncate max-w-[280px]"
                               >
                                 {existingDiseaseRule.source_url}
                                 <ExternalLink className="w-2.5 h-2.5 shrink-0" />
@@ -2649,7 +2649,7 @@ export const AdminInventoryPage: React.FC = () => {
                       <div className="space-y-3">
                         {/* Nếu đang chỉnh sửa liều có sẵn -> Hiện thanh quay lại */}
                         {hasDosageForDisease && isEditingExistingRule && (
-                          <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-300 text-xs flex items-center justify-between">
+                          <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800/60 text-xs flex items-center justify-between">
                             <span className="text-amber-900 dark:text-amber-200 font-medium">
                               ✏️ Bạn đang chỉnh sửa liều riêng cho bệnh này.
                             </span>
@@ -2658,7 +2658,7 @@ export const AdminInventoryPage: React.FC = () => {
                               size="sm"
                               variant="ghost"
                               onClick={() => setIsEditingExistingRule(false)}
-                              className="h-6 px-2 text-[11px] text-amber-900 dark:text-amber-200 hover:bg-amber-100"
+                              className="h-6 px-2 text-[11px] text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/40"
                             >
                               ↩️ Giữ nguyên liều có sẵn
                             </Button>
@@ -2686,7 +2686,7 @@ export const AdminInventoryPage: React.FC = () => {
                                     : 'text-muted-foreground hover:text-foreground'
                                 }`}
                               >
-                                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                                 <span className="truncate">Kế thừa liều Cây {currentPlantName} (Khuyên dùng)</span>
                               </button>
                             )}
@@ -2711,7 +2711,7 @@ export const AdminInventoryPage: React.FC = () => {
                                   : 'text-muted-foreground hover:text-foreground'
                               }`}
                             >
-                              <Layers className="w-3.5 h-3.5 text-blue-600" />
+                              <Layers className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                               <span className="truncate">Dùng liều chung của kho</span>
                             </button>
                           </div>
@@ -2723,7 +2723,7 @@ export const AdminInventoryPage: React.FC = () => {
                             <div className="p-3.5 rounded-xl border border-emerald-300 bg-emerald-50/70 dark:bg-emerald-950/30 dark:border-emerald-800 space-y-2.5">
                               <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-1.5 font-bold text-xs text-emerald-900 dark:text-emerald-300">
-                                  <Check className="w-4 h-4 text-emerald-700" />
+                                  <Check className="w-4 h-4 text-emerald-700 dark:text-emerald-300" />
                                   <span>Đã có liều chuẩn cho Cây {currentPlantName}</span>
                                 </div>
                                 <Badge className="bg-emerald-600 text-white text-[10px] font-semibold">
@@ -2783,7 +2783,7 @@ export const AdminInventoryPage: React.FC = () => {
                         ) : !hasDosageForDisease && dosageChoice === 'default' ? (
                           <div className="p-4 rounded-xl border border-border bg-muted/20 space-y-2 text-xs">
                             <div className="font-semibold text-foreground flex items-center gap-1.5">
-                              <Layers className="w-4 h-4 text-blue-600" />
+                              <Layers className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                               <span>Áp dụng liều lượng chung của kho</span>
                             </div>
                             <p className="text-muted-foreground leading-relaxed">
@@ -2805,7 +2805,7 @@ export const AdminInventoryPage: React.FC = () => {
                                     href={`https://www.google.com/search?q=${q}`}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-blue-200 dark:border-blue-900 bg-blue-50/70 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100 font-medium text-[11px]"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-blue-200 dark:border-blue-900 bg-blue-50/70 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/40 font-medium text-[11px]"
                                   >
                                     <Search className="w-3 h-3" />
                                     <span>Tra Google nhãn thuốc &amp; liều dùng Cây {currentPlantName}</span>
@@ -2820,8 +2820,8 @@ export const AdminInventoryPage: React.FC = () => {
                                 variant="outline"
                                 onClick={() => setShowLinkDevMode((v) => !v)}
                                 className={`h-7 px-2 text-[11px] gap-1 font-mono font-bold ${showLinkDevMode
-                                    ? 'bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300 border-blue-400'
-                                    : 'bg-background hover:bg-blue-50 text-blue-700 border-border'
+                                    ? 'bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300 border-blue-400 dark:border-blue-700'
+                                    : 'bg-background hover:bg-blue-50 dark:hover:bg-blue-900/40 text-blue-700 dark:text-blue-300 border-border'
                                   }`}
                                 title="Chế độ Dev: Prompt AI & Nạp JSON liều dùng"
                               >
@@ -2843,7 +2843,7 @@ export const AdminInventoryPage: React.FC = () => {
                                     size="sm"
                                     variant="outline"
                                     onClick={handleCopyLinkAiPrompt}
-                                    className="h-6 px-2 text-[11px] bg-background font-semibold text-blue-700 border-blue-300 hover:bg-blue-100/50 gap-1"
+                                    className="h-6 px-2 text-[11px] bg-background font-semibold text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-800/60 hover:bg-blue-100/50 dark:hover:bg-blue-900/40 gap-1"
                                   >
                                     <Copy className="w-3 h-3" />
                                     <span>📋 Sao chép Prompt cho AI</span>
@@ -2907,7 +2907,7 @@ export const AdminInventoryPage: React.FC = () => {
                                       );
                                       if (text) setLinkDosageText(text);
                                     }}
-                                    className="h-6 px-2 text-[10px] text-emerald-700 hover:text-emerald-800 hover:bg-emerald-50 gap-1 font-medium"
+                                    className="h-6 px-2 text-[10px] text-emerald-700 dark:text-emerald-300 hover:text-emerald-800 dark:hover:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-900/40 gap-1 font-medium"
                                   >
                                     <Sparkles className="w-3 h-3" />
                                     <span>Ghép từ phiếu trên</span>
@@ -3003,7 +3003,7 @@ export const AdminInventoryPage: React.FC = () => {
         <DialogContent className="max-w-xl max-h-[85vh] flex flex-col p-5 rounded-2xl">
           <DialogHeader className="border-b border-border/60 pb-3">
             <DialogTitle className="text-sm sm:text-base font-bold flex items-center gap-2 text-foreground">
-              <BookOpen className="w-4 h-4 text-emerald-600" />
+              <BookOpen className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
               <span>Đoạn trích tài liệu khuyến nông gốc</span>
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground mt-0.5">
@@ -3058,10 +3058,10 @@ export const AdminInventoryPage: React.FC = () => {
           <DialogHeader className="pb-2 border-b border-border">
             <div className="flex items-center justify-between gap-2 pr-8">
               <DialogTitle className="text-base sm:text-lg font-bold flex items-center gap-2">
-                <FileText className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-700" />
+                <FileText className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-700 dark:text-emerald-300" />
                 <span>Đoạn trích bằng chứng: "{viewingEvidenceGroup?.mentionText}"</span>
               </DialogTitle>
-              <Badge variant="outline" className="text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-300 shrink-0">
+              <Badge variant="outline" className="text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800/60 shrink-0">
                 {shownEvidenceCount || 1} đoạn trích · {evidenceTabs.length} bài
               </Badge>
             </div>
@@ -3111,7 +3111,7 @@ export const AdminInventoryPage: React.FC = () => {
                       setLinkingSuggestion(itm);
                       setSelectedLinkMedId(itm.product_id ?? '');
                     }}
-                    className="h-8 px-3 text-xs font-semibold bg-background border-emerald-300 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/50 cursor-pointer"
+                    className="h-8 px-3 text-xs font-semibold bg-background border-emerald-300 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/50 dark:hover:bg-emerald-900/40 cursor-pointer"
                     title="Gắn vào sản phẩm có sẵn; bệnh của các gợi ý đang chờ được gắn thêm cho sản phẩm"
                   >
                     <LinkIcon className="w-3 h-3 mr-1" />
@@ -3141,7 +3141,7 @@ export const AdminInventoryPage: React.FC = () => {
                         target="_blank"
                         rel="noopener noreferrer"
                         title={q.query}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-blue-200 dark:border-blue-900 bg-blue-50/60 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 hover:bg-blue-100/70 font-medium text-[11px]"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-blue-200 dark:border-blue-900 bg-blue-50/60 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 hover:bg-blue-100/70 dark:hover:bg-blue-900/40 font-medium text-[11px]"
                       >
                         <span>{q.label}</span>
                         <ExternalLink className="w-2.5 h-2.5" />
@@ -3283,7 +3283,7 @@ export const AdminInventoryPage: React.FC = () => {
           <DialogHeader className="shrink-0 pb-2 border-b border-border">
             <div className="flex items-center justify-between gap-2 pr-8">
               <DialogTitle className="text-base font-bold flex items-center gap-2">
-                <Plus className="w-4 h-4 text-emerald-700" />
+                <Plus className="w-4 h-4 text-emerald-700 dark:text-emerald-300" />
                 <span>
                   {fromSuggestion
                     ? createStep === 1
@@ -3301,8 +3301,8 @@ export const AdminInventoryPage: React.FC = () => {
                 onClick={() => setShowDevMode((v) => !v)}
                 disabled={!!fromSuggestion && createStep === 2}
                 className={`h-7 w-7 p-0 font-mono font-bold transition-colors flex items-center justify-center shrink-0 ${showDevMode
-                  ? 'bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300 border-blue-400 shadow-xs'
-                  : 'bg-background hover:bg-blue-50 text-blue-700 dark:text-blue-400 border-border'
+                  ? 'bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300 border-blue-400 dark:border-blue-700 shadow-xs'
+                  : 'bg-background hover:bg-blue-50 dark:hover:bg-blue-900/40 text-blue-700 dark:text-blue-400 border-border'
                   }`}
                 title="Chế độ Dev: Prompt AI & Nạp JSON"
               >
@@ -3332,7 +3332,7 @@ export const AdminInventoryPage: React.FC = () => {
                   size="sm"
                   variant="outline"
                   onClick={handleCopyGeminiPrompt}
-                  className="h-7 px-2 text-[11px] bg-background font-semibold text-blue-700 dark:text-blue-300 border-blue-300 hover:bg-blue-100/50 gap-1"
+                  className="h-7 px-2 text-[11px] bg-background font-semibold text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-800/60 hover:bg-blue-100/50 dark:hover:bg-blue-900/40 gap-1"
                   title="Sao chép prompt (kèm đoạn trích bài báo) để dán vào trợ lý AI (Gemini, ChatGPT...)"
                 >
                   <Copy className="w-3 h-3" />
@@ -3382,8 +3382,8 @@ export const AdminInventoryPage: React.FC = () => {
                       className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-colors ${
                         createStep === st.n
                           ? st.n === 1
-                            ? 'border-blue-400 bg-blue-50 text-blue-900 dark:bg-blue-950/40 dark:text-blue-200'
-                            : 'border-emerald-400 bg-emerald-50 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200'
+                            ? 'border-blue-400 dark:border-blue-700 bg-blue-50 text-blue-900 dark:bg-blue-950/40 dark:text-blue-200'
+                            : 'border-emerald-400 dark:border-emerald-700 bg-emerald-50 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200'
                           : 'border-border bg-background text-muted-foreground hover:bg-muted/50'
                       }`}
                     >
@@ -3430,7 +3430,7 @@ export const AdminInventoryPage: React.FC = () => {
                           target="_blank"
                           rel="noopener noreferrer"
                           title={q.query}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-blue-200 dark:border-blue-900 bg-blue-50/60 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 hover:bg-blue-100/70 font-medium"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-blue-200 dark:border-blue-900 bg-blue-50/60 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 hover:bg-blue-100/70 dark:hover:bg-blue-900/40 font-medium"
                         >
                           <span>{q.label}</span>
                           <ExternalLink className="w-2.5 h-2.5" />
@@ -3535,7 +3535,7 @@ export const AdminInventoryPage: React.FC = () => {
                       )}
                       <div className="text-[11px] min-w-0 flex-1">
                         <div className="font-semibold text-foreground flex items-center gap-1">
-                          <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                           <span>Ảnh sản phẩm (sẽ lưu vào CSDL)</span>
                         </div>
                         <p className="truncate text-muted-foreground text-[10px] max-w-md" title={newMedImageUrl}>
@@ -3591,7 +3591,7 @@ export const AdminInventoryPage: React.FC = () => {
                             setMedImageFailed(false);
                           }}
                           title={u}
-                          className={`relative w-16 h-16 rounded-md border overflow-hidden bg-background ${newMedImageUrl === u ? 'border-emerald-600 ring-2 ring-emerald-500/40' : 'border-border hover:border-violet-400'
+                          className={`relative w-16 h-16 rounded-md border overflow-hidden bg-background ${newMedImageUrl === u ? 'border-emerald-600 ring-2 ring-emerald-500/40' : 'border-border hover:border-violet-400 dark:hover:border-violet-700'
                             }`}
                         >
                           <img
@@ -3915,7 +3915,7 @@ export const AdminInventoryPage: React.FC = () => {
                   </div>
                 ) : (
                   <div className="p-2.5 bg-muted/40 border border-border rounded-lg text-muted-foreground text-[11px] leading-relaxed flex items-start gap-2">
-                    <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                    <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                     <span>
                       Đây là <strong>liều chung của sản phẩm</strong> (theo nhãn / bao bì), dùng khi cây chưa có liều riêng. Để trống nếu chưa có nguồn.
                       Liều theo từng cây thiết lập ở trang <strong>Chi tiết sản phẩm</strong> sau khi tạo.
@@ -3980,7 +3980,7 @@ export const AdminInventoryPage: React.FC = () => {
                       variant="outline"
                       onClick={handleCopyCropPrompt}
                       disabled={!cropPlantName}
-                      className="h-7 px-2 text-[11px] bg-background font-semibold text-emerald-800 dark:text-emerald-300 border-emerald-300 gap-1"
+                      className="h-7 px-2 text-[11px] bg-background font-semibold text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800/60 gap-1"
                       title="Prompt 2: tra tài liệu khuyến nông về liều trên đúng cây này"
                     >
                       <Copy className="w-3 h-3" />
@@ -4049,7 +4049,7 @@ export const AdminInventoryPage: React.FC = () => {
                   disabled={isIngredientBanned(newMedActiveIngredient) || isIngredientBanned(newMedName)}
                   checked={newMedIsAllowed && !isIngredientBanned(newMedActiveIngredient) && !isIngredientBanned(newMedName)}
                   onChange={(e) => setNewMedIsAllowed(e.target.checked)}
-                  className="w-4 h-4 rounded text-emerald-700"
+                  className="w-4 h-4 rounded text-emerald-700 dark:text-emerald-300"
                 />
                 <span className="font-semibold text-xs">
                   {newMedType === 'Vật tư canh tác'

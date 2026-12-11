@@ -33,7 +33,7 @@ export const ForbiddenPage: React.FC = () => {
             <span>Về trang chủ</span>
           </Link>
         </Button>
-        <Button asChild className="gap-2 bg-primary hover:bg-primary-hover text-white">
+        <Button asChild className="gap-2 bg-primary hover:bg-primary-hover text-white dark:text-primary-foreground">
           <Link to="/login">Đăng nhập tài khoản khác</Link>
         </Button>
       </div>
