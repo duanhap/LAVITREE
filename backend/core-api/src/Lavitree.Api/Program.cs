@@ -127,6 +127,7 @@ builder.Services.AddSingleton<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<CarePlanValidator>();
 builder.Services.AddScoped<CarePlanService>();
 builder.Services.AddScoped<AdminStatsService>(); // TASK-42: thống kê trang Tổng quan Admin
+builder.Services.AddScoped<VisionStatsService>(); // TASK-44: giám sát nhận diện ảnh
 builder.Services.AddSingleton<IVisionInferenceLogWriter, VisionInferenceLogWriter>(); // TASK-44: log suy luận
 builder.Services.AddHostedService<Lavitree.Api.Services.VisionLogRetentionService>(); // TASK-44: dọn log > 90 ngày
 
