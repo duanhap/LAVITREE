@@ -84,6 +84,7 @@ export interface CarePlanConflictingStep {
 export interface CarePlanApiError {
   status: number;
   detail: string;
+  error_code?: string | null;
   field?: string | null;
   last_safe_spray_date?: string | null;
   conflicting_steps?: CarePlanConflictingStep[] | null;
@@ -140,4 +141,114 @@ export interface UpdateCarePlanStepPayload {
   notes?: string | null;
   /** Phiên bản (xmin) của kế hoạch chứa bước; server trả 409 nếu kế hoạch đã đổi ở tab khác. */
   row_version?: number;
+}
+
+// ============================================================================
+// TASK-39: Agent Read/Write, Proposals, Revisions & Drag-and-Drop
+// ============================================================================
+
+export type CarePlanOperationKind =
+  | 'create_plan'
+  | 'update_plan'
+  | 'delete_plan'
+  | 'add_step'
+  | 'update_step'
+  | 'delete_step';
+
+export interface CarePlanOperation {
+  op: CarePlanOperationKind;
+  step_id?: string | null;
+  title?: string | null;
+  plant_id?: number | null;
+  clear_plant_id?: boolean | null;
+  disease_code?: string | null;
+  clear_disease_code?: boolean | null;
+  location?: string | null;
+  clear_location?: boolean | null;
+  harvest_date?: string | null;
+  clear_harvest_date?: boolean | null;
+  status?: string | null;
+  notes?: string | null;
+  step_order?: number | null;
+  step_type?: CarePlanStepType | null;
+  scheduled_date?: string | null;
+  clear_scheduled_date?: boolean | null;
+  product_id?: number | null;
+  clear_product_id?: boolean | null;
+  dosage_text?: string | null;
+  steps?: CreateCarePlanStepPayload[] | null;
+}
+
+export type CarePlanProposalStatus = 'PENDING' | 'APPLIED' | 'DISMISSED' | 'EXPIRED' | 'FAILED';
+
+export interface CarePlanProposal {
+  id: string;
+  care_plan_id: string | null;
+  care_plan_title?: string | null;
+  conversation_id?: string | null;
+  trace_id?: string | null;
+  operations: CarePlanOperation[];
+  summary: string;
+  status: CarePlanProposalStatus;
+  failure_reason?: string | null;
+  base_plan_xmin?: number | null;
+  expires_at: string;
+  resolved_at?: string | null;
+  created_at: string;
+  preview_last_safe_spray_date?: string | null;
+  idempotent_replay?: boolean;
+}
+
+export interface ApplyCarePlanProposalResponse {
+  proposal: CarePlanProposal;
+  plan?: CarePlan | null;
+  revision_ids: string[];
+}
+
+export type CarePlanActorType = 'USER' | 'LAVI' | 'EXPERT';
+
+export interface CarePlanRevision {
+  id: string;
+  care_plan_id: string;
+  step_id?: string | null;
+  actor_type: CarePlanActorType;
+  action: string;
+  before_json?: string | null;
+  after_json?: string | null;
+  summary: string;
+  trace_id?: string | null;
+  conversation_id?: string | null;
+  proposal_id?: string | null;
+  undone_by_revision_id?: string | null;
+  can_undo: boolean;
+  created_at: string;
+}
+
+export interface PlanUpdateEvent {
+  plan_id: string;
+  plan_title: string;
+  revision_ids: string[];
+  summary: string;
+  idempotent_replay?: boolean;
+}
+
+export interface PlanProposalEvent {
+  proposal_id: string;
+  care_plan_id?: string | null;
+  care_plan_title?: string | null;
+  summary: string;
+  operations: CarePlanOperation[];
+  expires_at?: string | null;
+  preview_last_safe_spray_date?: string | null;
+  idempotent_replay?: boolean;
+}
+
+export const CARE_PLAN_DRAG_MIME = 'application/x-lavitree-care-plan';
+
+export interface CarePlanDragPayload {
+  kind: 'plan' | 'step';
+  planId: string;
+  planTitle: string;
+  stepId?: string;
+  stepTitle?: string;
 }

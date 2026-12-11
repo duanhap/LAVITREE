@@ -1,7 +1,7 @@
 import os
 import re
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 import httpx
 from pydantic import ValidationError
 
@@ -332,3 +332,101 @@ class CoreApiClient:
             logger.warning("[CoreApiClient] Care plan lookup returned invalid JSON; ignoring plan_id.")
             return None
         return data if isinstance(data, dict) else None
+
+    def list_farmer_care_plans(self, user_id: str, status: str = "ACTIVE") -> Dict[str, Any]:
+        """TASK-39: Đọc danh sách tóm tắt kế hoạch (tối đa 30) của chính user_id."""
+        safe_user = _path_segment(user_id)
+        return self._get_json(
+            f"/api/v1/internal/farmers/{safe_user}/care-plans",
+            {"status": status},
+        )
+
+    def apply_agent_care_plan_edits(
+        self,
+        user_id: str,
+        plan_id: str,
+        operations: List[Dict[str, Any]],
+        trace_id: str,
+        conversation_id: str,
+        idempotency_key: Optional[str] = None,
+    ) -> Tuple[int, Dict[str, Any]]:
+        """
+        TASK-39: Gửi lệnh ghi Nhóm A tới Core API.
+        Trả về (http_status, json_body) để tool phân biệt rõ 200 (APPLIED), 403 (PROPOSAL_REQUIRED), 404, 422.
+        """
+        safe_user = _path_segment(user_id)
+        safe_plan = _path_segment(plan_id)
+        url = f"{self.base_url}/api/v1/internal/farmers/{safe_user}/care-plans/{safe_plan}/agent-edits"
+        payload: Dict[str, Any] = {
+            "operations": operations,
+            "trace_id": trace_id,
+            "conversation_id": conversation_id,
+        }
+        if idempotency_key:
+            payload["idempotency_key"] = idempotency_key
+
+        try:
+            resp = _shared_client.post(
+                url,
+                json=payload,
+                headers=self._internal_headers(),
+                timeout=self.timeout,
+            )
+        except httpx.RequestError as e:
+            raise ConnectionError(f"Core API unreachable when editing care plan: {type(e).__name__}") from e
+
+        if resp.status_code >= 500:
+            raise ConnectionError(f"Core API agent-edits failed with HTTP {resp.status_code}")
+
+        try:
+            data = resp.json()
+        except ValueError:
+            data = {"detail": resp.text[:300]}
+        return resp.status_code, (data if isinstance(data, dict) else {"detail": str(data)})
+
+    def create_care_plan_proposal(
+        self,
+        user_id: str,
+        care_plan_id: Optional[str],
+        operations: List[Dict[str, Any]],
+        summary: str,
+        trace_id: str,
+        conversation_id: str,
+        idempotency_key: Optional[str] = None,
+    ) -> Tuple[int, Dict[str, Any]]:
+        """
+        TASK-39: Gửi đề xuất Nhóm B tới Core API (Core dry-run kiểm tra PHI / thuốc cấm ngay lúc tạo).
+        Trả về (http_status, json_body) để tool xử lý 201/200 (PROPOSED), 404, 422 (lỗi PHI/thuốc cấm).
+        """
+        safe_user = _path_segment(user_id)
+        if care_plan_id is not None:
+            _path_segment(care_plan_id)
+        url = f"{self.base_url}/api/v1/internal/farmers/{safe_user}/care-plan-proposals"
+        payload: Dict[str, Any] = {
+            "care_plan_id": care_plan_id,
+            "operations": operations,
+            "summary": summary,
+            "trace_id": trace_id,
+            "conversation_id": conversation_id,
+        }
+        if idempotency_key:
+            payload["idempotency_key"] = idempotency_key
+
+        try:
+            resp = _shared_client.post(
+                url,
+                json=payload,
+                headers=self._internal_headers(),
+                timeout=self.timeout,
+            )
+        except httpx.RequestError as e:
+            raise ConnectionError(f"Core API unreachable when creating care plan proposal: {type(e).__name__}") from e
+
+        if resp.status_code >= 500:
+            raise ConnectionError(f"Core API care-plan-proposals failed with HTTP {resp.status_code}")
+
+        try:
+            data = resp.json()
+        except ValueError:
+            data = {"detail": resp.text[:300]}
+        return resp.status_code, (data if isinstance(data, dict) else {"detail": str(data)})

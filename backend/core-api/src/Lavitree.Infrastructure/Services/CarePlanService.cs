@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -11,10 +12,10 @@ using Lavitree.Infrastructure.Persistence;
 namespace Lavitree.Infrastructure.Services;
 
 /// <summary>
-/// TASK-38 (chuẩn bị điểm móc cho TASK-39 CarePlanRevisions):
-/// Toàn bộ thao tác đọc/ghi Kế hoạch chăm vườn đi qua service này.
+/// TASK-38 & TASK-39: Toàn bộ thao tác đọc/ghi Kế hoạch chăm vườn đi qua service này
+/// để dùng chung CarePlanValidator và ghi CarePlanRevisions cho mọi thay đổi.
 /// </summary>
-public class CarePlanService
+public partial class CarePlanService
 {
     private readonly LavitreeDbContext _dbContext;
     private readonly CarePlanValidator _validator;
@@ -125,6 +126,17 @@ public class CarePlanService
         }
 
         _dbContext.CarePlans.Add(plan);
+        _dbContext.CarePlanRevisions.Add(new CarePlanRevision
+        {
+            CarePlanId = plan.Id,
+            UserId = userId,
+            ActorType = "USER",
+            ActorUserId = userId,
+            Action = "CREATE_PLAN",
+            BeforeJson = null,
+            AfterJson = SerializePlanSnapshot(plan),
+            Summary = $"Tạo kế hoạch \"{plan.Title}\""
+        });
         await _dbContext.SaveChangesAsync(ct);
 
         return (await GetByIdForUserAsync(userId, plan.Id, ct))!;
@@ -144,6 +156,7 @@ public class CarePlanService
 
         // Xác thực concurrency token (xmin) từ client để phát hiện 2 tab cùng sửa -> 409 Conflict
         ApplyClientRowVersion(plan, req.RowVersion);
+        var beforeJson = SerializePlanSnapshot(plan);
 
         if (req.Title != null)
         {
@@ -197,6 +210,17 @@ public class CarePlanService
         }
 
         plan.UpdatedAt = DateTime.UtcNow;
+        _dbContext.CarePlanRevisions.Add(new CarePlanRevision
+        {
+            CarePlanId = plan.Id,
+            UserId = userId,
+            ActorType = "USER",
+            ActorUserId = userId,
+            Action = "UPDATE_PLAN",
+            BeforeJson = beforeJson,
+            AfterJson = SerializePlanSnapshot(plan),
+            Summary = $"Cập nhật kế hoạch \"{plan.Title}\""
+        });
         await _dbContext.SaveChangesAsync(ct);
 
         return (await GetByIdForUserAsync(userId, plan.Id, ct))!;
@@ -209,8 +233,20 @@ public class CarePlanService
 
         if (plan == null) return false;
 
+        var beforeJson = SerializePlanSnapshot(plan);
         plan.IsDeleted = true;
         plan.UpdatedAt = DateTime.UtcNow;
+        _dbContext.CarePlanRevisions.Add(new CarePlanRevision
+        {
+            CarePlanId = plan.Id,
+            UserId = userId,
+            ActorType = "USER",
+            ActorUserId = userId,
+            Action = "DELETE_PLAN",
+            BeforeJson = beforeJson,
+            AfterJson = SerializePlanSnapshot(plan),
+            Summary = $"Xóa kế hoạch \"{plan.Title}\""
+        });
         await _dbContext.SaveChangesAsync(ct);
         return true;
     }
@@ -236,6 +272,18 @@ public class CarePlanService
 
         _dbContext.CarePlanSteps.Add(step);
         plan.UpdatedAt = DateTime.UtcNow;
+        _dbContext.CarePlanRevisions.Add(new CarePlanRevision
+        {
+            CarePlanId = plan.Id,
+            StepId = step.Id,
+            UserId = userId,
+            ActorType = "USER",
+            ActorUserId = userId,
+            Action = "ADD_STEP",
+            BeforeJson = null,
+            AfterJson = SerializeStepSnapshot(step),
+            Summary = $"Thêm bước \"{step.Title}\""
+        });
         await _dbContext.SaveChangesAsync(ct);
 
         return (await GetByIdForUserAsync(userId, plan.Id, ct))!;
@@ -257,6 +305,7 @@ public class CarePlanService
         var step = plan.Steps.FirstOrDefault(s => !s.IsDeleted && s.Id == stepId);
         if (step == null) return null;
         ApplyClientRowVersion(plan, req.RowVersion);
+        var beforeStepJson = SerializeStepSnapshot(step);
 
         var nextTitle = req.Title != null ? req.Title.Trim() : step.Title;
         if (string.IsNullOrWhiteSpace(nextTitle) || nextTitle.Length > 200)
@@ -311,6 +360,18 @@ public class CarePlanService
         }
 
         plan.UpdatedAt = DateTime.UtcNow;
+        _dbContext.CarePlanRevisions.Add(new CarePlanRevision
+        {
+            CarePlanId = plan.Id,
+            StepId = step.Id,
+            UserId = userId,
+            ActorType = "USER",
+            ActorUserId = userId,
+            Action = "UPDATE_STEP",
+            BeforeJson = beforeStepJson,
+            AfterJson = SerializeStepSnapshot(step),
+            Summary = $"Cập nhật bước \"{step.Title}\""
+        });
         await _dbContext.SaveChangesAsync(ct);
 
         return (await GetByIdForUserAsync(userId, plan.Id, ct))!;
@@ -331,9 +392,22 @@ public class CarePlanService
         var step = plan.Steps.FirstOrDefault(s => !s.IsDeleted && s.Id == stepId);
         if (step == null) return null;
 
+        var beforeStepJson = SerializeStepSnapshot(step);
         step.IsDeleted = true;
         step.UpdatedAt = DateTime.UtcNow;
         plan.UpdatedAt = DateTime.UtcNow;
+        _dbContext.CarePlanRevisions.Add(new CarePlanRevision
+        {
+            CarePlanId = plan.Id,
+            StepId = step.Id,
+            UserId = userId,
+            ActorType = "USER",
+            ActorUserId = userId,
+            Action = "DELETE_STEP",
+            BeforeJson = beforeStepJson,
+            AfterJson = SerializeStepSnapshot(step),
+            Summary = $"Xóa bước \"{step.Title}\""
+        });
         await _dbContext.SaveChangesAsync(ct);
 
         return (await GetByIdForUserAsync(userId, plan.Id, ct))!;

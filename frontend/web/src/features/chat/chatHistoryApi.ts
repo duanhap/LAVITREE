@@ -23,6 +23,8 @@ interface ServerMessageDto {
     citations?: ChatMessage['citations'];
     reference_images?: ChatMessage['reference_images'];
     suggested_products?: ChatMessage['suggested_products'];
+    plan_updates?: ChatMessage['plan_updates'];
+    plan_proposals?: ChatMessage['plan_proposals'];
     guardrail_triggered?: string | null;
     is_offline_fallback?: boolean;
   } | null;
@@ -65,6 +67,8 @@ function mapServerMessage(dto: ServerMessageDto, conversationId: string): ChatMe
     citations: meta.citations,
     reference_images: meta.reference_images,
     suggested_products: meta.suggested_products,
+    plan_updates: meta.plan_updates,
+    plan_proposals: meta.plan_proposals,
     guardrail_triggered: meta.guardrail_triggered ?? null,
     is_offline_fallback: Boolean(meta.is_offline_fallback),
     timestamp: dto.created_at,

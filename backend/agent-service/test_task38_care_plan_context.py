@@ -215,7 +215,7 @@ class TestTask38CarePlanContext:
         prompt = captured_prompts[0]
         assert "ngày thu hoạch" in prompt
         assert "địa điểm canh tác" in prompt
-        assert "KHÔNG tự chỉnh sửa kế hoạch" in prompt or "không tự chỉnh sửa kế hoạch" in prompt
+        assert "edit_care_plan" in prompt and "propose_care_plan_change" in prompt
         assert "KHÔNG CÒN ĐƯỢC PHÉP" in prompt
         assert "Thuốc Cũ X" in prompt
 

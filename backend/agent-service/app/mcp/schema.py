@@ -11,6 +11,7 @@ class ToolParameterProperty(BaseModel):
     description: Optional[str] = None
     default: Optional[Any] = None
     enum: Optional[List[str]] = None
+    items: Optional[Dict[str, Any]] = None
 
 
 class ToolInputSchema(BaseModel):
@@ -268,3 +269,67 @@ class LookupFarmerHistoryOutput(BaseModel):
     records: List[FarmerDiagnosisItem] = Field(default_factory=list)
     profile: Optional[FarmerProfileView] = None
     note: Optional[str] = None
+
+
+# ==============================================================================
+# 7. TASK-39: 4 MCP Tools cho Kế hoạch chăm vườn (KHÔNG tool nào có tham số user_id)
+# ==============================================================================
+
+_ISO_DATE_RE = r"^\d{4}-\d{2}-\d{2}$"
+
+
+class ListMyCarePlansInput(BaseModel):
+    status: Literal["ACTIVE", "DONE", "ARCHIVED", "ALL"] = Field(
+        default="ACTIVE",
+        description="Lọc theo trạng thái kế hoạch (ACTIVE, DONE, ARCHIVED hoặc ALL)."
+    )
+
+
+class GetCarePlanInput(BaseModel):
+    plan_id: str = Field(..., min_length=8, max_length=100, description="UUID kế hoạch cần xem chi tiết.")
+
+
+class CarePlanStepDraftInput(BaseModel):
+    step_order: Optional[int] = Field(None, ge=1, le=100)
+    step_type: Literal["SPRAY", "CULTURAL", "RECHECK", "HARVEST", "NOTE"] = "CULTURAL"
+    title: str = Field(..., min_length=1, max_length=200)
+    scheduled_date: Optional[str] = Field(None, pattern=_ISO_DATE_RE)
+    product_id: Optional[int] = Field(None, ge=1)
+    dosage_text: Optional[str] = Field(None, max_length=300)
+    status: Literal["TODO", "DONE", "SKIPPED"] = "TODO"
+    notes: Optional[str] = Field(None, max_length=500)
+
+
+class CarePlanOperationInput(BaseModel):
+    op: Literal["create_plan", "update_plan", "delete_plan", "add_step", "update_step", "delete_step"]
+    step_id: Optional[str] = Field(None, max_length=100)
+    title: Optional[str] = Field(None, max_length=200)
+    plant_id: Optional[int] = Field(None, ge=1)
+    clear_plant_id: bool = False
+    disease_code: Optional[str] = Field(None, max_length=100)
+    clear_disease_code: bool = False
+    location: Optional[str] = Field(None, max_length=120)
+    clear_location: bool = False
+    harvest_date: Optional[str] = Field(None, pattern=_ISO_DATE_RE)
+    clear_harvest_date: bool = False
+    status: Optional[str] = Field(None, max_length=20)
+    notes: Optional[str] = Field(None, max_length=1000)
+    step_type: Optional[Literal["SPRAY", "CULTURAL", "RECHECK", "HARVEST", "NOTE"]] = None
+    scheduled_date: Optional[str] = Field(None, pattern=_ISO_DATE_RE)
+    clear_scheduled_date: bool = False
+    product_id: Optional[int] = Field(None, ge=1)
+    clear_product_id: bool = False
+    dosage_text: Optional[str] = Field(None, max_length=300)
+    step_order: Optional[int] = Field(None, ge=1, le=100)
+    steps: Optional[List[CarePlanStepDraftInput]] = None
+
+
+class EditCarePlanInput(BaseModel):
+    plan_id: str = Field(..., min_length=8, max_length=100)
+    operations: List[CarePlanOperationInput] = Field(..., min_length=1, max_length=5)
+
+
+class ProposeCarePlanChangeInput(BaseModel):
+    care_plan_id: Optional[str] = Field(None, max_length=100)
+    operations: List[CarePlanOperationInput] = Field(..., min_length=1, max_length=10)
+    summary: str = Field(..., min_length=1, max_length=500)

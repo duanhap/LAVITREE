@@ -193,6 +193,186 @@ namespace Lavitree.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Lavitree.Domain.Entities.CarePlanProposal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<long?>("BasePlanXmin")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("CarePlanId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ConversationId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FailureReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Operations")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("PENDING");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("TraceId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CarePlanId");
+
+                    b.HasIndex("UserId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CarePlanProposals_User_Idempotency")
+                        .HasFilter("\"IdempotencyKey\" IS NOT NULL");
+
+                    b.HasIndex("UserId", "TraceId")
+                        .HasDatabaseName("IX_CarePlanProposals_User_Trace");
+
+                    b.HasIndex("UserId", "Status", "CreatedAt")
+                        .HasDatabaseName("IX_CarePlanProposals_User_Status_CreatedAt");
+
+                    b.ToTable("CarePlanProposals", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CarePlanProposals_Status", "\"Status\" IN ('PENDING', 'APPLIED', 'DISMISSED', 'EXPIRED', 'FAILED')");
+                        });
+                });
+
+            modelBuilder.Entity("Lavitree.Domain.Entities.CarePlanRevision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("ActorType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("USER");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AfterJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("BeforeJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<Guid>("CarePlanId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ConversationId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("ProposalId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("StepId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Summary")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("TraceId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid?>("UndoneByRevisionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CarePlanId", "CreatedAt")
+                        .HasDatabaseName("IX_CarePlanRevisions_Plan_CreatedAt");
+
+                    b.HasIndex("UserId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CarePlanRevisions_User_Idempotency")
+                        .HasFilter("\"IdempotencyKey\" IS NOT NULL");
+
+                    b.HasIndex("UserId", "TraceId")
+                        .HasDatabaseName("IX_CarePlanRevisions_User_Trace");
+
+                    b.ToTable("CarePlanRevisions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CarePlanRevisions_Action", "\"Action\" IN ('CREATE_PLAN', 'UPDATE_PLAN', 'ADD_STEP', 'UPDATE_STEP', 'DELETE_STEP', 'DELETE_PLAN', 'UNDO')");
+
+                            t.HasCheckConstraint("CK_CarePlanRevisions_ActorType", "\"ActorType\" IN ('USER', 'LAVI', 'ENGINEER')");
+                        });
+                });
+
             modelBuilder.Entity("Lavitree.Domain.Entities.CarePlanStep", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1328,6 +1508,35 @@ namespace Lavitree.Infrastructure.Migrations
                     b.Navigation("Plant");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Lavitree.Domain.Entities.CarePlanProposal", b =>
+                {
+                    b.HasOne("Lavitree.Domain.Entities.CarePlan", "CarePlan")
+                        .WithMany()
+                        .HasForeignKey("CarePlanId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Lavitree.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("CarePlan");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Lavitree.Domain.Entities.CarePlanRevision", b =>
+                {
+                    b.HasOne("Lavitree.Domain.Entities.CarePlan", "CarePlan")
+                        .WithMany()
+                        .HasForeignKey("CarePlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("CarePlan");
                 });
 
             modelBuilder.Entity("Lavitree.Domain.Entities.CarePlanStep", b =>

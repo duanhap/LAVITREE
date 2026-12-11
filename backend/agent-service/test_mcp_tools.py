@@ -165,12 +165,23 @@ def test_02_internal_auth_and_tool_schema(client: TestClient):
         "query_pesticide_store",
         "verify_phi_safety",
         "lookup_farmer_history",
+        "list_my_care_plans",
+        "get_care_plan",
+        "edit_care_plan",
+        "propose_care_plan_change",
     }
     pesticide = next(t for t in tool_list if t["name"] == "query_pesticide_store")
     assert "allowed_only" not in pesticide["inputSchema"]["properties"]
-    farmer_hist = next(t for t in tool_list if t["name"] == "lookup_farmer_history")
-    assert "user_id" not in farmer_hist["inputSchema"]["properties"]
-    _ok("Đúng 5 tool; query_pesticide_store không tắt thuốc cấm và lookup_farmer_history không nhận user_id từ LLM.")
+    for personal_tool_name in (
+        "lookup_farmer_history",
+        "list_my_care_plans",
+        "get_care_plan",
+        "edit_care_plan",
+        "propose_care_plan_change",
+    ):
+        t_def = next(t for t in tool_list if t["name"] == personal_tool_name)
+        assert "user_id" not in t_def["inputSchema"]["properties"]
+    _ok("Đúng 9 tool; query_pesticide_store không tắt thuốc cấm và các tool cá nhân không nhận user_id từ LLM.")
 
 
 def test_03_lookup_disease_knowledge():
@@ -389,10 +400,10 @@ def test_08_gemini_function_declarations():
     from google.genai import types
 
     decls = mcp_server.to_gemini_declarations()
-    assert len(decls) == 5
+    assert len(decls) == 9
     for d in decls:
         types.FunctionDeclaration(**d)
-    _ok("google-genai chấp nhận cả 5 khai báo (kiểm tra định dạng, không gọi Gemini).")
+    _ok("google-genai chấp nhận cả 9 khai báo (kiểm tra định dạng, không gọi Gemini).")
 
 
 def test_09_read_only_enforcement():
@@ -413,8 +424,14 @@ def test_09_read_only_enforcement():
 
     mcp_dir = os.path.join(current_dir, "app", "mcp")
     write_verbs = {"post", "put", "patch", "delete", "request", "stream"}
-    # TASK-14: nơi duy nhất được ghi là lưu lượt hội thoại. Nó do bộ nhớ hội thoại gọi, không phải công cụ của LLM.
+    # TASK-14: append_chat_turn lưu lượt hội thoại (không phải công cụ LLM).
+    # TASK-39: apply_agent_care_plan_edits & create_care_plan_proposal là 2 kênh ghi có kiểm soát qua Core API.
     persistence_write = "append_chat_turn"
+    allowed_client_writes = {
+        persistence_write,
+        "apply_agent_care_plan_edits",
+        "create_care_plan_proposal",
+    }
     db_modules = {"psycopg2", "sqlalchemy", "asyncpg"}
     for name in os.listdir(mcp_dir):
         if not name.endswith(".py"):
@@ -424,7 +441,7 @@ def test_09_read_only_enforcement():
         allowed_calls = {
             id(inner)
             for node in ast.walk(tree)
-            if name == "client.py" and isinstance(node, ast.FunctionDef) and node.name == persistence_write
+            if name == "client.py" and isinstance(node, ast.FunctionDef) and node.name in allowed_client_writes
             for inner in ast.walk(node)
         }
         for node in ast.walk(tree):

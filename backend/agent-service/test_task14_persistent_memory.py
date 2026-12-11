@@ -406,13 +406,17 @@ class TestFarmerLtmToolAndReActIntegration:
 
     def test_prompt_registry_v1_2_unified_and_rollback_intact(self):
         reg = PromptRegistry()
-        assert reg.active_version_id() == "v1.2"
+        assert reg.active_version_id() == "v1.3"
         active_content = reg.get_active().content
         assert "lookup_farmer_history" in active_content
         assert "[TÓM TẮT NGỮ CẢNH ĐÃ NÉN]" in active_content
         assert "resolved_usage" in active_content
         assert "DISEASE" in active_content and "PLANT" in active_content
-        # Rollback về v1.1 (TASK-32) và v1.0 (Baseline) đều nguyên vẹn
+        assert "propose_care_plan_change" in active_content
+        # Rollback về v1.2, v1.1 (TASK-32) và v1.0 (Baseline) đều nguyên vẹn
+        reg.set_active("v1.2")
+        assert reg.get_active().version == "v1.2"
+        assert "lookup_farmer_history" in reg.get_active().content
         reg.set_active("v1.1")
         assert reg.get_active().version == "v1.1"
         assert "resolved_usage" in reg.get_active().content

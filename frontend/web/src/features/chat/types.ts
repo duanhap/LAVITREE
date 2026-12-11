@@ -4,6 +4,7 @@
  */
 
 import { ResultStatusType } from '../diagnose/status';
+import type { PlanProposalEvent, PlanUpdateEvent } from '../carePlans/types';
 
 export interface Citation {
   source_title: string;
@@ -89,6 +90,8 @@ export interface ChatMessage {
   draft_order?: DraftOrder | null;
   reference_images?: ReferenceImage[];
   suggested_products?: SuggestedProduct[];
+  plan_updates?: PlanUpdateEvent[];
+  plan_proposals?: PlanProposalEvent[];
   image_status?: 'uploading' | 'done' | 'not_stored' | 'error';
   image_diagnosis?: ImageDiagnosisInfo;
   guardrail_triggered?: string | null; // Mã chốt chặn, ví dụ HARVEST_BEFORE_PHI_VIOLATION

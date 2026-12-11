@@ -104,6 +104,12 @@ class ChatRequest(BaseModel):
         max_length=64,
         pattern=r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
     )
+    # TASK-39: ID bước cụ thể trong kế hoạch (khi người dùng kéo thả bước hoặc bấm "Hỏi về bước này").
+    step_id: Optional[str] = Field(
+        None,
+        max_length=64,
+        pattern=r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    )
     image_context: Optional[ImageContext] = None
 
 class ReindexRequest(BaseModel):
@@ -222,7 +228,8 @@ async def stream_react_chat(
         harvest_days_left=request.harvest_days_left,
         owner_id=owner_id,
         image_context=img_ctx_dict,
-        plan_id=request.plan_id
+        plan_id=request.plan_id,
+        step_id=request.step_id
     ):
         yield f"event: {event_name}\ndata: {json.dumps(event_data, ensure_ascii=False)}\n\n"
 
@@ -248,7 +255,8 @@ def run_agent_turn(request: ChatRequest):
         location=request.location,
         harvest_days_left=request.harvest_days_left,
         image_context=img_ctx_dict,
-        plan_id=request.plan_id
+        plan_id=request.plan_id,
+        step_id=request.step_id
     )
     return response.to_dict()
 

@@ -1796,8 +1796,8 @@ Lỗi `400 { "detail": "..." }` (tiếng Việt) khi: thiếu một trong `from`
 
 ---
 
-### 4.8. Kế hoạch Chăm vườn Cá nhân (`/api/v1/care-plans` & Internal Agent Lookup — TASK-38)
-*Quản lý kế hoạch chăm vườn theo từng cây/lô cho tài khoản đã đăng nhập (`[Authorize]`), lọc tuyệt đối theo `UserId` từ JWT (trả `404` cho kế hoạch không tồn tại hoặc thuộc user khác) và thực thi chốt chặn PHI + thuốc cấm dùng chung trong `CarePlanValidator`.*
+### 4.8. Kế hoạch Chăm vườn Cá nhân (`/api/v1/care-plans` & Agent Read/Write — TASK-38 & TASK-39)
+*Quản lý kế hoạch chăm vườn theo từng cây/lô cho tài khoản đã đăng nhập (`[Authorize]`), lọc tuyệt đối theo `UserId` từ JWT (trả `404` cho kế hoạch/đề xuất/lịch sử không tồn tại hoặc thuộc user khác) và thực thi chốt chặn PHI + thuốc cấm dùng chung trong `CarePlanValidator`. Ranh giới Nhóm A (tự ghi + Hoàn tác) và Nhóm B (Thẻ đề xuất bấm Áp dụng) do Core Server cưỡng chế.*
 
 - **Public User Routes (`[Authorize]`, rate limit ghi `care_plan_policy`: 60 requests / 10 phút / user)**:
   - `GET /api/v1/care-plans?status=ACTIVE|DONE|ARCHIVED|ALL`: Danh sách kế hoạch của tôi kèm `steps` và các trường do server tự tính (`days_to_harvest`, `max_phi_days`, `last_safe_spray_date`, `missing_fields`, `phi_warnings`, `row_version`).
@@ -1807,7 +1807,19 @@ Lỗi `400 { "detail": "..." }` (tiếng Việt) khi: thiếu một trong `from`
   - `PATCH /api/v1/care-plans/{id}`: Sửa thông tin kế hoạch. Truyền `row_version` (`xmin`) để chống ghi đè 2 tab (`409 Conflict`). Dời `harvest_date` sớm hơn làm bước `SPRAY` hiện có vi phạm PHI $\rightarrow$ trả `422` kèm `conflicting_steps` (không tự xóa/dời bước).
   - `DELETE /api/v1/care-plans/{id}`: Xóa mềm kế hoạch (`204 No Content`).
   - `POST /api/v1/care-plans/{id}/steps`, `PATCH /api/v1/care-plans/{id}/steps/{stepId}`, `DELETE /api/v1/care-plans/{id}/steps/{stepId}`: Thêm/sửa/đánh dấu `DONE`/`SKIPPED`/xóa bước. Bước `SPRAY` kiểm tra `Product.IsAllowed == true`, không thuộc `BannedSubstances` và `scheduled_date + phi_days <= harvest_date` (`422` kèm ngày cuối được phun).
-- **Internal Agent Route (bắt buộc `X-Internal-Key` fail-closed; bị chặn `404` tại `nginx.conf` ngoài Internet)**:
-  - `GET /api/v1/internal/farmers/{userId}/care-plans/{planId}`: Agent đọc kế hoạch của đúng `userId` từ JWT khi `ChatRequest` gửi kèm `plan_id` (UUID). Không khớp chủ hoặc không tồn tại trả `404`.
-- **Mở rộng `POST /api/v1/agent/chat` (Mục 4.1)**:
-  - Thêm trường tùy chọn `plan_id` (UUID). Guest gửi `plan_id` sẽ bị bỏ qua. Lượt chat có `plan_id` được loại khỏi `PhiSafeResponseCache` (không bao giờ trả `CACHE_HIT`), ưu tiên ngữ cảnh PHI theo thứ tự: `care_plan.days_to_harvest` $>$ `request.harvest_days_left` $>$ bộ nhớ phiên.
+  - *(TASK-39)* `GET /api/v1/care-plans/proposals?status=PENDING|APPLIED|DISMISSED|EXPIRED|FAILED|ALL`: Danh sách đề xuất thay đổi Nhóm B của chính user (bền vững qua tải lại trang).
+  - *(TASK-39)* `POST /api/v1/care-plan-proposals/{id}/apply`: Áp dụng đề xuất trong 1 transaction; kiểm tra `BasePlanXmin` (`409 PLAN_CONFLICT` nếu kế hoạch đã đổi), hết hạn (`409 PROPOSAL_EXPIRED`), chạy lại toàn bộ `CarePlanValidator` (nếu không còn hợp lệ trả `422` và chuyển `FAILED` + `failure_reason`), ghi `CarePlanRevisions` với `actor_type = "LAVI"`.
+  - *(TASK-39)* `POST /api/v1/care-plan-proposals/{id}/dismiss`: Đánh dấu đề xuất `DISMISSED`.
+  - *(TASK-39)* `GET /api/v1/care-plans/{id}/revisions?limit=30`: Lịch sử chỉnh sửa của kế hoạch kèm `actor_type` (`USER` / `LAVI` / `EXPERT`) và cờ `can_undo`.
+  - *(TASK-39)* `POST /api/v1/care-plans/{id}/revisions/{revisionId}/undo`: Hoàn tác bản ghi lịch sử gần nhất trong 1 transaction (`409` nếu có sửa đổi mới hơn chưa hoàn tác; chạy lại `CarePlanValidator`), trả `{ "undone": true, "plan": CarePlan | null }`.
+- **Internal Agent Routes (bắt buộc `X-Internal-Key` fail-closed; bị chặn `404` tại `nginx.conf` ngoài Internet)**:
+  - `GET /api/v1/internal/farmers/{userId}/care-plans?status=ACTIVE`: Liệt kê tóm tắt tối đa 30 kế hoạch của `userId`.
+  - `GET /api/v1/internal/farmers/{userId}/care-plans/{planId}`: Đọc chi tiết 1 kế hoạch của `userId` (`404` nếu không khớp chủ).
+  - `POST /api/v1/internal/farmers/{userId}/care-plans/{planId}/agent-edits`: Thực thi thao tác Nhóm A (tối đa 5 lượt/trace, idempotent theo `idempotency_key`). Nếu chứa thao tác Nhóm B (`create_plan`, `delete_plan`, `harvest_date`, `SPRAY`, `delete_step`, `DONE`/`ARCHIVED`) $\rightarrow$ trả `403` với `error_code = "PROPOSAL_REQUIRED"`.
+  - `POST /api/v1/internal/farmers/{userId}/care-plan-proposals`: Tạo đề xuất Nhóm B (tối đa 3 đề xuất/trace, idempotent theo `idempotency_key`), chạy thử `CarePlanValidator` ngay lúc tạo (`422` nếu vi phạm PHI/thuốc cấm) và trả kèm `preview_last_safe_spray_date`.
+- **Mở rộng `POST /api/v1/agent/chat` & SSE (Mục 4.1)**:
+  - Thêm 2 trường tùy chọn chuẩn UUID: `plan_id` (TASK-38) và `step_id` (TASK-39 — tập trung trả lời vào đúng 1 bước khi nông dân kéo thả bước hoặc bấm *"Hỏi về bước này"*).
+  - Thêm 2 sự kiện SSE:
+    - `plan_update`: `{ plan_id, plan_title, revision_ids, summary, idempotent_replay }` (khi Lavi ghi Nhóm A; Web tự làm mới khung phải và hiển thị thẻ có nút **[Hoàn tác]**).
+    - `plan_proposal`: `{ proposal_id, care_plan_id, care_plan_title, summary, operations, expires_at, preview_last_safe_spray_date, idempotent_replay }` (khi Lavi tạo đề xuất Nhóm B; Web hiển thị thẻ diff có nút **[Áp dụng] [Bỏ qua]**).
+  - `final_answer` và `assistant_metadata` lưu kèm mảng `plan_updates` & `plan_proposals`. Mọi lượt có `plan_id` hoặc gọi bất kỳ tool kế hoạch nào (`list_my_care_plans`, `get_care_plan`, `edit_care_plan`, `propose_care_plan_change`) đều loại tuyệt đối khỏi `PhiSafeResponseCache`.
