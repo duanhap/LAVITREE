@@ -42,6 +42,21 @@ export function formatUsd(value: number | null | undefined): string {
   return `${sign}$${usdFmt.format(abs)}`;
 }
 
+/**
+ * Nhãn trục USD: các mốc chi phí theo khung rất nhỏ (vài phần trăm cent) nên cần thêm chữ số để không
+ * trùng nhãn ("$0.01" hai lần). Dưới $1: tối đa 3 chữ số (dưới $0,01 thì 4), bỏ số 0 thừa: 0.014 → "$0.014",
+ * 0.0035 → "$0.0035", 0.01 → "$0.01". Từ $1 trở lên dùng `formatUsd`.
+ */
+export function formatUsdAxis(value: number | null | undefined): string {
+  if (isMissing(value)) return '—';
+  if (value === 0) return '$0';
+  const abs = Math.abs(value);
+  if (abs >= 1) return formatUsd(value);
+  const sign = value < 0 ? '-' : '';
+  const digits = abs < 0.01 ? 4 : 3;
+  return `${sign}$${String(Number(abs.toFixed(digits)))}`;
+}
+
 /** Số nguyên kiểu Việt Nam: 12345 -> "12.345". */
 export function formatCount(value: number | null | undefined): string {
   if (isMissing(value)) return '—';

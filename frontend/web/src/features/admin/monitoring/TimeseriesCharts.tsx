@@ -14,7 +14,7 @@ import {
 } from 'recharts';
 import { ChartCard, ChartLegend, ChartTooltipBox, axisProps, chartColors, gridProps } from '@/components/charts';
 import type { TimeseriesPoint, TimeseriesResponse } from './types';
-import { formatUsd } from '@/components/charts';
+import { formatUsd, formatUsdAxis } from '@/components/charts';
 import { formatBucketRange, formatBucketTick, formatCompact, formatMs, formatMsAxis } from './monitoringUtils';
 
 const CHART_HEIGHT = 230;
@@ -155,7 +155,7 @@ export const LatencyChart: React.FC<TimeseriesChartProps> = ({ rows, data, loadi
     >
       <div className="mb-2"><ChartLegend items={[...series.map((s) => ({ label: s.label, color: s.color })), { label: 'SLO', color: chartColors.danger, dashed: true }]} /></div>
       <ResponsiveContainer width="100%" height={CHART_HEIGHT}>
-        <LineChart data={rows} onClick={handleClick} style={{ cursor: onDrilldown ? 'pointer' : undefined }} margin={{ top: 4, right: 8, left: -10, bottom: 0 }}>
+        <LineChart data={rows} onClick={handleClick} style={{ cursor: onDrilldown ? 'pointer' : undefined }} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid {...gridProps} />
           {xAxis(rows)}
           <YAxis {...axisProps} width={50} tickFormatter={formatMsAxis} domain={[0, (max: number) => Math.max(max, slo * 1.15)]} />
@@ -221,7 +221,7 @@ export const TtftChart: React.FC<TimeseriesChartProps> = ({ rows, loading, error
     >
       <div className="mb-2"><ChartLegend items={series.map((s) => ({ label: s.label, color: s.color }))} /></div>
       <ResponsiveContainer width="100%" height={CHART_HEIGHT}>
-        <LineChart data={rows} onClick={handleClick} style={{ cursor: onDrilldown ? 'pointer' : undefined }} margin={{ top: 4, right: 8, left: -10, bottom: 0 }}>
+        <LineChart data={rows} onClick={handleClick} style={{ cursor: onDrilldown ? 'pointer' : undefined }} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid {...gridProps} />
           {xAxis(rows)}
           <YAxis {...axisProps} width={50} tickFormatter={formatMsAxis} />
@@ -288,7 +288,7 @@ export const TokenCostChart: React.FC<TimeseriesChartProps> = ({ rows, data, loa
           <CartesianGrid {...gridProps} />
           {xAxis(rows)}
           <YAxis yAxisId="tokens" {...axisProps} width={52} tickFormatter={formatCompact} />
-          {costOn && <YAxis yAxisId="cost" orientation="right" {...axisProps} width={56} tickFormatter={(v: number) => formatUsd(v)} />}
+          {costOn && <YAxis yAxisId="cost" orientation="right" {...axisProps} width={56} tickFormatter={(v: number) => formatUsdAxis(v)} />}
           <Tooltip
             cursor={{ fill: chartColors.cursor }}
             content={(args: TooltipArgs) => {

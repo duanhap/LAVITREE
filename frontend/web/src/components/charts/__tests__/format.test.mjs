@@ -11,6 +11,7 @@ import {
   formatMoney,
   formatPct,
   formatUsd,
+  formatUsdAxis,
   percentChange,
 } from '../format.ts';
 
@@ -81,4 +82,15 @@ test('formatUsd: từ $0,01 tối đa 2 chữ số thập phân, nhỏ hơn gi�
   assert.equal(formatUsd(0), '$0');
   assert.equal(formatUsd(null), '—');
   assert.equal(formatUsd(undefined), '—');
+});
+
+test('formatUsdAxis: nhãn trục chi phí nhỏ không bị trùng', () => {
+  assert.equal(formatUsdAxis(0.014), '$0.014');
+  assert.equal(formatUsdAxis(0.0105), '$0.011');
+  assert.equal(formatUsdAxis(0.01), '$0.01');
+  assert.equal(formatUsdAxis(0.0035), '$0.0035');
+  assert.equal(formatUsdAxis(0.007), '$0.007');
+  assert.equal(formatUsdAxis(2.5), '$2.50');
+  assert.equal(formatUsdAxis(0), '$0');
+  assert.notEqual(formatUsdAxis(0.0105), formatUsdAxis(0.014));
 });
