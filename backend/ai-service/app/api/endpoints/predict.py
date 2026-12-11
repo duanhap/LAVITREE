@@ -79,7 +79,12 @@ def predict_plant_disease(
                 "is_uncertain": False,
                 "warning_message": "Ảnh nằm ngoài phạm vi 38 lớp cây trồng được hỗ trợ (OOD). Vui lòng không chụp vật thể lạ hoặc ảnh không rõ lá cây.",
                 "gradcam_base64": None,
-                "inference_time_ms": 10
+                "inference_time_ms": 10,
+                # TASK-44: giữ cùng hình dạng response; ảnh giả lập nên không có điểm thật
+                "energy_score": None,
+                "vegetation_ratio": None,
+                "model_version": predictor.model_version,
+                "ood_threshold": predictor.ood_threshold,
             }
 
     # 6. Suy luận thực tế bằng ResNet-18 + OOD Filter (Try/catch ẩn str(e) bảo mật)

@@ -1,5 +1,7 @@
 import json
 import io
+import os
+import hashlib
 import time
 import logging
 import threading
@@ -24,12 +26,34 @@ CLASS_INDICES_PATH = BASE_DIR / "models" / "class_indices.json"
 UNCERTAINTY_THRESHOLD = 0.70  # Ngưỡng bất định Softmax theo PRD/BRD: confidence < 70%
 
 
+def compute_model_version(model_path: Path = MODEL_PATH) -> str:
+    """
+    TASK-44: Phiên bản model để giám sát/so sánh sau này.
+    - Ưu tiên biến môi trường MODEL_VERSION (nếu có và không rỗng).
+    - Nếu không: "sha256:" + 12 ký tự đầu SHA-256 của file trọng số.
+    Chỉ gọi MỘT lần lúc nạp model (đọc file ~45MB theo khối 1MB).
+    """
+    env_val = (os.getenv("MODEL_VERSION") or "").strip()
+    if env_val:
+        return env_val[:64]
+    try:
+        h = hashlib.sha256()
+        with open(model_path, "rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                h.update(chunk)
+        return "sha256:" + h.hexdigest()[:12]
+    except OSError as exc:
+        logger.warning("Không tính được hash model: %s", exc)
+        return "unknown"
+
+
 class PlantPredictor:
     def __init__(self):
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.model = None
         self.idx_to_class: Dict[str, str] = {}
         self.num_classes = 0
+        self.model_version: str = "unknown"
         self._lock = threading.Lock()
         self._load_class_mapping()
         self._load_model()
@@ -53,6 +77,7 @@ class PlantPredictor:
         )
         self.model.to(self.device)
         self.model.eval()
+        self.model_version = compute_model_version(MODEL_PATH)
         logger.info("Đã nạp thành công mô hình ResNet-18 từ %s lên thiết bị %s", MODEL_PATH.name, self.device)
 
     def _setup_transforms(self):
@@ -68,6 +93,21 @@ class PlantPredictor:
     @property
     def is_loaded(self) -> bool:
         return self.model is not None
+
+    @property
+    def ood_threshold(self) -> Optional[float]:
+        return ood_filter.energy_threshold
+
+    def _monitoring_fields(self, ood_eval: Dict[str, Any]) -> Dict[str, Any]:
+        """TASK-44: metadata giám sát, dùng lại giá trị OODFilter đã tính (không tính lại)."""
+        energy = ood_eval.get("energy_score")
+        veg = ood_eval.get("vegetation_ratio")
+        return {
+            "energy_score": round(float(energy), 4) if energy is not None else None,
+            "vegetation_ratio": round(float(veg), 4) if veg is not None else None,
+            "model_version": self.model_version,
+            "ood_threshold": self.ood_threshold,
+        }
 
     def predict(
         self,
@@ -138,6 +178,7 @@ class PlantPredictor:
                     "warning_message": ood_eval["warning_message"],
                     "gradcam_base64": None,
                     "inference_time_ms": inference_time_ms,
+                    **self._monitoring_fields(ood_eval),
                 }
 
             # 4. Tạo Heatmap Grad-CAM từ chính tensor outputs (Single-pass, không gọi lại model)
@@ -181,6 +222,7 @@ class PlantPredictor:
             "warning_message": ood_eval["warning_message"],
             "gradcam_base64": gradcam_base64,
             "inference_time_ms": inference_time_ms,
+            **self._monitoring_fields(ood_eval),
         }
 
 
