@@ -1823,3 +1823,25 @@ Lỗi `400 { "detail": "..." }` (tiếng Việt) khi: thiếu một trong `from`
     - `plan_update`: `{ plan_id, plan_title, revision_ids, summary, idempotent_replay }` (khi Lavi ghi Nhóm A; Web tự làm mới khung phải và hiển thị thẻ có nút **[Hoàn tác]**).
     - `plan_proposal`: `{ proposal_id, care_plan_id, care_plan_title, summary, operations, expires_at, preview_last_safe_spray_date, idempotent_replay }` (khi Lavi tạo đề xuất Nhóm B; Web hiển thị thẻ diff có nút **[Áp dụng] [Bỏ qua]**).
   - `final_answer` và `assistant_metadata` lưu kèm mảng `plan_updates` & `plan_proposals`. Mọi lượt có `plan_id` hoặc gọi bất kỳ tool kế hoạch nào (`list_my_care_plans`, `get_care_plan`, `edit_care_plan`, `propose_care_plan_change`) đều loại tuyệt đối khỏi `PhiSafeResponseCache`.
+
+#### 4.8.x. Bộ lập lịch Kế hoạch chăm vườn *(TASK-49)*
+Code tính toàn bộ ngày, số lần, liều; Lavi chỉ đề xuất và giải thích; người dùng bấm Áp dụng. Tất cả route người dùng cần JWT; kế hoạch của người khác trả `404`.
+
+| Phương thức & đường dẫn | Mô tả |
+|---|---|
+| `GET /api/v1/care-schedule/preferences` | Cài đặt lịch của chính mình: `{ busy_weekdays: [1..7], busy_dates: [{date, note}], max_sprays_per_day, preferred_time_of_day }` (1 = Thứ Hai … 7 = Chủ nhật). |
+| `PUT /api/v1/care-schedule/preferences` | Ghi đè toàn bộ. `422` khi: bận cả 7 ngày, `max_sprays_per_day` ngoài 1–3, quá 60 ngày bận, ngày bận quá 1 năm tới, `preferred_time_of_day` khác `SANG_SOM` / `CHIEU_MAT` / null. |
+| `POST /api/v1/care-plans/{id}/schedule-preview` | Body `{ product_ids: [1..10 id], start_date?: "YYYY-MM-DD" }` (mặc định hôm nay, không trước hôm nay, không quá 365 ngày). **Không ghi DB.** Rate limit `care_schedule_preview_policy` 20 lần / 10 phút / user. Trả `SchedulePreviewResponse`. Kế hoạch phải `ACTIVE`. |
+| `POST /api/v1/care-plans/{id}/schedule-apply` | Body = body preview + `fingerprint`, `row_version` lấy từ preview. Server **tính lại**; khác `fingerprint` → `409 { error_code: "SCHEDULE_STALE", detail, preview }` (bản nháp mới). Kế hoạch đổi ở tab khác → `409 PLAN_CONFLICT`. Bản nháp rỗng → `422 SCHEDULE_EMPTY`. Thành công → `{ added_step_count, plan }`, mỗi bước ghi 1 revision `ADD_STEP` (actor `USER`). |
+| `POST /api/v1/internal/farmers/{userId}/care-plans/{planId}/schedule-proposals` | Chỉ Agent (`X-Internal-Key`). Body = body preview + `extra_busy_dates` (≤14, chỉ dùng lần này), `trace_id`, `conversation_id`, `idempotency_key`. Tạo thẻ đề xuất nhóm B gồm các thao tác `add_step` → `201 { proposal, preview }`; bản nháp rỗng → `200 { proposal: null, preview }`. |
+
+**`SchedulePreviewResponse`**: `{ plan_id, start_date, harvest_date, steps: [{ step_type (SPRAY|FERTILIZE|NOTE|HARVEST), scheduled_date, time_of_day, product_id, product_name, dosage_text, title, reasons[], forecast_available }], warnings: [{ code, product_id, product_name, detail }], last_safe_spray_date, weather: { available, is_simulated, missing_location, forecast_until }, fingerprint, row_version }`.
+- `reasons`: `MOVED_RAIN|MOVED_BUSY|MOVED_CONFLICT:<ngày gốc>→<ngày mới>`, `LATE_INTERVAL`, `NO_ROTATION`, `SAME_DAY_SPRAY`.
+- `warnings.code`: `MISSING_RULE`, `NOT_ALLOWED`, `PHI_UNKNOWN`, `MISSING_HARVEST_DATE`, `DROPPED_PHI`, `NO_ROTATION`, `NO_LIMIT_CAP`, `NO_SLOT_FOUND`, `TRUNCATED`, `SIMULATED_WEATHER`.
+- Dữ liệu thời tiết mô phỏng (chỉ Development / `ENABLE_DEV_FALLBACK=true`) **không bao giờ dời ngày**, chỉ gắn cờ.
+
+**Thay đổi trên API kế hoạch sẵn có**:
+- Bước có thêm `time_of_day` (`SANG_SOM` | `CHIEU_MAT` | null; sửa bằng `time_of_day` / `clear_time_of_day`) và loại `FERTILIZE` (bắt buộc là sản phẩm `Vật tư canh tác` còn được phép).
+- `CarePlanResponse.schedule_warnings: [{ code: INTERVAL_TOO_SHORT|OVER_MAX|BUSY_DAY|SPRAY_CONFLICT, step_id, step_title, detail, message }]`: cảnh báo cho bước người dùng tự sửa (vẫn lưu được).
+- Đề xuất của Lavi (dry-run lúc tạo và lúc Áp dụng) vi phạm khoảng cách tối thiểu, số lần tối đa, ngày bận hoặc số lần phun / ngày → `422 { error_code: "SCHEDULE_RULE_VIOLATION", field: "scheduled_date" }`.
+- Agent: MCP tool `suggest_care_schedule(plan_id, product_ids, start_date?, extra_busy_dates?)` (không nhận `user_id`, không cache, phát SSE `plan_proposal`), prompt `v1.4`.

@@ -1,14 +1,14 @@
 # TASK-49: Bộ lập lịch Kế hoạch chăm vườn — Code tính giới hạn, Lavi đề xuất, Người dùng duyệt (Thời tiết, Ngày bận, Tránh trùng thuốc) — Giai đoạn 4
 * **Sprint**: Sprint 3 (nối tiếp chuỗi TASK-38/39/40). Sprint 4 chỉ làm bằng chứng, không nhận tính năng mới.
 * **Phân hệ**: backend/core-api | backend/agent-service | frontend/web
-* **Trạng thái**: `[ ] PENDING` *(chỉ bắt đầu sau khi TASK-39 đã merge vào `main` **và** nhóm đã trả lời các câu hỏi ở mục 3)*
-* **Người phụ trách**: AI Agent (Gemini)
+* **Trạng thái**: `[x] DONE (chờ xác nhận commit)` *(11/12/2026: xong Pha 0–5 trên nhánh `feat/task-49-care-plan-scheduler`; chưa commit, chưa áp migration lên Supabase)*
+* **Người phụ trách**: AI Agent (Claude)
 * **Độ ưu tiên**: P2 - Cải tiến mở rộng
 * **Nhánh Git**: `feat/task-49-care-plan-scheduler` (tách từ `origin/main` mới nhất)
 * **Phụ thuộc**:
   - TASK-38/39: `CarePlans`, `CarePlanValidator`, `CarePlanProposals`, thẻ đề xuất.
   - TASK-29/32: `ProductUsageRules` (liều theo cây hoặc bệnh, có `ActionGroup`, `IsVerified`).
-  - Cờ `no_season_limit` trong `UsageProfile` ("Không giới hạn lần / vụ" cho vật tư canh tác). Đã sửa trong working tree ngày 11/12/2026, **chưa commit**. Phải merge trước.
+  - Cờ `no_season_limit` trong `UsageProfile` ("Không giới hạn lần / vụ" cho vật tư canh tác). Đã merge vào `main` qua PR #95 (cùng TASK-39).
   - TASK-40 Pha 1 (thời tiết theo bước): không bắt buộc. Nếu TASK-40 chưa xong thì dùng thẳng `IWeatherService`.
 
 ---
@@ -152,17 +152,24 @@ Gemini **không tự quyết** các câu dưới đây. Phải ghi câu trả l�
 - **d.** `MaxSpraysPerDay` mặc định là 1 có hợp lý không? Vườn nhiều lô có thể cần 2.
 - **e.** Ngày bận lưu theo bảng riêng (mục 2.1), hay đơn giản hơn là một cột jsonb trên `Users`? Đề xuất bảng riêng, vì phương án này không sửa bảng đã có.
 
+**Câu trả lời của nhóm (11/12/2026):**
+- **a.** Đồng ý sửa `CarePlanSteps`: thêm `FERTILIZE` vào CHECK, cho phép `ProductId` ở bước `FERTILIZE` (bắt buộc vật tư canh tác còn được phép), thêm cột `TimeOfDay`.
+- **b.** Dùng đề xuất: 120 ngày kể từ `startDate` hoặc 12 lần, điều kiện nào đến trước, kèm cảnh báo `NO_LIMIT_CAP`.
+- **c.** Dùng đề xuất: xác suất mưa ≥ 60% hoặc lượng mưa ≥ 2 mm trong khung `avoid_rain_hours`, mặc định 6 giờ.
+- **d.** `MaxSpraysPerDay` mặc định 1, người dùng chỉnh được 1–3.
+- **e.** Bảng riêng `CareSchedulePreferences` + `CareScheduleBusyDates`.
+
 ---
 
 ## 4. KẾ HOẠCH THỰC THI
 > Không commit hoặc push khi chưa có xác nhận. Không chạy Core trỏ tới Supabase (Core tự migrate khi khởi động). Migration chỉ áp lên DB test cục bộ (Postgres 16 Docker). Sửa bảng đã có thì phải hỏi trước (mục 3, câu a).
 
-- [ ] **Pha 0**: Ghi câu trả lời mục 3 vào phiếu. Kiểm tra cờ `no_season_limit` đã có trên `main`.
-- [ ] **Pha 1 — `CareScheduler` (hàm thuần) + unit test**. Đây là phần lõi, phải xong trước mọi phần khác. Test tối thiểu (mục 5).
-- [ ] **Pha 2 — Dữ liệu và API Core**: migration (2.1), API preferences, `schedule-preview`, `schedule-apply` (kiểm tra lại + `409 SCHEDULE_STALE`), mở rộng `CarePlanValidator` (2.5), anti-IDOR, rate limit. Chạy thử trên DB test.
-- [ ] **Pha 3 — Agent**: tool `suggest_care_schedule`, endpoint nội bộ tạo proposal, cập nhật prompt và phiên bản, test cho trường hợp tool không nhận `user_id` và cho trường hợp Lavi sửa ngày vi phạm R3 → 422.
-- [ ] **Pha 4 — Web**: hộp thoại Gợi ý lịch, Cài đặt lịch, huy hiệu lý do, xử lý 409. Kiểm tra thật trên trình duyệt: 0 lỗi console và network.
-- [ ] **Pha 5**: cập nhật `api-contracts.md`, `database-schema.md`, `treatment-schedule-design.md` (ghi rõ đã hiện thực trên `CarePlans`, bỏ `CareSchedules` / `CareTasks`), `ui-ux.md`, `TODO.md`, `WORKLOG.md`. Dừng chờ xác nhận commit.
+- [x] **Pha 0**: Ghi câu trả lời mục 3 vào phiếu. Kiểm tra cờ `no_season_limit` đã có trên `main`.
+- [x] **Pha 1 — `CareScheduler` (hàm thuần) + unit test**. Đây là phần lõi, phải xong trước mọi phần khác. Test tối thiểu (mục 5).
+- [x] **Pha 2 — Dữ liệu và API Core**: migration (2.1), API preferences, `schedule-preview`, `schedule-apply` (kiểm tra lại + `409 SCHEDULE_STALE`), mở rộng `CarePlanValidator` (2.5), anti-IDOR, rate limit. Chạy thử trên DB test.
+- [x] **Pha 3 — Agent**: tool `suggest_care_schedule`, endpoint nội bộ tạo proposal, cập nhật prompt và phiên bản, test cho trường hợp tool không nhận `user_id` và cho trường hợp Lavi sửa ngày vi phạm R3 → 422.
+- [x] **Pha 4 — Web**: hộp thoại Gợi ý lịch, Cài đặt lịch, huy hiệu lý do, xử lý 409. Kiểm tra thật trên trình duyệt: 0 lỗi console và network.
+- [x] **Pha 5**: cập nhật `api-contracts.md`, `database-schema.md`, `treatment-schedule-design.md` (ghi rõ đã hiện thực trên `CarePlans`, bỏ `CareSchedules` / `CareTasks`), `ui-ux.md`, `TODO.md`, `WORKLOG.md`. Dừng chờ xác nhận commit.
 
 ---
 
@@ -190,21 +197,62 @@ Gemini **không tự quyết** các câu dưới đây. Phải ghi câu trả l�
 | 17 | Chạy 2 lần cùng đầu vào | Kết quả giống hệt nhau (tất định) |
 
 ### Kiểm thử tích hợp (DB test cục bộ)
-- [ ] Preview không ghi DB. Apply ghi đủ bước + `CarePlanRevisions`.
-- [ ] Thêm bước ở kế hoạch khác giữa lúc preview và lúc apply → `409 SCHEDULE_STALE`.
-- [ ] User B gọi preview hoặc apply trên kế hoạch của user A → `404`.
-- [ ] Lavi đề xuất dời một bước sớm hơn khoảng min → `422`. Người dùng tự sửa tay cùng thay đổi đó → lưu được, kèm cảnh báo.
-- [ ] Thuốc bị gỡ phép sau lúc preview → apply bị chặn (R2).
+- [x] Preview không ghi DB. Apply ghi đủ bước + `CarePlanRevisions`.
+- [x] Thêm bước ở kế hoạch khác giữa lúc preview và lúc apply → `409 SCHEDULE_STALE`.
+- [x] User B gọi preview hoặc apply trên kế hoạch của user A → `404`.
+- [x] Lavi đề xuất dời một bước sớm hơn khoảng min → `422`. Người dùng tự sửa tay cùng thay đổi đó → lưu được, kèm cảnh báo.
+- [x] Thuốc bị gỡ phép sau lúc preview → apply bị chặn (R2).
 
 ### Bằng chứng
-- [ ] `dotnet test`, `pytest`, `npm run build`, `npm test`: dán stdout thật.
-- [ ] Ảnh chụp hộp thoại Gợi ý lịch có ít nhất 3 loại huy hiệu lý do.
+- [x] `dotnet test`, `pytest`, `npm run build`, `npm test`: dán stdout thật.
+- [x] Ảnh chụp hộp thoại Gợi ý lịch có ít nhất 3 loại huy hiệu lý do.
 - [ ] **Cấm ghi PASS khi chưa chạy.** Chưa làm thì ghi `[Chưa thực hiện]`.
   ```bash
-  # Dán stdout thật tại đây
+  # Core (.NET 8)
+  $ dotnet build Lavitree.sln            ->  0 Error(s), 1 Warning(s) (cảnh báo có sẵn, không thuộc TASK-49)
+  $ dotnet test tests/Lavitree.Application.Tests
+  Passed!  - Failed: 0, Passed: 19, Skipped: 0, Total: 19 - Lavitree.Application.Tests.dll (net8.0)
+           (17 kịch bản bắt buộc ở bảng trên + Capacity_TruncatesAndWarns + NotAllowedOrUnknownPhi_AreExcluded)
+
+  # Agent (Python)
+  $ python -m pytest -q --deselect test_task34_eval_contracts.py::TestDatasetValidation::test_draft_datasets_pass_schema_and_approved_urls
+  272 passed, 5 skipped, 1 deselected
+    (test bị bỏ qua cần Core thật cho approved_url_pool, đã lỗi sẵn trước TASK-49;
+     test mới: test_task49_care_schedule.py 11 test; test_mcp_tools.py cập nhật thành 10 tool)
+
+  # Web
+  $ npx tsc --noEmit -p tsconfig.json    ->  exit 0
+  $ npm run build                        ->  ✓ built in 20.48s
+  $ npm test                             ->  # tests 39  # pass 39  # fail 0  (thêm scheduleText.test.mjs)
+
+  # Tích hợp: Core publish ra thư mục tạm + Postgres 16 Docker cô lập 127.0.0.1:55435 (đã xóa container sau test)
+  # Migration 20261211131827_AddCareScheduler tự áp khi Core khởi động (chỉ DB test). Không đụng Supabase.
+  $ python e2e_task49.py                 ->  37/37 PASS
+    - preview 200, không ghi DB; MISSING_RULE (thuốc chưa có liều), NOT_ALLOWED (thuốc cấm)
+    - Ridomil / Antracol luân phiên cách 7 ngày, lần cuối ≤ hạn PHI, DROPPED_PHI cho lần quá hạn; bón 14 ngày / lần; có HARVEST
+    - user B → 404; đổi ngày bận sau preview → 409 SCHEDULE_STALE kèm bản mới (MOVED_BUSY); apply bản mới 200,
+      số bước khớp, revision ADD_STEP actor USER, có time_of_day, FERTILIZE có product
+    - Lavi dời lần phun sát lần trước → 422 SCHEDULE_RULE_VIOLATION; Lavi xếp 2 lần phun cùng ngày → 422
+    - người dùng tự dời cùng thay đổi → 200 + schedule_warnings INTERVAL_TOO_SHORT
+    - schedule-proposals (internal) 201, lô B không trùng ngày phun lô A, tránh extra_busy_dates, Apply đề xuất 200; sai key → 401/403
+    - thuốc bị gỡ phép sau preview → apply 409, không ghi bước
+    - thời tiết mô phỏng: is_simulated=true, không có MOVED_RAIN
+    - bận cả 7 ngày / max 5 lần / không chọn sản phẩm / ngày quá khứ → 422; không đăng nhập → 401
+  # Gọi thật tool Agent suggest_care_schedule → Core cục bộ: PROPOSED, preview có MOVED_CONFLICT + MOVED_BUSY, MISSING_RULE, DROPPED_PHI
+
+  # Trình duyệt (Vite dev → Core cục bộ, viewport 1440x900): mở Gợi ý lịch, xem trước, Áp dụng 10 bước, tab Ngày bận & cài đặt
+    Network: login, care-plans, schedule-preview ×2, schedule-apply đều 200. Console: 0 lỗi.
   ```
+  Ảnh: `evidence/task-49/01-goi-y-lich-huy-hieu-ly-do.jpg` (huy hiệu "Dời vì trùng lịch phun", "Dời vì ngày bận", "Cùng ngày với lần phun", nhãn "Dữ liệu mô phỏng"), `02-the-ke-hoach-bon-phan-buoi.png`, `03-ngay-ban-cai-dat.jpg`.
+- **Chưa thực hiện**: áp migration lên Supabase; chạy Lavi với Gemini thật (prompt v1.4 mới kiểm bằng test mock); kiểm tra trên Android.
 
 ---
 
 ## 6. NHẬT KÝ THỰC HIỆN
 - *11/12/2026 (Claude)*: Tạo phiếu sau khi rà code. Chưa có bộ lập lịch. Các số trong phiếu liều chưa được dùng để tính ngày. `CarePlanValidator` chưa kiểm tra khoảng cách, số lần tối đa hay trùng lịch. Mô hình chốt: code tính giới hạn, Lavi đề xuất và giải thích, người dùng duyệt. Bổ sung ngày bận và tránh trùng lịch giữa các kế hoạch (thiết kế cũ chưa có). Còn 5 câu hỏi ở mục 3 chờ nhóm chốt.
+- *11/12/2026 (Claude)*: Nhóm trả lời mục 3 (ghi ở trên). Làm đủ Pha 0–5 trên nhánh `feat/task-49-care-plan-scheduler`:
+  - **Core**: `CareScheduler` (hàm thuần, tất định) + `ScheduleRuleChecker`; migration `20261211131827_AddCareScheduler` (2 bảng mới, cột `TimeOfDay`, `FERTILIZE`); API preferences / `schedule-preview` / `schedule-apply` (fingerprint, `409 SCHEDULE_STALE`) / internal `schedule-proposals`; `IWeatherService.GetForecastSlotsAsync` (OWM 3 giờ, mô phỏng chỉ khi được phép); đề xuất của Lavi vi phạm R3/R4/R7/R8 → `422 SCHEDULE_RULE_VIOLATION` (kiểm lúc tạo và lúc Áp dụng); bước người dùng tự sửa → `schedule_warnings`.
+  - **Agent**: tool `suggest_care_schedule` (không nhận `user_id`, không cache, phát `plan_proposal`), prompt `v1.4` (Quy tắc 14), docker-compose mặc định `v1.4`.
+  - **Web**: hộp thoại Gợi ý lịch (chọn sản phẩm, xem trước, huy hiệu lý do, xử lý 409), tab Ngày bận & cài đặt, loại bước Bón phân, buổi làm, cảnh báo lịch trên thẻ.
+  - Trong lúc kiểm tra tích hợp đã sửa: tóm tắt đề xuất lấy khoảng ngày từ các lần phun / bón (trước đây tính cả ngày thu hoạch); FE `formatDateDdMm` bỏ phần giờ của `forecast_until`.
+  - Còn lại: chờ xác nhận commit. Migration Supabase cần nhóm duyệt riêng.

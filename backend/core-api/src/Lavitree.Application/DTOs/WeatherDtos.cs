@@ -41,3 +41,29 @@ public class WeatherForecastDto
     [JsonPropertyName("cached_at")]
     public DateTime CachedAt { get; set; } = DateTime.UtcNow;
 }
+
+/// <summary>TASK-49: một khung dự báo 3 giờ. <c>LocalStart</c> là giờ Việt Nam (UTC+7).</summary>
+public class WeatherSlotDto
+{
+    [JsonPropertyName("local_start")]
+    public DateTime LocalStart { get; set; }
+
+    [JsonPropertyName("rain_probability_percent")]
+    public int RainProbabilityPercent { get; set; }
+
+    [JsonPropertyName("rain_mm")]
+    public double RainMm { get; set; }
+}
+
+/// <summary>TASK-49: dự báo theo khung 3 giờ cho bộ lập lịch kế hoạch chăm vườn.</summary>
+public class WeatherSlotsDto
+{
+    [JsonPropertyName("location")]
+    public string Location { get; set; } = string.Empty;
+
+    [JsonPropertyName("is_simulated")]
+    public bool IsSimulated { get; set; }
+
+    [JsonPropertyName("slots")]
+    public System.Collections.Generic.List<WeatherSlotDto> Slots { get; set; } = new();
+}

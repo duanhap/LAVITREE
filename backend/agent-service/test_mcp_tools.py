@@ -169,6 +169,7 @@ def test_02_internal_auth_and_tool_schema(client: TestClient):
         "get_care_plan",
         "edit_care_plan",
         "propose_care_plan_change",
+        "suggest_care_schedule",
     }
     pesticide = next(t for t in tool_list if t["name"] == "query_pesticide_store")
     assert "allowed_only" not in pesticide["inputSchema"]["properties"]
@@ -178,10 +179,11 @@ def test_02_internal_auth_and_tool_schema(client: TestClient):
         "get_care_plan",
         "edit_care_plan",
         "propose_care_plan_change",
+        "suggest_care_schedule",
     ):
         t_def = next(t for t in tool_list if t["name"] == personal_tool_name)
         assert "user_id" not in t_def["inputSchema"]["properties"]
-    _ok("Đúng 9 tool; query_pesticide_store không tắt thuốc cấm và các tool cá nhân không nhận user_id từ LLM.")
+    _ok("Đúng 10 tool; query_pesticide_store không tắt thuốc cấm và các tool cá nhân không nhận user_id từ LLM.")
 
 
 def test_03_lookup_disease_knowledge():
@@ -400,10 +402,10 @@ def test_08_gemini_function_declarations():
     from google.genai import types
 
     decls = mcp_server.to_gemini_declarations()
-    assert len(decls) == 9
+    assert len(decls) == 10
     for d in decls:
         types.FunctionDeclaration(**d)
-    _ok("google-genai chấp nhận cả 9 khai báo (kiểm tra định dạng, không gọi Gemini).")
+    _ok("google-genai chấp nhận cả 10 khai báo (kiểm tra định dạng, không gọi Gemini).")
 
 
 def test_09_read_only_enforcement():
@@ -431,6 +433,8 @@ def test_09_read_only_enforcement():
         persistence_write,
         "apply_agent_care_plan_edits",
         "create_care_plan_proposal",
+        # TASK-49: Core tính lịch rồi lưu thành thẻ đề xuất nhóm B (người dùng bấm Áp dụng)
+        "create_schedule_proposal",
     }
     db_modules = {"psycopg2", "sqlalchemy", "asyncpg"}
     for name in os.listdir(mcp_dir):

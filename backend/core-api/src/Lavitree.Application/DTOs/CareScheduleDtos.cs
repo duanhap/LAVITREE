@@ -1,0 +1,216 @@
+using System;
+using System.Collections.Generic;
+using System.Text.Json.Serialization;
+
+namespace Lavitree.Application.DTOs;
+
+// =============================================================================
+// TASK-49: DTOs bộ lập lịch Kế hoạch chăm vườn
+// =============================================================================
+
+public class CareScheduleBusyDateDto
+{
+    [JsonPropertyName("date")]
+    public DateOnly Date { get; set; }
+
+    [JsonPropertyName("note")]
+    public string? Note { get; set; }
+}
+
+public class CareSchedulePreferencesDto
+{
+    /// <summary>Thứ bận cố định: 1 = Thứ 2 … 7 = Chủ nhật.</summary>
+    [JsonPropertyName("busy_weekdays")]
+    public List<int> BusyWeekdays { get; set; } = new();
+
+    /// <summary>Ngày bận cụ thể (chỉ trả về ngày từ hôm nay trở đi).</summary>
+    [JsonPropertyName("busy_dates")]
+    public List<CareScheduleBusyDateDto> BusyDates { get; set; } = new();
+
+    [JsonPropertyName("max_sprays_per_day")]
+    public int MaxSpraysPerDay { get; set; } = 1;
+
+    /// <summary>SANG_SOM | CHIEU_MAT | null.</summary>
+    [JsonPropertyName("preferred_time_of_day")]
+    public string? PreferredTimeOfDay { get; set; }
+}
+
+public class SchedulePreviewRequest
+{
+    [JsonPropertyName("product_ids")]
+    public List<int> ProductIds { get; set; } = new();
+
+    /// <summary>Mặc định hôm nay (giờ Việt Nam).</summary>
+    [JsonPropertyName("start_date")]
+    public DateOnly? StartDate { get; set; }
+}
+
+public class ScheduleApplyRequest : SchedulePreviewRequest
+{
+    /// <summary>Mã bản nháp đã xem. Server tính lại; khác thì 409 SCHEDULE_STALE.</summary>
+    [JsonPropertyName("fingerprint")]
+    public string Fingerprint { get; set; } = string.Empty;
+
+    [JsonPropertyName("row_version")]
+    public uint? RowVersion { get; set; }
+}
+
+public class InternalScheduleProposalRequest : SchedulePreviewRequest
+{
+    /// <summary>Ngày bận người dùng vừa nói trong chat, chỉ dùng cho lần gợi ý này, không lưu (tối đa 14 ngày).</summary>
+    [JsonPropertyName("extra_busy_dates")]
+    public List<DateOnly>? ExtraBusyDates { get; set; }
+
+    [JsonPropertyName("trace_id")]
+    public string TraceId { get; set; } = string.Empty;
+
+    [JsonPropertyName("conversation_id")]
+    public string ConversationId { get; set; } = string.Empty;
+
+    [JsonPropertyName("idempotency_key")]
+    public string? IdempotencyKey { get; set; }
+}
+
+public class ScheduleStepDto
+{
+    [JsonPropertyName("step_type")]
+    public string StepType { get; set; } = "SPRAY";
+
+    [JsonPropertyName("scheduled_date")]
+    public DateOnly ScheduledDate { get; set; }
+
+    [JsonPropertyName("time_of_day")]
+    public string? TimeOfDay { get; set; }
+
+    [JsonPropertyName("product_id")]
+    public int? ProductId { get; set; }
+
+    [JsonPropertyName("product_name")]
+    public string? ProductName { get; set; }
+
+    [JsonPropertyName("dosage_text")]
+    public string? DosageText { get; set; }
+
+    [JsonPropertyName("title")]
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>Mã lý do cố định, VD "MOVED_RAIN:2026-12-14→2026-12-15", "LATE_INTERVAL".</summary>
+    [JsonPropertyName("reasons")]
+    public List<string> Reasons { get; set; } = new();
+
+    [JsonPropertyName("forecast_available")]
+    public bool? ForecastAvailable { get; set; }
+}
+
+public class ScheduleWarningDto
+{
+    [JsonPropertyName("code")]
+    public string Code { get; set; } = string.Empty;
+
+    [JsonPropertyName("product_id")]
+    public int? ProductId { get; set; }
+
+    [JsonPropertyName("product_name")]
+    public string? ProductName { get; set; }
+
+    [JsonPropertyName("detail")]
+    public string? Detail { get; set; }
+}
+
+public class ScheduleWeatherInfoDto
+{
+    /// <summary>Có dự báo dùng được để xét mưa.</summary>
+    [JsonPropertyName("available")]
+    public bool Available { get; set; }
+
+    [JsonPropertyName("is_simulated")]
+    public bool IsSimulated { get; set; }
+
+    /// <summary>Kế hoạch chưa có địa điểm nên không lấy được dự báo.</summary>
+    [JsonPropertyName("missing_location")]
+    public bool MissingLocation { get; set; }
+
+    [JsonPropertyName("forecast_until")]
+    public DateTime? ForecastUntil { get; set; }
+}
+
+public class SchedulePreviewResponse
+{
+    [JsonPropertyName("plan_id")]
+    public Guid PlanId { get; set; }
+
+    [JsonPropertyName("start_date")]
+    public DateOnly StartDate { get; set; }
+
+    [JsonPropertyName("harvest_date")]
+    public DateOnly? HarvestDate { get; set; }
+
+    [JsonPropertyName("steps")]
+    public List<ScheduleStepDto> Steps { get; set; } = new();
+
+    [JsonPropertyName("warnings")]
+    public List<ScheduleWarningDto> Warnings { get; set; } = new();
+
+    [JsonPropertyName("last_safe_spray_date")]
+    public DateOnly? LastSafeSprayDate { get; set; }
+
+    [JsonPropertyName("weather")]
+    public ScheduleWeatherInfoDto Weather { get; set; } = new();
+
+    [JsonPropertyName("fingerprint")]
+    public string Fingerprint { get; set; } = string.Empty;
+
+    [JsonPropertyName("row_version")]
+    public uint RowVersion { get; set; }
+}
+
+public class ScheduleApplyResponse
+{
+    [JsonPropertyName("added_step_count")]
+    public int AddedStepCount { get; set; }
+
+    [JsonPropertyName("plan")]
+    public CarePlanResponse Plan { get; set; } = new();
+}
+
+public class InternalScheduleProposalResponse
+{
+    /// <summary>Null khi bản nháp không có bước nào (VD mọi sản phẩm thiếu phiếu liều).</summary>
+    [JsonPropertyName("proposal")]
+    public CarePlanProposalResponse? Proposal { get; set; }
+
+    [JsonPropertyName("preview")]
+    public SchedulePreviewResponse Preview { get; set; } = new();
+}
+
+/// <summary>Cảnh báo quy tắc lịch trên kế hoạch (người dùng tự sửa vẫn lưu được, chỉ hiện cảnh báo).</summary>
+public class CarePlanScheduleWarningDto
+{
+    [JsonPropertyName("code")]
+    public string Code { get; set; } = string.Empty;
+
+    [JsonPropertyName("step_id")]
+    public Guid StepId { get; set; }
+
+    [JsonPropertyName("step_title")]
+    public string? StepTitle { get; set; }
+
+    [JsonPropertyName("detail")]
+    public string? Detail { get; set; }
+
+    /// <summary>Câu tiếng Việt dựng sẵn bằng code để hiển thị.</summary>
+    [JsonPropertyName("message")]
+    public string Message { get; set; } = string.Empty;
+}
+
+/// <summary>Bản nháp đã cũ so với dữ liệu hiện tại (409 SCHEDULE_STALE), kèm bản nháp mới.</summary>
+public class ScheduleStaleException : Exception
+{
+    public SchedulePreviewResponse Preview { get; }
+
+    public ScheduleStaleException(SchedulePreviewResponse preview)
+        : base("Lịch gợi ý đã thay đổi do dữ liệu mới (kế hoạch khác, thời tiết hoặc ngày bận). Hãy xem lại bản nháp mới trước khi áp dụng.")
+    {
+        Preview = preview;
+    }
+}

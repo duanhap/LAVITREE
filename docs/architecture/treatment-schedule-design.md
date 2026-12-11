@@ -1,6 +1,11 @@
 # 📅 THIẾT KẾ LỊCH PHUN & NHẮC NHỞ (TREATMENT SCHEDULE) — BẢN ĐẦY ĐỦ
 <!-- Thiết kế cho FEAT-06 (docs/spec/features.md). Bản nhẹ đã làm ở TASK-18; tài liệu này là đích đến và lộ trình nâng cấp. -->
 
+> **Cập nhật 11/12/2026 (TASK-49): bộ lập lịch đã hiện thực trên `CarePlans` / `CarePlanSteps`, không tạo `CareSchedules` / `CareTasks`.**
+> - Hàm thuần `CareScheduler.Plan` (`Lavitree.Application/Scheduling`): khoảng cách `interval_days`, số lần tối đa hoặc `no_season_limit` (chỉ vật tư canh tác; chưa có ngày thu hoạch thì dừng ở 120 ngày hoặc 12 lần), PHI, luân phiên `ActionGroup`, dời vì mưa (≥ 60% hoặc ≥ 2 mm trong `avoid_rain_hours`, mặc định 6 giờ; chỉ trong khung dự báo, không dời khi dữ liệu mô phỏng), ngày bận, số lần phun / ngày trên mọi kế hoạch (mặc định 1).
+> - Bón phân là bước `FERTILIZE`; buổi làm lưu ở `CarePlanSteps.TimeOfDay`. Ngày bận ở `CareSchedulePreferences` / `CareScheduleBusyDates`.
+> - Luồng: xem trước (không ghi) → Áp dụng (server tính lại, khác bản đã xem thì `409 SCHEDULE_STALE`); Lavi dùng `suggest_care_schedule` để tạo thẻ đề xuất. Mục 3.2, 3.3 bên dưới giữ để tham khảo lịch sử, mục 5 (nhắc nhở) chưa làm.
+
 ## 1. Mục tiêu
 
 Nông dân chẩn đoán ra bệnh → bấm "Lên lịch" → nhận **thời khóa biểu** từng ngày: buổi nào, làm gì, dùng sản phẩm nào, liều bao nhiêu, ghi chú; đến ngày thì được **nhắc**, làm xong bấm "Đã làm".

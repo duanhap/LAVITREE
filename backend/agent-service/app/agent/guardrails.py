@@ -77,6 +77,7 @@ SYSTEM_PROMPT_LEAK_MARKERS = (
     "get_care_plan",
     "edit_care_plan",
     "propose_care_plan_change",
+    "suggest_care_schedule",
     "trợ lý cây trồng của hệ thống lavitree",
     "you are lavi",
     "mandatory rules",

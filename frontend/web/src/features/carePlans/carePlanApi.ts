@@ -8,7 +8,10 @@ import type {
   CarePlanPlantOption,
   CarePlanProposal,
   CarePlanRevision,
+  CareSchedulePreferences,
   CreateCarePlanPayload,
+  ScheduleApplyResponse,
+  SchedulePreview,
   CreateCarePlanStepPayload,
   UpdateCarePlanPayload,
   UpdateCarePlanStepPayload,
@@ -39,6 +42,10 @@ export function extractCarePlanError(err: unknown): CarePlanApiError {
     conflicting_steps: Array.isArray(data.conflicting_steps)
       ? (data.conflicting_steps as CarePlanApiError['conflicting_steps'])
       : null,
+    preview:
+      typeof data.preview === 'object' && data.preview !== null
+        ? (data.preview as SchedulePreview)
+        : null,
   };
 }
 
@@ -173,4 +180,53 @@ export async function undoCarePlanRevision(
     `/care-plans/${encodeURIComponent(planId)}/revisions/${encodeURIComponent(revisionId)}/undo`
   );
   return res.data?.plan ?? null;
+}
+
+// ============================================================================
+// TASK-49: Bộ lập lịch
+// ============================================================================
+
+export async function fetchSchedulePreferences(): Promise<CareSchedulePreferences> {
+  const res = await apiClient.get<CareSchedulePreferences>('/care-schedule/preferences');
+  return res.data;
+}
+
+export async function saveSchedulePreferences(
+  payload: CareSchedulePreferences
+): Promise<CareSchedulePreferences> {
+  const res = await apiClient.put<CareSchedulePreferences>('/care-schedule/preferences', payload);
+  return res.data;
+}
+
+/** Bản nháp lịch: server tính, không ghi DB. */
+export async function previewCareSchedule(
+  planId: string,
+  productIds: number[],
+  startDate?: string | null
+): Promise<SchedulePreview> {
+  const res = await apiClient.post<SchedulePreview>(
+    `/care-plans/${encodeURIComponent(planId)}/schedule-preview`,
+    { product_ids: productIds, start_date: startDate || null }
+  );
+  return res.data;
+}
+
+/** Áp dụng: server tính lại; khác bản đã xem → 409 SCHEDULE_STALE kèm preview mới. */
+export async function applyCareSchedule(
+  planId: string,
+  productIds: number[],
+  startDate: string | null,
+  fingerprint: string,
+  rowVersion: number
+): Promise<ScheduleApplyResponse> {
+  const res = await apiClient.post<ScheduleApplyResponse>(
+    `/care-plans/${encodeURIComponent(planId)}/schedule-apply`,
+    {
+      product_ids: productIds,
+      start_date: startDate || null,
+      fingerprint,
+      row_version: rowVersion,
+    }
+  );
+  return res.data;
 }

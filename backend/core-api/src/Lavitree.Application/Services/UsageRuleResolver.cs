@@ -125,7 +125,7 @@ public static class UsageRuleResolver
         };
     }
 
-    private static string? FormatDoseText(UsageProfile? profile)
+    public static string? FormatDoseText(UsageProfile? profile)
     {
         if (profile == null) return null;
         if (!string.IsNullOrWhiteSpace(profile.DoseText)) return profile.DoseText.Trim();

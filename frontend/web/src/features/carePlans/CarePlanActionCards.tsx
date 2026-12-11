@@ -29,6 +29,7 @@ import type {
 
 const STEP_TYPE_LABEL: Record<CarePlanStepType, string> = {
   SPRAY: 'Phun thuốc',
+  FERTILIZE: 'Bón phân',
   CULTURAL: 'Canh tác',
   RECHECK: 'Kiểm tra lại',
   HARVEST: 'Thu hoạch',

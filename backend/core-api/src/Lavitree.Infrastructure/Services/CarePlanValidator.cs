@@ -28,7 +28,13 @@ public class CarePlanValidator
 
     public static readonly HashSet<string> ValidStepTypes = new(StringComparer.OrdinalIgnoreCase)
     {
-        "SPRAY", "CULTURAL", "RECHECK", "HARVEST", "NOTE"
+        "SPRAY", "FERTILIZE", "CULTURAL", "RECHECK", "HARVEST", "NOTE"
+    };
+
+    /// <summary>TASK-49: buổi làm của bước.</summary>
+    public static readonly HashSet<string> ValidTimeOfDay = new(StringComparer.Ordinal)
+    {
+        "SANG_SOM", "CHIEU_MAT"
     };
 
     public static readonly HashSet<string> ValidStepStatuses = new(StringComparer.OrdinalIgnoreCase)
@@ -69,7 +75,7 @@ public class CarePlanValidator
         if (!ValidStepTypes.Contains(normalized))
         {
             throw new CarePlanValidationException(
-                "Loại bước phải là SPRAY, CULTURAL, RECHECK, HARVEST hoặc NOTE.",
+                "Loại bước phải là SPRAY, FERTILIZE, CULTURAL, RECHECK, HARVEST hoặc NOTE.",
                 statusCode: 422,
                 field: "step_type");
         }
@@ -88,6 +94,24 @@ public class CarePlanValidator
         }
         return normalized;
     }
+
+    /// <summary>TASK-49: chuẩn hóa buổi làm. Rỗng → null; giá trị lạ → 422.</summary>
+    public static string? NormalizeTimeOfDay(string? timeOfDay)
+    {
+        if (string.IsNullOrWhiteSpace(timeOfDay)) return null;
+        var normalized = timeOfDay.Trim().ToUpperInvariant();
+        if (!ValidTimeOfDay.Contains(normalized))
+        {
+            throw new CarePlanValidationException(
+                "Buổi làm phải là SANG_SOM hoặc CHIEU_MAT.",
+                statusCode: 422,
+                field: "time_of_day");
+        }
+        return normalized;
+    }
+
+    public static bool IsSupply(Product product) =>
+        string.Equals(product.MedicineType?.Trim(), "Vật tư canh tác", StringComparison.OrdinalIgnoreCase);
 
     public static bool IsProductDisallowedOrBanned(Product product) =>
         !product.IsAllowed
@@ -170,16 +194,48 @@ public class CarePlanValidator
         int? productId,
         CancellationToken ct)
     {
-        if (productId.HasValue && !string.Equals(stepType, "SPRAY", StringComparison.OrdinalIgnoreCase))
+        var isSpray = string.Equals(stepType, "SPRAY", StringComparison.OrdinalIgnoreCase);
+        var isFertilize = string.Equals(stepType, "FERTILIZE", StringComparison.OrdinalIgnoreCase);
+        if (productId.HasValue && !isSpray && !isFertilize)
         {
             throw new CarePlanValidationException(
-                "Chỉ bước phun thuốc (SPRAY) mới được gắn sản phẩm thuốc BVTV.",
+                "Chỉ bước phun thuốc (SPRAY) hoặc bón phân (FERTILIZE) mới được gắn sản phẩm.",
                 statusCode: 422,
                 field: "product_id");
         }
 
-        if (!string.Equals(stepType, "SPRAY", StringComparison.OrdinalIgnoreCase) || !productId.HasValue)
+        if (!productId.HasValue)
         {
+            return;
+        }
+
+        if (isFertilize)
+        {
+            // TASK-49: bước bón chỉ gắn vật tư canh tác (không có PHI); thuốc BVTV phải dùng bước SPRAY
+            var supply = await _dbContext.Products
+                .AsNoTracking()
+                .FirstOrDefaultAsync(p => p.Id == productId.Value && !p.IsDeleted, ct);
+            if (supply == null)
+            {
+                throw new CarePlanValidationException(
+                    "Sản phẩm không tồn tại trong kho.",
+                    statusCode: 422,
+                    field: "product_id");
+            }
+            if (!IsSupply(supply))
+            {
+                throw new CarePlanValidationException(
+                    $"'{supply.Name}' là thuốc BVTV, phải dùng bước phun thuốc (SPRAY) để kiểm tra thời gian cách ly.",
+                    statusCode: 422,
+                    field: "step_type");
+            }
+            if (IsProductDisallowedOrBanned(supply))
+            {
+                throw new CarePlanValidationException(
+                    $"'{supply.Name}' hiện không được phép sử dụng.",
+                    statusCode: 422,
+                    field: "product_id");
+            }
             return;
         }
 

@@ -37,6 +37,8 @@ public class LavitreeDbContext : DbContext
     public DbSet<ChatPlanApproval> ChatPlanApprovals => Set<ChatPlanApproval>();
     public DbSet<CarePlan> CarePlans => Set<CarePlan>();
     public DbSet<CarePlanStep> CarePlanSteps => Set<CarePlanStep>();
+    public DbSet<CareSchedulePreference> CareSchedulePreferences => Set<CareSchedulePreference>();
+    public DbSet<CareScheduleBusyDate> CareScheduleBusyDates => Set<CareScheduleBusyDate>();
     public DbSet<CarePlanRevision> CarePlanRevisions => Set<CarePlanRevision>();
     public DbSet<CarePlanProposal> CarePlanProposals => Set<CarePlanProposal>();
 
@@ -363,7 +365,7 @@ public class LavitreeDbContext : DbContext
         {
             entity.ToTable("CarePlanSteps", t =>
             {
-                t.HasCheckConstraint("CK_CarePlanSteps_StepType", "\"StepType\" IN ('SPRAY', 'CULTURAL', 'RECHECK', 'HARVEST', 'NOTE')");
+                t.HasCheckConstraint("CK_CarePlanSteps_StepType", "\"StepType\" IN ('SPRAY', 'FERTILIZE', 'CULTURAL', 'RECHECK', 'HARVEST', 'NOTE')");
                 t.HasCheckConstraint("CK_CarePlanSteps_Status", "\"Status\" IN ('TODO', 'DONE', 'SKIPPED')");
             });
             entity.HasKey(e => e.Id);
@@ -373,6 +375,7 @@ public class LavitreeDbContext : DbContext
             entity.Property(e => e.DosageText).HasMaxLength(300);
             entity.Property(e => e.Status).IsRequired().HasMaxLength(20).HasDefaultValue("TODO");
             entity.Property(e => e.Notes).HasMaxLength(500);
+            entity.Property(e => e.TimeOfDay).HasMaxLength(20);
 
             entity.HasIndex(e => new { e.CarePlanId, e.StepOrder })
                 .HasDatabaseName("IX_CarePlanSteps_Plan_Order");
@@ -386,6 +389,40 @@ public class LavitreeDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(e => e.ProductId)
                 .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // TASK-49: Cài đặt lập lịch & ngày bận của người dùng
+        modelBuilder.Entity<CareSchedulePreference>(entity =>
+        {
+            entity.ToTable("CareSchedulePreferences", t =>
+            {
+                t.HasCheckConstraint("CK_CareSchedulePreferences_MaxSpraysPerDay", "\"MaxSpraysPerDay\" BETWEEN 1 AND 3");
+                t.HasCheckConstraint("CK_CareSchedulePreferences_BusyWeekdays", "\"BusyWeekdays\" BETWEEN 0 AND 127");
+                t.HasCheckConstraint("CK_CareSchedulePreferences_TimeOfDay",
+                    "\"PreferredTimeOfDay\" IS NULL OR \"PreferredTimeOfDay\" IN ('SANG_SOM', 'CHIEU_MAT')");
+            });
+            entity.HasKey(e => e.UserId);
+            entity.Property(e => e.MaxSpraysPerDay).HasDefaultValue(1);
+            entity.Property(e => e.PreferredTimeOfDay).HasMaxLength(20);
+            entity.HasOne(e => e.User)
+                .WithMany()
+                .HasForeignKey(e => e.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CareScheduleBusyDate>(entity =>
+        {
+            entity.ToTable("CareScheduleBusyDates");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Date).HasColumnType("date");
+            entity.Property(e => e.Note).HasMaxLength(100);
+            entity.HasIndex(e => new { e.UserId, e.Date })
+                .IsUnique()
+                .HasDatabaseName("UX_CareScheduleBusyDates_User_Date");
+            entity.HasOne(e => e.User)
+                .WithMany()
+                .HasForeignKey(e => e.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         // TASK-39: CarePlanRevisions & CarePlanProposals (Nhật ký sửa đổi, Hoàn tác & Đề xuất Nhóm B)

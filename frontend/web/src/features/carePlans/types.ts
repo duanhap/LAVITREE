@@ -1,5 +1,8 @@
 export type CarePlanStatus = 'ACTIVE' | 'DONE' | 'ARCHIVED';
-export type CarePlanStepType = 'SPRAY' | 'CULTURAL' | 'RECHECK' | 'HARVEST' | 'NOTE';
+export type CarePlanStepType = 'SPRAY' | 'FERTILIZE' | 'CULTURAL' | 'RECHECK' | 'HARVEST' | 'NOTE';
+/** TASK-49: buổi làm gợi ý (sáng sớm / chiều mát). */
+export type CareTimeOfDay = 'SANG_SOM' | 'CHIEU_MAT';
+export const SUPPLY_MEDICINE_TYPE = 'Vật tư canh tác';
 export type CarePlanStepStatus = 'TODO' | 'DONE' | 'SKIPPED';
 
 export interface CarePlanStep {
@@ -16,6 +19,16 @@ export interface CarePlanStep {
   status: CarePlanStepStatus;
   done_at: string | null;
   notes: string | null;
+  time_of_day?: CareTimeOfDay | null;
+}
+
+/** TASK-49: cảnh báo quy tắc lịch (khoảng cách, số lần tối đa, ngày bận, trùng lịch phun) với bước người dùng tự sửa. */
+export interface CarePlanScheduleWarning {
+  code: 'INTERVAL_TOO_SHORT' | 'OVER_MAX' | 'BUSY_DAY' | 'SPRAY_CONFLICT' | string;
+  step_id?: string | null;
+  step_title?: string | null;
+  detail?: string | null;
+  message?: string;
 }
 
 export interface CarePlanPhiWarning {
@@ -47,6 +60,7 @@ export interface CarePlan {
   last_safe_spray_date: string | null;
   missing_fields: string[];
   phi_warnings: CarePlanPhiWarning[];
+  schedule_warnings?: CarePlanScheduleWarning[];
   steps: CarePlanStep[];
   created_at: string;
   updated_at: string;
@@ -88,6 +102,8 @@ export interface CarePlanApiError {
   field?: string | null;
   last_safe_spray_date?: string | null;
   conflicting_steps?: CarePlanConflictingStep[] | null;
+  /** TASK-49: bản nháp mới khi lịch đã cũ (409 SCHEDULE_STALE). */
+  preview?: SchedulePreview | null;
 }
 
 export interface CreateCarePlanPayload {
@@ -124,6 +140,7 @@ export interface CreateCarePlanStepPayload {
   dosage_text?: string | null;
   status?: CarePlanStepStatus;
   notes?: string | null;
+  time_of_day?: CareTimeOfDay | null;
   /** Phiên bản (xmin) của kế hoạch chứa bước; server trả 409 nếu kế hoạch đã đổi ở tab khác. */
   row_version?: number;
 }
@@ -176,6 +193,7 @@ export interface CarePlanOperation {
   product_id?: number | null;
   clear_product_id?: boolean | null;
   dosage_text?: string | null;
+  time_of_day?: CareTimeOfDay | null;
   steps?: CreateCarePlanStepPayload[] | null;
 }
 
@@ -251,4 +269,65 @@ export interface CarePlanDragPayload {
   planTitle: string;
   stepId?: string;
   stepTitle?: string;
+}
+
+// ============================================================================
+// TASK-49: Bộ lập lịch (gợi ý lịch phun / bón, ngày bận)
+// ============================================================================
+
+export interface CareScheduleBusyDate {
+  date: string;
+  note?: string | null;
+}
+
+export interface CareSchedulePreferences {
+  /** 1 = Thứ Hai … 7 = Chủ nhật */
+  busy_weekdays: number[];
+  busy_dates: CareScheduleBusyDate[];
+  max_sprays_per_day: number;
+  preferred_time_of_day: CareTimeOfDay | null;
+}
+
+export interface ScheduleStep {
+  step_type: CarePlanStepType;
+  scheduled_date: string;
+  time_of_day: CareTimeOfDay | null;
+  product_id: number | null;
+  product_name: string | null;
+  dosage_text: string | null;
+  title: string;
+  /** Mã lý do: MOVED_RAIN:yyyy-MM-dd→yyyy-MM-dd, MOVED_BUSY…, LATE_INTERVAL, NO_ROTATION, SAME_DAY_SPRAY, SIMULATED_WEATHER */
+  reasons: string[];
+  forecast_available: boolean;
+}
+
+export interface ScheduleWarning {
+  code: string;
+  product_id: number | null;
+  product_name: string | null;
+  detail: string | null;
+}
+
+export interface ScheduleWeatherInfo {
+  available: boolean;
+  is_simulated: boolean;
+  missing_location: boolean;
+  forecast_until: string | null;
+}
+
+export interface SchedulePreview {
+  plan_id: string;
+  start_date: string;
+  harvest_date: string | null;
+  steps: ScheduleStep[];
+  warnings: ScheduleWarning[];
+  last_safe_spray_date: string | null;
+  weather: ScheduleWeatherInfo;
+  fingerprint: string;
+  row_version: number;
+}
+
+export interface ScheduleApplyResponse {
+  added_step_count: number;
+  plan: CarePlan;
 }

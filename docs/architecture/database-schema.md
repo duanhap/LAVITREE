@@ -384,13 +384,14 @@ Lưu trữ kế hoạch chăm sóc theo từng cây hoặc lô của nông dân 
 | `Id` | `UUID` | PK | Khóa chính bước thực hiện |
 | `CarePlanId` | `UUID` | FK $\rightarrow$ CarePlans (CASCADE), NOT NULL | Thuộc kế hoạch nào (tối đa 40 bước / kế hoạch) |
 | `StepOrder` | `INT` | NOT NULL | Thứ tự thực hiện |
-| `StepType` | `VARCHAR(20)` | NOT NULL, DEFAULT `'CULTURAL'`, CHECK (`SPRAY`, `CULTURAL`, `RECHECK`, `HARVEST`, `NOTE`) | Loại bước |
+| `StepType` | `VARCHAR(20)` | NOT NULL, DEFAULT `'CULTURAL'`, CHECK (`SPRAY`, `FERTILIZE`, `CULTURAL`, `RECHECK`, `HARVEST`, `NOTE`) | Loại bước (`FERTILIZE` = bón vật tư canh tác, TASK-49) |
 | `Title` | `VARCHAR(200)` | NOT NULL | Nội dung bước |
 | `ScheduledDate` | `DATE` | NULL | Ngày dự kiến thực hiện |
-| `ProductId` | `INT` | FK $\rightarrow$ Products (SET NULL), NULL | Thuốc BVTV liên kết (chỉ dùng cho `SPRAY`) |
+| `ProductId` | `INT` | FK $\rightarrow$ Products (SET NULL), NULL | Sản phẩm liên kết: thuốc BVTV cho `SPRAY`, vật tư canh tác cho `FERTILIZE` (TASK-49) |
 | `DosageText` | `VARCHAR(300)` | NULL | Liều lượng tham khảo |
 | `Status` | `VARCHAR(20)` | NOT NULL, DEFAULT `'TODO'`, CHECK (`TODO`, `DONE`, `SKIPPED`) | Trạng thái hoàn thành |
 | `DoneAt` | `TIMESTAMPTZ` | NULL | Thời điểm đánh dấu hoàn thành |
+| `TimeOfDay` | `VARCHAR(20)` | NULL, giá trị `SANG_SOM` / `CHIEU_MAT` (kiểm ở `CarePlanValidator`) | Buổi làm gợi ý *(TASK-49)* |
 | `Notes` | `VARCHAR(500)` | NULL | Ghi chú bước |
 
 - **Chỉ mục**: `IX_CarePlanSteps_Plan_Order` trên `("CarePlanId", "StepOrder")`, `IX_CarePlanSteps_ProductId`.
@@ -435,6 +436,27 @@ Lưu trữ kế hoạch chăm sóc theo từng cây hoặc lô của nông dân 
 | `xmin` *(RowVersion)* | `xid` (system) | Concurrency Token | Chống bấm Áp dụng 2 lần đồng thời |
 
 - **Chỉ mục**: `IX_CarePlanProposals_User_Status_CreatedAt`, `IX_CarePlanProposals_CarePlanId`, `IX_CarePlanProposals_User_Trace`, `UX_CarePlanProposals_User_IdempotencyKey` (UNIQUE filtered `WHERE "IdempotencyKey" IS NOT NULL`).
+
+#### Bảng `CareSchedulePreferences` *(TASK-49)*
+| Cột (Column) | Kiểu dữ liệu | Ràng buộc | Mô tả |
+|---|---|---|---|
+| `UserId` | `UUID` | PK, FK $\rightarrow$ Users (CASCADE) | Mỗi nông dân một dòng |
+| `BusyWeekdays` | `INT` | NOT NULL, CHECK 0–127 | Bitmask thứ bận hằng tuần (bit0 = Thứ Hai … bit6 = Chủ nhật). API nhận / trả danh sách 1–7 |
+| `MaxSpraysPerDay` | `INT` | NOT NULL, DEFAULT 1, CHECK 1–3 | Số lần phun tối đa mỗi ngày, tính trên mọi kế hoạch ACTIVE |
+| `PreferredTimeOfDay` | `VARCHAR(20)` | NULL, CHECK `SANG_SOM` / `CHIEU_MAT` | Buổi ưu tiên (để trống = theo nhãn thuốc) |
+| `UpdatedAt` | `TIMESTAMPTZ` | NOT NULL | Lần sửa cuối |
+
+#### Bảng `CareScheduleBusyDates` *(TASK-49)*
+| Cột (Column) | Kiểu dữ liệu | Ràng buộc | Mô tả |
+|---|---|---|---|
+| `Id` | `UUID` | PK | Khóa chính |
+| `UserId` | `UUID` | FK $\rightarrow$ Users (CASCADE), NOT NULL | Chủ ngày bận |
+| `Date` | `DATE` | NOT NULL | Ngày bận cụ thể (tối đa 60 ngày, không quá 1 năm tới) |
+| `Note` | `VARCHAR(100)` | NULL | Ghi chú |
+| `CreatedAt` | `TIMESTAMPTZ` | NOT NULL | Thời điểm tạo |
+
+- **Chỉ mục**: `UX_CareScheduleBusyDates_User_Date` (UNIQUE trên `("UserId", "Date")`).
+- **Migration**: `20261211131827_AddCareScheduler` (chỉ thêm bảng / cột và nới CHECK `StepType`; không xóa dữ liệu).
 
 ## 3. CHIẾN LƯỢC SEED DATA (NẠP DỮ LIỆU BAN ĐẦU)
 

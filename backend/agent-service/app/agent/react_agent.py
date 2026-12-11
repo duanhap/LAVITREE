@@ -1273,7 +1273,7 @@ class ReActAgent:
                             }
                             collected_plan_updates.append(update_ev)
                             yield ("plan_update", update_ev)
-                    elif fn_name == "propose_care_plan_change" and not tool_resp.is_error and isinstance(tool_data, dict):
+                    elif fn_name in ("propose_care_plan_change", "suggest_care_schedule") and not tool_resp.is_error and isinstance(tool_data, dict):
                         if tool_data.get("status") == "PROPOSED" and tool_data.get("proposal_id"):
                             proposal_ev = {
                                 "step": current_iteration,

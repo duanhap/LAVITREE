@@ -15,6 +15,7 @@ from app.mcp.schema import (
     LookupFarmerHistoryInput,
     LookupFarmerHistoryOutput,
     ProposeCarePlanChangeInput,
+    SuggestCareScheduleInput,
     CheckWeatherRiskInput,
     CheckWeatherRiskOutput,
     QueryPesticideStoreInput,
@@ -543,4 +544,108 @@ def propose_care_plan_change(
         "expires_at": data.get("expires_at"),
         "preview_last_safe_spray_date": data.get("preview_last_safe_spray_date"),
         "idempotent_replay": bool(data.get("idempotent_replay", False)),
+    }
+
+
+# ==============================================================================
+# TASK-49: suggest_care_schedule — Core tính lịch, Lavi chỉ giải thích
+# ==============================================================================
+
+def _compact_schedule_preview(preview: Dict[str, Any]) -> Dict[str, Any]:
+    """Rút gọn bản nháp cho LLM: giữ ngày, buổi, sản phẩm, liều, mã lý do và cảnh báo (không lộ fingerprint)."""
+    steps = []
+    for s in preview.get("steps") or []:
+        steps.append({
+            "step_type": s.get("step_type"),
+            "scheduled_date": s.get("scheduled_date"),
+            "time_of_day": s.get("time_of_day"),
+            "product_name": s.get("product_name"),
+            "dosage_text": s.get("dosage_text"),
+            "title": s.get("title"),
+            "reasons": s.get("reasons") or [],
+            "forecast_available": s.get("forecast_available"),
+        })
+    warnings = [
+        {"code": w.get("code"), "product_name": w.get("product_name"), "detail": w.get("detail")}
+        for w in (preview.get("warnings") or [])
+    ]
+    return {
+        "start_date": preview.get("start_date"),
+        "harvest_date": preview.get("harvest_date"),
+        "last_safe_spray_date": preview.get("last_safe_spray_date"),
+        "weather": preview.get("weather") or {},
+        "steps": steps,
+        "warnings": warnings,
+    }
+
+
+def suggest_care_schedule(
+    plan_id: str,
+    product_ids: List[int],
+    start_date: Optional[str] = None,
+    extra_busy_dates: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    """
+    Gợi ý lịch phun / bón cho một Kế hoạch chăm vườn. Core tính toàn bộ ngày, số lần, liều, thời gian cách ly,
+    luân phiên nhóm thuốc, dời vì mưa / ngày bận / trùng lịch, rồi lưu thành thẻ đề xuất (người dùng bấm Áp dụng).
+    user_id chỉ lấy từ phiên đăng nhập, không nhận từ LLM.
+    """
+    valid_input = SuggestCareScheduleInput(
+        plan_id=plan_id,
+        product_ids=product_ids,
+        start_date=start_date,
+        extra_busy_dates=extra_busy_dates,
+    )
+    user_id = get_authenticated_user_id()
+    if not user_id:
+        return {
+            "status": "UNAUTHENTICATED",
+            "detail": "Khách vãng lai chưa đăng nhập không thể lập lịch Kế hoạch chăm vườn.",
+        }
+
+    turn = get_agent_turn_context()
+    client = CoreApiClient()
+    status_code, data = client.create_schedule_proposal(
+        user_id=user_id,
+        plan_id=valid_input.plan_id,
+        product_ids=valid_input.product_ids,
+        start_date=valid_input.start_date,
+        extra_busy_dates=valid_input.extra_busy_dates,
+        trace_id=str(turn.get("trace_id") or ""),
+        conversation_id=str(turn.get("conversation_id") or ""),
+        idempotency_key=_build_idempotency_key("schedule"),
+    )
+
+    if status_code == 404:
+        return {
+            "status": "NOT_FOUND",
+            "detail": data.get("detail") or "Không tìm thấy kế hoạch chăm vườn thuộc tài khoản này.",
+        }
+    if status_code >= 400:
+        return {
+            "status": "VALIDATION_ERROR",
+            "error_code": data.get("error_code"),
+            "detail": data.get("detail") or "Không lập được lịch gợi ý.",
+        }
+
+    preview = _compact_schedule_preview(data.get("preview") or {})
+    proposal = data.get("proposal")
+    if not proposal:
+        return {
+            "status": "NO_STEPS",
+            "detail": "Không có bước nào lập được. Hãy giải thích các cảnh báo trong preview.warnings cho người dùng.",
+            "preview": preview,
+        }
+
+    return {
+        "status": "PROPOSED",
+        "proposal_id": proposal.get("id"),
+        "care_plan_id": proposal.get("care_plan_id"),
+        "care_plan_title": proposal.get("care_plan_title"),
+        "summary": proposal.get("summary") or "",
+        "operations": proposal.get("operations") or [],
+        "expires_at": proposal.get("expires_at"),
+        "preview_last_safe_spray_date": proposal.get("preview_last_safe_spray_date"),
+        "idempotent_replay": bool(proposal.get("idempotent_replay", False)),
+        "preview": preview,
     }
