@@ -15,7 +15,8 @@ Cách chạy (Core local + Postgres local + mock ai-service, KHÔNG BAO GIỜ tr
 LƯU Ý: các số thống kê là phân vị trong cửa sổ "bây giờ", nên test XÓA SẠCH bảng VisionInferenceLogs
 của DB local trước mỗi nhóm kiểm tra (chỉ cho phép khi DSN là 127.0.0.1/localhost và không chứa "supabase").
 Hồ sơ chẩn đoán thử có ghi chú [t44-test] và tài khoản t44-test-*@test.local, được xóa ở cuối.
-MinIO không bắt buộc: không có MinIO thì ca nông dân đăng nhập rơi vào STORAGE_ERROR (cũng được kiểm).
+Core PHẢI trỏ MINIO_ENDPOINT vào một cổng ĐÓNG (ví dụ 127.0.0.1:19099): ca nông dân đăng nhập kiểm outcome STORAGE_ERROR.
+Ca MinIO chạy bình thường nằm ở test_task50_minio_storage.py up.
 """
 import io
 import json
@@ -171,24 +172,27 @@ def test_log_written_for_every_outcome(cur, farmer_token: str) -> None:
         ("OOD", "hand.jpg", None, 200),
         ("INVALID_IMAGE", "bad422_leaf.jpg", None, 422),
         ("AI_UNAVAILABLE", "err500_leaf.jpg", None, 502),
-        ("STORAGE_ERROR|CONFIDENT", "leaf.jpg", farmer_token, None),  # nông dân đăng nhập: MinIO có thì CONFIDENT
+        ("STORAGE_ERROR", "leaf.jpg", farmer_token, 503),  # nông dân đăng nhập, MinIO chết (TASK-50)
     ]
     for expected, fname, token, want_code in cases:
         img = make_jpeg(random.randint(40, 120))
         code, raw = diagnose(fname, img, token)
         rows = logs_for_bytes(cur, len(img))
-        ok_code = want_code is None or code == want_code
-        check(f"{expected}: HTTP {code}, đúng 1 dòng log", ok_code and len(rows) == 1,
+        check(f"{expected}: HTTP {want_code}, đúng 1 dòng log", code == want_code and len(rows) == 1,
               f"(code={code}, rows={len(rows)}, body={raw[:120]})")
         if rows:
             outcome = rows[0][3]
-            check(f"{expected}: Outcome = {outcome}", outcome in expected.split("|"))
+            check(f"{expected}: Outcome = {outcome}", outcome == expected,
+                  "(Core đang nối được MinIO? Test này cần MINIO_ENDPOINT trỏ cổng đóng)" if token else "")
             if outcome in ("CONFIDENT", "UNCERTAIN", "OOD"):
                 check(f"{expected}: có ModelVersion/EnergyScore/VegetationRatio/InferenceMs",
                       rows[0][9] is not None and rows[0][6] is not None and rows[0][7] is not None and rows[0][10] is not None,
                       str(rows[0]))
             if outcome == "AI_UNAVAILABLE":
                 check("AI_UNAVAILABLE: ErrorCode AI_HTTP_500", rows[0][14] == "AI_HTTP_500", str(rows[0][14]))
+            if outcome == "STORAGE_ERROR":
+                check("STORAGE_ERROR: ErrorCode MINIO_UPLOAD_FAILED, không có DiagnosisRecordId",
+                      rows[0][14] == "MINIO_UPLOAD_FAILED" and rows[0][13] is None, str(rows[0]))
             if token:
                 check(f"{expected}: UserId được ghi cho nông dân đăng nhập", rows[0][2] is not None)
             check(f"{expected}: TotalMs >= 0", rows[0][11] is not None and rows[0][11] >= 0)
