@@ -180,7 +180,8 @@ def scenario_down(db: Db, farmer_token: str, farmer_id: str, admin_token: str) -
         print("\n[down] Log của Core")
         text = core_log_since(log_start)
         check("không còn 'Uploaded object'", "Uploaded object" not in text)
-        check("có ghi lỗi tải ảnh lên MinIO", "Lỗi tải ảnh gốc lên MinIO storage" in text or "MinIO storage" in text)
+        # Chỉ so phần ASCII của "Lỗi tải ảnh gốc lên MinIO storage.": console Windows có thể làm hỏng dấu tiếng Việt
+        check("có ghi lỗi tải ảnh lên MinIO", "MinIO storage." in text)
         check("không chứa ảnh / base64", "base64" not in text.lower() and "/9j/" not in text and "data:image" not in text)
     else:
         print("\n[BỎ QUA] Chưa đặt CORE_LOG_PATH nên không kiểm nội dung log của Core.")
