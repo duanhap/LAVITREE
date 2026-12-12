@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using Lavitree.Api.Security;
+using Lavitree.Application.Common;
 using Lavitree.Application.DTOs;
 using Lavitree.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -43,8 +44,8 @@ public class AdminStatsController : ControllerBase
         [FromQuery] string? to,
         CancellationToken cancellationToken)
     {
-        var today = AdminStatsService.TodayInVietnam(DateTime.UtcNow);
-        if (!AdminStatsService.TryResolvePeriod(range, from, to, today, out var period, out var error))
+        var today = StatsPeriodResolver.TodayInVietnam(DateTime.UtcNow);
+        if (!StatsPeriodResolver.TryResolvePeriod(range, from, to, today, out var period, out var error))
         {
             return BadRequest(new { detail = error });
         }

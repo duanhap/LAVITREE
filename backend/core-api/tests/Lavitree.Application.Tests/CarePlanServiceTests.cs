@@ -310,6 +310,8 @@ public class CarePlanServiceTests
         public Task<List<Product>> GetActiveByIdsAsync(IReadOnlyCollection<int> ids, CancellationToken cancellationToken) => Task.FromResult(ByIds(ids));
         public Task<List<Product>> GetByIdsIncludingDeletedAsync(IReadOnlyCollection<int> ids, CancellationToken cancellationToken) => Task.FromResult(ByIds(ids));
         public Task<List<ProductUsageRule>> GetVerifiedUsageRulesAsync(IReadOnlyCollection<int> productIds, CancellationToken cancellationToken) => Task.FromResult(new List<ProductUsageRule>());
+        public Task<bool> TryDecreaseStockAsync(int id, int quantity, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task IncreaseStockAsync(int id, int quantity, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     private sealed class FakeDiseases : IDiseaseRepository

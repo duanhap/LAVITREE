@@ -14,4 +14,10 @@ public interface IProductRepository
 
     /// <summary>Phiếu liều dùng đã được duyệt của các sản phẩm.</summary>
     Task<List<ProductUsageRule>> GetVerifiedUsageRulesAsync(IReadOnlyCollection<int> productIds, CancellationToken cancellationToken);
+
+    /// <summary>Trừ tồn kho ngay trên CSDL bằng một câu lệnh có điều kiện; false nếu không đủ hàng hoặc không còn bán.</summary>
+    Task<bool> TryDecreaseStockAsync(int id, int quantity, CancellationToken cancellationToken);
+
+    /// <summary>Cộng trả tồn kho ngay trên CSDL.</summary>
+    Task IncreaseStockAsync(int id, int quantity, CancellationToken cancellationToken);
 }

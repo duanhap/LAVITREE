@@ -25,4 +25,19 @@ public sealed class ProductRepository : IProductRepository
             .AsNoTracking()
             .Where(r => productIds.Contains(r.ProductId) && !r.IsDeleted && r.IsVerified)
             .ToListAsync(cancellationToken);
+
+    // Một câu UPDATE có điều kiện để hai đơn đặt cùng lúc không thể bán âm kho
+    public async Task<bool> TryDecreaseStockAsync(int id, int quantity, CancellationToken cancellationToken) =>
+        await _dbContext.Products
+            .Where(p => p.Id == id && p.IsAllowed && p.Availability != "NOT_SOLD" && !p.IsDeleted && p.StockQuantity >= quantity)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(p => p.StockQuantity, p => p.StockQuantity - quantity)
+                .SetProperty(p => p.UpdatedAt, DateTime.UtcNow), cancellationToken) > 0;
+
+    public Task IncreaseStockAsync(int id, int quantity, CancellationToken cancellationToken) =>
+        _dbContext.Products
+            .Where(p => p.Id == id)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(p => p.StockQuantity, p => p.StockQuantity + quantity)
+                .SetProperty(p => p.UpdatedAt, DateTime.UtcNow), cancellationToken);
 }

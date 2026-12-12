@@ -137,7 +137,9 @@ builder.Services.AddScoped<ICarePlanProposalRepository, CarePlanProposalReposito
 builder.Services.AddScoped<ICareScheduleRepository, CareScheduleRepository>();
 builder.Services.AddScoped<IProductRepository, ProductRepository>();
 builder.Services.AddScoped<IPlantRepository, PlantRepository>();
+builder.Services.AddScoped<IOrderRepository, OrderRepository>();
 builder.Services.AddScoped<IDiagnosisService, DiagnosisService>();
+builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<CarePlanValidator>();
 builder.Services.AddScoped<ICarePlanService, CarePlanService>();
 builder.Services.AddScoped<AdminStatsService>(); // TASK-42: thống kê trang Tổng quan Admin

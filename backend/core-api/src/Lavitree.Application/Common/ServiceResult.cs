@@ -6,6 +6,7 @@ public enum ServiceStatus
     Invalid,
     Forbidden,
     NotFound,
+    Conflict,
     Unprocessable,
     UpstreamUnavailable,
     StorageUnavailable
@@ -26,5 +27,9 @@ public sealed class ServiceResult<T> where T : class
     public string? Detail { get; }
 
     public static ServiceResult<T> Ok(T value) => new(ServiceStatus.Ok, value, null);
-    public static ServiceResult<T> Fail(ServiceStatus status, string? detail = null) => new(status, null, detail);
+
+    /// <param name="status">Loại lỗi.</param>
+    /// <param name="detail">Thông báo cho người dùng.</param>
+    /// <param name="value">Dữ liệu hiện tại kèm theo lỗi, ví dụ đơn hàng không còn hủy được.</param>
+    public static ServiceResult<T> Fail(ServiceStatus status, string? detail = null, T? value = null) => new(status, value, detail);
 }
