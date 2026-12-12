@@ -109,11 +109,15 @@
   - Trạng thái: `[/] IN PROGRESS`
   - Đầu ra: Giao diện chuẩn responsive trên mọi thiết bị (Mobile/Tablet/Desktop), hiệu ứng chuyển cảnh mượt mà, loading skeletons, bảo mật token.
   - Đợt 1 (08/11/2026): nền video lá cây cho Đăng nhập/Đăng ký và trang chủ, dùng Lavi 3D và Lavi 2D (avatar chat), trang Tổng quan Admin mới (`/admin`), form nhập bài báo chuyển sang `/admin/ingest`, ẩn mã lớp mô hình khỏi giao diện. Chi tiết và việc còn lại: `tasks/sprint-03/task-09-web-ux-polish.md`.
-- [ ] **TASK-10: Hoàn thiện Android Native App (Kotlin, Jetpack Compose, CameraX)**
+- [/] **TASK-10: Hoàn thiện Android Native App (Kotlin, Jetpack Compose, CameraX)**
   - Trách nhiệm: **Thành viên A**
-  - Trạng thái: `[ ] PENDING`
+  - Trạng thái: `[/] IN PROGRESS` *(PR 1–3 đã merge, E2E Emulator đã chạy ở TASK-35; còn mở: OOD để lọt ảnh trong nhà, chưa thử điện thoại thật)*
   - Nhận từ Sprint 2: BUG-104 (chạy app trên emulator), BUG-58 (xoay ảnh EXIF), BUG-102 (camera), BUG-108 (chat SSE, điều hướng), BUG-103.
   - Đầu ra: Ứng dụng di động Native chụp ảnh lá ngoài vườn qua CameraX $\rightarrow$ gọi Core API $\rightarrow$ hiển thị kết quả chẩn đoán và Chat trực tiếp với Agent qua SSE.
+- [/] **TASK-35: Nghiệm thu TASK-10 Android — sửa lỗi review & chạy E2E trên Emulator** *(P0)*
+  - Trách nhiệm: **AI Agent**
+  - Trạng thái: `[/] IN PROGRESS` *(12/12/2026, nhánh `fix/task-35-android-acceptance`: 39/39 unit test, build Debug/Release OK, 7 bước E2E trên Emulator đã chạy; chờ review, chưa push)*
+  - Đầu ra: Nút Dừng cắt request SSE, chặn đặt COD hai lần, mascot trạng thái rỗng đúng SSOT, sửa 4 lỗi phát hiện khi chạy thật. Chi tiết: `tasks/sprint-03/task-35-android-acceptance-fixes.md`.
 - [x] **TASK-11: Quan sát Tác tử (Agent Observability), Lưu vết Bền vững, Prompt Versioning & Admin Waterfall Dashboard** *(P0 - Chặng 1, kế thừa DAY13)*
   - Trách nhiệm: **Thành viên A & B**
   - Trạng thái: `[x] DONE` *(Nhánh `feat/task-11-agent-observability`: pytest 58/58 PASS, `npm run build` 0 lỗi, nghiệm thu qua nginx thật 20/20 PASS; chưa thử trên EC2)*

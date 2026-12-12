@@ -247,6 +247,9 @@ class StoreViewModel(
         notes: String,
         onOrderCreated: (OrderResponseDto) -> Unit
     ) {
+        // NIT-203: Core chưa có idempotency cho POST /orders, bấm 2 lần sẽ tạo 2 đơn thật
+        if (_cartOrdersState.value.isSubmittingOrder) return
+
         val items = _cartOrdersState.value.cartItems
         val cleanName = receiverName.trim()
         val cleanPhone = phoneNumber.trim()
@@ -277,8 +280,9 @@ class StoreViewModel(
             paymentMethod = "COD"
         )
 
+        // Khóa đồng bộ trước khi launch để chặn cả lời gọi thứ hai trong cùng frame
+        _cartOrdersState.update { it.copy(isSubmittingOrder = true, checkoutError = null) }
         viewModelScope.launch {
-            _cartOrdersState.update { it.copy(isSubmittingOrder = true, checkoutError = null) }
             when (val res = storeRepository.createOrder(request)) {
                 is AppResult.Success -> {
                     persistCart(emptyList())

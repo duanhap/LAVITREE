@@ -74,7 +74,7 @@ class HandbookRepository(
 
                     val sourcesRes = sourcesDeferred.await()
                     val (sources, knowledgeErr) = if (sourcesRes != null && sourcesRes.isSuccessful && sourcesRes.body() != null) {
-                        sourcesRes.body()!!.sources.orEmpty() to null
+                        sourcesRes.body().orEmpty() to null
                     } else if (sourcesRes != null) {
                         emptyList<KnowledgeSourceItemDto>() to ApiErrorParser.parseHttpError(
                             sourcesRes.code(),

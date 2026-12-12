@@ -20,6 +20,15 @@ class FormatAndValidationTest {
     }
 
     @Test
+    fun `cleanDatasetCodes keeps markdown line breaks and list indentation`() {
+        val markdown = "## Triệu chứng\n\n- Đốm  úng nước (Tomato___Late_blight)\n  - Mặt dưới lá\n\n## Xử lý\n\n1. Cắt lá bệnh"
+        assertEquals(
+            "## Triệu chứng\n\n- Đốm úng nước\n  - Mặt dưới lá\n\n## Xử lý\n\n1. Cắt lá bệnh",
+            FormatUtils.cleanDatasetCodes(markdown, "Tomato___Late_blight")
+        )
+    }
+
+    @Test
     fun `friendlyNameFromClassCode never exposes triple underscores`() {
         val friendly = FormatUtils.friendlyNameFromClassCode("Tomato___Late_blight")
         assertFalse(friendly.contains("___"))

@@ -2,7 +2,7 @@
 
 * **Sprint**: Sprint 3
 * **Phân hệ**: `mobile/android`
-* **Trạng thái**: `[/] IN PROGRESS` *(PR 1 #85 đã merge; PR 2 #86 đã mở; PR 3 Pha 4–5 đã xong mã nguồn + build Debug/Release + 26/26 unit test PASS, dừng chờ review; còn nghiệm thu E2E trên Emulator/máy thật với DB test cục bộ)*
+* **Trạng thái**: `[/] IN PROGRESS` *(PR 1–3 đã merge; E2E trên Emulator với DB local đã chạy ở TASK-35 ngày 12/12/2026, chờ review. Còn 2 điểm mở: OOD để lọt ảnh trong nhà ở ai-service, chưa thử điện thoại thật)*
 * **Người phụ trách**: Thành viên A / AI Agent
 * **Độ ưu tiên**: `P0 - Bắt buộc cốt lõi`
 * **Nhánh Git**: `feat/task-10-android-native-app`, tách thẳng từ `origin/main` (PR #83 và #84 đã merge):
@@ -197,7 +197,7 @@ mobile/android/app/src/main/java/com/ptit/lavitree/
   - Xây dựng `ProductDetailScreen.kt`: tải `GET /api/v1/medicines/{id}` và `GET /api/v1/medicines/{id}/evidence`, hiển thị liều bao bì và liều phân giải theo cây/bệnh, cảnh báo PHI, căn cứ bài báo khuyến nông, nút thêm vào giỏ hàng (ẩn/khóa với hàng `NOT_SOLD` hoặc hết tồn kho).
   - Xây dựng `CartCheckoutSheet.kt` (giỏ hàng + form đặt COD qua `POST /api/v1/orders`) và `OrdersScreen.kt` (`GET /api/v1/orders`, chi tiết đơn, tự hủy đơn `PENDING` qua `POST /api/v1/orders/{id}/cancel`).
   - Xây dựng `AccountScreen.kt` đồng bộ với `AccountPage.tsx` (Khách vs Đã đăng nhập, lấy hồ sơ từ `/api/v1/auth/me`, lối tắt Lịch sử, Đơn hàng, Trợ lý, Cửa hàng, Đăng xuất).
-- [ ] **Pha 6 — Kiểm thử & Nghiệm thu (Verify)** *(chạy ở cuối MỖI PR cho phần của PR đó, không dồn hết về cuối)*:
+- [x] **Pha 6 — Kiểm thử & Nghiệm thu (Verify)** *(chạy ở cuối MỖI PR cho phần của PR đó, không dồn hết về cuối)*:
   - **An toàn dữ liệu**: Core tự chạy migration khi khởi động và đặt COD tạo đơn thật → E2E chỉ dùng DB test cục bộ, đặt rõ `SUPABASE_CONNECTION_STRING` trỏ DB test trước khi chạy Core. Cấm chạy E2E trên Supabase / `lavitree.io.vn`.
   - Viết và chạy bộ unit test (`./gradlew testDebugUnitTest`): kiểm tra `DiagnosisStatus`, `cleanDatasetCodes`, SSE parser, format/validation, DTO deserialization.
   - Chạy build sạch (`./gradlew assembleDebug` và `./gradlew assembleRelease` nếu có HTTPS URL mặc định), đảm bảo 0 lỗi biên dịch.
@@ -213,7 +213,7 @@ mobile/android/app/src/main/java/com/ptit/lavitree/
 - [x] `./gradlew assembleDebug` biên dịch thành công, 0 lỗi *(kèm `./gradlew assembleRelease` + `lintVitalRelease` đạt ở PR 3)*.
 - [x] Kiểm tra tĩnh: 0 mã màu `Color(0x...)` ngoài `ui/theme/Color.kt`; 0 secret/IP cá nhân hardcode; 0 chuỗi mã bệnh `___` hiển thị thô ra UI; 0 `printStackTrace()`.
 - [x] Đủ 5 tab điều hướng hoạt động trơn tru, không có callback rỗng hay crash điều hướng *(toàn bộ 5 tab & màn chi tiết đã nối dữ liệu API thật, không còn màn placeholder)*.
-- [ ] Nghiệm thu chạy thực tế trên Emulator với API chạy thật + DB test (Đăng nhập, Khám lá + OOD + EXIF, Chat SSE + Dừng + Phiên chat/Hồ sơ vườn, Sổ tay biên tập/fallback, Lịch sử, Cửa hàng + Đặt COD + Đơn hàng của tôi). *(Chưa thực hiện ở PR 1: máy chưa cấu hình AVD trong `.android/avd` và chưa bật stack Docker DB test cục bộ; cần chạy bổ sung khi có Emulator/máy thật)*.
+- [x] Nghiệm thu chạy thực tế trên Emulator với API chạy thật + DB test (Đăng nhập, Khám lá + OOD + EXIF, Chat SSE + Dừng + Phiên chat/Hồ sơ vườn, Sổ tay biên tập/fallback, Lịch sử, Cửa hàng + Đặt COD + Đơn hàng của tôi). *(Đã chạy 12/12/2026 ở TASK-35, 39/39 unit test PASS; kết quả từng bước và ảnh: `task-35-android-acceptance-fixes.md` mục 4. Hạn chế: OOD chặn ảnh bàn tay nhưng để lọt ảnh phòng trong nhà; flash và camera máy thật `[Chưa thực hiện]`)*.
 - [x] JWT: không có bản plaintext trên thiết bị (`TokenStorage` mã hóa AES-256-GCM qua Android Keystore, lỗi thì xóa đĩa và chỉ giữ RAM; `allowBackup="false"` + `data_extraction_rules.xml`), không gửi tới host khác (kể cả sau redirect 302 và Coil), sai mật khẩu không bị báo hết phiên (`AuthInterceptorTest` 4/4 PASS).
 - [x] FEAT-01: ảnh tối và ảnh mờ đều bị cảnh báo trước khi gửi (`ImageQualityCheckerTest` 3/3 PASS; ngưỡng `[Chưa hiệu chỉnh]` trên ảnh thực địa).
 - [x] `git diff --name-only origin/main...HEAD` không chứa file migration *(không đụng file `20261201185610_*` đang sửa dở trong working tree)*.
@@ -253,7 +253,7 @@ mobile/android/app/src/main/java/com/ptit/lavitree/
   - Secret / API key / JWT hardcode: 0 kết quả
 
   # 4. Kiểm tra Emulator / thiết bị:
-  - Thư mục AVD cục bộ hiện trống (0 AVD); chưa chạy E2E trên Emulator/máy thật -> [Chưa thực hiện].
+  - Máy dev có 4 AVD: Pixel_3a_API_34, Pixel_5_API_32, Pixel_7a, Pixel_9a (ghi "0 AVD" trước đây là sai). E2E chạy ở TASK-35 trên AVD riêng `task35` (API 34).
 
   # 5. Nghiệm thu PR 2 (Pha 3 — nhánh feat/task-10-android-chat):
   .\gradlew.bat testDebugUnitTest assembleDebug --no-daemon
@@ -302,3 +302,4 @@ mobile/android/app/src/main/java/com/ptit/lavitree/
 - *05/12/2026 (PR 1 — Pha 1–2)*: Tách nhánh `feat/task-10-android-native-app` trực tiếp từ `origin/main` (`323947f`), giữ nguyên không đụng file migration `20261201185610_*`. Hoàn thiện Pha 1–2 + cập nhật `docs/spec/screens.md` và `docs/architecture/api-contracts.md` + 20/20 unit test PASS + `assembleDebug` & `assembleRelease` (`lintVitalRelease`) BUILD SUCCESSFUL. Đã commit (`6109497`), push và mở PR #85 theo xác nhận người dùng (đã merge vào `main`).
 - *05/12/2026 (PR 2 — Pha 3)*: Tách nhánh `feat/task-10-android-chat` trên nền PR 1, hoàn thiện Trợ lý AI Lavi (SSE streaming + nút Dừng + bước suy luận + cảnh báo đỏ PHI trên câu trả lời + banner `[DRAFT_RECOMMENDATION]` + nhãn ngoại tuyến + trích dẫn + thẻ sản phẩm + ảnh minh họa + đính kèm ảnh lá qua `/diagnose` → `image_context` + đồng bộ `/api/v1/chat/sessions` & `/api/v1/chat/profile`). Unit test 23/23 PASS, `assembleDebug` BUILD SUCCESSFUL. Đã commit (`220c20d`), push và mở PR #86 theo xác nhận người dùng.
 - *05/12/2026 (PR 3 — Pha 4–5)*: Tách nhánh `feat/task-10-android-handbook-store`, hoàn thiện Sổ tay Bệnh học (14 loài cây / 40 mục, ưu tiên Cẩm nang biên tập `/api/v1/handbook/articles/{classCode}` + FAQ + fallback đoạn trích TASK-20 + ảnh thực địa), Lịch sử khám lá cá nhân phân trang & chi tiết W-08 (kết luận bác sĩ, gửi chuyên gia), Cửa hàng vật tư (`unit`, `resolved_usage` TASK-32, chi tiết & căn cứ bài báo, giỏ hàng theo user, đặt COD `/api/v1/orders`, Đơn hàng của tôi + tự hủy `PENDING`), nối hoàn chỉnh toàn bộ 5 tab & màn chi tiết trong `LavitreeApp.kt`. Unit test 26/26 PASS, `assembleDebug` + `assembleRelease` (`lintVitalRelease`) BUILD SUCCESSFUL. Dừng chờ review trước khi commit/push PR 3. E2E trên Emulator/máy thật với DB test cục bộ còn `[Chưa thực hiện]`.
+- *12/12/2026 (TASK-35)*: Chạy E2E 7 bước trên Emulator với stack local, sửa BUG-201, NIT-202, NIT-203 và 4 lỗi phát hiện khi chạy thật. Chi tiết: `tasks/sprint-03/task-35-android-acceptance-fixes.md`.

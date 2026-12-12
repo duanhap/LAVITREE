@@ -60,22 +60,20 @@ data class HandbookArticleResponse(
     }
 }
 
-data class KnowledgeSourcesResponse(
-    @SerializedName("total") val total: Int = 0,
-    @SerializedName("sources") val sources: List<KnowledgeSourceItemDto>? = null
-)
-
+/**
+ * Một phần tử của `GET /api/v1/knowledge/sources`. Core trả mảng JSON thuần với khóa camelCase
+ * (`KnowledgeController.GetSources`); khóa snake_case giữ làm dự phòng theo api-contracts Mục 3.3.
+ */
 data class KnowledgeSourceItemDto(
     @SerializedName("id") val id: String = "",
-    @SerializedName("model_class") val modelClass: String? = null,
+    @SerializedName("modelClass", alternate = ["model_class"]) val modelClass: String? = null,
     @SerializedName("organization") val organization: String? = null,
-    @SerializedName("source_title") val sourceTitle: String? = null,
-    @SerializedName("source_url") val sourceUrl: String? = null,
-    @SerializedName("evidence_text") val evidenceText: String? = null,
-    @SerializedName("unit_type") val unitType: String? = null,
-    @SerializedName("is_verbatim") val isVerbatim: Boolean = false,
-    @SerializedName("is_manual_approved") val isManualApproved: Boolean = true,
-    @SerializedName("source_quality") val sourceQuality: String? = null
+    @SerializedName("sourceTitle", alternate = ["source_title"]) val sourceTitle: String? = null,
+    @SerializedName("sourceUrl", alternate = ["source_url"]) val sourceUrl: String? = null,
+    @SerializedName("evidenceText", alternate = ["evidence_text"]) val evidenceText: String? = null,
+    @SerializedName("unitType", alternate = ["unit_type"]) val unitType: String? = null,
+    @SerializedName("isVerbatim", alternate = ["is_verbatim"]) val isVerbatim: Boolean = false,
+    @SerializedName("sourceQuality", alternate = ["source_quality"]) val sourceQuality: String? = null
 )
 
 data class KnowledgeImageDto(

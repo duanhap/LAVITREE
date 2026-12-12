@@ -110,7 +110,7 @@ fun EmptyStateView(
     ) {
         if (showMascot) {
             Image(
-                painter = painterResource(id = R.drawable.lavi_3d_happy),
+                painter = painterResource(id = R.drawable.lavi_full),
                 contentDescription = "Lavi – trợ lý cây trồng của Lavitree",
                 modifier = Modifier.size(120.dp)
             )

@@ -12,7 +12,7 @@ import com.ptit.lavitree.data.model.DiseaseSummaryDto
 import com.ptit.lavitree.data.model.FarmerProfileDto
 import com.ptit.lavitree.data.model.HandbookArticleResponse
 import com.ptit.lavitree.data.model.KnowledgeImageDto
-import com.ptit.lavitree.data.model.KnowledgeSourcesResponse
+import com.ptit.lavitree.data.model.KnowledgeSourceItemDto
 import com.ptit.lavitree.data.model.LoginRequest
 import com.ptit.lavitree.data.model.MedicineDetailDto
 import com.ptit.lavitree.data.model.MedicineEvidenceDto
@@ -105,7 +105,7 @@ interface LavitreeApiService {
         @Query("search") search: String? = null,
         @Query("page") page: Int? = null,
         @Query("pageSize") pageSize: Int? = null
-    ): Response<KnowledgeSourcesResponse>
+    ): Response<List<KnowledgeSourceItemDto>>
 
     @GET("api/v1/knowledge/images")
     suspend fun getKnowledgeImages(

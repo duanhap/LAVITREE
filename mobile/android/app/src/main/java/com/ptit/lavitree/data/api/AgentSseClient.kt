@@ -11,17 +11,18 @@ import com.ptit.lavitree.data.model.ChatRequest
 import com.ptit.lavitree.data.model.CitationDto
 import com.ptit.lavitree.data.model.ReferenceImageDto
 import com.ptit.lavitree.data.model.SuggestedProductDto
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
 
 /**
  * Bộ phân tích sự kiện SSE thuần JVM (tách khỏi OkHttp/Android để dễ unit test).
@@ -172,69 +173,80 @@ class AgentSseClient(
 
         val call = sseOkHttpClient.newCall(httpRequest)
 
-        try {
-            call.execute().use { response ->
-                if (!response.isSuccessful) {
-                    val errBody = runCatching { response.body?.string() }.getOrNull()
-                    trySend(
-                        AgentSseEvent.StreamError(
-                            message = ApiErrorParser.parseHttpError(response.code, errBody),
-                            httpCode = response.code
+        // BUG-201: execute() và readUtf8Line() chặn luồng và không biết coroutine đã bị hủy.
+        // Đọc trong coroutine con để awaitClose bên dưới được đăng ký ngay: khi collector hủy,
+        // call.cancel() đóng socket và lệnh đọc đang chặn ném IOException tức thì.
+        launch(Dispatchers.IO) {
+            var streamStarted = false
+            try {
+                call.execute().use { response ->
+                    if (!response.isSuccessful) {
+                        val errBody = runCatching { response.body?.string() }.getOrNull()
+                        trySend(
+                            AgentSseEvent.StreamError(
+                                message = ApiErrorParser.parseHttpError(response.code, errBody),
+                                httpCode = response.code
+                            )
                         )
-                    )
-                    close()
-                    return@callbackFlow
-                }
-
-                val source = response.body?.source()
-                if (source == null) {
-                    trySend(AgentSseEvent.StreamError("Máy chủ không trả về dữ liệu phản hồi."))
-                    close()
-                    return@callbackFlow
-                }
-
-                var currentEvent = "message"
-                val dataBuffer = StringBuilder()
-
-                fun dispatchBufferedEvent() {
-                    if (dataBuffer.isEmpty()) return
-                    val payload = dataBuffer.toString()
-                    dataBuffer.setLength(0)
-                    val parsed = AgentSseParser.parseEvent(currentEvent, payload, gson)
-                    currentEvent = "message"
-                    if (parsed != null) {
-                        trySend(parsed)
+                        close()
+                        return@launch
                     }
-                }
 
-                while (isActive && !source.exhausted()) {
-                    val line = source.readUtf8Line() ?: break
-                    when {
-                        line.isEmpty() -> dispatchBufferedEvent()
-                        line.startsWith(":") -> {
-                            // Comment / keep-alive heartbeat của SSE -> bỏ qua
-                        }
-                        line.startsWith("event:") -> {
-                            currentEvent = line.removePrefix("event:").trim()
-                        }
-                        line.startsWith("data:") -> {
-                            if (dataBuffer.isNotEmpty()) dataBuffer.append('\n')
-                            dataBuffer.append(line.removePrefix("data:").trimStart())
+                    val source = response.body?.source()
+                    if (source == null) {
+                        trySend(AgentSseEvent.StreamError("Máy chủ không trả về dữ liệu phản hồi."))
+                        close()
+                        return@launch
+                    }
+
+                    streamStarted = true
+                    var currentEvent = "message"
+                    val dataBuffer = StringBuilder()
+
+                    fun dispatchBufferedEvent() {
+                        if (dataBuffer.isEmpty()) return
+                        val payload = dataBuffer.toString()
+                        dataBuffer.setLength(0)
+                        val parsed = AgentSseParser.parseEvent(currentEvent, payload, gson)
+                        currentEvent = "message"
+                        if (parsed != null) {
+                            trySend(parsed)
                         }
                     }
+
+                    while (isActive && !source.exhausted()) {
+                        val line = source.readUtf8Line() ?: break
+                        when {
+                            line.isEmpty() -> dispatchBufferedEvent()
+                            line.startsWith(":") -> {
+                                // Comment / keep-alive heartbeat của SSE -> bỏ qua
+                            }
+                            line.startsWith("event:") -> {
+                                currentEvent = line.removePrefix("event:").trim()
+                            }
+                            line.startsWith("data:") -> {
+                                if (dataBuffer.isNotEmpty()) dataBuffer.append('\n')
+                                dataBuffer.append(line.removePrefix("data:").trimStart())
+                            }
+                        }
+                    }
+                    // Đẩy nốt sự kiện cuối nếu stream đóng ngay sau dòng data cuối
+                    dispatchBufferedEvent()
                 }
-                // Đẩy nốt sự kiện cuối nếu stream đóng ngay sau dòng data cuối
-                dispatchBufferedEvent()
+                close()
+            } catch (t: Throwable) {
+                // Người dùng bấm Dừng / đăng xuất (call đã hủy) không phải là lỗi kết nối
+                if (!call.isCanceled()) {
+                    // ui-ux.md (quy tắc SSE số 3): đứt giữa chừng khác với không kết nối được từ đầu
+                    val message = if (streamStarted && t is IOException) {
+                        "Kết nối bị gián đoạn. Kiểm tra mạng rồi bấm Thử lại."
+                    } else {
+                        ApiErrorParser.parseException(t)
+                    }
+                    trySend(AgentSseEvent.StreamError(message))
+                }
+                close()
             }
-            close()
-        } catch (ce: CancellationException) {
-            call.cancel()
-            throw ce
-        } catch (t: Throwable) {
-            if (!call.isCanceled()) {
-                trySend(AgentSseEvent.StreamError(ApiErrorParser.parseException(t)))
-            }
-            close()
         }
 
         awaitClose {
