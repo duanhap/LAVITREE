@@ -356,6 +356,10 @@ public class CarePlanOperationDto
     [JsonPropertyName("title")]
     public string? Title { get; set; }
 
+    /// <summary>Tên loài cây do Lavi gửi; Core tra ra PlantId và ghi lại tên chuẩn để hiện trên thẻ đề xuất.</summary>
+    [JsonPropertyName("plant_name")]
+    public string? PlantName { get; set; }
+
     [JsonPropertyName("plant_id")]
     public int? PlantId { get; set; }
 

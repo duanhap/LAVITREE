@@ -477,6 +477,26 @@ def _check_proposal_ops_guardrail(operations: List[Dict[str, Any]]) -> Optional[
     return None
 
 
+PLANT_UNKNOWN = "KHONG_RO"
+
+
+def _resolve_unknown_plant(operations: List[Dict[str, Any]]) -> Optional[str]:
+    """
+    Model đôi khi quên loài cây dù người dùng đã nói: bắt nó điền lại thay vì lưu kế hoạch thiếu cây.
+    KHONG_RO là lựa chọn có chủ ý (người dùng chưa nói, hoặc cây ngoài danh mục) nên bỏ đi trước khi gửi Core.
+    """
+    for op in operations:
+        name = (op.get("plant_name") or "").strip()
+        if op.get("op") == "create_plan" and not name and not op.get("plant_id"):
+            return (
+                "Thiếu plant_name cho create_plan. Hãy gọi lại với tên cây người dùng đã nói; "
+                f"chỉ điền '{PLANT_UNKNOWN}' nếu người dùng chưa nói cây gì."
+            )
+        if name.upper() == PLANT_UNKNOWN:
+            op.pop("plant_name")
+    return None
+
+
 def propose_care_plan_change(
     operations: List[Dict[str, Any]],
     summary: str,
@@ -507,6 +527,10 @@ def propose_care_plan_change(
             "status": "BLOCKED_GUARDRAIL",
             "detail": guardrail_err,
         }
+
+    missing_plant = _resolve_unknown_plant(serialized_ops)
+    if missing_plant:
+        return {"status": "VALIDATION_ERROR", "error_code": "PLANT_NAME_REQUIRED", "detail": missing_plant}
 
     turn = get_agent_turn_context()
     client = CoreApiClient()

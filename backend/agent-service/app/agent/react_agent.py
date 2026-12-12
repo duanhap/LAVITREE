@@ -11,6 +11,7 @@ from typing import Any, AsyncGenerator, Dict, Generator, List, Optional, Tuple
 from dataclasses import dataclass, field
 
 from app.observability.prompt_registry import prompt_registry
+from app.agent.vn_dates import build_date_context
 from app.agent.memory import extract_user_id_from_owner, stm_memory
 from app.agent.guardrails import (
     DRAFT_RECOMMENDATION_TAG,
@@ -657,6 +658,7 @@ class ReActAgent:
         context_lines = [
             f"BỐI CẢNH CA BỆNH:",
             f"- Câu hỏi của Nông dân: '{message}'",
+            build_date_context(),
         ]
         if memory_summary:
             context_lines.append("")

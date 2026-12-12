@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Lavitree.Application.DTOs;
+using Lavitree.Application.Services;
 using Lavitree.Domain.Entities;
 
 namespace Lavitree.Infrastructure.Services;
@@ -315,6 +316,9 @@ public partial class CarePlanService
 
         if (plan == null) return null;
 
+        await ResolvePlantNamesAsync(req.Operations, ct);
+        CarePlanValidator.ValidateAgentDatesNotPast(req.Operations, plan, CarePlanValidator.TodayVn());
+
         // Server kiểm tra ranh giới Nhóm A / Nhóm B trước khi thực thi bất kỳ thao tác nào
         foreach (var op in req.Operations)
         {
@@ -453,6 +457,9 @@ public partial class CarePlanService
                     field: "care_plan_id");
             }
         }
+
+        await ResolvePlantNamesAsync(req.Operations, ct);
+        CarePlanValidator.ValidateAgentDatesNotPast(req.Operations, targetPlan, CarePlanValidator.TodayVn());
 
         // Dry-run kiểm tra toàn bộ quy tắc PHI, thuốc cấm, IsAllowed, giới hạn 30/40 ngay lúc tạo đề xuất
         var previewLastSafe = await DryRunValidateOperationsAsync(userId, targetPlan, req.Operations, ct);
@@ -925,6 +932,51 @@ public partial class CarePlanService
     // =========================================================================
     // 7. HELPERS: THỰC THI & DRY-RUN VALIDATION DÙNG CHUNG CarePlanValidator
     // =========================================================================
+
+    /// <summary>
+    /// Tra plant_name Lavi gửi ra PlantId theo danh mục (không để model đoán ID), rồi ghi lại tên chuẩn
+    /// để thẻ đề xuất hiện đúng loài cây sẽ lưu. Tên lạ → 422 kèm danh mục để Lavi hỏi lại người dùng.
+    /// </summary>
+    private async Task ResolvePlantNamesAsync(List<CarePlanOperationDto> operations, CancellationToken ct)
+    {
+        var planOps = operations
+            .Where(o => !string.IsNullOrWhiteSpace(o.PlantName) || o.PlantId.HasValue || !string.IsNullOrWhiteSpace(o.DiseaseCode))
+            .ToList();
+        if (planOps.Count == 0) return;
+
+        var plants = await _dbContext.PlantCategories
+            .AsNoTracking()
+            .Where(p => !p.IsDeleted)
+            .OrderBy(p => p.Name)
+            .ToDictionaryAsync(p => p.Id, p => p.Name, ct);
+
+        foreach (var op in planOps)
+        {
+            if (!string.IsNullOrWhiteSpace(op.PlantName))
+            {
+                op.PlantId = PlantNameMatcher.FindId(op.PlantName, plants)
+                    ?? throw new CarePlanValidationException(
+                        $"Không có loài cây \"{op.PlantName.Trim()}\" trong danh mục: {string.Join(", ", plants.Values)}. " +
+                        "Dùng đúng một tên trong danh mục nếu cùng loài; nếu không có thì hỏi lại người dùng " +
+                        "hoặc điền plant_name = KHONG_RO và nói rõ kế hoạch chưa gắn loài cây.",
+                        statusCode: 422,
+                        field: "plant_name",
+                        errorCode: "PLANT_NOT_FOUND");
+            }
+            else if (!op.PlantId.HasValue && string.Equals(op.Op?.Trim(), "create_plan", StringComparison.OrdinalIgnoreCase))
+            {
+                // Giống lúc lưu: thiếu cây thì lấy theo bệnh, ghi sẵn để người dùng thấy trước khi bấm Áp dụng
+                var diseaseCode = op.DiseaseCode!.Trim();
+                op.PlantId = await _dbContext.Diseases
+                    .AsNoTracking()
+                    .Where(d => d.ClassCode == diseaseCode && !d.IsDeleted)
+                    .Select(d => (int?)d.PlantId)
+                    .FirstOrDefaultAsync(ct);
+            }
+
+            op.PlantName = op.PlantId.HasValue ? plants.GetValueOrDefault(op.PlantId.Value) : null;
+        }
+    }
 
     private async Task<(CarePlan Plan, CarePlanRevision Revision)> ExecuteCreatePlanOpAsync(
         Guid userId,

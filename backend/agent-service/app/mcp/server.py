@@ -278,7 +278,13 @@ class MCPServer:
                 },
                 "step_id": {"type": "STRING", "description": "UUID của bước khi update_step hoặc delete_step."},
                 "title": {"type": "STRING", "description": "Tên kế hoạch hoặc tên bước."},
-                "plant_id": {"type": "INTEGER", "description": "ID loài cây trồng (từ danh mục)."},
+                "plant_name": {
+                    "type": "STRING",
+                    "description": (
+                        "Tên loài cây bằng tiếng Việt đúng như người dùng nói, ví dụ 'Cà chua', 'Khoai tây'. "
+                        "BẮT BUỘC với create_plan; người dùng chưa nói cây gì thì điền 'KHONG_RO'. Hệ thống tự tra danh mục."
+                    ),
+                },
                 "disease_code": {"type": "STRING", "description": "Mã bệnh (ClassCode)."},
                 "location": {"type": "STRING", "description": "Địa điểm canh tác."},
                 "harvest_date": {"type": "STRING", "description": "Ngày thu hoạch dự kiến định dạng YYYY-MM-DD."},
@@ -339,7 +345,7 @@ class MCPServer:
             name="edit_care_plan",
             description=(
                 "Cập nhật trực tiếp (Nhóm A, ít rủi ro, tự có Hoàn tác) một kế hoạch đã có: "
-                "sửa title/location/notes, điền plant_id khi đang trống, thêm/sửa bước CULTURAL/RECHECK/NOTE, "
+                "sửa title/location/notes, điền plant_name khi đang trống, thêm/sửa bước CULTURAL/RECHECK/NOTE, "
                 "đánh dấu bước DONE/SKIPPED khi người dùng nói rõ đã làm/bỏ. "
                 "Không dùng cho ngày thu hoạch, bước SPRAY, tạo mới hay xóa (những thao tác đó dùng propose_care_plan_change)."
             ),

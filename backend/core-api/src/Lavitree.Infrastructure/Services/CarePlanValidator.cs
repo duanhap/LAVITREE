@@ -184,6 +184,48 @@ public class CarePlanValidator
     }
 
     /// <summary>
+    /// Chặn thao tác do Lavi soạn có ngày đã qua (model từng đặt nhầm sang năm trước).
+    /// Bước DONE / SKIPPED được phép có ngày cũ vì là việc đã làm.
+    /// </summary>
+    public static void ValidateAgentDatesNotPast(
+        IEnumerable<CarePlanOperationDto> operations,
+        CarePlan? plan,
+        DateOnly todayVn)
+    {
+        foreach (var op in operations)
+        {
+            if (op.HarvestDate < todayVn)
+            {
+                throw PastDate("Ngày thu hoạch", op.HarvestDate.Value, todayVn, "harvest_date");
+            }
+
+            var status = op.Status ?? plan?.Steps.FirstOrDefault(s => s.Id == op.StepId)?.Status;
+            if (op.ScheduledDate < todayVn && !IsFinished(status))
+            {
+                throw PastDate("Ngày thực hiện bước", op.ScheduledDate.Value, todayVn, "scheduled_date");
+            }
+
+            foreach (var step in op.Steps ?? new List<CreateCarePlanStepRequest>())
+            {
+                if (step.ScheduledDate < todayVn && !IsFinished(step.Status))
+                {
+                    throw PastDate($"Ngày của bước \"{step.Title}\"", step.ScheduledDate.Value, todayVn, "scheduled_date");
+                }
+            }
+        }
+
+        static bool IsFinished(string? status) =>
+            string.Equals(status?.Trim(), "DONE", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(status?.Trim(), "SKIPPED", StringComparison.OrdinalIgnoreCase);
+
+        static CarePlanValidationException PastDate(string label, DateOnly date, DateOnly today, string field) =>
+            new($"{label} {FormatDateVi(date)} đã qua. Hôm nay là {FormatDateVi(today)}; hãy chọn từ hôm nay trở đi.",
+                statusCode: 422,
+                field: field,
+                errorCode: "DATE_IN_PAST");
+    }
+
+    /// <summary>
     /// Kiểm tra an toàn thuốc cấm / IsAllowed và thời gian cách ly PHI cho bước phun (SPRAY).
     /// </summary>
     public async Task ValidateStepWriteAsync(

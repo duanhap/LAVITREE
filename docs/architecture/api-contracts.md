@@ -1925,7 +1925,7 @@ Runbook ở `docs/runbooks/vision-*.md`; gốc link đổi bằng env `VISION_RU
   - `GET /api/v1/internal/farmers/{userId}/care-plans?status=ACTIVE`: Liệt kê tóm tắt tối đa 30 kế hoạch của `userId`.
   - `GET /api/v1/internal/farmers/{userId}/care-plans/{planId}`: Đọc chi tiết 1 kế hoạch của `userId` (`404` nếu không khớp chủ).
   - `POST /api/v1/internal/farmers/{userId}/care-plans/{planId}/agent-edits`: Thực thi thao tác Nhóm A (tối đa 5 lượt/trace, idempotent theo `idempotency_key`). Nếu chứa thao tác Nhóm B (`create_plan`, `delete_plan`, `harvest_date`, `SPRAY`, `delete_step`, `DONE`/`ARCHIVED`) $\rightarrow$ trả `403` với `error_code = "PROPOSAL_REQUIRED"`.
-  - `POST /api/v1/internal/farmers/{userId}/care-plan-proposals`: Tạo đề xuất Nhóm B (tối đa 3 đề xuất/trace, idempotent theo `idempotency_key`), chạy thử `CarePlanValidator` ngay lúc tạo (`422` nếu vi phạm PHI/thuốc cấm) và trả kèm `preview_last_safe_spray_date`.
+  - `POST /api/v1/internal/farmers/{userId}/care-plan-proposals`: Tạo đề xuất Nhóm B (tối đa 3 đề xuất/trace, idempotent theo `idempotency_key`), chạy thử `CarePlanValidator` ngay lúc tạo (`422` nếu vi phạm PHI/thuốc cấm) và trả kèm `preview_last_safe_spray_date`. Agent gửi `plant_name` (tên tiếng Việt) thay cho `plant_id`; Core tra danh mục và trả lại tên chuẩn trong `operations` (`422 PLANT_NOT_FOUND` kèm danh mục nếu tên lạ). Ngày thu hoạch hoặc ngày bước chưa làm nằm trước hôm nay (giờ Việt Nam) bị từ chối `422 DATE_IN_PAST`. Hai quy tắc này áp dụng cả cho `agent-edits`.
 - **Mở rộng `POST /api/v1/agent/chat` & SSE (Mục 4.1)**:
   - Thêm 2 trường tùy chọn chuẩn UUID: `plan_id` (TASK-38) và `step_id` (TASK-39 — tập trung trả lời vào đúng 1 bước khi nông dân kéo thả bước hoặc bấm *"Hỏi về bước này"*).
   - Thêm 2 sự kiện SSE:
