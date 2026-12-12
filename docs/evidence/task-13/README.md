@@ -108,6 +108,11 @@ Code train gọi `random_split` không đặt seed, còn code đánh giá chia l
 - GrabCut chỉ là cách thay thế đơn giản cho mô hình tách lá chuyên dụng, nên chưa kết luận được về YOLO-seg hay SAM.
 - Tập kiểm tra nhỏ: khoảng tin cậy 95% vào khoảng ±7 điểm phần trăm.
 - Mới học lại tầng cuối. Chưa thử mở khóa các tầng sâu hơn hay augmentation.
+- Giữ đúng nguyên tắc của Giai đoạn 1: chỉ học bằng phần `train` của PlantDoc, đã bỏ ảnh trùng MD5 với `test`. Phần `test` chỉ để chấm, điểm PlantDoc và PlantVillage luôn báo riêng.
+
+**Khác với báo cáo Giai đoạn 1 (Task 03).** Báo cáo đó ghi 196 ảnh, macro F1 11,13%, độ chính xác 10,7%. Lần đo này là 212 ảnh, macro F1 19,2%, độ chính xác 19,8%, cùng model và cùng bảng ánh xạ nhãn.
+Hai lần dùng hai bản PlantDoc khác nhau: ví dụ bản cũ có 8 ảnh khoai tây khỏe và không có ảnh đốm vòng khoai tây, bản này có 0 và 14. Code cũ còn hỗ trợ bản gán khung, lấy nhãn của khung đầu tiên làm nhãn cả ảnh; không có log để xác nhận đã chạy nhánh nào.
+**Không đặt 11,13% cạnh 41,7% để tính mức cải thiện.** Mốc so sánh đúng là 19,8%. Riêng 10/10 ảnh mốc sương cà chua đúng góp gần 1/4 số ảnh đúng của mốc này.
 
 ## 5. Giới hạn
 - Từ chối nhầm lá ngoài vườn là 11,5% (khoảng tin cậy 8,1–16,0%), cao hơn mục tiêu 5% đặt khi chọn ngưỡng. 29 ảnh bị từ chối chủ yếu là lá cắt rời trên nền trắng hoặc đen; vài ảnh là slide có chữ.
