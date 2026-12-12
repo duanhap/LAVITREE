@@ -141,7 +141,9 @@ def main():
     ap.add_argument("--workers", type=int, default=0)
     ap.add_argument("--epochs", type=int)
     ap.add_argument("--limit", type=int, help="Chạy thử: số ảnh tối đa mỗi tập")
+    ap.add_argument("--max-hours", type=float, help="Không bắt đầu epoch mới nếu dự kiến vượt quá số giờ này")
     a = ap.parse_args()
+    started = time.time()
     cfg = {**CONFIGS[a.config], **({"epochs": a.epochs} if a.epochs else {})}
     run = Path(a.out) / f"{a.config}_s{a.seed}"
     if (run / "result.json").exists():
@@ -180,7 +182,7 @@ def main():
     for epoch in range(1, cfg["epochs"] + 1):
         t0, loss_sum, n = time.time(), 0.0, 0
         m.train(cfg["bn_update"])  # False: mọi BatchNorm giữ nguyên thống kê ImageNet
-        for x, y in train_loader:
+        for step, (x, y) in enumerate(train_loader, 1):
             x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
             opt.zero_grad(set_to_none=True)
             with torch.autocast(device.type, enabled=amp):
@@ -189,6 +191,8 @@ def main():
             scaler.step(opt)
             scaler.update()
             loss_sum, n = loss_sum + loss.item() * len(y), n + len(y)
+            if step % 200 == 0:
+                print(f"{run.name} epoch {epoch} batch {step}/{len(train_loader)} {n / (time.time() - t0):.0f} ảnh/s", flush=True)
         row = {"epoch": epoch, "train_loss": round(loss_sum / n, 4)}
         for s in val:
             p, y = predict(m, val_loader[s], device).argmax(1).numpy(), np.array(val[s].y)
@@ -200,11 +204,15 @@ def main():
         if best is None or key > best[0]:
             best = (key, row)
             torch.save({k: v.cpu() for k, v in m.state_dict().items()}, run / "best.pt")
+        if a.max_hours and time.time() - started + 1.1 * row["seconds"] > a.max_hours * 3600:
+            print(f"{run.name}: dừng sau epoch {epoch} vì sắp hết giờ", flush=True)
+            break
     with open(run / "log.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, log[0])
         w.writeheader()
         w.writerows(log)
     result = {"config": a.config, "seed": a.seed, "settings": cfg, "limit": a.limit, "best": best[1],
+              "epochs_da_chay": len(log),
               "n_train_pv": len(pv), "n_train_pd": len(field) if cfg["pd"] else 0,
               "env": {"python": platform.python_version(), "torch": torch.__version__, "torchvision": torchvision.__version__,
                       "device": torch.cuda.get_device_name(0) if amp else "cpu"}}
