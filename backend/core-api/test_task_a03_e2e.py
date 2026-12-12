@@ -7,11 +7,14 @@ Kịch bản kiểm thử toàn trình E2E cho TASK-A03:
 3. Đặt hàng Vật tư Nông nghiệp COD (POST /orders, tính tiền từ DB, trừ tồn kho atomic, chặn thuốc cấm)
 4. Chống bán vượt tồn kho (Concurrency Test: 10 đơn đồng thời cho 3 sản phẩm tồn)
 5. Lịch sử đơn hàng cá nhân & Chống IDOR (GET /orders, GET /orders/{id})
-6. Nhập bài báo trích đoạn nguyên văn & Chống lách giới hạn 4 đoạn qua biến thể URL (POST /knowledge/ingestions)
+6. Nhập bài báo trích đoạn nguyên văn & Chống lách giới hạn số đoạn/URL qua biến thể URL (POST /knowledge/ingestions)
 7. Phân quyền và bảo mật danh mục tri thức: GET /knowledge/sources (chỉ Admin xem bài chưa duyệt)
 8. Duyệt tri thức đơn lẻ & hàng loạt (PATCH /sources/{id}/approve, PATCH /sources/approve-batch)
 9. Chuyển ca bệnh khó & Thẩm định chuyên gia (POST /diagnose/{id}/request-expert, GET /escalations, PATCH /expert-review)
 10. Teardown tự động: Xóa các bài viết test, khôi phục tồn kho sản phẩm, dọn dẹp an toàn.
+
+Chạy Core KHÔNG nối agent-service: bước 12 kiểm bộ tách đoạn theo quy tắc của Core. Có Gemini thì AI cắt đoạn,
+số đoạn không xác định trước được.
 """
 
 import os
@@ -52,6 +55,10 @@ guard_live_db(os.path.basename(__file__), CORE_API_URL)
 ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "admin@lavitree.vn")
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 
+# Giới hạn đoạn nguyên văn/URL: TASK-A03 là 4, TASK-15 nâng mặc định lên 30 (KnowledgeController, INGEST_MAX_CHUNKS).
+# Core chạy với INGEST_MAX_CHUNKS khác thì đặt cùng giá trị cho test.
+MAX_CHUNKS = int(os.environ.get("INGEST_MAX_CHUNKS") or "30")
+
 passed = 0
 failed = 0
 
@@ -59,6 +66,13 @@ failed = 0
 cleanup_source_ids = []
 cleanup_order_ids = []
 restore_products = {}
+
+def make_paragraph(i: int) -> str:
+    """Đoạn văn mẫu 450-800 ký tự, không trùng nhau, không giống tiêu đề / danh sách / quảng cáo."""
+    sentence = (f"Ở lô thử nghiệm số {i}, cây cà chua được theo dõi độ ẩm, nhiệt độ và tỷ lệ lá có vết bệnh mỗi ngày "
+                "trong suốt một vụ trồng để so sánh với lô đối chứng.")
+    return " ".join([sentence] + [
+        f"Tuần {w} của lô {i} ghi nhận {i * w} lá có đốm xanh xám sũng nước ở mép, sau đó chuyển sang nâu sẫm." for w in range(1, 5)])
 
 def test_step(step_num: int, title: str):
     print(f"\n[TEST {step_num}] {title}")
@@ -305,7 +319,7 @@ try:
         log_fail(f"Phát hiện lỗi Race Condition overselling! Thành công: {len(success_orders)}, Thất bại: {len(failed_orders)}, Tồn kho còn: {current_stock3}")
 
     # =========================================================================
-    # 3. NHẬP BÀI BÁO NGUYÊN VĂN & CHỐNG LÁCH GIỚI HẠN 4 ĐOẠN QUA URL BIẾN THỂ
+    # 3. NHẬP BÀI BÁO NGUYÊN VĂN & CHỐNG LÁCH GIỚI HẠN SỐ ĐOẠN QUA URL BIẾN THỂ
     # =========================================================================
     test_step(11, "RBAC Guard: Nông dân không được nhập bài báo: POST /api/v1/knowledge/ingestions")
     code, data = http_json("POST", "/api/v1/knowledge/ingestions", {
@@ -322,15 +336,11 @@ try:
 
     test_step(12, "Admin dán bài báo và tách đoạn: POST /api/v1/knowledge/ingestions")
     base_test_url = f"https://kiemthu.lavitree.internal/bai-viet-e2e-{uuid.uuid4().hex[:8]}"
-    sample_article_text = """
-Nghiên cứu thử nghiệm kiểm soát bệnh sương mai cà chua trong điều kiện ẩm độ cao trên 85% và nhiệt độ 18-22 độ C.
-
-Triệu chứng lâm sàng quan sát được gồm đốm xanh xám sũng nước ở mép lá, sau đó chuyển sang màu nâu sẫm lan rộng.
-
-Biện pháp canh tác phòng ngừa bao gồm lên luống cao 25-30cm, trồng thưa thoáng gió, ngắt bỏ lá già sát gốc.
-
-Khi bệnh chớm xuất hiện, thực hiện biện pháp quản lý tổng hợp IPM theo hướng dẫn kỹ thuật của trạm BVTV địa phương.
-"""
+    # Core gộp các đoạn liền nhau khi cả hai dưới 450 ký tự (CoalesceArticleParagraphs, TASK-15) để Admin không phải
+    # tick từng mẩu vụn. Mỗi đoạn mẫu dài hơn 450 ký tự nên phải được giữ thành một đoạn riêng.
+    # Cần (giới hạn - 1) đoạn để bước 14 vượt giới hạn sau khi bước 13 đã lưu 2 đoạn.
+    sample_paragraphs = [make_paragraph(i) for i in range(1, max(4, MAX_CHUNKS - 1) + 1)]
+    sample_article_text = "\n\n".join(sample_paragraphs)
 
     code, ingest_res = http_json("POST", "/api/v1/knowledge/ingestions", {
         "model_class": "Tomato___Late_blight",
@@ -342,10 +352,10 @@ Khi bệnh chớm xuất hiện, thực hiện biện pháp quản lý tổng h�
     }, token=admin_token)
 
     ingestion_id = None
-    if code == 200 and "ingestion_id" in ingest_res and len(ingest_res.get("paragraphs", [])) >= 4:
+    paras = ingest_res.get("paragraphs", []) if code == 200 else []
+    if "ingestion_id" in ingest_res and [p["text"] for p in paras] == sample_paragraphs:
         ingestion_id = ingest_res["ingestion_id"]
-        paras = ingest_res["paragraphs"]
-        log_success(f"Tách thành công bài báo thành {len(paras)} đoạn P1..P{len(paras)}. IngestionId: {ingestion_id}")
+        log_success(f"Tách thành công bài báo thành {len(paras)} đoạn đúng nguyên văn P1..P{len(paras)}. IngestionId: {ingestion_id}")
     else:
         log_fail(f"Tách đoạn bài báo thất bại: HTTP {code}, {ingest_res}")
 
@@ -368,7 +378,7 @@ Khi bệnh chớm xuất hiện, thực hiện biện pháp quản lý tổng h�
     else:
         log_fail("Không có ingestion_id để commit.")
 
-    test_step(14, "Chống lách giới hạn 4 đoạn qua URL biến thể (?utm=1, #hash, HTTP, www)")
+    test_step(14, f"Chống lách giới hạn {MAX_CHUNKS} đoạn/URL qua URL biến thể (?utm=1, #hash, HTTP, www)")
     if ingestion_id:
         variant_url = f"HTTP://WWW.{base_test_url.replace('https://', '')}?utm_source=facebook&gclid=test#section2"
         code, ingest_var = http_json("POST", "/api/v1/knowledge/ingestions", {
@@ -381,19 +391,19 @@ Khi bệnh chớm xuất hiện, thực hiện biện pháp quản lý tổng h�
 
         if code == 200 and "ingestion_id" in ingest_var:
             var_ingest_id = ingest_var["ingestion_id"]
-            # Đã lưu 2 đoạn ở base_test_url. Nếu cố tình lưu thêm 3 đoạn ở URL biến thể (tổng 5 > 4) -> phải bị chặn 400
+            # Đã lưu 2 đoạn ở base_test_url. Lưu thêm (giới hạn - 1) đoạn ở URL biến thể -> vượt 1 đoạn, phải bị chặn 400
+            # với lý do "đã có 2 đoạn": chứng tỏ Core nhận ra hai URL là cùng một bài.
             code, reject_res = http_json("POST", f"/api/v1/knowledge/ingestions/{var_ingest_id}/commit", {
                 "selections": [
-                    {"paragraph_id": "P3", "unit_type": "PREVENTION"},
-                    {"paragraph_id": "P4", "unit_type": "TREATMENT"},
-                    {"paragraph_id": "P1", "unit_type": "CAUSE_CONDITIONS"}
+                    {"paragraph_id": p["id"], "unit_type": "PREVENTION"}
+                    for p in ingest_var["paragraphs"][:MAX_CHUNKS - 1]
                 ]
             }, token=admin_token)
 
-            if code == 400:
+            if code == 400 and "đã có 2 đoạn nguyên văn" in str(reject_res.get("detail")):
                 log_success(f"Chống lách luật URL biến thể thành công (HTTP 400): {reject_res.get('detail')}")
             else:
-                log_fail(f"Lỗ hổng: URL biến thể đã vượt qua giới hạn 4 đoạn! HTTP {code}, {reject_res}")
+                log_fail(f"URL biến thể không bị chặn đúng lý do (giới hạn {MAX_CHUNKS} đoạn/URL): HTTP {code}, {reject_res}")
         else:
             log_fail(f"Không thể khởi tạo phiên nhập bài cho URL biến thể: HTTP {code}")
 

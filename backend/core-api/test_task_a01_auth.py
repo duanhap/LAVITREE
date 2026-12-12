@@ -49,6 +49,7 @@ print("=" * 70)
 
 passed_tests = 0
 total_tests = 0
+skipped_tests = 0
 
 def test(name):
     global total_tests
@@ -312,23 +313,32 @@ if res.status_code != 400:
 ok("Email có ký tự xuống dòng bị từ chối HTTP 400.")
 
 # Đặt cuối cùng vì làm cạn hạn mức auth của IP hiện tại trong 1 phút.
-test("Rate limit đăng nhập trả 429 khi vượt hạn mức")
-limit = int(os.getenv("AUTH_RATE_LIMIT_PER_MINUTE", "10"))
-statuses = [
-    requests.post(f"{BASE_URL}/api/v1/auth/login", json={
-        "email": "khong_ton_tai@lavitree.vn",
-        "password": "Password123#"
-    }).status_code
-    for _ in range(limit + 2)
-]
-if 429 not in statuses:
-    fail(f"Không thấy 429 sau {limit + 2} lần đăng nhập: {statuses}")
-ok(f"Nhận 429 sau khi vượt {limit} lần đăng nhập/phút.")
+# AUTH_RATE_LIMIT_PER_MINUTE phải bằng giá trị đã đặt cho Core (không đặt = 10, mặc định của Core).
+# Chạy cả bộ e2e thường nâng hạn mức rất cao để các test khác không bị 429; khi đó không thể làm cạn hạn mức
+# trong cửa sổ 1 phút nên bỏ qua và báo rõ. Chạy lại với Core để hạn mức mặc định thì phần này luôn được kiểm.
+limit = int(os.getenv("AUTH_RATE_LIMIT_PER_MINUTE") or "10")
+if limit > 10:
+    skipped_tests += 1
+    print(f"\n[BỎ QUA] Rate limit 429: AUTH_RATE_LIMIT_PER_MINUTE={limit} > 10. "
+          "Chạy lại với Core dùng hạn mức mặc định (10) để kiểm phần này.")
+else:
+    test("Rate limit đăng nhập trả 429 khi vượt hạn mức")
+    statuses = [
+        requests.post(f"{BASE_URL}/api/v1/auth/login", json={
+            "email": "khong_ton_tai@lavitree.vn",
+            "password": "Password123#"
+        }).status_code
+        for _ in range(limit + 2)
+    ]
+    if 429 not in statuses:
+        fail(f"Không thấy 429 sau {limit + 2} lần đăng nhập: {statuses}. "
+             "Nếu Core được nâng hạn mức thì phải đặt AUTH_RATE_LIMIT_PER_MINUTE giống hệt cho test.")
+    ok(f"Nhận 429 sau khi vượt {limit} lần đăng nhập/phút.")
 
 # -------------------------------------------------------------
 # TỔNG KẾT
 # -------------------------------------------------------------
 print("\n" + "=" * 70)
-print(f" KẾT QUẢ KIỂM THỬ: ĐẠT {passed_tests}/{total_tests} BÀI TEST CHUẨN!")
+print(f" KẾT QUẢ KIỂM THỬ: ĐẠT {passed_tests}/{total_tests} BÀI TEST CHUẨN, BỎ QUA {skipped_tests}!")
 print(" Tất cả các tiêu chuẩn bảo mật, Day 1 Stub, băm BCrypt, lọc thuốc cấm và xác thực JWT đã hoàn tất 100%.")
 print("=" * 70)

@@ -1,11 +1,15 @@
 using System;
 using System.IO;
+using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Minio;
 using Minio.DataModel.Args;
+using Minio.DataModel.Result;
+using Minio.Exceptions;
+using Minio.Handlers;
 using Lavitree.Application.Interfaces;
 
 namespace Lavitree.Infrastructure.Services;
@@ -47,6 +51,7 @@ public class MinioStorageService : IMinioStorageService
             .WithEndpoint(cleanEndpoint)
             .WithCredentials(accessKey, secretKey)
             .WithSSL(useSsl)
+            .WithRetryPolicy(new ThrowOnErrorHandler()) // TASK-50: không có dòng này thì MinIO chết vẫn báo tải ảnh thành công
             .Build();
     }
 
@@ -72,42 +77,43 @@ public class MinioStorageService : IMinioStorageService
             return;
         }
 
-        try
+        // TASK-50: lỗi ở đây phải ném ra để nơi tải ảnh biết là chưa lưu được, không nuốt.
+        if (!await BucketExistsAsync(bucketName, cancellationToken))
         {
-            var beArgs = new BucketExistsArgs().WithBucket(bucketName);
-            bool exists = await _minioClient.BucketExistsAsync(beArgs, cancellationToken);
-            if (!exists)
+            try
             {
-                var mbArgs = new MakeBucketArgs().WithBucket(bucketName);
-                await _minioClient.MakeBucketAsync(mbArgs, cancellationToken);
+                await _minioClient.MakeBucketAsync(new MakeBucketArgs().WithBucket(bucketName), cancellationToken);
                 _logger.LogInformation("Bucket {BucketName} created successfully.", bucketName);
             }
-
-            // Security Policy: Only s3:GetObject allowed for objects, NO s3:ListBucket
-            var policyJson = $@"{{
-                ""Version"": ""2012-10-17"",
-                ""Statement"": [
-                    {{
-                        ""Effect"": ""Allow"",
-                        ""Principal"": {{""AWS"": [""*""]}},
-                        ""Action"": [""s3:GetObject""],
-                        ""Resource"": [""arn:aws:s3:::{bucketName}/*""]
-                    }}
-                ]
-            }}";
-
-            var spArgs = new SetPolicyArgs().WithBucket(bucketName).WithPolicy(policyJson);
-            await _minioClient.SetPolicyAsync(spArgs, cancellationToken);
-            _logger.LogInformation("Bucket policy applied to {BucketName}: s3:GetObject only (ListBucket denied).", bucketName);
-
-            _initializedBuckets.TryAdd(bucketName, true);
+            catch (MinioException) when (!cancellationToken.IsCancellationRequested)
+            {
+                // Hai request đầu tiên cùng tạo bucket: bên tới sau bị từ chối nhưng bucket đã có, đi tiếp được
+                if (!await BucketExistsAsync(bucketName, cancellationToken)) throw;
+            }
         }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error while ensuring MinIO bucket {BucketName} exists.", bucketName);
-            // Non-blocking in case MinIO is offline during local unit testing
-        }
+
+        // Security Policy: Only s3:GetObject allowed for objects, NO s3:ListBucket
+        var policyJson = $@"{{
+            ""Version"": ""2012-10-17"",
+            ""Statement"": [
+                {{
+                    ""Effect"": ""Allow"",
+                    ""Principal"": {{""AWS"": [""*""]}},
+                    ""Action"": [""s3:GetObject""],
+                    ""Resource"": [""arn:aws:s3:::{bucketName}/*""]
+                }}
+            ]
+        }}";
+
+        var spArgs = new SetPolicyArgs().WithBucket(bucketName).WithPolicy(policyJson);
+        await _minioClient.SetPolicyAsync(spArgs, cancellationToken);
+        _logger.LogInformation("Bucket policy applied to {BucketName}: s3:GetObject only (ListBucket denied).", bucketName);
+
+        _initializedBuckets.TryAdd(bucketName, true);
     }
+
+    private Task<bool> BucketExistsAsync(string bucketName, CancellationToken cancellationToken) =>
+        _minioClient.BucketExistsAsync(new BucketExistsArgs().WithBucket(bucketName), cancellationToken);
 
     public async Task<string> UploadFileAsync(string bucketName, string objectName, Stream stream, string contentType, CancellationToken cancellationToken = default)
     {
@@ -125,7 +131,16 @@ public class MinioStorageService : IMinioStorageService
             .WithObjectSize(stream.Length)
             .WithContentType(contentType);
 
-        await _minioClient.PutObjectAsync(putObjectArgs, cancellationToken);
+        try
+        {
+            await _minioClient.PutObjectAsync(putObjectArgs, cancellationToken);
+        }
+        catch
+        {
+            // Bucket có thể đã mất (MinIO bị thay ổ đĩa): lần sau kiểm tra và tạo lại thay vì lỗi tới khi khởi động lại Core
+            _initializedBuckets.TryRemove(bucketName, out _);
+            throw;
+        }
         _logger.LogInformation("Uploaded object {ObjectName} to bucket {BucketName}.", objectName, bucketName);
 
         return GetPublicUrl(bucketName, objectName);
@@ -151,5 +166,30 @@ public class MinioStorageService : IMinioStorageService
     {
         var cleanBaseUrl = _publicUrl.TrimEnd('/');
         return $"{cleanBaseUrl}/{bucketName}/{objectName}";
+    }
+
+    /// <summary>
+    /// TASK-50: SDK Minio 6.0.4 bắt mọi lỗi HTTP (mất kết nối, 403, 500...) rồi cất vào <see cref="ResponseResult.Exception"/>,
+    /// nhưng PutObject (ảnh dưới 5 MiB), SetPolicy, RemoveObject không đọc trường đó, còn BucketExists coi lỗi kết nối là
+    /// "bucket có tồn tại". Riêng 404 "NoSuchBucket" thì SDK không cất lỗi nào cả. Handler này bọc mọi request của SDK
+    /// và ném lỗi ra, nên không phải nhớ kiểm tra ở từng lệnh. Không thử lại (retry).
+    /// </summary>
+    private sealed class ThrowOnErrorHandler : IRetryPolicyHandler
+    {
+        public async Task<ResponseResult> Handle(Func<Task<ResponseResult>> executeRequestCallback)
+        {
+            var result = await executeRequestCallback();
+
+            // HEAD 404 (kiểm tra bucket) đã có sẵn BucketNotFoundException để BucketExistsAsync trả về false
+            var error = result.Exception;
+            if (error == null && result.StatusCode == HttpStatusCode.NotFound)
+            {
+                error = new MinioException($"MinIO trả 404 cho {result.Request.Method} {result.Request.RequestUri?.AbsolutePath}");
+            }
+            if (error == null) return result;
+
+            result.Dispose();
+            throw error;
+        }
     }
 }

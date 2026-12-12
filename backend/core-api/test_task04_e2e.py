@@ -1,5 +1,6 @@
 import io
 import time
+import uuid
 import requests
 from PIL import Image
 
@@ -121,15 +122,44 @@ assert len(ood_data["verified_sources"]) == 0
 print(" => [PASSED] OOD Privacy Policy đạt chuẩn (Không ghi DB, Không lưu MinIO)!")
 
 
+# --- Tài khoản nông dân: hồ sơ và ảnh chỉ được lưu khi đã đăng nhập ---
+farmer = requests.post(f"{BASE_URL}/api/v1/auth/register", json={
+    "email": f"farmer_task04_{uuid.uuid4().hex[:8]}@test.local",
+    "password": f"Pass_{uuid.uuid4().hex[:8]}!2026",
+    "full_name": "Nông Dân TASK-04",
+    "phone": "0909040404",
+})
+assert farmer.status_code == 201, f"Không tạo được nông dân thử: HTTP {farmer.status_code}"
+FARMER_HEADERS = {"Authorization": f"Bearer {farmer.json()['token']}"}
+
+
+def diagnose_late_blight(headers=None):
+    return requests.post(
+        f"{BASE_URL}/api/v1/diagnose",
+        headers=headers,
+        files={"image": ("tomato_late_blight_leaf.jpg", create_sample_leaf_image(), "image/jpeg")},
+        data={"notes": "Vườn cà chua 2 sào tại Đà Lạt"}
+    )
+
+
 # --- TEST 4: Chẩn đoán ca bệnh mẫu Tomato Late Blight toàn trình ---
 print("\n[TEST 4] Kiểm tra Chẩn đoán khép kín toàn trình (Tomato___Late_blight)...")
-leaf_bytes = create_sample_leaf_image()
+
+# 4.0 Khách vãng lai: có kết quả nhưng không lưu hồ sơ, không lưu ảnh
+# (docs/spec/screens.md mục 4 "Guest: kết quả chỉ lưu trong phiên trình duyệt",
+#  docs/spec/roles-usecases.md bảng phân quyền "Lưu trữ lịch sử chẩn đoán": Khách không; BUG-13 phiếu TASK-A02)
+guest = diagnose_late_blight()
+print(f" -> 4.0 Khách vãng lai: HTTP {guest.status_code}")
+assert guest.status_code == 200, f"Expected 200, got {guest.status_code}"
+guest_diag = guest.json()
+assert guest_diag["result"]["class_code"] == "Tomato___Late_blight"
+assert guest_diag["diagnosis_id"] is None, "Khách vãng lai không được lưu hồ sơ chẩn đoán"
+assert not guest_diag["visual_evidence"]["original_image_url"], "Ảnh của khách không được lưu lên MinIO"
+assert guest_diag["visual_evidence"]["gradcam_image_url"].startswith("data:image/"), "Grad-CAM của khách phải là data URL"
+
+# 4.1 Nông dân đăng nhập: đi hết luồng, có lưu hồ sơ và ảnh (cần MinIO chạy)
 t0 = time.perf_counter()
-res9 = requests.post(
-    f"{BASE_URL}/api/v1/diagnose",
-    files={"image": ("tomato_late_blight_leaf.jpg", leaf_bytes, "image/jpeg")},
-    data={"notes": "Vườn cà chua 2 sào tại Đà Lạt"}
-)
+res9 = diagnose_late_blight(FARMER_HEADERS)
 latency = (time.perf_counter() - t0) * 1000
 print(f" -> 4.1 POST /api/v1/diagnose: HTTP {res9.status_code}, Thời gian phản hồi: {latency:.1f}ms")
 assert res9.status_code == 200, f"Expected 200, got {res9.status_code}"
@@ -178,8 +208,13 @@ assert len(diag["verified_sources"]) >= 1
 print("\n     Bằng chứng trực quan (Visual Evidence):")
 print(f"       Ảnh gốc: {diag['visual_evidence']['original_image_url']}")
 print(f"       Grad-CAM: {diag['visual_evidence']['gradcam_image_url']}")
-assert diag["visual_evidence"]["original_image_url"] is not None
-assert diag["visual_evidence"]["gradcam_image_url"] is not None
+for key in ("original_image_url", "gradcam_image_url"):
+    stored = requests.get(diag["visual_evidence"][key], timeout=30)
+    assert stored.status_code == 200 and stored.content, f"{key} không mở được: HTTP {stored.status_code}"
+
+history = requests.get(f"{BASE_URL}/api/v1/diagnose/history", headers=FARMER_HEADERS)
+assert history.status_code == 200, f"Expected 200, got {history.status_code}"
+assert [i["id"] for i in history.json()["items"]] == [diag["diagnosis_id"]], "Lịch sử phải có đúng ca vừa khám"
 
 assert latency <= 1500, f"Latency {latency}ms exceeds 1500ms SLA"
 print(f"\n => [PASSED] Chẩn đoán toàn trình thành công xuất sắc! SLA {latency:.1f}ms <= 1.5s!")
