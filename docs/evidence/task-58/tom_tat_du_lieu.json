@@ -1,0 +1,23 @@
+{
+  "split_sha256": "1ee7c2747262e2cd2949312e60fd1b338dda9d48e721d8035c5f6b54660e5ac2",
+  "seed": 58,
+  "anh_loi": 0,
+  "pv_trung_het_da_bo": 21,
+  "so_anh": {
+    "pv_train": 38003,
+    "pv_val": 8151,
+    "pv_test": 8130,
+    "pd_train": 2122,
+    "pd_val": 531,
+    "pd_test": 252
+  },
+  "pd_test_22_lop_cu": 212,
+  "pd": {
+    "train_bo_vi_trung_het_voi_test": 6,
+    "train_bo_vi_gan_giong_test": 11,
+    "nhom_gan_giong_trong_train": 45,
+    "pd_trung_het_voi_pv": 0
+  },
+  "pv_khoi_lien_nhau": 10,
+  "nguong_gan_giong_bit": 4
+}
