@@ -48,6 +48,12 @@ import {
   formatTopicLabel,
   isHealthyTopic,
 } from '@/features/admin/lib';
+import {
+  formatSubItemMarkdown,
+  isSubMeasureHeading,
+  startsWithSubMeasure,
+  stripMd,
+} from '@/features/admin/lib/subMeasureHeading';
 
 const getPlantPartLabel = (part: string) => {
   switch (part) {
@@ -314,9 +320,6 @@ export const AdminIngestPage: React.FC = () => {
   const coalesceArticleParagraphs = (rawText: string): string => {
     if (!rawText) return '';
     const MAX_GROUP_CHARS = 5000;
-    const stripMd = (s: string): string =>
-      s.replace(/^(?:#{1,6}|[•\-*+])\s+/, '').replace(/\*\*/g, '').trim();
-
     const isRoleLine = (b: string): boolean => {
       const plain = stripMd(b);
       return (
@@ -356,18 +359,6 @@ export const AdminIngestPage: React.FC = () => {
       return /^(?:\d+\.\d+\.?|[a-zđ][.)])\s+\S/i.test(plain) && plain.length <= 140;
     };
 
-    // Nhận diện các tiểu mục biện pháp (Biện pháp canh tác:, Biện pháp sinh học:, Biện pháp hóa học...)
-    // để gom chung vào khối "Biện pháp phòng trừ / điều trị", tránh bị cắt vụn thành từng đoạn lẻ
-    const isSubMeasureHeading = (b: string): boolean => {
-      const trimmed = b.trim();
-      if (trimmed.includes('\n')) return false;
-      const plain = stripMd(trimmed);
-      return (
-        /^(?:###\s*)?(?:[-•*+–—]\s*)?(?:(?:\d+(?:\.\d+)*|[a-zđ])[.)/]\s*)?(?:biện pháp|kỹ thuật|phương pháp)\s+(?:canh tác|sinh học|hóa học|vật lý|cơ giới|thủ công|chăm sóc|bảo vệ|sử dụng|giống|xử lý)\b/i.test(plain) ||
-        /^(?:###\s*)?(?:[-•*+–—]\s*)?(?:lưu ý|hướng dẫn|nguyên tắc)\s+(?:khi\s+phun|khi\s+dùng|sử dụng|canh tác)\b/i.test(plain)
-      );
-    };
-
     const isSectionHeadingBlock = (b: string): boolean => {
       const trimmed = b.trim();
       if (!trimmed || trimmed.includes('\n') || isStandaloneMetadataLine(trimmed) || /^#\s+\S/.test(trimmed)) {
@@ -378,7 +369,7 @@ export const AdminIngestPage: React.FC = () => {
       if (isQuestionOrFaqBlock(trimmed)) return false;
 
       // Các tiểu mục như "Biện pháp sinh học:", "Biện pháp canh tác:" không được coi là Section Break độc lập
-      if (isSubMeasureHeading(trimmed)) return false;
+      if (startsWithSubMeasure(trimmed)) return false;
 
       const plain = stripMd(trimmed);
       if (plain.length < 3 || plain.length > 140) return false;
@@ -424,24 +415,6 @@ export const AdminIngestPage: React.FC = () => {
       return false;
     };
 
-    const formatSubItemMarkdown = (b: string): string => {
-      const trimmed = b.trim();
-      if (trimmed.includes('\n')) return trimmed;
-      if (/^•\s+/.test(trimmed)) return trimmed.replace(/^•\s+/, '- ');
-      if (/^[-*+]\s+/.test(trimmed) || /^\d+[.)]\s+/.test(trimmed) || /^--?>\s+/.test(trimmed)) return trimmed;
-      if (isSubMeasureHeading(trimmed)) {
-        const cleanMeasure = trimmed.replace(/^#{1,6}\s+/, '').replace(/^[-•*+–—]\s*/, '').replace(/\*\*/g, '').trim();
-        return `### ${cleanMeasure.endsWith(':') ? cleanMeasure : `${cleanMeasure}:`}`;
-      }
-      if (trimmed.length <= 265 && !trimmed.includes('**') && !/^#{1,6}\s+/.test(trimmed)) {
-        const colonMatch = trimmed.match(/^([^:.\n!?*]{2,60}):\s+(\S[\s\S]*)$/);
-        if (colonMatch) {
-          return `- **${colonMatch[1].trim()}:** ${colonMatch[2].trim()}`;
-        }
-      }
-      return trimmed;
-    };
-
     const isIncompleteLeadIn = (text: string): boolean => {
       const plain = text.replace(/\*\*/g, '').trim();
       return (
@@ -462,6 +435,7 @@ export const AdminIngestPage: React.FC = () => {
           !isStandaloneMetadataLine(b) &&
           !isSectionHeadingBlock(b) &&
           !isSubItemBlock(b) &&
+          !startsWithSubMeasure(b) &&
           !isRoleLine(b) &&
           !/[.!?:;]/.test(plain))
       );
