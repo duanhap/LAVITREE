@@ -1,0 +1,35 @@
+
+[down] Nông dân đăng nhập gửi ảnh nhỏ
+  [PASS] HTTP 503
+  [PASS] thông báo tiếng Việt, không lộ lỗi kỹ thuật
+  [PASS] không tạo DiagnosisRecords
+  [PASS] đúng 1 dòng VisionInferenceLogs
+  [PASS] Outcome = STORAGE_ERROR
+  [PASS] ErrorCode = MINIO_UPLOAD_FAILED
+  [PASS] log không trỏ tới hồ sơ nào, có UserId
+
+[down] Nông dân đăng nhập gửi ảnh > 5 MiB, SDK tải nhiều phần
+  [PASS] HTTP 503
+  [PASS] thông báo tiếng Việt, không lộ lỗi kỹ thuật
+  [PASS] không tạo DiagnosisRecords
+  [PASS] đúng 1 dòng VisionInferenceLogs
+  [PASS] Outcome = STORAGE_ERROR
+  [PASS] ErrorCode = MINIO_UPLOAD_FAILED
+  [PASS] log không trỏ tới hồ sơ nào, có UserId
+
+[down] Lịch sử khám của nông dân rỗng
+  [PASS] total_records = 0
+
+[down] Khách không lưu ảnh nên vẫn chẩn đoán được
+  [PASS] HTTP 200, Outcome = CONFIDENT
+
+[down] Admin tải ảnh triệu chứng
+  [PASS] HTTP 502
+  [PASS] không tạo KnowledgeImages
+
+[down] Log của Core
+  [PASS] không còn 'Uploaded object'
+  [PASS] có ghi lỗi tải ảnh lên MinIO
+  [PASS] không chứa ảnh / base64
+
+KẾT QUẢ TASK-50 (down): 21 passed, 0 failed

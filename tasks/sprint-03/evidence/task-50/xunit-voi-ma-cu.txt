@@ -1,0 +1,9 @@
+  Failed Lavitree.Application.Tests.MinioStorageServiceTests.Upload_ServerRejects_Throws(method: "PUT", pathPrefix: "/lavitree-diagnoses/a_orig.jpg", status: 507) [160 ms]
+  Failed Lavitree.Application.Tests.MinioStorageServiceTests.Upload_ServerRejects_Throws(method: "PUT", pathPrefix: "/lavitree-diagnoses/a_orig.jpg", status: 403) [16 ms]
+  Failed Lavitree.Application.Tests.MinioStorageServiceTests.Upload_ServerRejects_Throws(method: "PUT", pathPrefix: "/lavitree-diagnoses?policy", status: 500) [12 ms]
+  Failed Lavitree.Application.Tests.MinioStorageServiceTests.Upload_ServerRejects_Throws(method: "PUT", pathPrefix: "/lavitree-diagnoses/a_orig.jpg", status: 500) [12 ms]
+  Failed Lavitree.Application.Tests.MinioStorageServiceTests.Upload_ServerRejects_Throws(method: "PUT", pathPrefix: "/lavitree-diagnoses/a_orig.jpg", status: 404) [7 ms]
+  Failed Lavitree.Application.Tests.MinioStorageServiceTests.Upload_PortClosed_Throws(size: 1000) [6 s]
+  Failed Lavitree.Application.Tests.MinioStorageServiceTests.Upload_AfterFailure_ChecksBucketAgain [10 ms]
+  Failed Lavitree.Application.Tests.MinioStorageServiceTests.Delete_ServerRejects_LogsErrorInsteadOfDeleted [28 ms]
+Failed!  - Failed:     8, Passed:    22, Skipped:     0, Total:    30, Duration: 12 s - Lavitree.Application.Tests.dll (net8.0)
