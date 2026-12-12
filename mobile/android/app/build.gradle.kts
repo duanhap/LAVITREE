@@ -58,6 +58,10 @@ android {
     composeOptions {
         kotlinCompilerExtensionVersion = "1.5.11"
     }
+    testOptions {
+        // Unit test ViewModel trên JVM: lớp android.* chưa giả lập trả giá trị mặc định thay vì ném lỗi "not mocked"
+        unitTests.isReturnDefaultValues = true
+    }
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
