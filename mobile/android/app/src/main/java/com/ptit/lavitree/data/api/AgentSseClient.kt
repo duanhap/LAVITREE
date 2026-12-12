@@ -22,6 +22,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
 
 /**
  * Bộ phân tích sự kiện SSE thuần JVM (tách khỏi OkHttp/Android để dễ unit test).
@@ -176,6 +177,7 @@ class AgentSseClient(
         // Đọc trong coroutine con để awaitClose bên dưới được đăng ký ngay: khi collector hủy,
         // call.cancel() đóng socket và lệnh đọc đang chặn ném IOException tức thì.
         launch(Dispatchers.IO) {
+            var streamStarted = false
             try {
                 call.execute().use { response ->
                     if (!response.isSuccessful) {
@@ -197,6 +199,7 @@ class AgentSseClient(
                         return@launch
                     }
 
+                    streamStarted = true
                     var currentEvent = "message"
                     val dataBuffer = StringBuilder()
 
@@ -234,7 +237,13 @@ class AgentSseClient(
             } catch (t: Throwable) {
                 // Người dùng bấm Dừng / đăng xuất (call đã hủy) không phải là lỗi kết nối
                 if (!call.isCanceled()) {
-                    trySend(AgentSseEvent.StreamError(ApiErrorParser.parseException(t)))
+                    // ui-ux.md (quy tắc SSE số 3): đứt giữa chừng khác với không kết nối được từ đầu
+                    val message = if (streamStarted && t is IOException) {
+                        "Kết nối bị gián đoạn. Kiểm tra mạng rồi bấm Thử lại."
+                    } else {
+                        ApiErrorParser.parseException(t)
+                    }
+                    trySend(AgentSseEvent.StreamError(message))
                 }
                 close()
             }

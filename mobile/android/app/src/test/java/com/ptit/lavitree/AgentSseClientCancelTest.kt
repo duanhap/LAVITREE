@@ -126,6 +126,9 @@ class AgentSseClientCancelTest {
 
         assertEquals("Chào bạn", (events.first() as AgentSseEvent.Delta).token)
         assertTrue(events.last() is AgentSseEvent.StreamError)
+        // ui-ux.md quy tắc SSE số 3: đứt giữa chừng phải báo "Kết nối bị gián đoạn", khác với không kết nối được từ đầu
+        val message = (events.last() as AgentSseEvent.StreamError).message
+        assertTrue("Thông báo thực tế: $message", message.startsWith("Kết nối bị gián đoạn"))
     }
 
     @Test
