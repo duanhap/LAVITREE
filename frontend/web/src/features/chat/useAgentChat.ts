@@ -6,6 +6,7 @@ import {
   ImageContext,
   ImageDiagnosisInfo,
 } from './types';
+import { stripPartialDraftTag } from './draftTag';
 import { applySseEvent, createInitialSseStreamState } from './sseReducer';
 import type { PlanProposalEvent, PlanUpdateEvent } from '../carePlans/types';
 import apiClient from '@/lib/api-client';
@@ -66,7 +67,7 @@ export function useAgentChat(options: UseAgentChatOptions = {}) {
         if (last.role === 'assistant' && last.isStreaming) {
           return [
             ...prev.slice(0, -1),
-            { ...last, isStreaming: false, content: last.content + ' *(Đã dừng phản hồi)*' },
+            { ...last, isStreaming: false, content: stripPartialDraftTag(last.content) + ' *(Đã dừng phản hồi)*' },
           ];
         }
         return prev;
@@ -403,5 +404,6 @@ export function useAgentChat(options: UseAgentChatOptions = {}) {
 }
 
 function accumulatedContentOr(existing: string) {
-  return existing ? existing + '\n\n*(Đường truyền gián đoạn giữa chừng)*' : '';
+  const received = stripPartialDraftTag(existing);
+  return received ? received + '\n\n*(Đường truyền gián đoạn giữa chừng)*' : '';
 }

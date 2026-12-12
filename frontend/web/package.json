@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "node --test --experimental-strip-types src/features/products/__tests__/groupEvidence.test.mjs src/features/chat/__tests__/chatStorage.test.mjs src/features/chat/__tests__/sseReducer.test.mjs src/components/charts/__tests__/format.test.mjs src/features/admin/monitoring/__tests__/monitoringUtils.test.mjs src/features/admin/monitoring/__tests__/alertUtils.test.mjs src/features/carePlans/__tests__/scheduleText.test.mjs src/features/admin/vision/__tests__/visionUtils.test.mjs"
+    "test": "node --test --experimental-strip-types src/features/products/__tests__/groupEvidence.test.mjs src/features/chat/__tests__/chatStorage.test.mjs src/features/chat/__tests__/sseReducer.test.mjs src/features/chat/__tests__/draftTag.test.mjs src/components/charts/__tests__/format.test.mjs src/features/admin/monitoring/__tests__/monitoringUtils.test.mjs src/features/admin/monitoring/__tests__/alertUtils.test.mjs src/features/carePlans/__tests__/scheduleText.test.mjs src/features/admin/vision/__tests__/visionUtils.test.mjs"
   },
   "dependencies": {
     "@fontsource/be-vietnam-pro": "^5.3.0",

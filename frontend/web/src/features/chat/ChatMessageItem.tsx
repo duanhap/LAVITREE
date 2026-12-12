@@ -23,6 +23,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { DRAFT_TAG, stripDraftTag } from './draftTag';
 import { ChatMessage, Citation, PlanApprovalItem } from './types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -318,12 +319,11 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   const hasTraceSteps = message.traceSteps && message.traceSteps.length > 0;
   const isDraft =
     Boolean(message.guardrail_triggered) ||
-    message.content.includes('[DRAFT_RECOMMENDATION]') ||
+    message.content.includes(DRAFT_TAG) ||
     message.content.toLowerCase().includes('bản nháp');
   // Token kỹ thuật được thay bằng nhãn "Bản nháp" phía trên;
   // Loại bỏ câu khuyến cáo lặp lại ở cuối vì đã chuyển thành thanh ghi chú cố định bên dưới khung chat
-  const displayContent = message.content
-    .replace(/\[DRAFT_RECOMMENDATION\]\s*/g, '')
+  const displayContent = stripDraftTag(message.content)
     .replace(/(?:\r?\n)*\s*Đây là gợi ý tham khảo, không thay thế tư vấn của chuyên gia\.?/gi, '')
     .trim();
 
