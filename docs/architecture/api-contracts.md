@@ -59,9 +59,19 @@
     "is_uncertain": false,
     "warning_message": "Chụp kỹ cả mặt dưới lá để thấy lớp mốc trắng.",
     "gradcam_base64": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ...",
-    "inference_time_ms": 320
+    "inference_time_ms": 320,
+    "energy_score": -0.5512,
+    "vegetation_ratio": 0.4731,
+    "model_version": "sha256:4f1c2a9e07b3",
+    "ood_threshold": -2.5
   }
   ```
+  - **TASK-44, chỉ thêm trường, không đổi hành vi** (có ở cả nhánh OOD và không OOD):
+    - `energy_score`: `T·logsumexp(logits/T)` do `ood_filter.evaluate` tính sẵn (không tính lại), làm tròn 4 chữ số. OOD khi `energy_score < ood_threshold`.
+    - `vegetation_ratio`: tỷ lệ điểm ảnh màu thực vật 0–1, làm tròn 4 chữ số.
+    - `model_version`: env `MODEL_VERSION` nếu có, không thì `"sha256:"` + 12 ký tự đầu SHA-256 của `best_plant_model.pt`, tính một lần lúc nạp model.
+    - `ood_threshold`: ngưỡng đang dùng, `null` khi bộ lọc OOD tắt.
+    - Nhánh giả lập `ALLOW_MOCK_OOD` trả `energy_score`/`vegetation_ratio` = `null` nhưng có `model_version`, `ood_threshold`.
   - `confusion_group`: mã nhóm lớp dễ nhầm (ví dụ `"TOMATO_LEAF_SPOT"` cho Early blight ↔ Target spot), `null` nếu không thuộc nhóm nào.
   - `warning_message`: sinh theo thứ tự ưu tiên trong [docs/spec/classes.md](../spec/classes.md#3-quy-tắc-sinh-warning_message-thứ-tự-ưu-tiên) (OOD → bất định → dễ nhầm → mẹo chụp `Capture_Tip`).
   - **Không còn trường `tier`** (đã bỏ phân cấp Tier 1/2/3, xem `classes.md` mục 1).
@@ -76,13 +86,25 @@
     "is_uncertain": false,
     "warning_message": "Ảnh nằm ngoài phạm vi 38 lớp cây trồng được hỗ trợ (OOD). Vui lòng không chụp vật thể lạ hoặc ảnh không rõ lá cây.",
     "gradcam_base64": null,
-    "inference_time_ms": 110
+    "inference_time_ms": 110,
+    "energy_score": -4.4021,
+    "vegetation_ratio": 0.0312,
+    "model_version": "sha256:4f1c2a9e07b3",
+    "ood_threshold": -2.5
   }
   ```
 
 - **Error Responses**:
   - `400 Bad Request`: Dung lượng tệp vượt quá 10MB hoặc phần mở rộng/Content-Type không được hỗ trợ (`{"detail": "Tệp vượt quá 10MB hoặc định dạng không hỗ trợ."}`).
   - `422 Unprocessable Entity`: Tệp ảnh bị hỏng byte, không thể giải mã hình ảnh hoặc bị chặn bởi bộ lọc chống Decompression Bomb (`{"detail": "Tệp hình ảnh bị lỗi cấu trúc hoặc không thể giải mã."}`).
+
+### 2.2. `GET /health` (TASK-44 bổ sung thông tin model)
+```json
+{ "status": "ok", "model_loaded": true, "model_version": "sha256:4f1c2a9e07b3", "ood_threshold": -2.5, "num_classes": 38 }
+```
+Core gọi endpoint này (timeout 3 s) để hiện thẻ trạng thái dịch vụ và cảnh báo `VisionServiceDown`.
+
+**CORS (TASK-44):** ai-service đọc danh sách origin từ env `AI_CORS_ORIGINS` (phân tách bằng dấu phẩy), **mặc định rỗng: không cho trình duyệt nào**; `*` bị bỏ qua. Chỉ Core gọi ai-service (server-to-server, không có header `Origin`) nên không bị ảnh hưởng.
 
 ---
 
@@ -865,6 +887,9 @@ Body giữ nguyên `{ product_id, dosage_instruction?, usage_profile?, source_ur
     }
   ]
   ```
+- **TASK-44:**
+  - Mỗi phần tử có thêm `expertVerdict` (`CORRECT` | `INCORRECT` | `INCONCLUSIVE` | `null`), `expertDiseaseId`, `expertDiseaseName`, `expertClassCode` (JSON thực tế của endpoint này là camelCase).
+  - Query lọc, không bắt buộc: `predicted_class` (mã lớp model đoán), `expert_disease_id`, `verdict`. **Có bộ lọc** thì trả mọi ca chưa xóa đã có kết luận khớp lọc (không chỉ ca `RequiresExpert`), dùng cho link "Bảng nhầm lẫn" của tab Nhận diện ảnh. Không có bộ lọc: như cũ.
 
 ---
 
@@ -873,9 +898,15 @@ Body giữ nguyên `{ product_id, dosage_instruction?, usage_profile?, source_ur
 - **Request Body (`application/json`)**:
   ```json
   {
-    "expert_notes": "Bác sĩ Cây trồng xác nhận mốc sương sớm. Đề xuất phun chế phẩm đối kháng sinh học vào buổi râm mát."
+    "expert_notes": "Bác sĩ Cây trồng xác nhận mốc sương sớm. Đề xuất phun chế phẩm đối kháng sinh học vào buổi râm mát.",
+    "expert_verdict": "INCORRECT",
+    "expert_disease_id": 12
   }
   ```
+- **TASK-44, kết luận về model (không bắt buộc, client cũ chỉ gửi `expert_notes` vẫn `200`):**
+  - `expert_verdict`: `CORRECT` (model đúng) | `INCORRECT` (model sai) | `INCONCLUSIVE` (chưa kết luận được). Không gửi / `null` thì giữ kết luận cũ.
+  - `expert_disease_id`: bệnh đúng theo chuyên gia, **bắt buộc khi `INCORRECT`**.
+  - `400` kèm thông báo tiếng Việt khi: `expert_verdict` lạ; `INCORRECT` thiếu bệnh; mã bệnh không tồn tại; có `expert_disease_id` mà không có `expert_verdict`; `INCORRECT` mà bệnh trùng bệnh model đã đoán.
 - **Quy tắc Nghiệp vụ & Bảo mật**:
   - Giới hạn độ dài: `expert_notes` không được rỗng và $\le 2000$ ký tự.
   - Tách biệt lưu trữ: Kết luận được ghi vào cột `ExpertNotes` và thời điểm `ExpertReviewedAt`, **tuyệt đối không ghi đè** vào cột `Notes` (câu hỏi ban đầu của nông dân).
@@ -885,6 +916,8 @@ Body giữ nguyên `{ product_id, dosage_instruction?, usage_profile?, source_ur
     "diagnosis_id": "a1b2c3d4-...",
     "expert_notes": "Bác sĩ Cây trồng xác nhận...",
     "expert_reviewed_at": "2026-11-08T08:30:00Z",
+    "expert_verdict": "INCORRECT",
+    "expert_disease_id": 12,
     "message": "Đã lưu kết luận thẩm định chuyên gia thành công."
   }
   ```
@@ -1324,6 +1357,82 @@ Lỗi `400 { "detail": "..." }` (tiếng Việt) khi: thiếu một trong `from`
 - `topProducts`: 10 sản phẩm theo `Σ OrderItems.Quantity × OrderItems.UnitPrice` (giá lúc đặt) của đơn `COMPLETED`. `lowStock` và `inventory` dùng chung quy tắc `InventoryRules` (đang bán, không `NOT_SOLD`, giá > 0, tồn < `lowStockThreshold`).
 - `pendingEscalations`, `pendingKnowledgeSources`, `inventory` là số tại thời điểm gọi, không phụ thuộc kỳ.
 - **Không chứa PII**: không có tên, email, số điện thoại, địa chỉ khách.
+
+---
+
+### 3.16. `GET /api/v1/admin/stats/vision?hours=24&bucket=auto` (Giám sát nhận diện ảnh — TASK-44, RBAC Admin)
+
+Nguồn: bảng `VisionInferenceLogs` (Core ghi **một dòng metadata cho mỗi lần gọi `POST /diagnose`**, mọi nhánh: thành công, OOD, 400/422, 502/timeout, lỗi MinIO, lỗi DB; không lưu ảnh, base64, URL ảnh, IP hay số điện thoại; giữ `VISION_LOG_RETENTION_DAYS` = 90 ngày). Request bị chặn bởi rate limit (429) không vào action nên **không được đếm**.
+
+Query: `hours` 1–2160 (mặc định 24), `bucket` = `auto` | `5m` | `15m` | `1h` | `6h` | `1d` (auto: ≤ 6 h → 5m, ≤ 48 h → 1h, ≤ 7 ngày → 6h, còn lại 1d; tối đa 400 điểm). Bucket theo giờ VN, bucket trống vẫn có điểm. Lỗi `400` khi tham số sai, `401`/`403` khi không phải ADMIN. Mọi con số tính trong SQL (`percentile_cont`, `COUNT(*) FILTER`, `width_bucket`).
+
+```json
+{
+  "hours": 24, "bucket": "1h", "bucket_seconds": 3600, "timezone": "Asia/Ho_Chi_Minh",
+  "from_epoch": 1796893031.6, "to_epoch": 1796979431.6,
+  "slo_latency_ms": 5000, "uncertainty_threshold": 0.7, "low_vegetation_threshold": 0.05,
+  "kpis": {
+    "requests": 1689,
+    "outcomes": { "confident": 883, "uncertain": 528, "ood": 159, "invalid_image": 70, "ai_unavailable": 45, "storage_error": 2, "internal_error": 2 },
+    "confident_rate_pct": 52.3, "uncertain_rate_pct": 31.3, "recognized": 1411, "uncertain_of_recognized_pct": 37.42, "ood_rate_pct": 9.4, "invalid_image_rate_pct": 4.1,
+    "ai_unavailable_rate_pct": 2.7, "storage_error_rate_pct": 0.1, "internal_error_rate_pct": 0.1,
+    "error_rate_pct": 2.9, "low_vegetation_rate_pct": 5.1,
+    "inference_p50_ms": 124, "inference_p95_ms": 174, "total_p50_ms": 1100, "total_p95_ms": 2500, "total_p99_ms": 30100,
+    "median_confidence": 0.72, "guest_share_pct": 56.6,
+    "model_versions": [ { "model_version": "sha256:9d81e6b2c450", "requests": 1601 } ]
+  },
+  "timeseries": [ { "bucket_start": "2026-12-10T17:00:00+07:00", "from_epoch": 0, "to_epoch": 0, "requests": 140,
+                    "confident": 70, "uncertain": 48, "ood": 12, "invalid_image": 6, "ai_unavailable": 2, "storage_error": 0, "internal_error": 0,
+                    "errors": 2, "total_p95_ms": 2310, "inference_p95_ms": 170, "median_confidence": 0.73 } ],
+  "confidence_histogram": [ { "from": 0.0, "to": 0.1, "count": 0 } ],
+  "class_distribution": { "total": 1411, "baseline_total": 21000, "baseline_from_epoch": 0, "baseline_to_epoch": 0,
+    "classes": [ { "class_code": "Corn_(maize)___Common_rust_", "disease_name": "Bệnh gỉ sắt ngô", "plant_name": "Ngô (Bắp)",
+                   "count": 160, "pct": 11.3, "baseline_count": 84, "baseline_pct": 0.4, "delta_pct": 10.9 } ] },
+  "drift": { "min_samples": 20, "week_requests": 11682, "week_median_confidence": 0.72, "baseline_median_confidence": 0.88,
+             "delta": -0.16, "baseline_band_min": 0.87, "baseline_band_max": 0.89,
+             "weeks": [ { "weeks_ago": 0, "from_epoch": 0, "to_epoch": 0, "requests": 11682, "median_confidence": 0.72 } ],
+             "class_shift_score": 0.28 },
+  "expert_accuracy": { "reviewed": 10, "correct": 8, "incorrect": 2, "inconclusive": 0, "accuracy_pct": 80.0,
+                       "low_sample": false, "min_sample": 10, "window_hours": 720,
+                       "per_class": [ { "class_code": "...", "disease_name": "...", "cases": 3, "correct": 2, "incorrect": 1, "inconclusive": 0, "accuracy_pct": 66.7 } ],
+                       "confusions": [ { "predicted_class_code": "...", "predicted_name": "...", "expert_disease_id": 12, "expert_class_code": "...", "expert_name": "...", "count": 2 } ] },
+  "health": { "reachable": true, "model_loaded": true, "model_version": "sha256:9d81e6b2c450", "ood_threshold": -2.5, "num_classes": 38, "latency_ms": 4, "checked_at": "2026-12-11T16:15:00+07:00" }
+}
+```
+
+Định nghĩa:
+- **Lỗi hệ thống** (`error_rate_pct`, `errors`) = `AI_UNAVAILABLE` + `STORAGE_ERROR` + `INTERNAL_ERROR`. `INVALID_IMAGE` (400/422, thiếu ảnh, sai định dạng, ghi chú quá dài) không tính là lỗi hệ thống.
+- `low_vegetation_rate_pct`: % ảnh có `VegetationRatio < 0,05` trên các ảnh ai-service có đo.
+- **Kết quả nhận diện được** = `CONFIDENT` + `UNCERTAIN` (`recognized`). `median_confidence` (KPI và theo bucket), `confidence_histogram`, `class_distribution`, `drift` chỉ tính các lượt này (không tính OOD, `STORAGE_ERROR`, `INTERNAL_ERROR` dù có `Confidence`). Bảo đảm: tổng histogram = `recognized` = `class_distribution.total`; phần histogram dưới 0,70 = `outcomes.uncertain`; `uncertain_of_recognized_pct` = `uncertain / recognized`. `uncertain_rate_pct` thì tính trên **mọi** lượt (như các tỷ lệ outcome khác).
+- `class_distribution`: top 15 lớp kỳ này so với **4 tuần ngay trước kỳ**; `delta_pct` là chênh điểm %, `null` khi baseline trống.
+- `drift`: trung vị confidence 7 ngày gần nhất so với trung bình trung vị theo tuần của 4 tuần trước; `class_shift_score` = khoảng cách Jensen–Shannon (log2, 0..1) giữa phân bố lớp 7 ngày và 4 tuần trước. Thiếu dữ liệu (< `min_samples` lượt) thì `null`.
+- `expert_accuracy`: ca `DiagnosisRecords` chưa xóa có `ExpertVerdict`, `ExpertReviewedAt` trong **max(hours, 30 ngày)** (`window_hours`, vì ca chuyên gia ít). Thẻ KPI, biểu đồ theo lớp, bảng nhầm lẫn và cảnh báo `VisionExpertAccuracyLow` dùng chung một đối tượng; `accuracy_pct = correct / (correct + incorrect)`; `low_sample = true` khi dưới 10 ca.
+- `health`: gọi `GET /health` của ai-service, timeout 3 s; lỗi thì `reachable: false`, không làm hỏng API.
+- **Không chứa PII**: không có `UserId`, email, tên hay số điện thoại.
+
+### 3.16.1. `GET /api/v1/admin/stats/vision/alerts` (Cảnh báo theo triệu chứng — TASK-44, RBAC Admin)
+
+Cùng cấu trúc cảnh báo với `GET /agent/observability/alerts` (TASK-43, mục 4.2.7), thêm `health`:
+```json
+{ "evaluated_at_epoch": 1796979428.7, "health": { "reachable": true, "model_loaded": true, "model_version": "...", "ood_threshold": -2.5, "num_classes": 38, "latency_ms": 2.7, "checked_at": "..." },
+  "alerts": [ { "name": "VisionHighErrorRate", "severity": "critical",
+                "summary": "55% lượt chẩn đoán ảnh bị lỗi, nông dân không nhận được kết quả (30 phút qua)",
+                "description": "...", "value": 54.69, "threshold": 5, "window_minutes": 30, "requests": 64,
+                "since": "2026-12-11T15:40:00+07:00",
+                "runbook_url": "https://github.com/duanhap/LAVITREE/blob/main/docs/runbooks/vision-high-error-rate.md",
+                "traces_link": "/admin/traces?service=vision&hours=1" } ] }
+```
+
+| Tên | Điều kiện (cửa sổ 30 phút, cần ≥ 10 request trừ khi ghi khác) | Mức |
+|---|---|---|
+| `VisionServiceDown` | `/health` không trả lời, model chưa nạp, **hoặc** ≥ 3 lượt `AI_UNAVAILABLE` trong 10 phút (không cần 10 request) | critical |
+| `VisionHighErrorRate` | tỷ lệ lỗi hệ thống > 5% | critical |
+| `VisionHighLatencyP95` | P95 tổng thời gian > `VISION_SLO_LATENCY_MS` (mặc định 5000) | warning |
+| `VisionOodSpike` | tỷ lệ OOD > 30% | warning |
+| `VisionConfidenceDrift` | trung vị confidence 7 ngày thấp hơn TB 4 tuần trước > 0,10 **và** ≥ 50 lượt trong 7 ngày | warning |
+| `VisionExpertAccuracyLow` | độ chính xác 30 ngày < 70% **và** ≥ 20 ca đã duyệt | warning |
+
+Runbook ở `docs/runbooks/vision-*.md`; gốc link đổi bằng env `VISION_RUNBOOK_BASE_URL` (trống thì dùng `AGENT_RUNBOOK_BASE_URL`, rồi link GitHub).
 
 ---
 

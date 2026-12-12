@@ -8,11 +8,15 @@ services:
       dockerfile: Dockerfile
     container_name: lavitree-ai-service
     restart: always
-    # BUG-44: ai-service nhận ảnh từ Internet nên chỉ được giữ đúng 2 biến nó dùng,
+    # BUG-44: ai-service nhận ảnh từ Internet nên chỉ được giữ đúng các biến nó dùng,
     # KHÔNG nạp cả file .env (mật khẩu DB, khóa JWT, khóa MinIO/Gemini...).
     environment:
       - OOD_ENERGY_THRESHOLD=${OOD_ENERGY_THRESHOLD:-}
       - ALLOW_MOCK_OOD=${ALLOW_MOCK_OOD:-false}
+      # TASK-44: phiên bản model ghi vào log (trống = sha256 12 ký tự của file trọng số)
+      - MODEL_VERSION=${MODEL_VERSION:-}
+      # TASK-44: origin trình duyệt được gọi thẳng ai-service (trống = không cho; Core gọi server-to-server không cần)
+      - AI_CORS_ORIGINS=${AI_CORS_ORIGINS:-}
     ports:
       - "127.0.0.1:8000:8000"
 
@@ -107,6 +111,10 @@ services:
       - Minio__BucketName=${MINIO_BUCKET_NAME:-lavitree-diagnoses}
       - INTERNAL_API_SECRET=${INTERNAL_API_SECRET:?INTERNAL_API_SECRET must be set}
       - RATE_LIMIT_PER_MINUTE=${RATE_LIMIT_PER_MINUTE:-60}
+      # TASK-44: giám sát nhận diện ảnh (ngưỡng P95 cảnh báo, số ngày giữ log, gốc link runbook)
+      - VISION_SLO_LATENCY_MS=${VISION_SLO_LATENCY_MS:-5000}
+      - VISION_LOG_RETENTION_DAYS=${VISION_LOG_RETENTION_DAYS:-90}
+      - VISION_RUNBOOK_BASE_URL=${VISION_RUNBOOK_BASE_URL:-}
     depends_on:
       - postgres
       - ai-service

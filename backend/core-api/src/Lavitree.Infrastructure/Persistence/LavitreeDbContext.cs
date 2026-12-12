@@ -42,6 +42,8 @@ public class LavitreeDbContext : DbContext
     public DbSet<CarePlanRevision> CarePlanRevisions => Set<CarePlanRevision>();
     public DbSet<CarePlanProposal> CarePlanProposals => Set<CarePlanProposal>();
 
+    public DbSet<VisionInferenceLog> VisionInferenceLogs => Set<VisionInferenceLog>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -492,6 +494,44 @@ public class LavitreeDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(e => e.CarePlanId)
                 .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // TASK-44: log suy luận nhận diện ảnh (chỉ metadata) và kết luận chuyên gia
+        modelBuilder.Entity<VisionInferenceLog>(entity =>
+        {
+            entity.ToTable("VisionInferenceLogs", t =>
+            {
+                t.HasCheckConstraint("CK_VisionInferenceLogs_Outcome",
+                    "\"Outcome\" IN ('CONFIDENT', 'UNCERTAIN', 'OOD', 'INVALID_IMAGE', 'AI_UNAVAILABLE', 'STORAGE_ERROR', 'INTERNAL_ERROR')");
+            });
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Outcome).IsRequired().HasMaxLength(24);
+            entity.Property(e => e.Top1ClassCode).HasMaxLength(100);
+            entity.Property(e => e.ConfusionGroup).HasMaxLength(100);
+            entity.Property(e => e.ModelVersion).HasMaxLength(64);
+            entity.Property(e => e.ErrorCode).HasMaxLength(64);
+            entity.HasIndex(e => e.CreatedAt).IsDescending()
+                .HasDatabaseName("IX_VisionInferenceLogs_CreatedAt");
+            entity.HasIndex(e => new { e.Outcome, e.CreatedAt })
+                .HasDatabaseName("IX_VisionInferenceLogs_Outcome_CreatedAt");
+            entity.HasIndex(e => e.DiagnosisRecordId)
+                .HasDatabaseName("IX_VisionInferenceLogs_DiagnosisRecordId");
+        });
+
+        modelBuilder.Entity<DiagnosisRecord>(entity =>
+        {
+            entity.Property(e => e.ExpertVerdict).HasMaxLength(16);
+            entity.ToTable(t => t.HasCheckConstraint("CK_DiagnosisRecords_ExpertVerdict",
+                "\"ExpertVerdict\" IS NULL OR \"ExpertVerdict\" IN ('CORRECT', 'INCORRECT', 'INCONCLUSIVE')"));
+            // Giữ nguyên quan hệ cũ (bệnh model dự đoán); khai báo rõ vì nay có 2 FK cùng tới Diseases
+            entity.HasOne(e => e.Disease)
+                .WithMany(d => d.DiagnosisRecords)
+                .HasForeignKey(e => e.DiseaseId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.ExpertDisease)
+                .WithMany()
+                .HasForeignKey(e => e.ExpertDiseaseId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
     }
 

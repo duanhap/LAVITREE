@@ -90,3 +90,52 @@ test('formatVnDateTimeInput / parseVnDateTimeInput: 24 giờ, giờ VN, khứ h�
   assert.equal(parseVnDateTimeInput('10/12/2026 24:00'), null);
   assert.equal(formatVnDateTimeInput(null), '');
 });
+
+// ---------------------------------------------------------------- TASK-44: gộp cảnh báo agent + vision
+import { formatWindowMinutes, mergeAlerts, mergedAlertLabel, sinceLabel } from '../alertUtils.ts';
+
+test('mergeAlerts: gộp hai nguồn, gắn nguồn, sắp theo mức nặng', () => {
+  const merged = mergeAlerts(
+    [A('AgentHighLatencyP95', 'warning', 8000)],
+    [A('VisionServiceDown', 'critical', 3), A('VisionOodSpike', 'warning', 32)],
+  );
+  assert.deepEqual(merged.map((a) => [a.name, a.source]), [
+    ['VisionServiceDown', 'vision'],
+    ['AgentHighLatencyP95', 'agent'],
+    ['VisionOodSpike', 'vision'],
+  ]);
+  assert.equal(highestSeverity(merged), 'critical');
+});
+
+test('mergeAlerts: một nguồn lỗi (undefined) không làm mất nguồn còn lại; cả hai thiếu → null', () => {
+  assert.equal(mergeAlerts(undefined, [A('VisionOodSpike', 'warning', 32)]).length, 1);
+  assert.equal(mergeAlerts([A('AgentHighErrorRate', 'critical', 9)], undefined)[0].source, 'agent');
+  assert.equal(mergeAlerts(undefined, undefined), null);
+  assert.deepEqual(mergeAlerts([], []), []);
+});
+
+test('mergedAlertLabel: đếm theo nguồn', () => {
+  const merged = mergeAlerts([A('AgentHighErrorRate', 'warning', 9)], [A('VisionServiceDown', 'critical', 3), A('VisionOodSpike', 'warning', 32)]);
+  assert.equal(mergedAlertLabel(merged), '1 cảnh báo Trợ lý AI, 2 cảnh báo Nhận diện ảnh đang bật, có mức nghiêm trọng');
+});
+
+test('alertChipLabel: rule Vision', () => {
+  assert.equal(alertChipLabel({ name: 'VisionOodSpike', value: 32.4 }), 'Ảnh: OOD 32%');
+  assert.equal(alertChipLabel({ name: 'VisionHighErrorRate', value: 7.5 }), 'Ảnh: lỗi 7,5%');
+  assert.equal(alertChipLabel({ name: 'VisionHighLatencyP95', value: 9200 }), 'Ảnh: P95 9,2 s');
+  assert.equal(alertChipLabel({ name: 'VisionConfidenceDrift', value: 0.1234 }), 'Drift −0,12');
+  assert.equal(alertChipLabel({ name: 'VisionExpertAccuracyLow', value: 62 }), 'Độ chính xác 62%');
+  assert.equal(alertChipLabel({ name: 'VisionServiceDown', value: 3 }), 'Ảnh: AI không trả lời');
+  assert.equal(alertChipLabel({ name: 'VisionNewRule', value: 1 }), 'NewRule');
+});
+
+test('formatWindowMinutes và sinceLabel', () => {
+  assert.equal(formatWindowMinutes(30), '30 phút');
+  assert.equal(formatWindowMinutes(10), '10 phút');
+  assert.equal(formatWindowMinutes(120), '2 giờ');
+  assert.equal(formatWindowMinutes(10080), '7 ngày');
+  assert.equal(formatWindowMinutes(43200), '30 ngày');
+  assert.equal(formatWindowMinutes(0), '—');
+  assert.equal(sinceLabel('2026-12-04T15:55:00+07:00', 10080), '04/12');
+  assert.equal(sinceLabel('2026-12-11T15:55:00+07:00', 30), '15:55');
+});

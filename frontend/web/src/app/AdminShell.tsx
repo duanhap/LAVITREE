@@ -27,7 +27,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/co
 import logoImg from '@/assets/brand/lavitree-logo-64.webp';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 import { useAdminTheme } from './useAdminTheme';
-import { AgentAlertDot } from '@/features/admin/monitoring/AgentAlertDot';
+import { AiAlertDot } from '@/features/admin/monitoring/AiAlertDot';
 
 interface AdminNavItem {
   name: string;
@@ -44,7 +44,7 @@ const adminNavItems: AdminNavItem[] = [
   { name: 'Ca chuyên gia', to: '/admin/escalations', icon: UserCheck },
   { name: 'Kho vật tư & thuốc', to: '/admin/inventory', icon: Package },
   { name: 'Đơn hàng', to: '/admin/orders', icon: ShoppingCart },
-  { name: 'Quan sát AI (Traces)', to: '/admin/traces', icon: Activity },
+  { name: 'Quan sát AI', to: '/admin/traces', icon: Activity },
   { name: 'Người dùng & Quyền', to: '/admin/users', icon: Users },
 ];
 
@@ -135,7 +135,7 @@ export const AdminShell: React.FC = () => {
               >
                 <Icon className="w-4 h-4 shrink-0" />
                 {!isMini && <span className="truncate">{item.name}</span>}
-                {item.to === '/admin/traces' && <AgentAlertDot mini={isMini} />}
+                {item.to === '/admin/traces' && <AiAlertDot mini={isMini} />}
               </NavLink>
             );
           })}
@@ -215,9 +215,9 @@ export const AdminShell: React.FC = () => {
         <SidebarContent />
       </aside>
 
-      {/* Main Body */}
+      {/* Main Body: min-w-0 để nội dung rộng (bảng, dòng dài) không kéo cột flex tràn ngang trên mobile (TASK-44) */}
       <div className={cn(
-        'relative z-10 flex-1 flex flex-col min-h-screen transition-all duration-200',
+        'relative z-10 flex-1 min-w-0 flex flex-col min-h-screen transition-all duration-200',
         collapsed ? 'lg:pl-16' : 'lg:pl-60'
       )}>
         {/* Mobile Header (< 1024px) */}
@@ -255,7 +255,7 @@ export const AdminShell: React.FC = () => {
         </header>
 
         {/* Content area */}
-        <main className="flex-1 p-3 sm:p-5 lg:p-6 max-w-7xl w-full mx-auto">
+        <main className="flex-1 min-w-0 p-3 sm:p-5 lg:p-6 max-w-7xl w-full mx-auto">
           <ErrorBoundary resetKey={location.pathname}>
             <Outlet />
           </ErrorBoundary>

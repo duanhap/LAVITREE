@@ -26,4 +26,11 @@ public class DiagnosisRecord : BaseEntity
     public bool RequiresExpert { get; set; } = false;
     public string? ExpertNotes { get; set; }
     public DateTime? ExpertReviewedAt { get; set; }
+
+    // TASK-44: kết luận của chuyên gia về dự đoán của model, để đo độ chính xác ngoài đồng.
+    /// <summary>CORRECT | INCORRECT | INCONCLUSIVE (xem ExpertVerdicts). null = chưa kết luận.</summary>
+    public string? ExpertVerdict { get; set; }
+    /// <summary>Bệnh đúng theo chuyên gia. Bắt buộc khi ExpertVerdict = INCORRECT.</summary>
+    public int? ExpertDiseaseId { get; set; }
+    public Disease? ExpertDisease { get; set; }
 }

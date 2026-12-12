@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -30,6 +31,7 @@ public class DiagnoseController : ControllerBase
     private readonly IMinioStorageService _minioStorageService;
     private readonly LavitreeDbContext _dbContext;
     private readonly ILogger<DiagnoseController> _logger;
+    private readonly IVisionInferenceLogWriter _visionLog;
 
     private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -52,8 +54,10 @@ public class DiagnoseController : ControllerBase
         IAiVisionService aiVisionService,
         IMinioStorageService minioStorageService,
         LavitreeDbContext dbContext,
-        ILogger<DiagnoseController> logger)
+        ILogger<DiagnoseController> logger,
+        IVisionInferenceLogWriter visionLog)
     {
+        _visionLog = visionLog;
         _aiVisionService = aiVisionService;
         _minioStorageService = minioStorageService;
         _dbContext = dbContext;
@@ -75,6 +79,9 @@ public class DiagnoseController : ControllerBase
         [FromForm] string? notes,
         CancellationToken cancellationToken)
     {
+        var stopwatch = Stopwatch.StartNew();
+        var receivedAtUtc = DateTime.UtcNow;
+
         // 0. Trích xuất userId an toàn từ JWT Token (Fix IDOR: Không nhận userId từ form-data)
         Guid? authenticatedUserId = null;
         if (User.Identity?.IsAuthenticated == true)
@@ -92,13 +99,65 @@ public class DiagnoseController : ControllerBase
             if (authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(authHeader["Bearer ".Length..]))
             {
                 // Client gửi Bearer Token nhưng không hợp lệ hoặc đã hết hạn: trả về 401 chứ không âm thầm coi là Guest
+                // Không ghi VisionInferenceLog: lỗi xác thực, request chưa phải một lượt nhận diện
                 return Unauthorized(new { detail = "Phiên đăng nhập đã hết hạn hoặc không hợp lệ. Vui lòng đăng nhập lại." });
             }
         }
 
+        // TASK-44: mọi request đi vào tới đây đều có ĐÚNG 1 dòng VisionInferenceLog (chỉ metadata, không ảnh).
+        // Ghi trong finally bằng DbContext riêng; lỗi khi ghi log không làm hỏng request (xem VisionInferenceLogWriter).
+        var visionLog = new VisionInferenceLog
+        {
+            CreatedAt = receivedAtUtc,
+            UserId = authenticatedUserId,
+            ImageBytes = image == null ? null : (int)Math.Min(image.Length, int.MaxValue),
+        };
+        try
+        {
+            return await DiagnoseLeafCoreAsync(image, notes, authenticatedUserId, visionLog, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            visionLog.Outcome = VisionOutcomes.InternalError;
+            visionLog.ErrorCode ??= cancellationToken.IsCancellationRequested ? "CLIENT_CANCELLED" : Truncate(ex.GetType().Name, 64);
+            throw;
+        }
+        finally
+        {
+            visionLog.TotalMs = (int)Math.Min(stopwatch.ElapsedMilliseconds, int.MaxValue);
+            await _visionLog.WriteAsync(visionLog);
+        }
+    }
+
+    private static string? Truncate(string? value, int max) =>
+        value == null ? null : (value.Length <= max ? value : value[..max]);
+
+    private static void FillFromAi(VisionInferenceLog log, AiPredictionResponse ai)
+    {
+        log.Top1ClassCode = Truncate(ai.Top1?.ClassCode, 100);
+        log.Confidence = ai.Top1?.Confidence;
+        log.ConfusionGroup = Truncate(ai.Top1?.ConfusionGroup, 100);
+        log.EnergyScore = ai.EnergyScore;
+        log.VegetationRatio = ai.VegetationRatio;
+        log.ModelVersion = Truncate(ai.ModelVersion, 64);
+        log.InferenceMs = ai.InferenceTimeMs;
+        log.Outcome = ai.IsOod
+            ? VisionOutcomes.Ood
+            : (ai.IsUncertain ? VisionOutcomes.Uncertain : VisionOutcomes.Confident);
+    }
+
+    private async Task<IActionResult> DiagnoseLeafCoreAsync(
+        IFormFile? image,
+        string? notes,
+        Guid? authenticatedUserId,
+        VisionInferenceLog visionLog,
+        CancellationToken cancellationToken)
+    {
         // 1. Kiểm tra sự tồn tại của tệp
         if (image == null || image.Length == 0)
         {
+            visionLog.Outcome = VisionOutcomes.InvalidImage;
+            visionLog.ErrorCode = "MISSING_IMAGE";
             return BadRequest(new { detail = "Vui lòng đính kèm ảnh lá cây để chẩn đoán." });
         }
 
@@ -106,12 +165,16 @@ public class DiagnoseController : ControllerBase
         var fileExtension = Path.GetExtension(image.FileName);
         if (string.IsNullOrEmpty(fileExtension) || !AllowedExtensions.Contains(fileExtension) || image.Length > MaxFileSize)
         {
+            visionLog.Outcome = VisionOutcomes.InvalidImage;
+            visionLog.ErrorCode = "UNSUPPORTED_FILE";
             return BadRequest(new { detail = "Tệp vượt quá 10MB hoặc định dạng không hỗ trợ." });
         }
 
         // 2.1. Kiểm tra độ dài ghi chú (tối đa 1000 ký tự - BUG-22)
         if (!string.IsNullOrEmpty(notes) && notes.Length > 1000)
         {
+            visionLog.Outcome = VisionOutcomes.InvalidImage;
+            visionLog.ErrorCode = "NOTES_TOO_LONG";
             return BadRequest(new { detail = "Ghi chú không được vượt quá 1000 ký tự." });
         }
 
@@ -124,19 +187,42 @@ public class DiagnoseController : ControllerBase
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.UnprocessableEntity || ex.Message.Contains("422"))
         {
             _logger.LogWarning(ex, "Ảnh gửi sang AI Service bị lỗi giải mã hoặc decompression bomb (HTTP 422).");
+            visionLog.Outcome = VisionOutcomes.InvalidImage;
+            visionLog.ErrorCode = "AI_422";
             return UnprocessableEntity(new { detail = "Tệp hình ảnh bị lỗi cấu trúc hoặc không thể giải mã." });
         }
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.BadRequest || ex.Message.Contains("400"))
         {
             _logger.LogWarning(ex, "AI Service từ chối yêu cầu không hợp lệ (HTTP 400).");
+            visionLog.Outcome = VisionOutcomes.InvalidImage;
+            visionLog.ErrorCode = "AI_400";
             return BadRequest(new { detail = "Tệp hình ảnh không hợp lệ hoặc vượt quá kích thước cho phép." });
         }
 
         catch (Exception ex)
         {
             _logger.LogError(ex, "Lỗi khi gọi AI Microservice từ Core API.");
+            if (cancellationToken.IsCancellationRequested)
+            {
+                // Nông dân đóng app giữa chừng: không tính là ai-service sập
+                visionLog.Outcome = VisionOutcomes.InternalError;
+                visionLog.ErrorCode = "CLIENT_CANCELLED";
+            }
+            else
+            {
+                visionLog.Outcome = VisionOutcomes.AiUnavailable;
+                visionLog.ErrorCode = ex switch
+                {
+                    TaskCanceledException or TimeoutException => "AI_TIMEOUT",
+                    HttpRequestException { StatusCode: not null } hre => $"AI_HTTP_{(int)hre.StatusCode!.Value}",
+                    HttpRequestException => "AI_CONNECTION_FAILED",
+                    _ => Truncate("AI_" + ex.GetType().Name, 64)
+                };
+            }
             return StatusCode(StatusCodes.Status502BadGateway, new { detail = "Không thể kết nối tới dịch vụ trí tuệ nhân tạo (AI Service)." });
         }
+
+        FillFromAi(visionLog, aiResult);
 
         // 3. XỬ LÝ QUYỀN RIÊNG TƯ & LƯU TRỮ KHI ẢNH BỊ OOD (OUT-OF-DISTRIBUTION)
         // Khi is_ood = true: Tuyệt đối KHÔNG tải ảnh lên MinIO và KHÔNG tạo bản ghi trong DiagnosisRecords!
@@ -190,6 +276,8 @@ public class DiagnoseController : ControllerBase
             catch (InvalidDataException ex)
             {
                 _logger.LogWarning(ex, "Không thể xóa metadata của ảnh tải lên.");
+                visionLog.Outcome = VisionOutcomes.InvalidImage;
+                visionLog.ErrorCode = "METADATA_STRIP_FAILED";
                 return UnprocessableEntity(new { detail = "Tệp hình ảnh bị lỗi cấu trúc hoặc không thể giải mã." });
             }
 
@@ -208,6 +296,8 @@ public class DiagnoseController : ControllerBase
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Lỗi tải ảnh gốc lên MinIO storage.");
+                visionLog.Outcome = VisionOutcomes.StorageError;
+                visionLog.ErrorCode = "MINIO_UPLOAD_FAILED";
                 return StatusCode(StatusCodes.Status503ServiceUnavailable, new { detail = "Không thể lưu trữ hình ảnh lên hệ thống lưu trữ MinIO. Vui lòng thử lại sau." });
             }
 
@@ -348,10 +438,12 @@ public class DiagnoseController : ControllerBase
                 _dbContext.DiagnosisRecords.Add(diagnosisRecord);
                 await _dbContext.SaveChangesAsync(cancellationToken);
                 _logger.LogInformation("Saved DiagnosisRecord {DiagnosisId} for user {UserId}, disease {ClassCode}.", diagnosisId, authenticatedUserId, predictedClass);
+                visionLog.DiagnosisRecordId = diagnosisRecord.Id;
             }
             catch (Exception dbEx)
             {
                 _logger.LogError(dbEx, "Lỗi khi lưu DiagnosisRecord vào DB. Đang xóa ảnh MinIO mồ côi (BUG-57)...");
+                visionLog.ErrorCode = "DB_SAVE_FAILED"; // Outcome = INTERNAL_ERROR đặt ở DiagnoseLeaf khi bắt lại lỗi
                 try
                 {
                     var origObjectName = $"{diagnosisId.Value}_orig{fileExtension}";
@@ -737,13 +829,37 @@ public class DiagnoseController : ControllerBase
     /// </summary>
     [HttpGet("escalations")]
     [Authorize(Policy = AuthPolicies.AdminOnly)]
-    public async Task<IActionResult> GetEscalations(CancellationToken cancellationToken)
+    public async Task<IActionResult> GetEscalations(
+        [FromQuery(Name = "predicted_class")] string? predictedClass,
+        [FromQuery(Name = "expert_disease_id")] int? expertDiseaseId,
+        [FromQuery(Name = "verdict")] string? verdict,
+        CancellationToken cancellationToken)
     {
-        var list = await _dbContext.DiagnosisRecords
+        // TASK-44: lọc theo cặp nhầm lẫn (model đoán → chuyên gia kết luận) từ tab Nhận diện ảnh.
+        // Có bộ lọc thì xét mọi ca đã có kết luận, không chỉ ca nông dân yêu cầu chuyên gia.
+        var hasFilter = !string.IsNullOrWhiteSpace(predictedClass) || expertDiseaseId.HasValue || !string.IsNullOrWhiteSpace(verdict);
+        var query = _dbContext.DiagnosisRecords
             .Include(r => r.Disease)
                 .ThenInclude(d => d.Plant)
             .Include(r => r.User)
-            .Where(r => r.RequiresExpert)
+            .Where(r => !r.IsDeleted)
+            .Where(r => hasFilter ? r.ExpertVerdict != null : r.RequiresExpert);
+        if (!string.IsNullOrWhiteSpace(predictedClass))
+        {
+            var pc = predictedClass.Trim();
+            query = query.Where(r => r.Disease.ClassCode == pc);
+        }
+        if (expertDiseaseId.HasValue)
+        {
+            query = query.Where(r => r.ExpertDiseaseId == expertDiseaseId);
+        }
+        if (!string.IsNullOrWhiteSpace(verdict))
+        {
+            var v = verdict.Trim().ToUpperInvariant();
+            query = query.Where(r => r.ExpertVerdict == v);
+        }
+
+        var list = await query
             .OrderByDescending(r => r.CreatedAt)
             .Select(r => new
             {
@@ -761,6 +877,10 @@ public class DiagnoseController : ControllerBase
                 FarmerNotes = r.Notes,
                 r.ExpertNotes,
                 r.ExpertReviewedAt,
+                r.ExpertVerdict,
+                r.ExpertDiseaseId,
+                ExpertDiseaseName = r.ExpertDisease != null ? r.ExpertDisease.CommonNameVi : null,
+                ExpertClassCode = r.ExpertDisease != null ? r.ExpertDisease.ClassCode : null,
                 r.CreatedAt
             })
             .ToListAsync(cancellationToken);
@@ -772,6 +892,14 @@ public class DiagnoseController : ControllerBase
     {
         [System.Text.Json.Serialization.JsonPropertyName("expert_notes")]
         public string ExpertNotes { get; set; } = string.Empty;
+
+        /// <summary>TASK-44: CORRECT | INCORRECT | INCONCLUSIVE. Không bắt buộc (client cũ không gửi).</summary>
+        [System.Text.Json.Serialization.JsonPropertyName("expert_verdict")]
+        public string? ExpertVerdict { get; set; }
+
+        /// <summary>TASK-44: bệnh đúng theo chuyên gia, bắt buộc khi expert_verdict = INCORRECT.</summary>
+        [System.Text.Json.Serialization.JsonPropertyName("expert_disease_id")]
+        public int? ExpertDiseaseId { get; set; }
     }
 
     /// <summary>
@@ -793,15 +921,55 @@ public class DiagnoseController : ControllerBase
             return BadRequest(new { detail = "Ghi chú kết luận của chuyên gia không được vượt quá 2000 ký tự." });
         }
 
+        // TASK-44: kết luận Đúng/Sai (không bắt buộc, để client cũ chỉ gửi expert_notes vẫn chạy)
+        string? verdict = null;
+        int? expertDiseaseId = null;
+        if (!string.IsNullOrWhiteSpace(dto.ExpertVerdict))
+        {
+            verdict = dto.ExpertVerdict.Trim().ToUpperInvariant();
+            if (!ExpertVerdicts.All.Contains(verdict))
+            {
+                return BadRequest(new { detail = "Kết luận không hợp lệ. Chọn Model đúng (CORRECT), Model sai (INCORRECT) hoặc Chưa kết luận được (INCONCLUSIVE)." });
+            }
+            if (verdict == ExpertVerdicts.Incorrect)
+            {
+                if (dto.ExpertDiseaseId is null)
+                {
+                    return BadRequest(new { detail = "Khi chọn \"Model sai\", vui lòng chọn bệnh đúng theo chuyên gia." });
+                }
+                var exists = await _dbContext.Diseases.AnyAsync(d => d.Id == dto.ExpertDiseaseId.Value, cancellationToken);
+                if (!exists)
+                {
+                    return BadRequest(new { detail = "Mã bệnh chuyên gia chọn không tồn tại trong danh mục." });
+                }
+                expertDiseaseId = dto.ExpertDiseaseId;
+            }
+        }
+        else if (dto.ExpertDiseaseId.HasValue)
+        {
+            return BadRequest(new { detail = "Chỉ chọn bệnh đúng khi kết luận \"Model sai\"." });
+        }
+
         var record = await _dbContext.DiagnosisRecords.FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
         if (record == null)
         {
             return NotFound(new { detail = "Không tìm thấy hồ sơ chẩn đoán." });
         }
 
+        if (verdict == ExpertVerdicts.Incorrect && expertDiseaseId == record.DiseaseId)
+        {
+            return BadRequest(new { detail = "Bệnh đúng trùng với bệnh model đã đoán. Nếu model đoán đúng, hãy chọn \"Model đúng\"." });
+        }
+
         // Lưu phản hồi của chuyên gia, bảo toàn nguyên vẹn Notes của nông dân
         record.ExpertNotes = trimmedNotes;
         record.ExpertReviewedAt = DateTime.UtcNow;
+        if (verdict != null)
+        {
+            // Client cũ không gửi verdict thì giữ nguyên kết luận đã có
+            record.ExpertVerdict = verdict;
+            record.ExpertDiseaseId = expertDiseaseId;
+        }
 
         await _dbContext.SaveChangesAsync(cancellationToken);
 
@@ -810,7 +978,9 @@ public class DiagnoseController : ControllerBase
             diagnosis_id = record.Id,
             farmer_notes = record.Notes,
             expert_notes = record.ExpertNotes,
-            expert_reviewed_at = record.ExpertReviewedAt
+            expert_reviewed_at = record.ExpertReviewedAt,
+            expert_verdict = record.ExpertVerdict,
+            expert_disease_id = record.ExpertDiseaseId
         });
     }
 }

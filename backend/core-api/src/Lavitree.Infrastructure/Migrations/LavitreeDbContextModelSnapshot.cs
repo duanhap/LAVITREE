@@ -741,11 +741,18 @@ namespace Lavitree.Infrastructure.Migrations
                     b.Property<int>("DiseaseId")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("ExpertDiseaseId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("ExpertNotes")
                         .HasColumnType("text");
 
                     b.Property<DateTime?>("ExpertReviewedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ExpertVerdict")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<string>("GradCamImageUrl")
                         .HasColumnType("text");
@@ -782,9 +789,14 @@ namespace Lavitree.Infrastructure.Migrations
 
                     b.HasIndex("DiseaseId");
 
+                    b.HasIndex("ExpertDiseaseId");
+
                     b.HasIndex("UserId");
 
-                    b.ToTable("DiagnosisRecords");
+                    b.ToTable("DiagnosisRecords", t =>
+                        {
+                            t.HasCheckConstraint("CK_DiagnosisRecords_ExpertVerdict", "\"ExpertVerdict\" IS NULL OR \"ExpertVerdict\" IN ('CORRECT', 'INCORRECT', 'INCONCLUSIVE')");
+                        });
                 });
 
             modelBuilder.Entity("Lavitree.Domain.Entities.Disease", b =>
@@ -1545,6 +1557,78 @@ namespace Lavitree.Infrastructure.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("Lavitree.Domain.Entities.VisionInferenceLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<float?>("Confidence")
+                        .HasColumnType("real");
+
+                    b.Property<string>("ConfusionGroup")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DiagnosisRecordId")
+                        .HasColumnType("uuid");
+
+                    b.Property<float?>("EnergyScore")
+                        .HasColumnType("real");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int?>("ImageBytes")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("InferenceMs")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ModelVersion")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("Top1ClassCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("TotalMs")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<float?>("VegetationRatio")
+                        .HasColumnType("real");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt")
+                        .IsDescending()
+                        .HasDatabaseName("IX_VisionInferenceLogs_CreatedAt");
+
+                    b.HasIndex("DiagnosisRecordId")
+                        .HasDatabaseName("IX_VisionInferenceLogs_DiagnosisRecordId");
+
+                    b.HasIndex("Outcome", "CreatedAt")
+                        .HasDatabaseName("IX_VisionInferenceLogs_Outcome_CreatedAt");
+
+                    b.ToTable("VisionInferenceLogs", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_VisionInferenceLogs_Outcome", "\"Outcome\" IN ('CONFIDENT', 'UNCERTAIN', 'OOD', 'INVALID_IMAGE', 'AI_UNAVAILABLE', 'STORAGE_ERROR', 'INTERNAL_ERROR')");
+                        });
+                });
+
             modelBuilder.Entity("Lavitree.Domain.Entities.BannedSubstanceDecision", b =>
                 {
                     b.HasOne("Lavitree.Domain.Entities.BannedSubstance", "BannedSubstance")
@@ -1691,11 +1775,18 @@ namespace Lavitree.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("Lavitree.Domain.Entities.Disease", "ExpertDisease")
+                        .WithMany()
+                        .HasForeignKey("ExpertDiseaseId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Lavitree.Domain.Entities.User", "User")
                         .WithMany("DiagnosisRecords")
                         .HasForeignKey("UserId");
 
                     b.Navigation("Disease");
+
+                    b.Navigation("ExpertDisease");
 
                     b.Navigation("User");
                 });

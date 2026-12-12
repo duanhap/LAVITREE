@@ -4,10 +4,10 @@ import { AlertOctagon, AlertTriangle, BookOpen, CheckCircle2, ChevronDown, Info,
 import { cn } from '@/lib/utils';
 import type { AlertSeverity, MonitoringAlert } from './types';
 import { formatClockVn } from './monitoringUtils';
-import { alertChipLabel, alertHeadline, alertHeadlineShort, alertKey, decideAutoOpen, highestSeverity, sinceClock, sortBySeverity } from './alertUtils';
+import { alertChipLabel, alertHeadline, alertHeadlineShort, alertKey, decideAutoOpen, formatWindowMinutes, highestSeverity, sinceLabel, sortBySeverity } from './alertUtils';
 
-const STORAGE_OPEN = 'lavi.monitor.alerts.open';
-const STORAGE_SEEN = 'lavi.monitor.alerts.seenCritical';
+/** Tiền tố khoá sessionStorage mặc định (tab Trợ lý AI, TASK-43). Tab Nhận diện ảnh dùng khoá riêng. */
+const DEFAULT_STORAGE_KEY = 'lavi.monitor.alerts';
 const PULSE_MS = 8_000;
 
 const SEVERITY_STYLE: Record<AlertSeverity, { strip: string; chip: string; icon: React.ElementType; label: string }> = {
@@ -51,17 +51,17 @@ function writeSession(key: string, value: string) {
   }
 }
 
-function readSeen(): string[] {
+function readSeen(key: string): string[] {
   try {
-    const parsed = JSON.parse(readSession(STORAGE_SEEN) ?? '[]');
+    const parsed = JSON.parse(readSession(key) ?? '[]');
     return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
   } catch {
     return [];
   }
 }
 
-const AlertLinks: React.FC<{ alert: MonitoringAlert }> = ({ alert }) => (
-  <span className="inline-flex shrink-0 items-center gap-3 text-xs font-semibold">
+const AlertLinks: React.FC<{ alert: MonitoringAlert; tracesLabel: string }> = ({ alert, tracesLabel }) => (
+  <span className="inline-flex shrink-0 items-center gap-3 whitespace-nowrap text-xs font-semibold">
     <a
       href={alert.runbook_url}
       target="_blank"
@@ -74,7 +74,7 @@ const AlertLinks: React.FC<{ alert: MonitoringAlert }> = ({ alert }) => (
       to={alert.traces_link}
       className="inline-flex items-center gap-1 rounded-sm underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <ListFilter className="h-3.5 w-3.5" aria-hidden="true" /> Xem trace
+      <ListFilter className="h-3.5 w-3.5" aria-hidden="true" /> {tracesLabel}
     </Link>
   </span>
 );
@@ -84,6 +84,10 @@ interface AlertBannerProps {
   loading: boolean;
   error: boolean;
   updatedAt: number;
+  /** Tiền tố khoá sessionStorage (nhớ mở/đóng và critical đã thấy), mỗi tab một khoá. */
+  storageKey?: string;
+  /** Nhãn link thứ hai của mỗi cảnh báo (mặc định "Xem trace"). */
+  tracesLabel?: string;
 }
 
 /**
@@ -91,7 +95,16 @@ interface AlertBannerProps {
  * Chi tiết mở trong popover nổi (không đẩy layout), nhớ trạng thái trong sessionStorage,
  * chỉ tự mở 1 lần khi xuất hiện cảnh báo critical mới.
  */
-export const AlertBanner: React.FC<AlertBannerProps> = ({ alerts, loading, error, updatedAt }) => {
+export const AlertBanner: React.FC<AlertBannerProps> = ({
+  alerts,
+  loading,
+  error,
+  updatedAt,
+  storageKey = DEFAULT_STORAGE_KEY,
+  tracesLabel = 'Xem trace',
+}) => {
+  const STORAGE_OPEN = `${storageKey}.open`;
+  const STORAGE_SEEN = `${storageKey}.seenCritical`;
   const [open, setOpenState] = useState(() => readSession(STORAGE_OPEN) === '1');
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const [freshKeys, setFreshKeys] = useState<string[]>([]);
@@ -103,12 +116,12 @@ export const AlertBanner: React.FC<AlertBannerProps> = ({ alerts, loading, error
   const setOpen = useCallback((value: boolean) => {
     setOpenState(value);
     writeSession(STORAGE_OPEN, value ? '1' : '0');
-  }, []);
+  }, [STORAGE_OPEN]);
 
   // Cảnh báo critical mới (rule + thời điểm bắt đầu chưa từng thấy) → tự mở 1 lần, nhấp nháy chip, đọc to.
   useEffect(() => {
     if (!alerts) return;
-    const decision = decideAutoOpen(alerts, readSeen());
+    const decision = decideAutoOpen(alerts, readSeen(STORAGE_SEEN));
     writeSession(STORAGE_SEEN, JSON.stringify(decision.seen));
     if (!decision.open) return;
     setFreshKeys(decision.freshKeys);
@@ -116,7 +129,7 @@ export const AlertBanner: React.FC<AlertBannerProps> = ({ alerts, loading, error
     if (alerts.length > 1) setOpen(true);
     const timer = window.setTimeout(() => setFreshKeys([]), PULSE_MS);
     return () => window.clearTimeout(timer);
-  }, [alerts, setOpen]);
+  }, [alerts, setOpen, STORAGE_SEEN]);
 
   // Esc và bấm ra ngoài thì đóng popover.
   useEffect(() => {
@@ -199,11 +212,11 @@ export const AlertBanner: React.FC<AlertBannerProps> = ({ alerts, loading, error
             {alert.summary}
           </p>
           <span className="hidden shrink-0 text-[11px] opacity-80 md:inline">
-            · từ {sinceClock(alert.since)} · {alert.requests} request
+            · từ {sinceLabel(alert.since, alert.window_minutes)} · {alert.requests} request
           </span>
         </div>
         <div className="pl-6 sm:pl-0">
-          <AlertLinks alert={alert} />
+          <AlertLinks alert={alert} tracesLabel={tracesLabel} />
         </div>
         {liveRegion}
       </div>
@@ -305,13 +318,13 @@ export const AlertBanner: React.FC<AlertBannerProps> = ({ alerts, loading, error
                         {alert.summary}
                       </p>
                       <p className="mt-0.5 text-[11px] text-muted-foreground">
-                        <span className="font-mono">{alert.name}</span> · từ {sinceClock(alert.since)} · {alert.requests} request trong{' '}
-                        {alert.window_minutes} phút
+                        <span className="font-mono">{alert.name}</span> · từ {sinceLabel(alert.since, alert.window_minutes)} · {alert.requests} request trong{' '}
+                        {formatWindowMinutes(alert.window_minutes)}
                       </p>
                     </div>
                   </div>
                   <div className="pl-6 text-primary sm:pl-0">
-                    <AlertLinks alert={alert} />
+                    <AlertLinks alert={alert} tracesLabel={tracesLabel} />
                   </div>
                 </li>
               );
