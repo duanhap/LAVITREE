@@ -4,16 +4,17 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.EntityFrameworkCore;
+using Lavitree.Application.Common;
 using Lavitree.Application.DTOs;
 using Lavitree.Domain.Entities;
 
-namespace Lavitree.Infrastructure.Services;
+namespace Lavitree.Application.Services;
 
 public partial class CarePlanService
 {
     public const int MaxGroupAEditsPerTrace = 5;
     public const int MaxGroupBProposalsPerTrace = 3;
+    private const int MaxListedItems = 50;
     public static readonly TimeSpan ProposalTtl = TimeSpan.FromDays(7);
 
     private static readonly JsonSerializerOptions SnapshotJsonOptions = new()
@@ -256,14 +257,7 @@ public partial class CarePlanService
         // Chống ghi trùng khi retry cùng (trace_id, tool_call_index)
         if (!string.IsNullOrEmpty(baseIdemKey))
         {
-            var existingRevs = await _dbContext.CarePlanRevisions
-                .AsNoTracking()
-                .Where(r => r.UserId == userId
-                    && r.CarePlanId == planId
-                    && r.IdempotencyKey != null
-                    && (r.IdempotencyKey == baseIdemKey || r.IdempotencyKey.StartsWith(baseIdemKey + ":")))
-                .OrderBy(r => r.CreatedAt)
-                .ToListAsync(ct);
+            var existingRevs = await _revisions.GetByIdempotencyKeyAsync(userId, planId, baseIdemKey, ct);
 
             if (existingRevs.Count > 0)
             {
@@ -284,12 +278,7 @@ public partial class CarePlanService
         // Giới hạn tối đa 5 lệnh ghi Nhóm A cho mỗi lượt chat (chống prompt injection)
         if (!string.IsNullOrEmpty(traceId))
         {
-            var usedInTrace = await _dbContext.CarePlanRevisions
-                .AsNoTracking()
-                .CountAsync(r => r.UserId == userId
-                    && r.TraceId == traceId
-                    && r.ActorType == "LAVI"
-                    && r.ProposalId == null, ct);
+            var usedInTrace = await _revisions.CountAgentEditsAsync(userId, traceId, ct);
 
             if (usedInTrace + req.Operations.Count > MaxGroupAEditsPerTrace)
             {
@@ -309,9 +298,7 @@ public partial class CarePlanService
                 errorCode: "AGENT_EDIT_LIMIT_EXCEEDED");
         }
 
-        var plan = await _dbContext.CarePlans
-            .Include(p => p.Steps.Where(s => !s.IsDeleted))
-            .FirstOrDefaultAsync(p => !p.IsDeleted && p.Id == planId && p.UserId == userId, ct);
+        var plan = await _plans.FindWithStepsAsync(userId, planId, ct);
 
         if (plan == null) return null;
 
@@ -329,7 +316,7 @@ public partial class CarePlanService
             }
         }
 
-        await using var tx = await _dbContext.Database.BeginTransactionAsync(ct);
+        await using var tx = await _unitOfWork.BeginTransactionAsync(ct);
         var createdRevisions = new List<CarePlanRevision>();
         var summaries = new List<string>();
 
@@ -357,7 +344,7 @@ public partial class CarePlanService
         }
 
         plan.UpdatedAt = DateTime.UtcNow;
-        await _dbContext.SaveChangesAsync(ct);
+        await _unitOfWork.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
 
         var updatedPlan = (await GetByIdForUserAsync(userId, plan.Id, ct))!;
@@ -405,9 +392,7 @@ public partial class CarePlanService
         // Chống tạo trùng đề xuất khi retry cùng (trace_id, tool_call_index)
         if (!string.IsNullOrEmpty(idemKey))
         {
-            var existing = await _dbContext.CarePlanProposals
-                .AsNoTracking()
-                .FirstOrDefaultAsync(p => p.UserId == userId && p.IdempotencyKey == idemKey && !p.IsDeleted, ct);
+            var existing = await _proposals.GetByIdempotencyKeyAsync(userId, idemKey, ct);
             if (existing != null)
             {
                 var mapped = await MapProposalAsync(existing, ct);
@@ -419,9 +404,7 @@ public partial class CarePlanService
         // Giới hạn tối đa 3 đề xuất Nhóm B mỗi lượt chat
         if (!string.IsNullOrEmpty(traceId))
         {
-            var proposalsInTrace = await _dbContext.CarePlanProposals
-                .AsNoTracking()
-                .CountAsync(p => p.UserId == userId && p.TraceId == traceId && !p.IsDeleted, ct);
+            var proposalsInTrace = await _proposals.CountByTraceAsync(userId, traceId, ct);
             if (proposalsInTrace >= MaxGroupBProposalsPerTrace)
             {
                 throw new CarePlanValidationException(
@@ -435,10 +418,7 @@ public partial class CarePlanService
         CarePlan? targetPlan = null;
         if (req.CarePlanId.HasValue)
         {
-            targetPlan = await _dbContext.CarePlans
-                .AsNoTracking()
-                .Include(p => p.Steps.Where(s => !s.IsDeleted))
-                .FirstOrDefaultAsync(p => !p.IsDeleted && p.Id == req.CarePlanId.Value && p.UserId == userId, ct);
+            targetPlan = await _plans.GetWithStepsAsync(userId, req.CarePlanId.Value, ct);
 
             if (targetPlan == null) return null;
         }
@@ -471,8 +451,8 @@ public partial class CarePlanService
             IdempotencyKey = idemKey
         };
 
-        _dbContext.CarePlanProposals.Add(proposal);
-        await _dbContext.SaveChangesAsync(ct);
+        _proposals.Add(proposal);
+        await _unitOfWork.SaveChangesAsync(ct);
 
         var resp = await MapProposalAsync(proposal, ct);
         resp.PreviewLastSafeSprayDate = previewLastSafe;
@@ -488,29 +468,16 @@ public partial class CarePlanService
         string? statusFilter,
         CancellationToken ct)
     {
-        var query = _dbContext.CarePlanProposals
-            .Where(p => !p.IsDeleted && p.UserId == userId);
-
-        var now = DateTime.UtcNow;
+        string? status = null;
         if (!string.IsNullOrWhiteSpace(statusFilter)
             && !statusFilter.Equals("ALL", StringComparison.OrdinalIgnoreCase))
         {
-            var norm = statusFilter.Trim().ToUpperInvariant();
-            if (norm == "PENDING")
-            {
-                query = query.Where(p => p.Status == "PENDING" && p.ExpiresAt > now);
-            }
-            else
-            {
-                query = query.Where(p => p.Status == norm);
-            }
+            status = statusFilter.Trim().ToUpperInvariant();
         }
 
-        var proposals = await query
-            .AsNoTracking()
-            .OrderByDescending(p => p.CreatedAt)
-            .Take(50)
-            .ToListAsync(ct);
+        // Đề xuất PENDING quá hạn không còn áp dụng được nên không liệt kê
+        DateTime? notExpiredAt = status == "PENDING" ? DateTime.UtcNow : null;
+        var proposals = await _proposals.GetLatestAsync(userId, status, notExpiredAt, MaxListedItems, ct);
 
         var results = new List<CarePlanProposalResponse>(proposals.Count);
         foreach (var p in proposals)
@@ -525,8 +492,7 @@ public partial class CarePlanService
         Guid proposalId,
         CancellationToken ct)
     {
-        var proposal = await _dbContext.CarePlanProposals
-            .FirstOrDefaultAsync(p => !p.IsDeleted && p.Id == proposalId && p.UserId == userId, ct);
+        var proposal = await _proposals.FindAsync(userId, proposalId, ct);
 
         if (proposal == null) return null;
 
@@ -543,7 +509,7 @@ public partial class CarePlanService
         {
             proposal.Status = "EXPIRED";
             proposal.ResolvedAt = DateTime.UtcNow;
-            await _dbContext.SaveChangesAsync(ct);
+            await _unitOfWork.SaveChangesAsync(ct);
             throw new CarePlanValidationException(
                 "Đề xuất đã hết hạn (quá 7 ngày). Hãy hỏi Lavi đề xuất lại.",
                 statusCode: 409,
@@ -564,9 +530,7 @@ public partial class CarePlanService
         CarePlan? plan = null;
         if (proposal.CarePlanId.HasValue)
         {
-            plan = await _dbContext.CarePlans
-                .Include(p => p.Steps.Where(s => !s.IsDeleted))
-                .FirstOrDefaultAsync(p => !p.IsDeleted && p.Id == proposal.CarePlanId.Value && p.UserId == userId, ct);
+            plan = await _plans.FindWithStepsAsync(userId, proposal.CarePlanId.Value, ct);
 
             if (plan == null)
             {
@@ -587,7 +551,7 @@ public partial class CarePlanService
             }
         }
 
-        await using var tx = await _dbContext.Database.BeginTransactionAsync(ct);
+        await using var tx = await _unitOfWork.BeginTransactionAsync(ct);
         var revisionIds = new List<Guid>();
         var scheduleTargets = new List<Guid>();
 
@@ -647,22 +611,21 @@ public partial class CarePlanService
             proposal.ResolvedAt = DateTime.UtcNow;
             proposal.FailureReason = null;
 
-            await _dbContext.SaveChangesAsync(ct);
+            await _unitOfWork.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
         }
         catch (CarePlanValidationException ex) when (ex.StatusCode == 422)
         {
             await tx.RollbackAsync(ct);
-            _dbContext.ChangeTracker.Clear();
+            _unitOfWork.DiscardChanges();
 
-            var failedProposal = await _dbContext.CarePlanProposals
-                .FirstOrDefaultAsync(p => p.Id == proposalId && p.UserId == userId, ct);
+            var failedProposal = await _proposals.FindAsync(userId, proposalId, ct);
             if (failedProposal != null && failedProposal.Status == "PENDING")
             {
                 failedProposal.Status = "FAILED";
                 failedProposal.FailureReason = TrimToNull(ex.Message, 500);
                 failedProposal.ResolvedAt = DateTime.UtcNow;
-                await _dbContext.SaveChangesAsync(ct);
+                await _unitOfWork.SaveChangesAsync(ct);
             }
             throw;
         }
@@ -687,8 +650,7 @@ public partial class CarePlanService
         Guid proposalId,
         CancellationToken ct)
     {
-        var proposal = await _dbContext.CarePlanProposals
-            .FirstOrDefaultAsync(p => !p.IsDeleted && p.Id == proposalId && p.UserId == userId, ct);
+        var proposal = await _proposals.FindAsync(userId, proposalId, ct);
 
         if (proposal == null) return null;
 
@@ -702,7 +664,7 @@ public partial class CarePlanService
 
         proposal.Status = "DISMISSED";
         proposal.ResolvedAt = DateTime.UtcNow;
-        await _dbContext.SaveChangesAsync(ct);
+        await _unitOfWork.SaveChangesAsync(ct);
         return await MapProposalAsync(proposal, ct);
     }
 
@@ -715,17 +677,10 @@ public partial class CarePlanService
         Guid planId,
         CancellationToken ct)
     {
-        var ownsPlan = await _dbContext.CarePlans
-            .AsNoTracking()
-            .AnyAsync(p => p.Id == planId && p.UserId == userId, ct);
+        var ownsPlan = await _plans.IsOwnedByAsync(userId, planId, ct);
         if (!ownsPlan) return null;
 
-        var revisions = await _dbContext.CarePlanRevisions
-            .AsNoTracking()
-            .Where(r => r.CarePlanId == planId && r.UserId == userId && !r.IsDeleted)
-            .OrderByDescending(r => r.CreatedAt)
-            .Take(50)
-            .ToListAsync(ct);
+        var revisions = await _revisions.GetLatestAsync(userId, planId, MaxListedItems, ct);
 
         // Chỉ cho phép hoàn tác bản ghi mới nhất chưa bị hoàn tác (và không phải UNDO)
         var latestActiveRev = revisions.FirstOrDefault(r => r.UndoneByRevisionId == null && r.Action != "UNDO");
@@ -750,20 +705,19 @@ public partial class CarePlanService
         }).ToList();
     }
 
-    public async Task<CarePlanResponse?> UndoRevisionAsync(
+    public async Task<ServiceResult<UndoCarePlanRevisionResponse>> UndoRevisionAsync(
         Guid userId,
         Guid planId,
         Guid revisionId,
         CancellationToken ct)
     {
-        var plan = await _dbContext.CarePlans
-            .Include(p => p.Steps)
-            .FirstOrDefaultAsync(p => p.Id == planId && p.UserId == userId, ct);
-        if (plan == null) return null;
+        var plan = await _plans.FindIncludingDeletedAsync(userId, planId, ct);
+        if (plan == null)
+            return ServiceResult<UndoCarePlanRevisionResponse>.Fail(ServiceStatus.NotFound, "Không tìm thấy kế hoạch chăm vườn.");
 
-        var rev = await _dbContext.CarePlanRevisions
-            .FirstOrDefaultAsync(r => r.Id == revisionId && r.CarePlanId == planId && r.UserId == userId && !r.IsDeleted, ct);
-        if (rev == null) return null;
+        var rev = await _revisions.FindAsync(userId, planId, revisionId, ct);
+        if (rev == null)
+            return ServiceResult<UndoCarePlanRevisionResponse>.Fail(ServiceStatus.NotFound, "Không tìm thấy lịch sử sửa đổi cần hoàn tác.");
 
         if (rev.UndoneByRevisionId.HasValue || string.Equals(rev.Action, "UNDO", StringComparison.OrdinalIgnoreCase))
         {
@@ -775,15 +729,7 @@ public partial class CarePlanService
         }
 
         // Chặn hoàn tác nếu có thay đổi khác chồng lên sau bản ghi này
-        var hasNewerActiveRevision = await _dbContext.CarePlanRevisions
-            .AsNoTracking()
-            .AnyAsync(r => r.CarePlanId == planId
-                && r.UserId == userId
-                && !r.IsDeleted
-                && r.Id != rev.Id
-                && r.CreatedAt > rev.CreatedAt
-                && r.UndoneByRevisionId == null
-                && r.Action != "UNDO", ct);
+        var hasNewerActiveRevision = await _revisions.HasNewerActiveAsync(rev, ct);
 
         if (hasNewerActiveRevision)
         {
@@ -794,7 +740,7 @@ public partial class CarePlanService
                 errorCode: "UNDO_CONFLICT");
         }
 
-        await using var tx = await _dbContext.Database.BeginTransactionAsync(ct);
+        await using var tx = await _unitOfWork.BeginTransactionAsync(ct);
 
         string undoBeforeJson;
         string undoAfterJson;
@@ -912,14 +858,17 @@ public partial class CarePlanService
             ConversationId = rev.ConversationId,
             ProposalId = rev.ProposalId
         };
-        _dbContext.CarePlanRevisions.Add(undoRev);
+        _revisions.Add(undoRev);
         rev.UndoneByRevisionId = undoRev.Id;
         plan.UpdatedAt = DateTime.UtcNow;
 
-        await _dbContext.SaveChangesAsync(ct);
+        await _unitOfWork.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
 
-        return plan.IsDeleted ? null : await GetByIdForUserAsync(userId, plan.Id, ct);
+        return ServiceResult<UndoCarePlanRevisionResponse>.Ok(new UndoCarePlanRevisionResponse
+        {
+            Plan = plan.IsDeleted ? null : await GetByIdForUserAsync(userId, plan.Id, ct)
+        });
     }
 
     // =========================================================================
@@ -951,9 +900,7 @@ public partial class CarePlanService
         var plantId = op.PlantId;
         if (!plantId.HasValue && diseaseCode != null)
         {
-            var matched = await _dbContext.Diseases
-                .AsNoTracking()
-                .FirstOrDefaultAsync(d => d.ClassCode == diseaseCode && !d.IsDeleted, ct);
+            var matched = await _diseases.GetActiveAsync(diseaseCode, ct);
             if (matched != null) plantId = matched.PlantId;
         }
 
@@ -982,7 +929,7 @@ public partial class CarePlanService
             plan.Steps.Add(step);
         }
 
-        _dbContext.CarePlans.Add(plan);
+        _plans.Add(plan);
         var rev = new CarePlanRevision
         {
             CarePlanId = plan.Id,
@@ -997,7 +944,7 @@ public partial class CarePlanService
             ConversationId = conversationId,
             ProposalId = proposalId
         };
-        _dbContext.CarePlanRevisions.Add(rev);
+        _revisions.Add(rev);
         return (plan, rev);
     }
 
@@ -1079,7 +1026,7 @@ public partial class CarePlanService
                     ProposalId = proposalId,
                     IdempotencyKey = idempotencyKey
                 };
-                _dbContext.CarePlanRevisions.Add(rev);
+                _revisions.Add(rev);
                 return (rev, summaryText);
             }
             case "delete_plan":
@@ -1102,7 +1049,7 @@ public partial class CarePlanService
                     ProposalId = proposalId,
                     IdempotencyKey = idempotencyKey
                 };
-                _dbContext.CarePlanRevisions.Add(rev);
+                _revisions.Add(rev);
                 return (rev, summaryText);
             }
             case "add_step":
@@ -1126,7 +1073,7 @@ public partial class CarePlanService
 
                 var step = await BuildValidatedStepAsync(plan, stepReq, nextOrder, ct);
                 plan.Steps.Add(step);
-                _dbContext.CarePlanSteps.Add(step);
+                _plans.AddStep(step);
 
                 var stepTypeVi = step.StepType switch
                 {
@@ -1155,7 +1102,7 @@ public partial class CarePlanService
                     ProposalId = proposalId,
                     IdempotencyKey = idempotencyKey
                 };
-                _dbContext.CarePlanRevisions.Add(rev);
+                _revisions.Add(rev);
                 return (rev, summaryText);
             }
             case "update_step":
@@ -1222,7 +1169,7 @@ public partial class CarePlanService
                     ProposalId = proposalId,
                     IdempotencyKey = idempotencyKey
                 };
-                _dbContext.CarePlanRevisions.Add(rev);
+                _revisions.Add(rev);
                 return (rev, summaryText);
             }
             case "delete_step":
@@ -1253,7 +1200,7 @@ public partial class CarePlanService
                     ProposalId = proposalId,
                     IdempotencyKey = idempotencyKey
                 };
-                _dbContext.CarePlanRevisions.Add(rev);
+                _revisions.Add(rev);
                 return (rev, summaryText);
             }
             default:
@@ -1455,10 +1402,7 @@ public partial class CarePlanService
 
         if (sprayProductIds.Count == 0) return null;
 
-        var productsById = await _dbContext.Products
-            .AsNoTracking()
-            .Where(p => sprayProductIds.Contains(p.Id))
-            .ToDictionaryAsync(p => p.Id, ct);
+        var productsById = (await _products.GetByIdsIncludingDeletedAsync(sprayProductIds, ct)).ToDictionary(p => p.Id);
 
         var (_, _, lastSafe, _, _) = CarePlanValidator.ComputeDerivedMetrics(
             simPlan,
@@ -1475,11 +1419,7 @@ public partial class CarePlanService
         string? planTitle = null;
         if (proposal.CarePlanId.HasValue)
         {
-            planTitle = await _dbContext.CarePlans
-                .AsNoTracking()
-                .Where(p => p.Id == proposal.CarePlanId.Value)
-                .Select(p => p.Title)
-                .FirstOrDefaultAsync(ct);
+            planTitle = await _plans.GetTitleAsync(proposal.CarePlanId.Value, ct);
         }
         else
         {

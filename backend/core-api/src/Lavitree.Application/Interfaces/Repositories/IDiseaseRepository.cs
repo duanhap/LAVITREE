@@ -11,5 +11,8 @@ public interface IDiseaseRepository
 
     Task<string?> GetNameByClassCodeAsync(string classCode, CancellationToken cancellationToken);
 
+    /// <summary>Bệnh chỉ đọc, chưa bị xóa, không kèm bảng liên quan.</summary>
+    Task<Disease?> GetActiveAsync(string classCode, CancellationToken cancellationToken);
+
     Task<bool> ExistsAsync(int id, CancellationToken cancellationToken);
 }

@@ -131,9 +131,15 @@ builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 builder.Services.AddScoped<IDiagnosisRepository, DiagnosisRepository>();
 builder.Services.AddScoped<IDiseaseRepository, DiseaseRepository>();
 builder.Services.AddScoped<IKnowledgeSourceRepository, KnowledgeSourceRepository>();
+builder.Services.AddScoped<ICarePlanRepository, CarePlanRepository>();
+builder.Services.AddScoped<ICarePlanRevisionRepository, CarePlanRevisionRepository>();
+builder.Services.AddScoped<ICarePlanProposalRepository, CarePlanProposalRepository>();
+builder.Services.AddScoped<ICareScheduleRepository, CareScheduleRepository>();
+builder.Services.AddScoped<IProductRepository, ProductRepository>();
+builder.Services.AddScoped<IPlantRepository, PlantRepository>();
 builder.Services.AddScoped<IDiagnosisService, DiagnosisService>();
 builder.Services.AddScoped<CarePlanValidator>();
-builder.Services.AddScoped<CarePlanService>();
+builder.Services.AddScoped<ICarePlanService, CarePlanService>();
 builder.Services.AddScoped<AdminStatsService>(); // TASK-42: thống kê trang Tổng quan Admin
 builder.Services.AddScoped<VisionStatsService>(); // TASK-44: giám sát nhận diện ảnh
 builder.Services.AddSingleton<IVisionInferenceLogWriter, VisionInferenceLogWriter>(); // TASK-44: log suy luận
@@ -427,7 +433,7 @@ using (var scope = app.Services.CreateScope())
 
     try
     {
-        await BannedSubstanceRegistry.ReloadAsync(dbContext);
+        await BannedSubstanceLoader.ReloadAsync(dbContext);
         Console.WriteLine($"[App] Đã nạp danh mục chất cấm: {BannedSubstanceRegistry.Terms.Count} cụm so khớp.");
     }
     catch (Exception ex)

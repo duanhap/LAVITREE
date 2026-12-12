@@ -9,13 +9,12 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Lavitree.Application.Common;
 using Lavitree.Application.DTOs;
+using Lavitree.Application.Interfaces;
 using Lavitree.Api.Security;
-using Lavitree.Infrastructure.Persistence;
-using Lavitree.Infrastructure.Services;
 
 namespace Lavitree.Api.Controllers;
 
@@ -29,19 +28,16 @@ namespace Lavitree.Api.Controllers;
 [ConcurrencyConflictFilter]
 public class CarePlansController : ControllerBase
 {
-    private readonly CarePlanService _carePlanService;
-    private readonly LavitreeDbContext _dbContext;
+    private readonly ICarePlanService _carePlanService;
     private readonly IConfiguration _configuration;
     private readonly ILogger<CarePlansController> _logger;
 
     public CarePlansController(
-        CarePlanService carePlanService,
-        LavitreeDbContext dbContext,
+        ICarePlanService carePlanService,
         IConfiguration configuration,
         ILogger<CarePlansController> logger)
     {
         _carePlanService = carePlanService;
-        _dbContext = dbContext;
         _configuration = configuration;
         _logger = logger;
     }
@@ -74,12 +70,7 @@ public class CarePlansController : ControllerBase
     [Authorize]
     public async Task<IActionResult> ListPlantCategories(CancellationToken ct = default)
     {
-        var plants = await _dbContext.PlantCategories
-            .AsNoTracking()
-            .Where(p => !p.IsDeleted)
-            .OrderBy(p => p.Name)
-            .Select(p => new { id = p.Id, name = p.Name })
-            .ToListAsync(ct);
+        var plants = await _carePlanService.ListPlantsAsync(ct);
 
         return Ok(new { total = plants.Count, items = plants });
     }
@@ -162,7 +153,7 @@ public class CarePlansController : ControllerBase
         {
             return MapValidationError(ex);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (ConcurrencyConflictException)
         {
             return Conflict(new
             {
@@ -291,7 +282,7 @@ public class CarePlansController : ControllerBase
         {
             return MapValidationError(ex);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (ConcurrencyConflictException)
         {
             return Conflict(new
             {
@@ -349,20 +340,10 @@ public class CarePlansController : ControllerBase
 
         try
         {
-            var ownsPlan = await _dbContext.CarePlans
-                .AsNoTracking()
-                .AnyAsync(p => p.Id == id && p.UserId == userId.Value, ct);
-            if (!ownsPlan)
-                return NotFound(new { detail = "Không tìm thấy kế hoạch chăm vườn." });
-
-            var revExists = await _dbContext.CarePlanRevisions
-                .AsNoTracking()
-                .AnyAsync(r => r.Id == revisionId && r.CarePlanId == id && r.UserId == userId.Value && !r.IsDeleted, ct);
-            if (!revExists)
-                return NotFound(new { detail = "Không tìm thấy lịch sử sửa đổi cần hoàn tác." });
-
-            var updated = await _carePlanService.UndoRevisionAsync(userId.Value, id, revisionId, ct);
-            return Ok(new { undone = true, plan = updated });
+            var result = await _carePlanService.UndoRevisionAsync(userId.Value, id, revisionId, ct);
+            return result.Status == ServiceStatus.NotFound
+                ? NotFound(new { detail = result.Detail })
+                : Ok(result.Value);
         }
         catch (CarePlanValidationException ex)
         {
@@ -537,7 +518,7 @@ public class CarePlansController : ControllerBase
         {
             return MapValidationError(ex);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (ConcurrencyConflictException)
         {
             return Conflict(new
             {

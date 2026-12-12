@@ -627,3 +627,23 @@ public class CarePlanSummaryResponse
     [JsonPropertyName("updated_at")]
     public DateTime UpdatedAt { get; set; }
 }
+
+/// <summary>Một loài cây trong danh sách chọn khi tạo kế hoạch.</summary>
+public class PlantOptionDto
+{
+    [JsonPropertyName("id")]
+    public int Id { get; set; }
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+}
+
+public class UndoCarePlanRevisionResponse
+{
+    [JsonPropertyName("undone")]
+    public bool Undone { get; set; } = true;
+
+    /// <summary>null khi hoàn tác thao tác tạo kế hoạch.</summary>
+    [JsonPropertyName("plan")]
+    public CarePlanResponse? Plan { get; set; }
+}

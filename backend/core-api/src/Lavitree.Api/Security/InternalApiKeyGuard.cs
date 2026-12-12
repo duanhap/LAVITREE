@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Lavitree.Application.Common;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -52,14 +53,14 @@ public static class InternalApiKeyGuard
 }
 
 /// <summary>
-/// Đổi DbUpdateConcurrencyException (xmin không khớp: dữ liệu vừa bị sửa ở tab/phiên khác) thành 409 Conflict
+/// Đổi ConcurrencyConflictException (tầng Service) và DbUpdateConcurrencyException (controller chưa tách tầng) (xmin không khớp: dữ liệu vừa bị sửa ở tab/phiên khác) thành 409 Conflict
 /// thay vì 500. Gắn ở mức Controller để mọi action ghi đều được bảo vệ.
 /// </summary>
 public sealed class ConcurrencyConflictFilterAttribute : ExceptionFilterAttribute
 {
     public override void OnException(ExceptionContext context)
     {
-        if (context.Exception is DbUpdateConcurrencyException)
+        if (context.Exception is ConcurrencyConflictException or DbUpdateConcurrencyException)
         {
             context.Result = new ConflictObjectResult(new
             {

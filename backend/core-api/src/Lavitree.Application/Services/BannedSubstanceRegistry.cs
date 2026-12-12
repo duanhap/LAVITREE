@@ -1,13 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using Lavitree.Domain.Entities;
-using Lavitree.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
-namespace Lavitree.Infrastructure.Services;
+namespace Lavitree.Application.Services;
 
 /// <summary>
 /// Danh mục chất cấm đang có hiệu lực, giữ trong bộ nhớ (TASK-19). Nạp từ bảng BannedSubstances lúc khởi động,
@@ -133,14 +129,10 @@ public static class BannedSubstanceRegistry
             .Where(x => x.Length >= 3)
             .Distinct();
 
-    public static async Task ReloadAsync(LavitreeDbContext db, CancellationToken ct = default)
+    /// <summary>Thay danh mục đang dùng bằng các chất đọc từ CSDL (đã loại chất xóa mềm, kèm Decisions).</summary>
+    public static void Load(IEnumerable<BannedSubstance> substances)
     {
         var today = TodayVn();
-        var substances = await db.BannedSubstances
-            .AsNoTracking()
-            .Where(s => !s.IsDeleted)
-            .Include(s => s.Decisions)
-            .ToListAsync(ct);
         var terms = substances
             .Where(s => s.IsBannedOn(today))
             .SelectMany(s => TermsOf(s).Select(t => new Term(t, s.CommonName)))
