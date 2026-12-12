@@ -13,7 +13,10 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using System.Threading.RateLimiting;
 using Lavitree.Application.Interfaces;
+using Lavitree.Application.Interfaces.Repositories;
+using Lavitree.Application.Services;
 using Lavitree.Infrastructure.Persistence;
+using Lavitree.Infrastructure.Persistence.Repositories;
 using Lavitree.Infrastructure.Services;
 using Lavitree.Api.Security;
 
@@ -124,6 +127,11 @@ builder.Services.AddHttpClient<IWeatherService, WeatherService>(client =>
 // 4. Register Auth & Domain Services
 builder.Services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
 builder.Services.AddSingleton<IJwtTokenService, JwtTokenService>();
+builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
+builder.Services.AddScoped<IDiagnosisRepository, DiagnosisRepository>();
+builder.Services.AddScoped<IDiseaseRepository, DiseaseRepository>();
+builder.Services.AddScoped<IKnowledgeSourceRepository, KnowledgeSourceRepository>();
+builder.Services.AddScoped<IDiagnosisService, DiagnosisService>();
 builder.Services.AddScoped<CarePlanValidator>();
 builder.Services.AddScoped<CarePlanService>();
 builder.Services.AddScoped<AdminStatsService>(); // TASK-42: thống kê trang Tổng quan Admin
