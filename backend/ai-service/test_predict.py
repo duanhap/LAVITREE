@@ -79,13 +79,13 @@ def test_2_ood_foreign_object():
     print("[2/5] Kiểm thử 1 ảnh bàn tay / đồ vật ngoại lai (OOD)...")
     ood_bytes = get_ood_image_bytes()
 
-    # 2.1 Kiểm tra phát hiện OOD THỰC TẾ qua Energy Score (OOD_ENERGY_THRESHOLD = -2.5, KHÔNG mock)
+    # 2.1 Kiểm tra phát hiện OOD THỰC TẾ (bộ phân loại lá TASK-13, KHÔNG mock)
     res = client.post("/api/v1/predict", files={"file": ("hand.jpg", ood_bytes, "image/jpeg")})
     assert res.status_code == 200, f"Lỗi dự đoán OOD thật: {res.text}"
     data = res.json()
 
     assert data["success"] is True
-    assert data["is_ood"] is True, "Ảnh hand.jpg (Energy ~ -4.40) phải bị chặn bởi OODFilter thật (ngưỡng -2.5)"
+    assert data["is_ood"] is True, "Ảnh hand.jpg phải bị chặn bởi OODFilter thật"
     assert data["top1"] is None, "Khi OOD, top1 bắt buộc phải là None"
     assert data["top3"] == [], "Khi OOD, top3 bắt buộc phải là []"
     assert data["gradcam_base64"] is None, "Khi OOD, gradcam_base64 bắt buộc phải là None"

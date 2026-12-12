@@ -23,6 +23,14 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 MODEL_PATH = BASE_DIR / "models" / "best_plant_model.pt"
 CLASS_INDICES_PATH = BASE_DIR / "models" / "class_indices.json"
 
+def file_sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 UNCERTAINTY_THRESHOLD = 0.70  # Ngưỡng bất định Softmax theo PRD/BRD: confidence < 70%
 
 
@@ -37,11 +45,7 @@ def compute_model_version(model_path: Path = MODEL_PATH) -> str:
     if env_val:
         return env_val[:64]
     try:
-        h = hashlib.sha256()
-        with open(model_path, "rb") as f:
-            for chunk in iter(lambda: f.read(1024 * 1024), b""):
-                h.update(chunk)
-        return "sha256:" + h.hexdigest()[:12]
+        return "sha256:" + file_sha256(model_path)[:12]
     except OSError as exc:
         logger.warning("Không tính được hash model: %s", exc)
         return "unknown"
@@ -78,7 +82,14 @@ class PlantPredictor:
         self.model.to(self.device)
         self.model.eval()
         self.model_version = compute_model_version(MODEL_PATH)
+        # TASK-13: giữ lại vector đặc trưng 512 chiều của lượt forward hiện tại cho bộ phân loại lá (không chạy thêm model)
+        self._features: Optional[torch.Tensor] = None
+        self.model.avgpool.register_forward_hook(self._keep_features)
+        ood_filter.enable_leaf_gate(file_sha256(MODEL_PATH))
         logger.info("Đã nạp thành công mô hình ResNet-18 từ %s lên thiết bị %s", MODEL_PATH.name, self.device)
+
+    def _keep_features(self, _module, _inputs, output):
+        self._features = output.detach()
 
     def _setup_transforms(self):
         self.transform = transforms.Compose([
@@ -96,17 +107,24 @@ class PlantPredictor:
 
     @property
     def ood_threshold(self) -> Optional[float]:
-        return ood_filter.energy_threshold
+        return ood_filter.active_threshold
+
+    @property
+    def ood_method(self) -> str:
+        return ood_filter.method
 
     def _monitoring_fields(self, ood_eval: Dict[str, Any]) -> Dict[str, Any]:
         """TASK-44: metadata giám sát, dùng lại giá trị OODFilter đã tính (không tính lại)."""
         energy = ood_eval.get("energy_score")
         veg = ood_eval.get("vegetation_ratio")
+        leaf = ood_eval.get("leaf_score")
         return {
             "energy_score": round(float(energy), 4) if energy is not None else None,
             "vegetation_ratio": round(float(veg), 4) if veg is not None else None,
             "model_version": self.model_version,
             "ood_threshold": self.ood_threshold,
+            "ood_method": self.ood_method,
+            "leaf_score": round(float(leaf), 4) if leaf is not None else None,
         }
 
     def predict(
@@ -161,7 +179,8 @@ class PlantPredictor:
                 logits=logits_1d.detach(),
                 pil_image=image,
                 confidence=confidence,
-                top1_class_code=top1_class_code
+                top1_class_code=top1_class_code,
+                features=self._features
             )
 
             inference_time_ms = int(round((time.perf_counter() - start_time) * 1000))

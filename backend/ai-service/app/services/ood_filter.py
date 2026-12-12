@@ -1,3 +1,4 @@
+import json
 import os
 import logging
 from typing import Optional, Dict, Any, Tuple
@@ -17,6 +18,8 @@ load_dotenv(dotenv_path=BASE_AI_DIR / ".env")
 load_dotenv(dotenv_path=BASE_AI_DIR.parent.parent / ".env")
 
 logger = logging.getLogger(__name__)
+
+LEAF_GATE_PATH = Path(__file__).resolve().parent.parent / "models" / "leaf_gate.json"
 
 def calculate_vegetation_ratio(image: Image.Image) -> float:
     """
@@ -72,11 +75,70 @@ def calculate_energy_score(logits: torch.Tensor, temperature: float = 1.0) -> fl
     return float(energy[0].item())
 
 
+class LeafGate:
+    """
+    TASK-13: bộ phân loại tuyến tính "lá / không phải lá" trên vector đặc trưng 512 chiều của chính ResNet-18 đang dùng.
+    Thay Energy Score làm tiêu chí từ chối vì Energy không tách được lá ngoài vườn với ảnh không phải lá
+    (AUROC 0,576; xem docs/evidence/task-13/README.md). Sinh file bằng scripts/ood/compare_methods.py --save-gate.
+    """
+
+    def __init__(self, path: Path = LEAF_GATE_PATH):
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        self.version: str = data["version"]
+        self.model_sha256: str = data["model_sha256"]
+        self.threshold = float(data["threshold"])
+        self.bias = float(data["bias"])
+        self.weights = torch.tensor(data["weights"], dtype=torch.float32)
+
+    def score(self, features: torch.Tensor) -> float:
+        """Điểm càng cao càng giống lá. features: vector sau avgpool, chưa chuẩn hóa."""
+        f = features.detach().flatten().float().cpu()
+        return float(torch.dot(f / f.norm().clamp_min(1e-12), self.weights)) + self.bias
+
+
 class OODFilter:
     def __init__(self, temperature: float = 1.0):
         self.temperature = temperature
         self.energy_threshold: Optional[float] = None
+        self.leaf_gate: Optional[LeafGate] = None
         self._load_threshold()
+
+    def enable_leaf_gate(self, model_sha256: str, path: Path = LEAF_GATE_PATH) -> None:
+        """
+        Bật bộ phân loại lá cho đúng model đã dùng để học nó. OOD_METHOD=energy để quay về Energy Score.
+        Thiếu file, file hỏng hoặc model đã đổi: ghi log ERROR và dùng Energy Score, không làm sập dịch vụ.
+        """
+        self.leaf_gate = None
+        method = (os.getenv("OOD_METHOD") or "leaf_gate").strip().lower()
+        if method == "energy":
+            logger.warning("OOD_METHOD=energy: lọc ảnh bằng Energy Score, không dùng bộ phân loại lá.")
+            return
+        if method != "leaf_gate":
+            logger.warning("OOD_METHOD='%s' không hợp lệ, dùng leaf_gate.", method)
+        try:
+            gate = LeafGate(path)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            logger.error("Không nạp được bộ phân loại lá, quay về Energy Score: %s", exc)
+            return
+        if gate.model_sha256 != model_sha256:
+            logger.error("Bộ phân loại lá %s không khớp model đang chạy (model đã đổi?). Quay về Energy Score; "
+                         "cần chạy lại scripts/ood để học lại.", gate.version)
+            return
+        self.leaf_gate = gate
+        logger.info("OODFilter dùng bộ phân loại lá %s, ngưỡng %.4f", gate.version, gate.threshold)
+
+    @property
+    def method(self) -> str:
+        """Tiêu chí đang quyết định is_ood: leaf_gate | energy | off (OOD_ENERGY_THRESHOLD=off tắt toàn bộ bộ lọc)."""
+        if self.energy_threshold is None:
+            return "off"
+        return "leaf_gate" if self.leaf_gate is not None else "energy"
+
+    @property
+    def active_threshold(self) -> Optional[float]:
+        return {"off": None, "energy": self.energy_threshold,
+                "leaf_gate": self.leaf_gate.threshold if self.leaf_gate else None}[self.method]
 
     def _load_threshold(self) -> None:
         """
@@ -118,11 +180,14 @@ class OODFilter:
         logits: torch.Tensor,
         pil_image: Image.Image,
         confidence: float,
-        top1_class_code: Optional[str] = None
+        top1_class_code: Optional[str] = None,
+        features: Optional[torch.Tensor] = None
     ) -> Dict[str, Any]:
         """
-        Đánh giá kết hợp 2 tầng OOD và Softmax Uncertainty theo Decision Fusion Policy:
-        1. Nếu is_ood = true (Energy Score < tau): Từ chối chẩn đoán.
+        Đánh giá OOD và Softmax Uncertainty theo Decision Fusion Policy:
+        1. Nếu is_ood = true: Từ chối chẩn đoán.
+           - Mặc định: điểm bộ phân loại lá < ngưỡng (TASK-13). Energy Score chỉ còn để giám sát.
+           - Không có bộ phân loại lá hoặc không truyền features: Energy Score < tau.
         2. Nếu is_ood = false nhưng vegetation_ratio < 5% và confidence < 0.70: Cảnh báo tỷ lệ lá thấp.
         3. Nếu is_ood = false, confidence < 0.70 và vegetation_ratio >= 5%: Cảnh báo bất định mô hình.
         4. Nếu is_ood = false và confidence >= 0.70: Chấp thuận dự đoán, sinh cảnh báo dễ nhầm / mẹo chụp.
@@ -131,10 +196,13 @@ class OODFilter:
         vegetation_ratio = calculate_vegetation_ratio(pil_image)
 
         # 1. Xác định cờ is_ood
-        if self.energy_threshold is not None:
-            is_ood = bool(energy_score < self.energy_threshold)
-        else:
+        leaf_score = self.leaf_gate.score(features) if self.leaf_gate is not None and features is not None else None
+        if self.energy_threshold is None:
             is_ood = False
+        elif leaf_score is not None:
+            is_ood = leaf_score < self.leaf_gate.threshold
+        else:
+            is_ood = bool(energy_score < self.energy_threshold)
 
         # Lấy thông tin lớp Top-1 nếu có
         top1_info = class_mapping_service.get_class_info(top1_class_code) if top1_class_code else None
@@ -151,6 +219,7 @@ class OODFilter:
                 "warning_message": "Ảnh nằm ngoài phạm vi 38 lớp cây trồng được hỗ trợ (OOD). Vui lòng không chụp vật thể lạ.",
                 "energy_score": energy_score,
                 "vegetation_ratio": vegetation_ratio,
+                "leaf_score": leaf_score,
             }
 
         # Xác định độ bất định của Softmax (confidence < 0.70)
@@ -177,6 +246,7 @@ class OODFilter:
             "warning_message": warning_message,
             "energy_score": energy_score,
             "vegetation_ratio": vegetation_ratio,
+            "leaf_score": leaf_score,
         }
 
 
