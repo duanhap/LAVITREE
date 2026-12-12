@@ -11,6 +11,7 @@ services:
     # BUG-44: ai-service nhận ảnh từ Internet nên chỉ được giữ đúng các biến nó dùng,
     # KHÔNG nạp cả file .env (mật khẩu DB, khóa JWT, khóa MinIO/Gemini...).
     environment:
+      - OOD_METHOD=${OOD_METHOD:-}
       - OOD_ENERGY_THRESHOLD=${OOD_ENERGY_THRESHOLD:-}
       - ALLOW_MOCK_OOD=${ALLOW_MOCK_OOD:-false}
       # TASK-44: phiên bản model ghi vào log (trống = sha256 12 ký tự của file trọng số)

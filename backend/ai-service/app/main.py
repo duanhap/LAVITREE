@@ -49,6 +49,7 @@ def health_check():
         "model_loaded": predictor.is_loaded,
         "model_version": predictor.model_version,
         "ood_threshold": predictor.ood_threshold,
+        "ood_method": predictor.ood_method,
         "num_classes": predictor.num_classes,
     }
 

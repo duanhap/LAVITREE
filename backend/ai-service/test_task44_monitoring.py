@@ -26,7 +26,7 @@ client = TestClient(app)
 BASE_DIR = Path(__file__).resolve().parent
 SAMPLE_LEAF = BASE_DIR / "tests" / "samples" / "leaf.jpg"
 
-NEW_FIELDS = ("energy_score", "vegetation_ratio", "model_version", "ood_threshold")
+NEW_FIELDS = ("energy_score", "vegetation_ratio", "model_version", "ood_threshold", "ood_method", "leaf_score")
 
 
 def _leaf_bytes() -> bytes:
@@ -54,12 +54,14 @@ def _assert_monitoring_fields(data: dict):
     assert round(data["energy_score"], 4) == data["energy_score"]
     assert round(data["vegetation_ratio"], 4) == data["vegetation_ratio"]
     assert data["model_version"] == predictor.model_version
-    assert data["ood_threshold"] == ood_filter.energy_threshold
+    assert data["ood_threshold"] == ood_filter.active_threshold
+    assert data["ood_method"] == ood_filter.method
     # không trả ảnh trong các trường giám sát
     assert "base64" not in str({k: data[k] for k in NEW_FIELDS})
 
 
-def test_predict_returns_energy_vegetation_model_version():
+def test_predict_returns_energy_vegetation_model_version(monkeypatch):
+    monkeypatch.setattr(ood_filter, "leaf_gate", None)  # kiểm nhánh dự phòng Energy Score; leaf_gate ở test_task13
     # Nhánh không OOD: tắt ngưỡng để chắc chắn đi nhánh in-distribution
     old = ood_filter.energy_threshold
     try:

@@ -1,5 +1,6 @@
 import sys
 import io
+from pathlib import Path
 import time
 from PIL import Image
 import torch
@@ -13,6 +14,8 @@ if sys.stdout.encoding.lower() != "utf-8":
 from app.services.predictor import predictor
 from app.services.ood_filter import ood_filter
 
+SAMPLE_LEAF = Path(__file__).resolve().parent / "tests" / "samples" / "leaf.jpg"
+
 def test_predictor_loaded():
     print("[1/5] Kiểm tra khởi tạo mô hình...")
     assert predictor.is_loaded is True, "Model chưa được nạp"
@@ -22,7 +25,7 @@ def test_predictor_loaded():
 
 def test_predict_in_distribution():
     print("[2/5] Kiểm tra dự đoán ảnh In-Distribution (Ảnh hợp lệ)...")
-    sample_img = Image.new("RGB", (224, 224), color=(34, 139, 34))
+    sample_img = Image.open(SAMPLE_LEAF)  # TASK-13: ảnh một màu xanh trơn nay bị chặn đúng vì không phải lá
     
     # Dự đoán có heatmap
     res = predictor.predict(sample_img, include_heatmap=True)
@@ -67,7 +70,7 @@ def test_predict_without_heatmap():
 
 def test_predict_bytes_input():
     print("[4/5] Kiểm tra nạp đầu vào dạng bytes...")
-    sample_img = Image.new("RGB", (224, 224), color=(50, 150, 50))
+    sample_img = Image.open(SAMPLE_LEAF)
     buf = io.BytesIO()
     sample_img.save(buf, format="JPEG")
     img_bytes = buf.getvalue()
@@ -82,8 +85,9 @@ def test_predict_ood_case():
     sample_img = Image.new("RGB", (224, 224), color=(100, 100, 100))
     
     # Kích hoạt ngưỡng cao để giả lập OOD
-    original_threshold = ood_filter.energy_threshold
+    original_threshold, original_gate = ood_filter.energy_threshold, ood_filter.leaf_gate
     try:
+        ood_filter.leaf_gate = None  # nhánh dự phòng Energy Score
         ood_filter.energy_threshold = 999.0  # Mọi ảnh đều có Energy < 999
         res = predictor.predict(sample_img, include_heatmap=True)
 
@@ -96,7 +100,7 @@ def test_predict_ood_case():
         assert "Ảnh nằm ngoài phạm vi 38 lớp" in res["warning_message"]
         print(" -> PASSED: Phản hồi OOD chuẩn 100% hợp đồng API contracts!")
     finally:
-        ood_filter.energy_threshold = original_threshold
+        ood_filter.energy_threshold, ood_filter.leaf_gate = original_threshold, original_gate
 
 
 if __name__ == "__main__":
