@@ -72,7 +72,8 @@ object FormatUtils {
             .replace(datasetCodeInParensRegex, "")
             .replace(datasetCodeInBracketsRegex, "")
             .replace(datasetCodeTokenRegex, "")
-            .replace(Regex("""\s{2,}"""), " ")
+            // Chỉ gộp khoảng trắng giữa dòng: nuốt cả xuống dòng sẽ làm hỏng tiêu đề và danh sách Markdown.
+            .replace(Regex("""(?<=\S)[ \t]{2,}"""), " ")
             .trim()
         return cleaned
     }
