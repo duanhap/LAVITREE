@@ -316,7 +316,7 @@ public partial class CarePlanService
 
         if (plan == null) return null;
 
-        await ResolvePlantNamesAsync(req.Operations, ct);
+        await ResolvePlantAndDiseaseAsync(req.Operations, ct);
         CarePlanValidator.ValidateAgentDatesNotPast(req.Operations, plan, CarePlanValidator.TodayVn());
 
         // Server kiểm tra ranh giới Nhóm A / Nhóm B trước khi thực thi bất kỳ thao tác nào
@@ -458,7 +458,7 @@ public partial class CarePlanService
             }
         }
 
-        await ResolvePlantNamesAsync(req.Operations, ct);
+        await ResolvePlantAndDiseaseAsync(req.Operations, ct);
         CarePlanValidator.ValidateAgentDatesNotPast(req.Operations, targetPlan, CarePlanValidator.TodayVn());
 
         // Dry-run kiểm tra toàn bộ quy tắc PHI, thuốc cấm, IsAllowed, giới hạn 30/40 ngay lúc tạo đề xuất
@@ -935,9 +935,9 @@ public partial class CarePlanService
 
     /// <summary>
     /// Tra plant_name Lavi gửi ra PlantId theo danh mục (không để model đoán ID), rồi ghi lại tên chuẩn
-    /// để thẻ đề xuất hiện đúng loài cây sẽ lưu. Tên lạ → 422 kèm danh mục để Lavi hỏi lại người dùng.
+    /// và tên bệnh để thẻ đề xuất hiện đúng điều sẽ lưu. Tên lạ → 422 kèm danh mục để Lavi sửa hoặc hỏi lại.
     /// </summary>
-    private async Task ResolvePlantNamesAsync(List<CarePlanOperationDto> operations, CancellationToken ct)
+    private async Task ResolvePlantAndDiseaseAsync(List<CarePlanOperationDto> operations, CancellationToken ct)
     {
         var planOps = operations
             .Where(o => !string.IsNullOrWhiteSpace(o.PlantName) || o.PlantId.HasValue || !string.IsNullOrWhiteSpace(o.DiseaseCode))
@@ -949,6 +949,12 @@ public partial class CarePlanService
             .Where(p => !p.IsDeleted)
             .OrderBy(p => p.Name)
             .ToDictionaryAsync(p => p.Id, p => p.Name, ct);
+        var diseases = await _dbContext.Diseases
+            .AsNoTracking()
+            .Where(d => !d.IsDeleted)
+            .OrderBy(d => d.ClassCode)
+            .Select(d => new { d.ClassCode, d.CommonNameVi, d.PlantId })
+            .ToListAsync(ct);
 
         foreach (var op in planOps)
         {
@@ -963,15 +969,29 @@ public partial class CarePlanService
                         field: "plant_name",
                         errorCode: "PLANT_NOT_FOUND");
             }
-            else if (!op.PlantId.HasValue && string.Equals(op.Op?.Trim(), "create_plan", StringComparison.OrdinalIgnoreCase))
+
+            var isCreate = string.Equals(op.Op?.Trim(), "create_plan", StringComparison.OrdinalIgnoreCase);
+            var diseaseCode = TrimToNull(op.DiseaseCode, 100);
+            op.DiseaseNameVi = null;
+            if (diseaseCode != null)
             {
-                // Giống lúc lưu: thiếu cây thì lấy theo bệnh, ghi sẵn để người dùng thấy trước khi bấm Áp dụng
-                var diseaseCode = op.DiseaseCode!.Trim();
-                op.PlantId = await _dbContext.Diseases
-                    .AsNoTracking()
-                    .Where(d => d.ClassCode == diseaseCode && !d.IsDeleted)
-                    .Select(d => (int?)d.PlantId)
-                    .FirstOrDefaultAsync(ct);
+                var disease = diseases.FirstOrDefault(d => d.ClassCode == diseaseCode);
+                // Thiếu cây thì lấy theo bệnh (giống lúc lưu), ghi sẵn để người dùng thấy trước khi bấm Áp dụng
+                if (isCreate) op.PlantId ??= disease?.PlantId;
+                if (disease == null || (isCreate && disease.PlantId != op.PlantId))
+                {
+                    var options = diseases
+                        .Where(d => !op.PlantId.HasValue || d.PlantId == op.PlantId)
+                        .Select(d => $"{d.ClassCode} = {d.CommonNameVi}");
+                    throw new CarePlanValidationException(
+                        $"Mã bệnh \"{diseaseCode}\" không có trong danh mục của loài cây này. " +
+                        $"Các mã dùng được: {string.Join("; ", options)}. " +
+                        "Nếu bệnh người dùng nói không có ở đây thì điền disease_code = KHONG_CO và nói rõ kế hoạch chưa gắn bệnh.",
+                        statusCode: 422,
+                        field: "disease_code",
+                        errorCode: "DISEASE_NOT_FOUND");
+                }
+                op.DiseaseNameVi = disease.CommonNameVi;
             }
 
             op.PlantName = op.PlantId.HasValue ? plants.GetValueOrDefault(op.PlantId.Value) : null;

@@ -51,6 +51,7 @@ export function describeCarePlanOperation(
     case 'create_plan': {
       const parts = [`Tạo kế hoạch mới: "${op.title || 'Chưa đặt tên'}"`];
       parts.push(op.plant_name ? `cây ${op.plant_name}` : 'chưa chọn loài cây');
+      if (op.disease_name_vi) parts.push(op.disease_name_vi);
       if (op.location) parts.push(`địa điểm ${op.location}`);
       if (op.harvest_date) parts.push(`thu hoạch ${formatDateDdMm(op.harvest_date)}`);
       if (op.steps && op.steps.length > 0) {
@@ -72,6 +73,7 @@ export function describeCarePlanOperation(
       }
       if (op.title) changes.push(`Tên kế hoạch → "${op.title}"`);
       if (op.plant_name) changes.push(`Loài cây → ${op.plant_name}`);
+      if (op.disease_name_vi) changes.push(`Bệnh theo dõi → ${op.disease_name_vi}`);
       if (op.location) changes.push(`Địa điểm → ${op.location}`);
       if (op.status) changes.push(`Trạng thái → ${op.status}`);
       if (op.notes) changes.push(`Ghi chú: "${op.notes}"`);

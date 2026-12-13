@@ -285,7 +285,13 @@ class MCPServer:
                         "BẮT BUỘC với create_plan; người dùng chưa nói cây gì thì điền 'KHONG_RO'. Hệ thống tự tra danh mục."
                     ),
                 },
-                "disease_code": {"type": "STRING", "description": "Mã bệnh (ClassCode)."},
+                "disease_code": {
+                    "type": "STRING",
+                    "description": (
+                        "Mã bệnh (ClassCode) đúng như trong kết quả công cụ. BẮT BUỘC với create_plan; "
+                        "người dùng không nhắc tới bệnh nào thì điền 'KHONG_CO'."
+                    ),
+                },
                 "location": {"type": "STRING", "description": "Địa điểm canh tác."},
                 "harvest_date": {"type": "STRING", "description": "Ngày thu hoạch dự kiến định dạng YYYY-MM-DD."},
                 "clear_harvest_date": {"type": "BOOLEAN", "description": "Đặt true để xóa ngày thu hoạch."},

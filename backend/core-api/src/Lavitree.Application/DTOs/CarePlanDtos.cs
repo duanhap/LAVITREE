@@ -369,6 +369,10 @@ public class CarePlanOperationDto
     [JsonPropertyName("disease_code")]
     public string? DiseaseCode { get; set; }
 
+    /// <summary>Tên bệnh tiếng Việt do Core điền theo DiseaseCode để hiện trên thẻ đề xuất.</summary>
+    [JsonPropertyName("disease_name_vi")]
+    public string? DiseaseNameVi { get; set; }
+
     [JsonPropertyName("clear_disease_code")]
     public bool ClearDiseaseCode { get; set; }
 
