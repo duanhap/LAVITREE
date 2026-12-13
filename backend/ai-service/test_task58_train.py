@@ -117,6 +117,15 @@ def test_only_intended_parts_change(name):
     assert any("running" in k for k in changed) == cfg["bn_update"]
 
 
+@pytest.mark.parametrize("name", train.EXPERIMENTS)
+def test_experiments_train_every_weight_once(name):
+    cfg = train.EXPERIMENTS[name]
+    m = train.build_model(cfg, pretrained=False)
+    ids = [id(p) for g in train.param_groups(m, cfg) for p in g["params"]]
+    assert len(ids) == len(set(ids)) and set(ids) == {id(p) for p in m.parameters() if p.requires_grad}
+    assert m(torch.randn(2, 3, 64, 64)).shape == (2, 38)
+
+
 def test_metrics_match_sklearn():
     sk = pytest.importorskip("sklearn.metrics")
     r = np.random.default_rng(0)
@@ -140,3 +149,4 @@ def test_final_refuses_without_selection(tmp_path, monkeypatch):
 def test_notebook_is_in_sync_with_scripts():
     import build_notebook
     assert build_notebook.OUT.read_text(encoding="utf-8") == build_notebook.build(), "Chạy lại scripts/train/build_notebook.py"
+    assert build_notebook.OUT_EXP.read_text(encoding="utf-8") == build_notebook.build(("C1", "R1"), select=False)

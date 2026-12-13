@@ -43,6 +43,14 @@ CONFIGS = {
     "V3": dict(layer4=True, pd=0.3, aug=True, bn_update=False, epochs=8, batch=32, pick="pd"),
 }
 
+# Thử nghiệm sau TASK-58: cùng dữ liệu, tăng cường ảnh, tốc độ học và số epoch với V3, nhưng học toàn mạng.
+# R1 là đối chứng: cho biết phần hơn là nhờ kiến trúc hay chỉ nhờ mở thêm tầng. Không tham gia chọn model của TASK-58.
+# C1 không có BatchNorm, nên bn_update=True chỉ để bật stochastic depth.
+EXPERIMENTS = {
+    "R1": dict(arch="resnet18", full=True, pd=0.3, aug=True, bn_update=False, epochs=8, batch=32, pick="pd"),
+    "C1": dict(arch="convnext_tiny", full=True, pd=0.3, aug=True, bn_update=True, epochs=8, batch=32, pick="pd"),
+}
+
 
 def eval_transform():
     """Giống hệt PlantPredictor._setup_transforms (có test kiểm tra)."""
@@ -106,7 +114,14 @@ class MixedBatches:
 
 
 def build_model(cfg, pretrained: bool = True) -> nn.Module:
+    if cfg.get("arch") == "convnext_tiny":
+        m = models.convnext_tiny(weights=models.ConvNeXt_Tiny_Weights.IMAGENET1K_V1 if pretrained else None)
+        m.classifier[2] = nn.Linear(m.classifier[2].in_features, NUM_CLASSES)
+        return m
     m = models.resnet18(weights=models.ResNet18_Weights.IMAGENET1K_V1 if pretrained else None)
+    if cfg.get("full"):
+        m.fc = nn.Linear(m.fc.in_features, NUM_CLASSES)
+        return m
     for p in m.parameters():
         p.requires_grad = False
     if cfg["layer4"]:
@@ -117,6 +132,10 @@ def build_model(cfg, pretrained: bool = True) -> nn.Module:
 
 
 def param_groups(m, cfg, lr: float = 1e-3):
+    if cfg.get("full"):
+        head = list((m.classifier[2] if cfg["arch"] == "convnext_tiny" else m.fc).parameters())
+        ids = {id(p) for p in head}
+        return [{"params": head, "lr": lr}, {"params": [p for p in m.parameters() if id(p) not in ids], "lr": lr / 10}]
     g = [{"params": m.fc.parameters(), "lr": lr}]
     return g + [{"params": m.layer4.parameters(), "lr": lr / 10}] if cfg["layer4"] else g
 
@@ -135,7 +154,7 @@ def main():
         s.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser()
     ap.add_argument("--manifest", required=True)
-    ap.add_argument("--config", required=True, choices=CONFIGS)
+    ap.add_argument("--config", required=True, choices=CONFIGS | EXPERIMENTS)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", required=True)
     ap.add_argument("--workers", type=int, default=0)
@@ -144,7 +163,7 @@ def main():
     ap.add_argument("--max-hours", type=float, help="Không bắt đầu epoch mới nếu dự kiến vượt quá số giờ này")
     a = ap.parse_args()
     started = time.time()
-    cfg = {**CONFIGS[a.config], **({"epochs": a.epochs} if a.epochs else {})}
+    cfg = {**(CONFIGS | EXPERIMENTS)[a.config], **({"epochs": a.epochs} if a.epochs else {})}
     run = Path(a.out) / f"{a.config}_s{a.seed}"
     if (run / "result.json").exists():
         print(f"{run.name}: đã có kết quả, bỏ qua")
