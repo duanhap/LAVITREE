@@ -272,6 +272,11 @@ export const DiagnosePage: React.FC = () => {
     diagnoseData?.is_ood,
     diagnoseData?.is_uncertain
   );
+  // Lớp khỏe nhưng chưa chắc: gộp lời khuyên vào ô trạng thái, không thêm khung riêng (tránh lặp)
+  const statusHint =
+    healthyBanner === 'maybe_healthy'
+      ? 'Mô hình nghiêng về cây khỏe nhưng chưa chắc chắn. Chụp lại cận cảnh một phiến lá, đủ ánh sáng; nếu lá có đốm, vàng hay héo thì nên nhờ chuyên gia xem.'
+      : diagnoseData?.warning;
 
   return (
     <div className="container mx-auto px-4 py-4 sm:py-6 max-w-5xl space-y-8">
@@ -907,9 +912,9 @@ export const DiagnosePage: React.FC = () => {
                       confusionGroup={diagnoseData.result?.confusion_group}
                       size="md"
                     />
-                    {diagnoseData.warning && (
+                    {statusHint && (
                       <span className="text-xs text-muted-foreground font-medium">
-                        {diagnoseData.warning}
+                        {statusHint}
                       </span>
                     )}
                   </div>
@@ -963,28 +968,6 @@ export const DiagnosePage: React.FC = () => {
                   /* TRƯỜNG HỢP IN-DISTRIBUTION (Ảnh nhận diện hợp lệ) */
                   <div className="space-y-6">
                     {/* BANNER CHÚC MỪNG NẾU CÂY KHỎE MẠNH */}
-                    {healthyBanner === 'maybe_healthy' && (
-                      <Card className="border-status-uncertain/40 bg-status-uncertain-bg/30 shadow-xs overflow-hidden">
-                        <div className="p-6 md:p-8 flex flex-col sm:flex-row items-center gap-6 text-center sm:text-left">
-                          <img
-                            src={laviConfusedImg}
-                            alt="Lavi chưa chắc chắn"
-                            className="w-28 h-28 object-contain drop-shadow-md select-none shrink-0"
-                          />
-                          <div className="space-y-2">
-                            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-status-uncertain/20 text-status-uncertain text-xs font-bold">
-                              <HelpCircle className="h-4 w-4" /> Chưa chắc chắn
-                            </div>
-                            <h3 className="text-xl sm:text-2xl font-extrabold text-foreground tracking-tight">
-                              Có thể khỏe mạnh, nhưng chưa chắc chắn – nên chụp lại
-                            </h3>
-                            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed max-w-xl">
-                              Mô hình nghiêng về cây khỏe nhưng độ tin cậy còn thấp. Bà con chụp lại cận cảnh một phiến lá, đủ ánh sáng; nếu lá có đốm, vàng hay héo thì nên nhờ chuyên gia xem.
-                            </p>
-                          </div>
-                        </div>
-                      </Card>
-                    )}
                     {healthyBanner === 'healthy' && (
                       <Card className="border-status-ok/40 bg-status-ok-bg/30 shadow-xs overflow-hidden">
                         <div className="p-6 md:p-8 flex flex-col sm:flex-row items-center gap-6 text-center sm:text-left">
