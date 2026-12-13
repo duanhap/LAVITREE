@@ -2918,6 +2918,110 @@ public class KnowledgeController : ControllerBase
         return Ok(new { message = $"Đã cập nhật trạng thái duyệt ảnh #{id}.", is_approved = image.IsManualApproved });
     }
 
+    // 5.3b. PATCH /api/v1/knowledge/images/{id} (Admin sửa thông tin ảnh)
+    public class UpdateKnowledgeImageRequestDto
+    {
+        [JsonPropertyName("model_class")]
+        public string? ModelClass { get; set; }
+
+        [JsonPropertyName("caption")]
+        public string? Caption { get; set; }
+
+        [JsonPropertyName("plant_part")]
+        public string? PlantPart { get; set; }
+
+        [JsonPropertyName("credit")]
+        public string? Credit { get; set; }
+
+        [JsonPropertyName("source_url")]
+        public string? SourceUrl { get; set; }
+    }
+
+    [HttpPatch("images/{id}")]
+    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    public async Task<IActionResult> UpdateKnowledgeImage(
+        int id,
+        [FromBody] UpdateKnowledgeImageRequestDto dto,
+        CancellationToken cancellationToken = default)
+    {
+        var image = await _dbContext.KnowledgeImages.FirstOrDefaultAsync(img => img.Id == id && !img.IsDeleted, cancellationToken);
+        if (image == null)
+        {
+            return NotFound(new { detail = "Không tìm thấy ảnh triệu chứng." });
+        }
+
+        if (!string.IsNullOrWhiteSpace(dto.ModelClass))
+        {
+            var classMeta = All38Classes.FirstOrDefault(c => c.ModelClass == dto.ModelClass.Trim());
+            if (classMeta == null)
+            {
+                return BadRequest(new { detail = $"Mã lớp '{dto.ModelClass}' không thuộc 38 lớp được hỗ trợ." });
+            }
+            image.ModelClass = classMeta.ModelClass;
+        }
+
+        if (dto.Caption != null)
+        {
+            var cap = dto.Caption.Trim();
+            if (string.IsNullOrWhiteSpace(cap))
+            {
+                return BadRequest(new { detail = "Chú thích / Mô tả triệu chứng không được để trống." });
+            }
+            image.Caption = cap;
+        }
+
+        if (!string.IsNullOrWhiteSpace(dto.PlantPart))
+        {
+            image.PlantPart = dto.PlantPart.Trim().ToUpperInvariant();
+        }
+
+        if (dto.Credit != null)
+        {
+            var cred = dto.Credit.Trim();
+            if (string.IsNullOrWhiteSpace(cred))
+            {
+                return BadRequest(new { detail = "Nguồn / Tác giả sở hữu ảnh không được để trống." });
+            }
+            image.Credit = cred;
+        }
+
+        if (dto.SourceUrl != null)
+        {
+            var src = dto.SourceUrl.Trim();
+            if (!src.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+                !src.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                return BadRequest(new { detail = "Đường dẫn bài viết gốc (source_url) phải là URL hợp lệ." });
+            }
+            image.SourceUrl = src;
+        }
+
+        image.UpdatedAt = DateTime.UtcNow;
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        var updatedMeta = All38Classes.FirstOrDefault(c => c.ModelClass == image.ModelClass);
+        var displayUrl = !string.IsNullOrWhiteSpace(image.StorageKey)
+            ? _minioStorageService.GetPublicUrl(KnowledgeBucketName, image.StorageKey)
+            : (image.ImageUrl ?? string.Empty);
+
+        return Ok(new KnowledgeImageDto
+        {
+            Id = image.Id,
+            ModelClass = image.ModelClass,
+            PlantName = updatedMeta?.PlantName ?? string.Empty,
+            DiseaseName = updatedMeta?.DiseaseName ?? string.Empty,
+            SourceUrl = image.SourceUrl,
+            ImageUrl = displayUrl,
+            StorageKey = image.StorageKey,
+            Caption = image.Caption,
+            PlantPart = image.PlantPart,
+            Credit = image.Credit,
+            LicenseNote = image.LicenseNote,
+            IsManualApproved = image.IsManualApproved,
+            CreatedAt = image.CreatedAt
+        });
+    }
+
     // 5.4. DELETE /api/v1/knowledge/images/{id} (Admin gỡ ảnh)
     [HttpDelete("images/{id}")]
     [Authorize(Policy = AuthPolicies.AdminOnly)]

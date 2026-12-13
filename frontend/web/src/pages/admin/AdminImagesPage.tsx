@@ -22,6 +22,7 @@ import {
   ZoomIn,
   ExternalLink,
   Trash2,
+  Pencil,
   Link as LinkIcon,
   UploadCloud,
 } from 'lucide-react';
@@ -66,6 +67,64 @@ export const AdminImagesPage: React.FC = () => {
   // Dialog Xem / Xóa ảnh
   const [deleteImageTarget, setDeleteImageTarget] = useState<KnowledgeImageItem | null>(null);
   const [deletingImage, setDeletingImage] = useState<boolean>(false);
+
+  // Sửa thông tin ảnh
+  const [editingImage, setEditingImage] = useState<KnowledgeImageItem | null>(null);
+  const [editImageClass, setEditImageClass] = useState<string>('');
+  const [editImagePlantPart, setEditImagePlantPart] = useState<string>('LEAF');
+  const [editImageCaption, setEditImageCaption] = useState<string>('');
+  const [editImageCredit, setEditImageCredit] = useState<string>('');
+  const [editImageSourceUrl, setEditImageSourceUrl] = useState<string>('');
+  const [savingEditImage, setSavingEditImage] = useState<boolean>(false);
+
+  const openEditImageModal = (img: KnowledgeImageItem) => {
+    setEditingImage(img);
+    setEditImageClass(img.model_class || '');
+    setEditImagePlantPart(img.plant_part || 'LEAF');
+    setEditImageCaption(img.caption || '');
+    setEditImageCredit(img.credit || '');
+    setEditImageSourceUrl(img.source_url || '');
+  };
+
+  const handleSaveEditImage = async () => {
+    if (!editingImage) return;
+    if (!editImageClass) {
+      toast.error('Vui lòng chọn bệnh mục tiêu.');
+      return;
+    }
+    if (!editImageCaption.trim()) {
+      toast.error('Vui lòng nhập chú thích / mô tả triệu chứng.');
+      return;
+    }
+    if (!editImageCredit.trim()) {
+      toast.error('Vui lòng nhập nguồn / tác giả sở hữu ảnh.');
+      return;
+    }
+    if (!editImageSourceUrl.trim()) {
+      toast.error('Vui lòng nhập URL bài viết nguồn.');
+      return;
+    }
+    try {
+      setSavingEditImage(true);
+      const res = await apiClient.patch<KnowledgeImageItem>(`/knowledge/images/${editingImage.id}`, {
+        model_class: editImageClass,
+        plant_part: editImagePlantPart,
+        caption: editImageCaption.trim(),
+        credit: editImageCredit.trim(),
+        source_url: editImageSourceUrl.trim(),
+      });
+      setKnowledgeImages((prev) => prev.map((it) => (it.id === editingImage.id ? res.data : it)));
+      if (previewingImage?.id === editingImage.id) {
+        setPreviewingImage(res.data);
+      }
+      toast.success(`Đã cập nhật thông tin ảnh #${editingImage.id}.`);
+      setEditingImage(null);
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setSavingEditImage(false);
+    }
+  };
   const [previewingImage, setPreviewingImage] = useState<KnowledgeImageItem | null>(null);
 
   // Xử lý query params khi mở trang (ví dụ từ nút "Thêm ảnh triệu chứng từ bài này")
@@ -551,16 +610,28 @@ export const AdminImagesPage: React.FC = () => {
                       >
                         {img.is_manual_approved ? 'Bỏ duyệt' : 'Duyệt ảnh'}
                       </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setDeleteImageTarget(img)}
-                        className="h-7 w-7 p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                        title="Xóa ảnh triệu chứng"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
+                      <div className="flex items-center gap-0.5">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openEditImageModal(img)}
+                          className="h-7 w-7 p-0 text-muted-foreground hover:bg-primary/10 hover:text-primary"
+                          title="Sửa thông tin ảnh"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setDeleteImageTarget(img)}
+                          className="h-7 w-7 p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                          title="Xóa ảnh triệu chứng"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
                     </div>
                   </div>
                 </CardContent>
@@ -1015,6 +1086,105 @@ export const AdminImagesPage: React.FC = () => {
               </DialogFooter>
             </>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* DIALOG SỬA CHI TIẾT ẢNH TRIỆU CHỨNG */}
+      <Dialog open={!!editingImage} onOpenChange={(open) => { if (!open && !savingEditImage) setEditingImage(null); }}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <Pencil className="h-4 w-4 text-primary" />
+              <span>Sửa thông tin ảnh #{editingImage?.id}</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Cập nhật bệnh mục tiêu, bộ phận cây, chú thích hoặc nguồn trích dẫn cho ảnh này.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3 py-2 text-xs">
+            <div className="space-y-1">
+              <label className="font-semibold text-foreground">Bệnh mục tiêu *</label>
+              <select
+                value={editImageClass}
+                onChange={(e) => setEditImageClass(e.target.value)}
+                className="w-full h-9 px-2.5 bg-background border border-border rounded-lg text-xs"
+              >
+                {diseases.map((d) => (
+                  <option key={d.classCode} value={d.classCode}>
+                    {formatTopicLabel(d.plantName, d.commonNameVi)}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label className="font-semibold text-foreground">Bộ phận cây *</label>
+              <select
+                value={editImagePlantPart}
+                onChange={(e) => setEditImagePlantPart(e.target.value)}
+                className="w-full h-9 px-2.5 bg-background border border-border rounded-lg text-xs"
+              >
+                <option value="LEAF">Lá (LEAF)</option>
+                <option value="STEM">Thân / Cành (STEM)</option>
+                <option value="FRUIT">Quả / Trái (FRUIT)</option>
+                <option value="ROOT">Rễ / Gốc (ROOT)</option>
+                <option value="WHOLE_PLANT">Toàn cây (WHOLE_PLANT)</option>
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label className="font-semibold text-foreground">Chú thích / Mô tả triệu chứng *</label>
+              <Textarea
+                rows={3}
+                maxLength={300}
+                value={editImageCaption}
+                onChange={(e) => setEditImageCaption(e.target.value)}
+                placeholder="Mô tả rõ dấu hiệu bệnh trên ảnh..."
+                className="text-xs resize-none"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="font-semibold text-foreground">Nguồn / Tác giả sở hữu ảnh *</label>
+              <Input
+                value={editImageCredit}
+                onChange={(e) => setEditImageCredit(e.target.value)}
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="font-semibold text-foreground">Đường dẫn bài viết gốc *</label>
+              <Input
+                value={editImageSourceUrl}
+                onChange={(e) => setEditImageSourceUrl(e.target.value)}
+                className="h-9 text-xs"
+              />
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setEditingImage(null)}
+              disabled={savingEditImage}
+              className="text-xs"
+            >
+              Hủy
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleSaveEditImage}
+              disabled={savingEditImage}
+              className="text-xs bg-emerald-700 hover:bg-emerald-800 text-white"
+            >
+              {savingEditImage ? 'Đang lưu...' : 'Lưu thay đổi'}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
