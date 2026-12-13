@@ -214,3 +214,60 @@ public class ScheduleStaleException : Exception
         Preview = preview;
     }
 }
+
+// =============================================================================
+// Thời tiết theo buổi trên lịch tuần (chỉ đọc): mưa buổi sáng / buổi chiều từng ngày
+// =============================================================================
+
+public class PartOfDayWeatherDto
+{
+    /// <summary>Khả năng mưa cao nhất trong buổi (%).</summary>
+    [JsonPropertyName("rain_probability_percent")]
+    public int RainProbabilityPercent { get; set; }
+
+    /// <summary>Tổng lượng mưa dự báo trong buổi (mm).</summary>
+    [JsonPropertyName("rain_mm")]
+    public double RainMm { get; set; }
+}
+
+public class DayWeatherDto
+{
+    /// <summary>Ngày theo giờ Việt Nam, YYYY-MM-DD.</summary>
+    [JsonPropertyName("date")]
+    public DateOnly Date { get; set; }
+
+    /// <summary>Buổi sáng 05:00–11:00; null nếu không có khung dự báo nào phủ buổi này.</summary>
+    [JsonPropertyName("morning")]
+    public PartOfDayWeatherDto? Morning { get; set; }
+
+    /// <summary>Buổi chiều 13:00–19:00; null nếu không có khung dự báo nào phủ buổi này.</summary>
+    [JsonPropertyName("afternoon")]
+    public PartOfDayWeatherDto? Afternoon { get; set; }
+}
+
+public class PlanWeatherSlotsResponse
+{
+    [JsonPropertyName("plan_id")]
+    public Guid PlanId { get; set; }
+
+    [JsonPropertyName("location")]
+    public string? Location { get; set; }
+
+    /// <summary>Kế hoạch chưa có địa điểm nên không lấy được dự báo.</summary>
+    [JsonPropertyName("missing_location")]
+    public bool MissingLocation { get; set; }
+
+    /// <summary>Có dự báo dùng được.</summary>
+    [JsonPropertyName("available")]
+    public bool Available { get; set; }
+
+    [JsonPropertyName("is_simulated")]
+    public bool IsSimulated { get; set; }
+
+    /// <summary>Hết khung dự báo cuối cùng (giờ Việt Nam).</summary>
+    [JsonPropertyName("forecast_until")]
+    public DateTime? ForecastUntil { get; set; }
+
+    [JsonPropertyName("days")]
+    public List<DayWeatherDto> Days { get; set; } = new();
+}

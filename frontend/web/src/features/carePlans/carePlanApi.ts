@@ -1,4 +1,5 @@
 import apiClient from '@/lib/api-client';
+import type { PlanWeatherSlots } from './weather';
 import type {
   ApplyCarePlanProposalResponse,
   CarePlan,
@@ -54,6 +55,12 @@ export async function fetchCarePlans(status: string = 'ACTIVE'): Promise<CarePla
     params: status ? { status } : undefined,
   });
   return res.data?.items || [];
+}
+
+/** Dự báo mưa buổi sáng / chiều từng ngày theo địa điểm của kế hoạch (lịch tuần). */
+export async function fetchPlanWeather(planId: string): Promise<PlanWeatherSlots> {
+  const res = await apiClient.get<PlanWeatherSlots>(`/care-plans/${encodeURIComponent(planId)}/weather-slots`);
+  return res.data;
 }
 
 export async function fetchCarePlanById(id: string): Promise<CarePlan> {

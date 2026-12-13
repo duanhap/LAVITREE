@@ -489,6 +489,18 @@ public class CarePlansController : ControllerBase
         }
     }
 
+    /// <summary>Thời tiết buổi sáng / chiều từng ngày cho lịch tuần (chỉ đọc). Kế hoạch của người khác trả 404.</summary>
+    [HttpGet("api/v1/care-plans/{id:guid}/weather-slots")]
+    [Authorize]
+    public async Task<IActionResult> GetWeatherSlots(Guid id, CancellationToken ct = default)
+    {
+        var userId = GetAuthenticatedUserId();
+        if (userId == null) return Unauthorized(new { detail = "Không xác định được tài khoản." });
+        var weather = await _carePlanService.GetPlanWeatherAsync(userId.Value, id, ct);
+        if (weather == null) return NotFound(new { detail = "Không tìm thấy kế hoạch chăm vườn." });
+        return Ok(weather);
+    }
+
     /// <summary>Bản nháp lịch: không ghi DB.</summary>
     [HttpPost("api/v1/care-plans/{id:guid}/schedule-preview")]
     [Authorize]

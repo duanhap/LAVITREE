@@ -1,0 +1,70 @@
+/**
+ * Thời tiết theo buổi trên lịch tuần: dữ liệu từ GET /care-plans/{id}/weather-slots (Core gộp dự báo 3 giờ của OpenWeather).
+ * File thuần, không import alias, để test bằng node --test.
+ */
+
+export interface PartOfDayWeather {
+  rain_probability_percent: number;
+  rain_mm: number;
+}
+
+export interface DayWeather {
+  date: string; // YYYY-MM-DD
+  morning: PartOfDayWeather | null;
+  afternoon: PartOfDayWeather | null;
+}
+
+export interface PlanWeatherSlots {
+  plan_id: string;
+  location: string | null;
+  missing_location: boolean;
+  available: boolean;
+  is_simulated: boolean;
+  forecast_until: string | null;
+  days: DayWeather[];
+}
+
+export type RainLevel = 'dry' | 'maybe' | 'rain';
+
+/** Ngưỡng: từ 60% hoặc từ 2 mm là mưa; từ 30% hoặc từ 0,5 mm là có thể mưa; còn lại khô ráo. */
+export function rainLevel(w: PartOfDayWeather): RainLevel {
+  const pop = Number(w.rain_probability_percent) || 0;
+  const mm = Number(w.rain_mm) || 0;
+  if (pop >= 60 || mm >= 2) return 'rain';
+  if (pop >= 30 || mm >= 0.5) return 'maybe';
+  return 'dry';
+}
+
+export const RAIN_ICON: Record<RainLevel, string> = { dry: '☀️', maybe: '🌦️', rain: '🌧️' };
+export const RAIN_LABEL: Record<RainLevel, string> = { dry: 'Khô ráo', maybe: 'Có thể mưa', rain: 'Mưa' };
+
+/** Câu giải thích cho một buổi, ví dụ "Sáng 15/12: Mưa, khả năng 70%, khoảng 3,5 mm." */
+export function describeWeather(date: string, partLabel: string, w: PartOfDayWeather): string {
+  const level = rainLevel(w);
+  const [, m, d] = date.split('-');
+  const mm = Number(w.rain_mm) || 0;
+  const amount = mm > 0 ? `, khoảng ${mm.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} mm` : '';
+  return `${partLabel} ${d}/${m}: ${RAIN_LABEL[level]}, khả năng mưa ${Math.round(Number(w.rain_probability_percent) || 0)}%${amount}.`;
+}
+
+/** Tra buổi của một ngày; ngày ngoài dự báo thì null. */
+export function weatherFor(
+  data: PlanWeatherSlots | null | undefined,
+  date: string,
+  slot: 'SANG_SOM' | 'CHIEU_MAT'
+): PartOfDayWeather | null {
+  if (!data || !data.available) return null;
+  const day = data.days.find((d) => d.date === date);
+  if (!day) return null;
+  return slot === 'SANG_SOM' ? day.morning : day.afternoon;
+}
+
+/** Các địa điểm khác nhau của kế hoạch (bỏ trống), kèm kế hoạch đầu tiên của mỗi nơi để lấy dự báo. */
+export function weatherLocations(plans: Array<{ id: string; location: string | null }>): Array<{ location: string; planId: string }> {
+  const seen = new Map<string, string>();
+  for (const p of plans) {
+    const loc = (p.location || '').trim();
+    if (loc && !seen.has(loc)) seen.set(loc, p.id);
+  }
+  return Array.from(seen, ([location, planId]) => ({ location, planId }));
+}

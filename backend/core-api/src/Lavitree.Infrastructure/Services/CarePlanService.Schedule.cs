@@ -661,4 +661,45 @@ public partial class CarePlanService
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(canonical));
         return Convert.ToHexString(hash)[..32].ToLowerInvariant();
     }
+
+    /// <summary>
+    /// Thời tiết buổi sáng / buổi chiều từng ngày cho lịch tuần (chỉ đọc, dùng lại cache 1 giờ của WeatherService).
+    /// Kế hoạch không thuộc người dùng thì null (controller trả 404).
+    /// </summary>
+    public async Task<PlanWeatherSlotsResponse?> GetPlanWeatherAsync(Guid userId, Guid planId, CancellationToken ct)
+    {
+        var plan = await _dbContext.CarePlans
+            .AsNoTracking()
+            .Where(p => !p.IsDeleted && p.Id == planId && p.UserId == userId)
+            .Select(p => new { p.Id, p.Location })
+            .FirstOrDefaultAsync(ct);
+        if (plan == null) return null;
+
+        var result = new PlanWeatherSlotsResponse
+        {
+            PlanId = plan.Id,
+            Location = plan.Location,
+            MissingLocation = string.IsNullOrWhiteSpace(plan.Location),
+        };
+        if (result.MissingLocation) return result;
+
+        try
+        {
+            var slots = await _weatherService.GetForecastSlotsAsync(plan.Location!, ct);
+            var mapped = slots.Slots.Select(s => new WeatherSlot(s.LocalStart, s.RainProbabilityPercent, s.RainMm)).ToList();
+            result.IsSimulated = slots.IsSimulated;
+            result.Available = mapped.Count > 0;
+            result.ForecastUntil = mapped.Count > 0 ? mapped.Max(s => s.LocalStart).AddHours(3) : null;
+            result.Days = PartOfDayWeather.Summarize(mapped);
+        }
+        catch (WeatherUnavailableException)
+        {
+            result.Available = false;
+        }
+        catch (HttpRequestException)
+        {
+            result.Available = false;
+        }
+        return result;
+    }
 }
