@@ -1,0 +1,38 @@
+{
+  "config": "V3",
+  "candidate": "V3_s2",
+  "bang_val": {
+    "V0": {
+      "pv_val_acc": 0.9413166666666667,
+      "pd_val_acc": 0.13810666666666668,
+      "pd_val_f1": 0.12254666666666665,
+      "so_seed": 3
+    },
+    "V0b": {
+      "pv_val_acc": 0.9449966666666666,
+      "pd_val_acc": 0.12052666666666667,
+      "pd_val_f1": 0.10115,
+      "so_seed": 3
+    },
+    "V1": {
+      "pv_val_acc": 0.9016466666666667,
+      "pd_val_acc": 0.17953333333333332,
+      "pd_val_f1": 0.1682066666666667,
+      "so_seed": 3
+    },
+    "V2": {
+      "pv_val_acc": 0.8749033333333335,
+      "pd_val_acc": 0.5436266666666667,
+      "pd_val_f1": 0.49961999999999995,
+      "so_seed": 3
+    },
+    "V3": {
+      "pv_val_acc": 0.9636833333333333,
+      "pd_val_acc": 0.65725,
+      "pd_val_f1": 0.6183599999999999,
+      "so_seed": 3
+    }
+  },
+  "quy_tac": "max trung bình PD-val macro F1, PV-val giảm không quá 2 điểm so với V1; seed có PD-val cao nhất",
+  "thoi_diem": "2026-12-13T02:45:24+00:00"
+}

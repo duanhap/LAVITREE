@@ -72,7 +72,7 @@ Mỗi dòng chỉ thêm một thay đổi so với dòng trước. Khởi tạo 
 ## 5. CÁC BƯỚC
 - [x] **Pha 1 – Dữ liệu:** script tải, khử trùng, chia tập; bổ sung 5 lớp vào bảng ánh xạ (nêu rõ ở báo cáo); bảng số ảnh theo lớp.
 - [x] **Pha 2 – Train:** một script trong `backend/ai-service/scripts/train/`, chạy được trên Kaggle và chạy thử vài trăm ảnh trên CPU. Ghi phiên bản thư viện, seed, log từng epoch. Có test khẳng định tập train thực sự dùng augmentation.
-- [ ] **Pha 3 – Chọn:** chọn một mã bằng tập val và ghi lại quyết định **trước khi** chấm PD-test.
+- [x] **Pha 3 – Chọn:** chọn một mã bằng tập val và ghi lại quyết định **trước khi** chấm PD-test.
 - [ ] **Pha 4 – Chấm cuối:** chấm model đang chạy, V0, V1 và model được chọn. Kết quả từng ảnh lưu CSV.
 - [ ] **Pha 5 – Đưa vào dịch vụ, chỉ khi đạt mục 6 và chủ dự án duyệt:**
   - Học lại bộ lọc lá trên đặc trưng của model mới bằng `scripts/ood/`, rồi đo lại toàn bộ bảng TASK-13. Nếu quên, dịch vụ tự quay về Energy Score.
@@ -117,3 +117,7 @@ Không đạt thì giữ model cũ và vẫn viết kết quả vào báo cáo.
 - Script train, chấm và notebook Kaggle ở `backend/ai-service/scripts/train/`. Tập test bị khóa: chỉ chấm được sau khi đã chọn cấu hình, và chỉ một lần.
 - Đã chạy thử toàn quy trình trên CPU với 160 ảnh mỗi tập, 1 epoch, chấm thử bằng ảnh val. **Chưa có kết quả train thật.** Notebook chưa chạy trên Kaggle.
 - Việc kế tiếp: chạy notebook, tải `task58_runs.zip` về, rồi làm Pha 3 và 4 trên máy.
+
+**13/12/2026, Pha 3:**
+- Notebook đã chạy xong trên Kaggle GPU T4: 5 cấu hình × 3 seed, đủ số epoch. Chỉ dùng lượt chạy GPU; các lượt CPU dự phòng (1 seed) không dùng.
+- Chọn **V3**, ứng viên `V3_s2`, theo quy tắc đã đặt trước và chỉ bằng tập val: `docs/evidence/task-58/selection.json`. Ghi lại **trước khi** chấm tập test.
