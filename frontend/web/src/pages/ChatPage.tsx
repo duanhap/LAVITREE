@@ -362,6 +362,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
 
   // Hành động: Bắt đầu một đoạn chat mới (New Chat - ChatGPT / Messenger style)
   const handleNewChat = useCallback(() => {
+    if (window.innerWidth < 1024) setIsSidebarOpen(false);
     clearMessages();
     setActiveSessionId(null);
     setActivePlanId(null);
@@ -425,6 +426,8 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
   // Hành động: Chọn xem một cuộc trò chuyện cũ trong Lịch sử
   const handleSelectSession = useCallback(
     async (session: ChatSession) => {
+      // Màn hẹp: chọn xong thì đóng danh sách để đọc được hội thoại
+      if (window.innerWidth < 1024) setIsSidebarOpen(false);
       if (session.id === activeSessionId) return;
       setActiveSessionId(session.id);
       setActivePlanId(session.activePlanId ?? null);
@@ -468,6 +471,27 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     },
     []
   );
+
+  // TASK-68 E: "Hỏi Lavi về thuốc này" mở /chat?message=...: điền sẵn câu hỏi vào ô nhập, KHÔNG tự gửi.
+  // Đọc xong thì bỏ tham số khỏi URL để tải lại trang không điền lần nữa.
+  const prefillMessage = searchParams.get('message');
+  useEffect(() => {
+    if (prefillMessage === null) return;
+    const text = prefillMessage.trim().slice(0, 1000);
+    if (text) {
+      setInputMessage(text);
+      focusInput();
+    }
+    setSearchParams(
+      prev => {
+        const next = new URLSearchParams(prev);
+        next.delete('message');
+        return next;
+      },
+      { replace: true }
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefillMessage]);
 
   // TASK-39: Kéo thả kế hoạch hoặc từng bước vào khung chat
   const hasCarePlanDrag = (e: React.DragEvent) =>
@@ -1094,7 +1118,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
 
   return (
     <div
-      className="flex h-full w-full overflow-hidden bg-background"
+      className="relative flex h-full w-full overflow-hidden bg-background"
       style={{
         fontFamily: CHAT_FONTS[chatDisplay.font].css,
         ['--chat-text' as string]: CHAT_TEXT_SIZES[chatDisplay.size].css,
@@ -1103,11 +1127,19 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
       {/* ========================================================================= */}
       {/* 1. SIDEBAR TRÁI: LỊCH SỬ CHAT & NÚT TẠO ĐOẠN CHAT MỚI (CHATGPT STYLE) */}
       {/* ========================================================================= */}
+      {/* Màn hẹp (< lg): danh sách phủ lên khung chat thay vì đẩy, chạm ra ngoài để đóng (TASK-68 H) */}
+      {isSidebarOpen && (
+        <div
+          className="absolute inset-0 z-20 bg-black/30 lg:hidden"
+          aria-hidden="true"
+          onClick={() => setIsSidebarOpen(false)}
+        />
+      )}
       <aside
         className={cn(
-          'h-full bg-card/60 backdrop-blur-xs flex flex-col shrink-0 lg:shrink z-30',
+          'h-full flex flex-col shrink-0 lg:shrink z-30 max-lg:absolute max-lg:inset-y-0 max-lg:left-0 max-lg:bg-card max-lg:shadow-xl lg:bg-card/60 lg:backdrop-blur-xs',
           isSidebarOpen
-            ? 'w-64 border-r border-border lg:w-(--history-width) lg:min-w-[180px] lg:border-r-0'
+            ? 'w-72 max-w-[85vw] border-r border-border lg:w-(--history-width) lg:max-w-none lg:min-w-[180px] lg:border-r-0'
             : 'w-0 -translate-x-full overflow-hidden'
         )}
         style={{ ['--history-width' as string]: `${historyPanel.width}px` }}

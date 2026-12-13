@@ -383,15 +383,17 @@ export const HistoryPage: React.FC = () => {
 
       {/* DIALOG XEM CHI TIẾT CA KHÁM BỆNH CŨ (W-08) */}
       <Dialog open={isDetailOpen} onOpenChange={(open) => !open && handleCloseDetail()}>
-        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto p-5 md:p-7 rounded-2xl">
+        <DialogContent className="w-[calc(100%-1.5rem)] sm:w-full max-w-3xl max-h-[90vh] overflow-y-auto overflow-x-hidden p-5 md:p-7 rounded-2xl">
           {isDetailLoading || !detailData ? (
             <div className="flex min-h-[300px] items-center justify-center">
               <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
             </div>
           ) : (
-            <div className="space-y-6">
-              <DialogHeader className="space-y-1.5 text-left border-b border-border pb-4">
-                <div className="flex items-center gap-2">
+            // min-w-0: ô lưới không bị nội dung bên trong kéo rộng hơn màn hình (TASK-68 I)
+            <div className="min-w-0 space-y-6">
+              <DialogHeader className="min-w-0 space-y-1.5 text-left border-b border-border pb-4">
+                {/* pr-10: chừa chỗ cho nút đóng góc phải, không đè chữ (TASK-68 I) */}
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pr-10">
                   <Badge variant="outline" className="text-xs font-bold text-primary border-primary/30">
                     {detailData.result?.plant_name}
                   </Badge>
@@ -400,10 +402,10 @@ export const HistoryPage: React.FC = () => {
                     {detailData.result?.severity_level}
                   </span>
                 </div>
-                <DialogTitle className="text-xl md:text-2xl font-extrabold text-foreground tracking-tight">
+                <DialogTitle className="text-xl md:text-2xl font-extrabold text-foreground tracking-tight break-words">
                   {detailData.result?.disease_name}
                 </DialogTitle>
-                <DialogDescription className="text-xs font-mono text-muted-foreground">
+                <DialogDescription className="text-xs font-mono text-muted-foreground break-all">
                   Mã ca chẩn đoán: {detailData.diagnosis_id}
                 </DialogDescription>
               </DialogHeader>
@@ -511,7 +513,7 @@ export const HistoryPage: React.FC = () => {
                   Đóng hồ sơ
                 </Button>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {!detailData.requires_expert && (
                     <Button
                       type="button"

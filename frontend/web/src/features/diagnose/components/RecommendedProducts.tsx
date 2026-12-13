@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { ProductItem } from '../types';
 import { Package, ChevronDown, ChevronUp, AlertCircle, ShoppingCart } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { formatVND } from '@/lib/format';
 
@@ -93,7 +94,7 @@ export const RecommendedProducts: React.FC<RecommendedProductsProps> = ({
                   </p>
 
                   {p.dosage_instruction && (
-                    <div className="rounded-md bg-secondary/50 p-2 text-xs text-muted-foreground line-clamp-2">
+                    <div className="rounded-md bg-secondary/50 p-2 text-xs text-muted-foreground break-words">
                       <span className="font-medium text-foreground">Liều dùng: </span>
                       {p.dosage_instruction}
                     </div>
@@ -102,9 +103,13 @@ export const RecommendedProducts: React.FC<RecommendedProductsProps> = ({
 
                 <div className="pt-3 mt-2 border-t border-border/50 flex items-center justify-between text-xs text-muted-foreground">
                   <span>Quy cách: {p.unit || 'Gói/Chai'}</span>
-                  <span className="inline-flex items-center gap-1 text-primary font-medium text-xs">
-                    <ShoppingCart className="h-3 w-3" /> Gợi ý mua
-                  </span>
+                  <Link
+                    to={`/store/${encodeURIComponent(p.id)}`}
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 -mr-2 text-primary font-medium text-xs hover:bg-primary/10 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    aria-label={`Xem và mua ${p.name}`}
+                  >
+                    <ShoppingCart className="h-3 w-3" /> Xem để mua
+                  </Link>
                 </div>
               </div>
             ))}

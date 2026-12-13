@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
+import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
+import { matchesSearch } from '@/lib/searchText';
 
 // BUG-41: CSP chặn eval, nên tắt bước zod tự thử `new Function("")` (nếu không sẽ sinh cảnh báo CSP).
 // Kết quả kiểm tra form không đổi, zod chỉ bỏ phần tối ưu tốc độ.
@@ -116,6 +117,7 @@ export const StorePage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const initialDisease = searchParams.get('disease') || '';
   const { user } = useAuth();
+  const navigate = useNavigate();
   const cartStorageKey = user?.id ? `lavitree_cart_${user.id}` : 'lavitree_cart_guest';
 
   // State preview ảnh phóng to
@@ -190,6 +192,26 @@ export const StorePage: React.FC = () => {
     }
   }, [searchParams]);
 
+  // Tên bệnh tiếng Việt theo mã (để tìm "mốc sương" ra thuốc trị Tomato___Late_blight). Lỗi thì chỉ tìm theo tên thuốc.
+  const [diseaseNames, setDiseaseNames] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let cancelled = false;
+    apiClient
+      .get<Array<{ classCode: string; commonNameVi: string; plantName: string }>>('/diseases')
+      .then(res => {
+        if (cancelled || !Array.isArray(res.data)) return;
+        const map: Record<string, string> = {};
+        res.data.forEach(d => {
+          map[d.classCode] = `${d.commonNameVi} ${d.plantName}`;
+        });
+        setDiseaseNames(map);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Tải danh mục thuốc
   useEffect(() => {
     const fetchProducts = async () => {
@@ -258,11 +280,14 @@ export const StorePage: React.FC = () => {
       return false;
     }
 
-    if (searchTerm) {
-      const query = searchTerm.toLowerCase();
-      const matchName = p.name.toLowerCase().includes(query);
-      const matchIngredient = p.active_ingredient?.toLowerCase().includes(query) ?? false;
-      if (!matchName && !matchIngredient) return false;
+    // Không phân biệt dấu, hiểu tên gọi khác (TASK-68 K)
+    if (searchTerm && !matchesSearch(searchTerm, [
+        p.name,
+        p.active_ingredient,
+        p.medicine_type,
+        ...(p.target_diseases || []).map(code => diseaseNames[code] || code.replace(/_+/g, ' ')),
+      ])) {
+      return false;
     }
 
     if (typeFilter !== 'ALL' && p.medicine_type !== typeFilter) {
@@ -820,16 +845,35 @@ export const StorePage: React.FC = () => {
                 </div>
               </div>
 
-              <Button
-                className="w-full gap-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold h-11"
-                onClick={() => {
-                  setIsCartOpen(false);
-                  setIsCheckoutOpen(true);
-                }}
-              >
-                <span>Tiến hành đặt hàng COD</span>
-                <ArrowRight className="w-4 h-4" />
-              </Button>
+              {user ? (
+                <Button
+                  className="w-full gap-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold h-11"
+                  onClick={() => {
+                    setIsCartOpen(false);
+                    setIsCheckoutOpen(true);
+                  }}
+                >
+                  <span>Tiến hành đặt hàng COD</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Button>
+              ) : (
+                // Khách: báo trước khi điền đơn, đăng nhập xong quay lại đúng giỏ hàng (TASK-68 B)
+                <div className="space-y-2">
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Bạn cần đăng nhập để đặt hàng. Các món trong giỏ vẫn được giữ nguyên.
+                  </p>
+                  <Button
+                    className="w-full gap-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold h-11"
+                    onClick={() => {
+                      setIsCartOpen(false);
+                      navigate(`/login?next=${encodeURIComponent('/store?openCart=true')}`);
+                    }}
+                  >
+                    <span>Đăng nhập để đặt hàng</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </SheetContent>

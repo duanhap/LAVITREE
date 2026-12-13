@@ -148,22 +148,10 @@ export const DiagnosePage: React.FC = () => {
     scrollToUploadSection();
   };
 
-  const handleCropConfirm = async (cropped: File) => {
-    try {
-      const bitmap = await createImageBitmap(cropped);
-      // Nếu chiều cao lớn hơn chiều rộng (lá chụp dọc), tự động xoay ngang 90 độ để khớp trọn khung ngang
-      if (bitmap.height > bitmap.width) {
-        const { file: rotatedFile, url: rotatedUrl } = await rotateFileDirectly(cropped, 90);
-        setSelectedFile(rotatedFile);
-        setPreviewUrl(rotatedUrl);
-      } else {
-        setSelectedFile(cropped);
-        setPreviewUrl(URL.createObjectURL(cropped));
-      }
-    } catch {
-      setSelectedFile(cropped);
-      setPreviewUrl(URL.createObjectURL(cropped));
-    }
+  const handleCropConfirm = (cropped: File) => {
+    // Giữ nguyên chiều ảnh (dọc vẫn là dọc) để kết quả giống khi gửi ảnh qua chat; muốn xoay thì bấm nút xoay
+    setSelectedFile(cropped);
+    setPreviewUrl(URL.createObjectURL(cropped));
     setIsCropping(false);
     scrollToUploadSection();
   };
@@ -445,7 +433,7 @@ export const DiagnosePage: React.FC = () => {
                 </div>
               ) : (
                 /* TRẠNG THÁI 2: ĐÃ CÓ ẢNH ĐÃ CẮT - FULL KHUNG aspect-4/3 VỚI CÁC THÀNH PHẦN NỔI */
-                <div className="relative aspect-4/3 w-full overflow-hidden rounded-xl border border-border bg-neutral-950 flex items-center justify-center group shadow-2xs">
+                <div className="relative aspect-square sm:aspect-4/3 w-full overflow-hidden rounded-xl border border-border bg-neutral-950 flex items-center justify-center group shadow-2xs">
                   {/* Ảnh lá đã cắt: hiển thị full 100% bằng object-contain */}
                   <img
                     src={previewUrl}
@@ -459,31 +447,34 @@ export const DiagnosePage: React.FC = () => {
                       type="button"
                       onClick={handleRotate}
                       disabled={isLoading}
-                      className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/75 hover:bg-black text-white text-[11px] font-medium backdrop-blur-sm transition-all shadow-xs cursor-pointer border border-white/10"
+                      className="flex items-center gap-1 px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-full bg-black/75 hover:bg-black text-white text-[11px] font-medium backdrop-blur-sm transition-all shadow-xs cursor-pointer border border-white/10"
                       title="Xoay ảnh 90 độ"
+                      aria-label="Xoay ảnh 90 độ"
                     >
                       <RotateCw className="h-3 w-3 text-emerald-400" />
-                      <span>Xoay 90°</span>
+                      <span className="hidden sm:inline">Xoay 90°</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setIsCropping(true)}
                       disabled={isLoading}
-                      className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/75 hover:bg-black text-white text-[11px] font-medium backdrop-blur-sm transition-all shadow-xs cursor-pointer border border-white/10"
+                      className="flex items-center gap-1 px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-full bg-black/75 hover:bg-black text-white text-[11px] font-medium backdrop-blur-sm transition-all shadow-xs cursor-pointer border border-white/10"
                       title="Cắt lại ảnh lá"
+                      aria-label="Cắt lại ảnh lá"
                     >
                       <Crop className="h-3 w-3 text-emerald-300" />
-                      <span>Cắt lại</span>
+                      <span className="hidden sm:inline">Cắt lại</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
                       disabled={isLoading}
-                      className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/75 hover:bg-black text-white text-[11px] font-medium backdrop-blur-sm transition-all shadow-xs cursor-pointer border border-white/10"
+                      className="flex items-center gap-1 px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-full bg-black/75 hover:bg-black text-white text-[11px] font-medium backdrop-blur-sm transition-all shadow-xs cursor-pointer border border-white/10"
                       title="Chọn ảnh khác"
+                      aria-label="Chọn ảnh khác"
                     >
                       <Camera className="h-3 w-3 text-emerald-300" />
-                      <span>Đổi ảnh</span>
+                      <span className="hidden sm:inline">Đổi ảnh</span>
                     </button>
                     <button
                       type="button"
@@ -491,15 +482,16 @@ export const DiagnosePage: React.FC = () => {
                       disabled={isLoading}
                       className="flex h-6 w-6 items-center justify-center rounded-full bg-black/75 hover:bg-red-600/90 text-white transition-all shadow-xs cursor-pointer border border-white/10"
                       title="Hủy bỏ ảnh này"
+                      aria-label="Hủy bỏ ảnh này"
                     >
                       <RotateCcw className="h-3 w-3" />
                     </button>
                   </div>
 
                   {/* Nhãn báo ảnh đã sẵn sàng góc trái */}
-                  <div className="absolute top-2 left-2 z-10 flex items-center gap-1.5 rounded-full bg-black/75 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-sm border border-white/10">
+                  <div className="absolute top-2 left-2 z-10 hidden sm:flex items-center gap-1.5 rounded-full bg-black/75 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-sm border border-white/10">
                     <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                    <span>Lá đã cắt sẵn sàng</span>
+                    <span>Sẵn sàng</span>
                   </div>
 
                   {/* Hiệu ứng phân tích của Lavi (Overlay khi đang khám) */}
@@ -541,7 +533,7 @@ export const DiagnosePage: React.FC = () => {
                   {/* CỤM ĐIỀU KHIỂN DƯỚI: MASCOT LAVI NHẮC NHỞ + THANH NHẬP MÔ TẢ */}
                   <div className="absolute bottom-2.5 inset-x-2 sm:inset-x-2.5 z-20 flex flex-col gap-1.5 pointer-events-auto">
                     {/* Bong bóng lời thoại truyện tranh của Mascot Lavi */}
-                    <div className="flex items-end gap-2 drop-shadow-md">
+                    <div className="hidden sm:flex items-end gap-2 drop-shadow-md">
                       <div className="relative shrink-0">
                         <img
                           src={laviConfusedImg}
@@ -556,22 +548,22 @@ export const DiagnosePage: React.FC = () => {
                     </div>
 
                     {/* Thanh nhập mô tả rõ ràng + Nút Chẩn đoán ngay */}
-                    <div className="p-1.5 sm:p-2 rounded-xl bg-neutral-900/90 dark:bg-black/90 backdrop-blur-md border border-white/20 shadow-xl flex items-center gap-2">
+                    <div className="p-1.5 sm:p-2 rounded-xl bg-neutral-900/90 dark:bg-black/90 backdrop-blur-md border border-white/20 shadow-xl flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5 sm:gap-2">
                       <input
                         type="text"
                         maxLength={500}
-                        placeholder="Nhập thêm mô tả (vd: cà chua bị đốm đen 2 ngày)..."
+                        placeholder="Mô tả thêm (vd: đốm đen 2 ngày)"
                         value={notes}
                         onChange={(e) => setNotes(e.target.value)}
                         disabled={isLoading}
-                        className="flex-1 bg-white/10 hover:bg-white/15 focus:bg-white focus:text-neutral-900 text-white placeholder:text-white/70 text-xs px-3 py-1.5 rounded-lg border border-white/20 focus:outline-none transition-colors font-medium"
+                        className="min-w-0 sm:flex-1 bg-white/10 hover:bg-white/15 focus:bg-white focus:text-neutral-900 text-white placeholder:text-white/85 focus:placeholder:text-neutral-500 text-sm sm:text-xs px-3 py-1.5 rounded-lg border border-white/20 focus:outline-none transition-colors font-medium"
                       />
 
                       <Button
                         type="button"
                         onClick={handleDiagnose}
                         disabled={isLoading}
-                        className="bg-primary hover:bg-primary-hover text-white text-xs font-semibold px-3.5 sm:px-4 h-8 shrink-0 shadow-sm cursor-pointer"
+                        className="w-full sm:w-auto bg-primary hover:bg-primary-hover text-white text-xs font-semibold px-3.5 sm:px-4 h-9 sm:h-8 shrink-0 shadow-sm cursor-pointer"
                       >
                         {isLoading ? (
                           <div className="flex items-center gap-1.5">
