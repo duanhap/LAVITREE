@@ -48,7 +48,8 @@ public class VisionStatsService
     public const int ConfusionLimit = 10;
     public const int LowSampleThreshold = 10;
     public const int MinDriftSamples = 20;
-    public const double UncertaintyThreshold = 0.70;
+    // Phải khớp UNCERTAINTY_THRESHOLD ở ai-service (ood_filter.py). TASK-58 nâng 0,70 lên 0,90 cùng lúc đổi model.
+    public const double UncertaintyThreshold = 0.90;
     public const double LowVegetationThreshold = 0.05;
     private const int VnOffsetSeconds = 7 * 3600;
     private static readonly TimeSpan HealthTimeout = TimeSpan.FromSeconds(3);
@@ -251,14 +252,14 @@ public class VisionStatsService
     // ------------------------------------------------------------------ histogram
     private async Task<List<VisionHistogramBinDto>> GetHistogramAsync(DateTime fromUtc, DateTime toUtc, CancellationToken ct)
     {
-        // Ngăn theo confidence, nhưng xếp ngăn theo Outcome ở đúng biên ngưỡng: ai-service quyết định UNCERTAIN bằng
-        // float32 (< 0,70) còn Core lưu real, nên 0,70 có thể thành 0,6999999 khi đổi sang float8. Ép UNCERTAIN vào
-        // ngăn dưới ngưỡng, CONFIDENT vào ngăn từ ngưỡng trở lên để phần dưới ngưỡng luôn = số lượt UNCERTAIN.
+        // Ngăn theo confidence. Riêng giá trị nằm đúng biên ngưỡng thì xếp theo Outcome: Core lưu real nên 0,90 thành
+        // 0,8999999 khi đổi sang float8 và rơi nhầm ngăn. Chỉ ép quanh biên, vì log cũ theo ngưỡng 0,70 (trước TASK-58)
+        // vẫn phải nằm đúng ngăn confidence của nó.
         var edge = (int)Math.Round(UncertaintyThreshold * 10);
         var rows = await _db.Database.SqlQuery<BinRow>($@"
-            SELECT (CASE WHEN ""Outcome"" = 'UNCERTAIN'
-                         THEN LEAST(GREATEST(LEAST(width_bucket(""Confidence""::float8, 0, 1, 10), 10), 1), {edge})
-                         ELSE GREATEST(LEAST(width_bucket(""Confidence""::float8, 0, 1, 10), 10), {edge + 1}) END) AS ""Bin"",
+            SELECT (CASE WHEN ABS(""Confidence""::float8 - {UncertaintyThreshold}) < 0.00001
+                         THEN CASE WHEN ""Outcome"" = 'UNCERTAIN' THEN {edge} ELSE {edge + 1} END
+                         ELSE GREATEST(LEAST(width_bucket(""Confidence""::float8, 0, 1, 10), 10), 1) END) AS ""Bin"",
                    COUNT(*)::int AS ""Count""
             FROM ""VisionInferenceLogs""
             WHERE ""CreatedAt"" >= {fromUtc} AND ""CreatedAt"" < {toUtc} AND ""Outcome"" IN ('CONFIDENT', 'UNCERTAIN')

@@ -15,7 +15,7 @@ public class VisionStatsDto
     public double FromEpoch { get; set; }
     public double ToEpoch { get; set; }
     public int SloLatencyMs { get; set; }
-    public double UncertaintyThreshold { get; set; } = 0.70;
+    public double UncertaintyThreshold { get; set; } = 0.90;
     public double LowVegetationThreshold { get; set; } = 0.05;
     public VisionKpisDto Kpis { get; set; } = new();
     public List<VisionTimeseriesPointDto> Timeseries { get; set; } = new();

@@ -18,7 +18,7 @@ graph TD
     end
 
     subgraph TacNhanHeThong["Tác Nhân Hệ Thống Ngoại Vi (External Systems)"]
-        VisionAI["Mô Hình AI Vision<br/>(ResNet-18 + Grad-CAM)"]
+        VisionAI["Mô Hình AI Vision<br/>(ConvNeXt-Tiny + Grad-CAM)"]
         LLM["Dịch Vụ Mô Hình Ngôn Ngữ<br/>(Gemini / OpenAI API)"]
         WeatherAPI["Dịch Vụ Khí Tượng<br/>(Live Weather API)"]
     end
@@ -64,7 +64,7 @@ graph TD
 
 ### 1.2. Tác nhân Hệ thống Ngoại Vi (External System Actors)
 
-1. **AI Vision Service (`backend/ai-service`)**: Microservice FastAPI chạy mô hình ResNet-18 và trích xuất bản đồ nhiệt Grad-CAM, thực thi bộ lọc OOD đa tầng.
+1. **AI Vision Service (`backend/ai-service`)**: Microservice FastAPI chạy mô hình ConvNeXt-Tiny và trích xuất bản đồ nhiệt Grad-CAM, thực thi bộ lọc OOD đa tầng.
 2. **LLM Provider (Google Gemini / OpenAI)**: Cung cấp năng lực suy luận ngôn ngữ, tư duy ReAct cho `backend/agent-service`.
 3. **Live Weather Service API**: Cung cấp dữ liệu nhiệt độ, độ ẩm và dự báo mưa phục vụ công cụ `check_weather_risk` của Agent.
 
@@ -135,7 +135,7 @@ flowchart TD
 #### 📝 UC-01: Chẩn đoán bệnh cây qua ảnh lá (Lát cắt dọc Sprint 1)
 - **Mã ca sử dụng**: `UC-01`
 - **Tác nhân chính**: Khách vãng lai, Nông dân.
-- **Tác nhân hỗ trợ**: Core API (.NET 8), AI Vision Service (FastAPI + ResNet-18), MinIO Storage, PostgreSQL.
+- **Tác nhân hỗ trợ**: Core API (.NET 8), AI Vision Service (FastAPI + ConvNeXt-Tiny), MinIO Storage, PostgreSQL.
 - **Điều kiện tiên quyết (Pre-condition)**: Người dùng có thiết bị chụp ảnh hoặc tệp ảnh lá cây (định dạng JPG/PNG/WebP, dung lượng $\le 10$MB).
 - **Luồng sự kiện chính (Main Success Scenario)**:
   1. Người dùng chọn ảnh hoặc chụp ảnh lá cây từ camera và bấm nút *"Chẩn đoán"*.
@@ -144,8 +144,8 @@ flowchart TD
   4. Core API chuyển tiếp ảnh sang AI Vision Service qua endpoint nội bộ `POST /api/v1/predict?include_heatmap=true`.
   5. AI Service thực thi:
      - Kiểm tra tính hợp lệ của ảnh qua Pillow (chống Decompression Bomb).
-     - Chạy bộ lọc OOD đa tầng (`ood_filter.py`): Đánh giá màu sắc và Energy Score trên logits.
-     - Suy luận mô hình ResNet-18, trích xuất lớp `layer4[-1]` sinh bản đồ nhiệt Grad-CAM.
+     - Chạy bộ lọc OOD (`ood_filter.py`): bộ phân loại "lá / không phải lá" trên đặc trưng của ConvNeXt-Tiny quyết định từ chối (TASK-13). Energy Score là phương án dự phòng; tỷ lệ màu lá chỉ dùng để cảnh báo.
+     - Suy luận mô hình ConvNeXt-Tiny, trích xuất khối tích chập cuối sinh bản đồ nhiệt Grad-CAM.
      - Trả về Top-1, Top-3, cờ `is_ood`, `is_uncertain`, `confusion_group` và chuỗi base64 ảnh Grad-CAM.
   6. Core API nhận kết quả, lưu ảnh Grad-CAM vào MinIO, truy vấn CSDL PostgreSQL lấy hướng dẫn Quản lý dịch hại tổng hợp (IPM) và thuốc điều trị được cấp phép.
   7. Core API lưu bản ghi vào bảng `DiagnosisRecords` (với `UserId` nếu đã đăng nhập).

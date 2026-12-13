@@ -1,0 +1,188 @@
+{
+ "so_anh": 531,
+ "anh_co_exif_xoay": 3,
+ "ket_qua": {
+  "C1_s2 ConvNeXt-Tiny": {
+   "goc (squash, dang dung)": {
+    "acc": 75.3,
+    "macro_f1": 72.8,
+    "dung_moi": 0,
+    "sai_moi": 0
+   },
+   "xoay 90": {
+    "acc": 75.1,
+    "macro_f1": 72.8,
+    "dung_moi": 25,
+    "sai_moi": 26
+   },
+   "xoay 180": {
+    "acc": 75.3,
+    "macro_f1": 73.0,
+    "dung_moi": 16,
+    "sai_moi": 16
+   },
+   "xoay 270": {
+    "acc": 74.2,
+    "macro_f1": 72.0,
+    "dung_moi": 23,
+    "sai_moi": 29
+   },
+   "giu ti le (canh ngan 224 + cat giua)": {
+    "acc": 75.9,
+    "macro_f1": 72.7,
+    "dung_moi": 15,
+    "sai_moi": 12
+   },
+   "dem vuong (vien den)": {
+    "acc": 74.0,
+    "macro_f1": 71.4,
+    "dung_moi": 6,
+    "sai_moi": 13
+   },
+   "doc 3:4 + squash": {
+    "acc": 73.1,
+    "macro_f1": 69.4,
+    "dung_moi": 18,
+    "sai_moi": 30
+   },
+   "doc 3:4 + giu ti le": {
+    "acc": 74.4,
+    "macro_f1": 70.9,
+    "dung_moi": 26,
+    "sai_moi": 31
+   },
+   "doc 3:4 + dem vuong": {
+    "acc": 74.2,
+    "macro_f1": 71.0,
+    "dung_moi": 19,
+    "sai_moi": 25
+   },
+   "ngang 4:3 + squash": {
+    "acc": 74.8,
+    "macro_f1": 71.6,
+    "dung_moi": 15,
+    "sai_moi": 18
+   },
+   "ngang 4:3 + giu ti le": {
+    "acc": 74.6,
+    "macro_f1": 71.0,
+    "dung_moi": 24,
+    "sai_moi": 28
+   },
+   "ngang 4:3 + dem vuong": {
+    "acc": 73.4,
+    "macro_f1": 69.7,
+    "dung_moi": 13,
+    "sai_moi": 23
+   },
+   "TTA goc + lat ngang": {
+    "acc": 75.5,
+    "macro_f1": 72.9,
+    "dung_moi": 6,
+    "sai_moi": 5
+   },
+   "TTA goc + lat ngang + lat doc": {
+    "acc": 77.0,
+    "macro_f1": 74.9,
+    "dung_moi": 12,
+    "sai_moi": 3
+   },
+   "do_tre_khong_heatmap": {
+    "batch1_ms": 66.0,
+    "batch2_ms": 116.8,
+    "batch3_ms": 163.4
+   }
+  },
+  "V3_s2 ResNet-18": {
+   "goc (squash, dang dung)": {
+    "acc": 65.7,
+    "macro_f1": 62.6,
+    "dung_moi": 0,
+    "sai_moi": 0
+   },
+   "xoay 90": {
+    "acc": 65.7,
+    "macro_f1": 61.5,
+    "dung_moi": 30,
+    "sai_moi": 30
+   },
+   "xoay 180": {
+    "acc": 66.1,
+    "macro_f1": 62.9,
+    "dung_moi": 35,
+    "sai_moi": 33
+   },
+   "xoay 270": {
+    "acc": 63.7,
+    "macro_f1": 60.0,
+    "dung_moi": 26,
+    "sai_moi": 37
+   },
+   "giu ti le (canh ngan 224 + cat giua)": {
+    "acc": 66.5,
+    "macro_f1": 62.5,
+    "dung_moi": 22,
+    "sai_moi": 18
+   },
+   "dem vuong (vien den)": {
+    "acc": 63.7,
+    "macro_f1": 59.9,
+    "dung_moi": 13,
+    "sai_moi": 24
+   },
+   "doc 3:4 + squash": {
+    "acc": 66.9,
+    "macro_f1": 62.9,
+    "dung_moi": 36,
+    "sai_moi": 30
+   },
+   "doc 3:4 + giu ti le": {
+    "acc": 68.7,
+    "macro_f1": 65.5,
+    "dung_moi": 46,
+    "sai_moi": 30
+   },
+   "doc 3:4 + dem vuong": {
+    "acc": 62.9,
+    "macro_f1": 58.6,
+    "dung_moi": 25,
+    "sai_moi": 40
+   },
+   "ngang 4:3 + squash": {
+    "acc": 67.6,
+    "macro_f1": 64.4,
+    "dung_moi": 25,
+    "sai_moi": 15
+   },
+   "ngang 4:3 + giu ti le": {
+    "acc": 67.0,
+    "macro_f1": 63.5,
+    "dung_moi": 38,
+    "sai_moi": 31
+   },
+   "ngang 4:3 + dem vuong": {
+    "acc": 62.1,
+    "macro_f1": 59.0,
+    "dung_moi": 17,
+    "sai_moi": 36
+   },
+   "TTA goc + lat ngang": {
+    "acc": 66.9,
+    "macro_f1": 63.5,
+    "dung_moi": 17,
+    "sai_moi": 11
+   },
+   "TTA goc + lat ngang + lat doc": {
+    "acc": 68.2,
+    "macro_f1": 64.5,
+    "dung_moi": 23,
+    "sai_moi": 10
+   },
+   "do_tre_khong_heatmap": {
+    "batch1_ms": 22.9,
+    "batch2_ms": 39.8,
+    "batch3_ms": 54.7
+   }
+  }
+ }
+}

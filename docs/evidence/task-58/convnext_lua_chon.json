@@ -1,0 +1,21 @@
+{
+  "candidate": "C1_s2",
+  "val": {
+    "epoch": 4,
+    "train_loss": 0.0498,
+    "pv_val_acc": 0.98834,
+    "pv_val_f1": 0.9858,
+    "pd_val_acc": 0.7533,
+    "pd_val_f1": 0.72766,
+    "seconds": 387
+  },
+  "quy_tac": "Seed có macro F1 trên PlantDoc val cao nhất trong 3 seed của C1. Chỉ thay model nếu trên test ngoài vườn (252 ảnh) độ chính xác cao hơn V3_s2 và ảnh phòng thí nghiệm giảm không quá 2 điểm. Kết quả test ra sao cũng ghi lại, không quay lại chọn seed hay cấu hình khác.",
+  "model_float16_sha256": "a90316a44bfb1690f21ab591f774d5c64ee2bcbd8b1be3a6df206a8f3ac39456",
+  "float16_so_voi_float32_tren_pd_val": {
+    "so_anh": 531,
+    "khac_du_doan": 0,
+    "lech_do_tin_cay_max": 0.0025220513343811035
+  },
+  "thoi_diem": "2026-12-13T12:19:05+00:00",
+  "quy_tac_nguong_tin_cay": "Tính theo quy tắc cũ (ngưỡng nhỏ nhất đúng từ 80% trên PlantDoc val), nhưng không hạ dưới 0,90, vì với V3 quy tắc này chỉ đạt 73,1% trên test."
+}

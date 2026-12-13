@@ -79,13 +79,13 @@ def test_2_ood_foreign_object():
     print("[2/5] Kiểm thử 1 ảnh bàn tay / đồ vật ngoại lai (OOD)...")
     ood_bytes = get_ood_image_bytes()
 
-    # 2.1 Kiểm tra phát hiện OOD THỰC TẾ qua Energy Score (OOD_ENERGY_THRESHOLD = -2.5, KHÔNG mock)
+    # 2.1 Kiểm tra phát hiện OOD THỰC TẾ (bộ phân loại lá TASK-13, KHÔNG mock)
     res = client.post("/api/v1/predict", files={"file": ("hand.jpg", ood_bytes, "image/jpeg")})
     assert res.status_code == 200, f"Lỗi dự đoán OOD thật: {res.text}"
     data = res.json()
 
     assert data["success"] is True
-    assert data["is_ood"] is True, "Ảnh hand.jpg (Energy ~ -4.40) phải bị chặn bởi OODFilter thật (ngưỡng -2.5)"
+    assert data["is_ood"] is True, "Ảnh hand.jpg phải bị chặn bởi OODFilter thật"
     assert data["top1"] is None, "Khi OOD, top1 bắt buộc phải là None"
     assert data["top3"] == [], "Khi OOD, top3 bắt buộc phải là []"
     assert data["gradcam_base64"] is None, "Khi OOD, gradcam_base64 bắt buộc phải là None"
@@ -138,14 +138,14 @@ def test_4_confusion_group_handling():
     assert "Target spot" in warning or "đốm mắt" in warning.lower()
     assert warning.count("dễ nhầm với") == 1, f"Cảnh báo bị lặp lại cụm 'dễ nhầm với': {warning}"
 
-    # Kiểm tra evaluate sinh đúng cảnh báo khi confidence >= 0.70
+    # Kiểm tra evaluate sinh đúng cảnh báo khi confidence >= 0.90
     import torch
     dummy_logits = torch.zeros(38)
     dummy_img = Image.new("RGB", (100, 100), color=(34, 139, 34))
     eval_res = ood_filter.evaluate(
         logits=dummy_logits,
         pil_image=dummy_img,
-        confidence=0.88,
+        confidence=0.95,
         top1_class_code="Tomato___Early_blight"
     )
     assert eval_res["is_ood"] is False

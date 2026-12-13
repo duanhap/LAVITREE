@@ -13,7 +13,7 @@ from app.services.predictor import predictor
 
 app = FastAPI(
     title="Lavitree AI Vision Microservice",
-    description="Microservice phân loại 38 lớp bệnh cây (ResNet-18) và sinh nhiệt đồ Grad-CAM",
+    description="Microservice phân loại 38 lớp bệnh cây (ConvNeXt-Tiny) và sinh nhiệt đồ Grad-CAM",
     version="1.0.0"
 )
 
@@ -49,6 +49,7 @@ def health_check():
         "model_loaded": predictor.is_loaded,
         "model_version": predictor.model_version,
         "ood_threshold": predictor.ood_threshold,
+        "ood_method": predictor.ood_method,
         "num_classes": predictor.num_classes,
     }
 

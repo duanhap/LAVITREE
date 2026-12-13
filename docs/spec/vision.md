@@ -6,7 +6,7 @@
 
 ### 1. 🎯 TUYÊN NGÔN SẢN PHẨM (PRODUCT STATEMENT)
 **LAVITREE** là hệ thống nông nghiệp số tích hợp **2 thành phần Trí tuệ Nhân tạo bổ trợ**:  
-1. **Thị giác Máy tính có Giải thích (Computer Vision & XAI)**: Chụp ảnh lá $\rightarrow$ Phân loại 38 lớp cây trồng & bệnh học bằng ResNet-18 $\rightarrow$ Trực quan hóa vùng nấm kích hoạt nơ-ron bằng ảnh nhiệt Grad-CAM.  
+1. **Thị giác Máy tính có Giải thích (Computer Vision & XAI)**: Chụp ảnh lá $\rightarrow$ Phân loại 38 lớp cây trồng & bệnh học bằng ConvNeXt-Tiny $\rightarrow$ Trực quan hóa vùng nấm kích hoạt nơ-ron bằng ảnh nhiệt Grad-CAM.  
 2. **Trợ lý Tác tử Khuyến Nông (Agri-Agent)**: Vòng lặp ReAct kết hợp công cụ MCP (Thời tiết, Kho thuốc, Tri thức nông học, Kiểm tra an toàn PHI) $\rightarrow$ Lập luận theo ngữ cảnh thực địa để tư vấn biện pháp xử lý $\rightarrow$ Gợi ý vật tư phù hợp và theo dõi phục hồi.
 
 ---

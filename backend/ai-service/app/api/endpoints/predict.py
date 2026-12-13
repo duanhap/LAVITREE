@@ -85,9 +85,11 @@ def predict_plant_disease(
                 "vegetation_ratio": None,
                 "model_version": predictor.model_version,
                 "ood_threshold": predictor.ood_threshold,
+                "ood_method": predictor.ood_method,
+                "leaf_score": None,
             }
 
-    # 6. Suy luận thực tế bằng ResNet-18 + OOD Filter (Try/catch ẩn str(e) bảo mật)
+    # 6. Suy luận thực tế bằng ConvNeXt-Tiny + OOD Filter (Try/catch ẩn str(e) bảo mật)
     try:
         result = predictor.predict(pil_image, include_heatmap=include_heatmap)
         return result

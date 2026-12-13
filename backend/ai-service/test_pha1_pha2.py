@@ -91,7 +91,7 @@ def test_decision_fusion_policy():
     assert dec1["is_uncertain"] is False
     assert "Ảnh nằm ngoài phạm vi 38 lớp" in dec1["warning_message"]
 
-    # Ca 2: In-Distribution, nhưng vegetation_ratio < 5% và confidence < 0.70
+    # Ca 2: In-Distribution, nhưng vegetation_ratio < 5% và confidence < 0.90
     high_energy_logits = torch.zeros(38)
     high_energy_logits[0] = 5.0
     dec2 = filter_instance.evaluate(high_energy_logits, black_desk, confidence=0.55, top1_class_code="Tomato___Late_blight")
@@ -99,25 +99,30 @@ def test_decision_fusion_policy():
     assert dec2["is_uncertain"] is True
     assert "Ảnh có tỷ lệ lá thấp" in dec2["warning_message"]
 
-    # Ca 3: In-Distribution, vegetation_ratio >= 5% và confidence < 0.70
+    # Ca 3: In-Distribution, vegetation_ratio >= 5% và confidence < 0.90
     dec3 = filter_instance.evaluate(high_energy_logits, green_leaf, confidence=0.55, top1_class_code="Tomato___Late_blight")
     assert dec3["is_ood"] is False
     assert dec3["is_uncertain"] is True
     assert "Mô hình chưa hoàn toàn chắc chắn" in dec3["warning_message"]
 
-    # Ca 4a: In-Distribution, confidence >= 0.70 và Top-1 thuộc Confusion Group
-    dec4a = filter_instance.evaluate(high_energy_logits, green_leaf, confidence=0.85, top1_class_code="Tomato___Early_blight")
+    # Ca 4a: In-Distribution, confidence >= 0.90 và Top-1 thuộc Confusion Group
+    dec4a = filter_instance.evaluate(high_energy_logits, green_leaf, confidence=0.95, top1_class_code="Tomato___Early_blight")
     assert dec4a["is_ood"] is False
     assert dec4a["is_uncertain"] is False
     assert dec4a["confusion_group"] == "TOMATO_LEAF_SPOT"
     assert "dễ nhầm với" in dec4a["warning_message"]
 
-    # Ca 4b: In-Distribution, confidence >= 0.70 và Top-1 không thuộc Confusion Group
+    # Ca 4b: In-Distribution, confidence >= 0.90 và Top-1 không thuộc Confusion Group
     dec4b = filter_instance.evaluate(high_energy_logits, green_leaf, confidence=0.95, top1_class_code="Tomato___Late_blight")
     assert dec4b["is_ood"] is False
     assert dec4b["is_uncertain"] is False
     assert dec4b["confusion_group"] is None
     assert "Chụp kỹ cả mặt dưới lá" in dec4b["warning_message"]
+
+    # Biên ngưỡng (TASK-58): đúng 0.90 là chắc chắn, 0.89 thì chưa
+    for conf, uncertain in ((0.89, True), (0.90, False)):
+        dec = filter_instance.evaluate(high_energy_logits, green_leaf, confidence=conf, top1_class_code="Tomato___Late_blight")
+        assert dec["is_uncertain"] is uncertain
 
     print(" -> PASSED: Cả 4 quy tắc kết hợp Decision Fusion Policy hoạt động chính xác!")
 
