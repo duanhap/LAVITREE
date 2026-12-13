@@ -4,7 +4,7 @@ import re
 from datetime import date, timedelta
 from typing import Any, Dict, List, Optional
 
-from app.agent.vn_dates import today_vn
+from app.agent.vn_dates import extract_start_date_from_text, today_vn
 from app.agent.guardrails import find_banned_substances
 from app.mcp.schema import (
     CitationChunk,
@@ -781,12 +781,17 @@ def suggest_care_schedule(
         }
 
     turn = get_agent_turn_context()
+    # Lỗi 19: người dùng nói "bắt đầu từ ngày mai" mà Lavi bỏ trống hoặc ghi ngày sớm hơn thì dùng ngày người dùng nói
+    start_date = valid_input.start_date
+    said_start = extract_start_date_from_text(str(turn.get("message") or ""))
+    if said_start and (not start_date or start_date < said_start.isoformat()):
+        start_date = said_start.isoformat()
     client = CoreApiClient()
     status_code, data = client.create_schedule_proposal(
         user_id=user_id,
         plan_id=valid_input.plan_id,
         product_ids=valid_input.product_ids,
-        start_date=valid_input.start_date,
+        start_date=start_date,
         extra_busy_dates=valid_input.extra_busy_dates,
         trace_id=str(turn.get("trace_id") or ""),
         conversation_id=str(turn.get("conversation_id") or ""),

@@ -35,3 +35,8 @@ test('formatDateDdMm', () => {
   assert.equal(formatDateDdMm(null), '');
 });
 test('formatDateDdMm bỏ phần giờ', () => { assert.equal(formatDateDdMm('2026-12-16T18:00:00'), '16/12/2026'); });
+
+test('lỗi 19: đã đủ số lần dùng trong vụ có câu giải thích riêng', () => {
+  const msg = describeScheduleWarning({ code: 'LIMIT_REACHED', product_id: 2, product_name: 'Antracol 70WP', detail: '3' });
+  assert.match(msg, /"Antracol 70WP" đã có đủ 3 lần dùng tối đa/);
+});

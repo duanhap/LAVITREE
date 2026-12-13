@@ -550,17 +550,18 @@ export const ProductDetailPage: React.FC = () => {
     <div className="container mx-auto px-4 py-6 md:py-8 max-w-6xl space-y-8">
       {/* 1. BREADCRUMBS & NÚT QUAY LẠI */}
       <div className="flex items-center justify-between gap-4 text-xs">
-        <nav className="flex items-center gap-1.5 text-muted-foreground">
-          <Link to="/" className="hover:text-foreground">Trang chủ</Link>
+        {/* Điện thoại: bỏ bớt "Trang chủ /" và cho tên thuốc co lại để không tràn ngang (TASK-68 I) */}
+        <nav className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+          <Link to="/" className="hidden sm:inline hover:text-foreground">Trang chủ</Link>
+          <span className="hidden sm:inline">/</span>
+          <Link to="/store" className="shrink-0 hover:text-foreground">Cửa hàng vật tư</Link>
           <span>/</span>
-          <Link to="/store" className="hover:text-foreground">Cửa hàng vật tư</Link>
-          <span>/</span>
-          <span className="font-semibold text-foreground truncate max-w-[200px] sm:max-w-xs">
+          <span className="min-w-0 font-semibold text-foreground truncate max-w-[200px] sm:max-w-xs">
             {product.name}
           </span>
         </nav>
 
-        <Button asChild variant="ghost" size="sm" className="h-8 text-xs text-muted-foreground hover:text-foreground">
+        <Button asChild variant="ghost" size="sm" className="h-8 shrink-0 text-xs text-muted-foreground hover:text-foreground">
           <Link to="/store">
             <ArrowLeft className="w-3.5 h-3.5 mr-1" />
             Về Cửa hàng
@@ -735,7 +736,7 @@ export const ProductDetailPage: React.FC = () => {
                 </Button>
               </div>
 
-              <div className="flex items-center gap-2 pt-1 text-xs text-muted-foreground">
+              <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-muted-foreground">
                 <Button
                   asChild
                   variant="outline"

@@ -353,6 +353,7 @@ public partial class CarePlanService
         {
             Today = today,
             StartDate = start,
+            NowHourVn = DateTime.UtcNow.AddHours(7).Hour,
             HarvestDate = plan.HarvestDate,
             Products = inputs,
             Preferences = prefs,

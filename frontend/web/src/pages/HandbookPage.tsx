@@ -15,6 +15,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { matchesSearch } from '@/lib/searchText';
 
 export interface DiseaseListItem {
   id: number;
@@ -139,11 +140,14 @@ export const HandbookPage: React.FC = () => {
   // Bộ lọc dữ liệu theo Tìm kiếm, Loài cây và Tác nhân
   const filteredDiseases = useMemo(() => {
     return diseases.filter((d) => {
-      const matchSearch =
-        d.commonNameVi.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        d.plantName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        d.classCode.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (d.pathogenName && d.pathogenName.toLowerCase().includes(searchTerm.toLowerCase()));
+      // Không phân biệt dấu, hiểu tên gọi khác (TASK-68 K)
+      const matchSearch = matchesSearch(searchTerm, [
+        d.commonNameVi,
+        d.plantName,
+        d.classCode.replace(/_+/g, ' '),
+        d.pathogenName,
+        d.symptoms,
+      ]);
 
       const matchPlant = (() => {
         if (selectedPlant === 'Tất cả') return true;

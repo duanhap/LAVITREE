@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { mergeGuestCartInto } from '@/features/orders/cartMerge';
 import apiClient, { TOKEN_STORAGE_KEY } from '@/lib/api-client';
 import { clearAccountChatStorage } from '@/features/chat/chatStorage';
 
@@ -206,6 +207,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {
       // ignore
     }
+    // Giữ lại món đã chọn khi còn là khách (TASK-68 C)
+    mergeGuestCartInto(currentUser.id);
 
     setToken(newToken);
     setUser(currentUser);
@@ -243,6 +246,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {
       // ignore
     }
+    // Giữ lại món đã chọn khi còn là khách (TASK-68 C)
+    mergeGuestCartInto(currentUser.id);
 
     setToken(newToken);
     setUser(currentUser);

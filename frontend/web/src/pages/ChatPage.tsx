@@ -66,6 +66,9 @@ import {
   readStoredSessions,
   removeFromGuestStorage,
   sessionsStorageKey,
+  TEMP_SESSION_ID,
+  adoptConversationId,
+  mergeServerSessions,
 } from '@/features/chat/chatStorage';
 import {
   fetchMyPlanApprovals,
@@ -267,10 +270,20 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     const title = firstUserMsg ? firstUserMsg.content.slice(0, 48) : 'Cuộc trò chuyện mới';
     const now = new Date().toISOString();
 
-    setSessions(prevSessions => {
+    // Lỗi 12: máy chủ vừa trả mã thật cho hội thoại đang lưu tạm `conv-…` thì đổi sang mã thật,
+    // nếu không tải lại trang sẽ thấy hội thoại này hai lần.
+    const adoptTempId =
+      conversationId && activeSessionId && activeSessionId !== conversationId && TEMP_SESSION_ID.test(activeSessionId)
+        ? activeSessionId
+        : null;
+    if (adoptTempId && conversationId) setActiveSessionId(conversationId);
+
+    setSessions(currentSessions => {
+      const prevSessions =
+        adoptTempId && conversationId ? adoptConversationId(currentSessions, adoptTempId, conversationId) : currentSessions;
       // Nếu đã có activeSessionId, cập nhật session đó
       const existingIdx = prevSessions.findIndex(
-        s => s.id === activeSessionId || (conversationId && s.id === conversationId)
+        s => (conversationId && s.id === conversationId) || s.id === activeSessionId
       );
 
       if (existingIdx >= 0) {
@@ -362,6 +375,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
 
   // Hành động: Bắt đầu một đoạn chat mới (New Chat - ChatGPT / Messenger style)
   const handleNewChat = useCallback(() => {
+    if (window.innerWidth < 1024) setIsSidebarOpen(false);
     clearMessages();
     setActiveSessionId(null);
     setActivePlanId(null);
@@ -382,24 +396,8 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
         if (cancelled) return;
         removeFromGuestStorage(serverList.map(s => s.id));
         if (serverList.length === 0) return;
-        setSessions(prev => {
-          const byId = new Map<string, ChatSession>();
-          for (const srv of serverList) {
-            const localMatch = prev.find(p => p.id === srv.id);
-            byId.set(srv.id, {
-              ...srv,
-              messages: localMatch?.messages?.length ? localMatch.messages : srv.messages,
-            });
-          }
-          for (const local of prev) {
-            if (!byId.has(local.id)) {
-              byId.set(local.id, local);
-            }
-          }
-          return Array.from(byId.values()).sort(
-            (a, b) => new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime()
-          );
-        });
+        // Máy chủ là chuẩn; bỏ mục tạm `conv-…` còn sót lại trùng với hội thoại trên máy chủ (lỗi 12)
+        setSessions(prev => mergeServerSessions(prev, serverList));
       })
       .catch(err => {
         console.warn('[ChatPage] Không thể nạp danh sách phiên chat từ server (dùng bộ nhớ cục bộ):', err);
@@ -425,6 +423,8 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
   // Hành động: Chọn xem một cuộc trò chuyện cũ trong Lịch sử
   const handleSelectSession = useCallback(
     async (session: ChatSession) => {
+      // Màn hẹp: chọn xong thì đóng danh sách để đọc được hội thoại
+      if (window.innerWidth < 1024) setIsSidebarOpen(false);
       if (session.id === activeSessionId) return;
       setActiveSessionId(session.id);
       setActivePlanId(session.activePlanId ?? null);
@@ -468,6 +468,27 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     },
     []
   );
+
+  // TASK-68 E: "Hỏi Lavi về thuốc này" mở /chat?message=...: điền sẵn câu hỏi vào ô nhập, KHÔNG tự gửi.
+  // Đọc xong thì bỏ tham số khỏi URL để tải lại trang không điền lần nữa.
+  const prefillMessage = searchParams.get('message');
+  useEffect(() => {
+    if (prefillMessage === null) return;
+    const text = prefillMessage.trim().slice(0, 1000);
+    if (text) {
+      setInputMessage(text);
+      focusInput();
+    }
+    setSearchParams(
+      prev => {
+        const next = new URLSearchParams(prev);
+        next.delete('message');
+        return next;
+      },
+      { replace: true }
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefillMessage]);
 
   // TASK-39: Kéo thả kế hoạch hoặc từng bước vào khung chat
   const hasCarePlanDrag = (e: React.DragEvent) =>
@@ -1094,7 +1115,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
 
   return (
     <div
-      className="flex h-full w-full overflow-hidden bg-background"
+      className="relative flex h-full w-full overflow-hidden bg-background"
       style={{
         fontFamily: CHAT_FONTS[chatDisplay.font].css,
         ['--chat-text' as string]: CHAT_TEXT_SIZES[chatDisplay.size].css,
@@ -1103,11 +1124,19 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
       {/* ========================================================================= */}
       {/* 1. SIDEBAR TRÁI: LỊCH SỬ CHAT & NÚT TẠO ĐOẠN CHAT MỚI (CHATGPT STYLE) */}
       {/* ========================================================================= */}
+      {/* Màn hẹp (< lg): danh sách phủ lên khung chat thay vì đẩy, chạm ra ngoài để đóng (TASK-68 H) */}
+      {isSidebarOpen && (
+        <div
+          className="absolute inset-0 z-20 bg-black/30 lg:hidden"
+          aria-hidden="true"
+          onClick={() => setIsSidebarOpen(false)}
+        />
+      )}
       <aside
         className={cn(
-          'h-full bg-card/60 backdrop-blur-xs flex flex-col shrink-0 lg:shrink z-30',
+          'h-full flex flex-col shrink-0 lg:shrink z-30 max-lg:absolute max-lg:inset-y-0 max-lg:left-0 max-lg:bg-card max-lg:shadow-xl lg:bg-card/60 lg:backdrop-blur-xs',
           isSidebarOpen
-            ? 'w-64 border-r border-border lg:w-(--history-width) lg:min-w-[180px] lg:border-r-0'
+            ? 'w-72 max-w-[85vw] border-r border-border lg:w-(--history-width) lg:max-w-none lg:min-w-[180px] lg:border-r-0'
             : 'w-0 -translate-x-full overflow-hidden'
         )}
         style={{ ['--history-width' as string]: `${historyPanel.width}px` }}
@@ -1443,7 +1472,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
                     canRequestApproval={isAuthenticated && Boolean(realConvId) && Boolean(msg.trace_id)}
                     onRequestApproval={handleRequestPlanApproval}
                     carePlans={carePlans.plans}
-                    carePlanProposals={carePlans.proposals}
+                    carePlanProposals={carePlans.knownProposals}
                     onUndoPlanRevision={carePlans.handleUndoRevision}
                     onApplyPlanProposal={carePlans.handleApplyProposal}
                     onDismissPlanProposal={carePlans.handleDismissProposal}

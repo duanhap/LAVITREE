@@ -80,3 +80,60 @@ export function clearAccountChatStorage(): void {
     // ignore
   }
 }
+
+/** Mã tạm của hội thoại mới, dùng khi máy chủ chưa trả conversation_id. */
+export const TEMP_SESSION_ID = /^conv-\d{13}$/;
+
+/**
+ * Lỗi 12: hội thoại mới được lưu tạm với mã `conv-<thời gian>`; khi máy chủ trả mã thật thì phải đổi sang mã thật,
+ * nếu không tải lại trang sẽ thấy hai mục (một mục tạm, một mục từ máy chủ).
+ * Đổi mã của mục tạm thành `newId`; nếu đã có mục mang `newId` thì gộp vào mục tạm rồi bỏ mục trùng.
+ */
+export function adoptConversationId(sessions: ChatSession[], tempId: string, newId: string): ChatSession[] {
+  if (!tempId || !newId || tempId === newId) return sessions;
+  const tempIdx = sessions.findIndex(s => s.id === tempId);
+  if (tempIdx < 0) return sessions;
+  const existing = sessions.find(s => s.id === newId);
+  const merged: ChatSession = { ...(existing || {}), ...sessions[tempIdx], id: newId };
+  const result: ChatSession[] = [];
+  sessions.forEach((s, i) => {
+    if (i === tempIdx) result.push(merged);
+    else if (s.id !== newId) result.push(s);
+  });
+  return result;
+}
+
+const DUP_WINDOW_MS = 10 * 60 * 1000;
+
+function firstUserText(s: ChatSession): string {
+  return (s.messages || []).find(m => m.role === 'user')?.content?.trim() || s.title?.trim() || '';
+}
+
+/**
+ * Gộp danh sách từ máy chủ với bản trong trình duyệt. Máy chủ là chuẩn; mục tạm `conv-…` còn sót từ bản cũ
+ * (cùng câu hỏi đầu, tạo cách nhau dưới 10 phút) bị bỏ để không hiện hai lần.
+ */
+export function mergeServerSessions(local: ChatSession[], server: ChatSession[]): ChatSession[] {
+  const byId = new Map<string, ChatSession>();
+  for (const srv of server) {
+    const localMatch = local.find(p => p.id === srv.id);
+    byId.set(srv.id, { ...srv, messages: localMatch?.messages?.length ? localMatch.messages : srv.messages });
+  }
+  for (const loc of local) {
+    if (byId.has(loc.id)) continue;
+    if (TEMP_SESSION_ID.test(loc.id)) {
+      const text = firstUserText(loc);
+      const t = new Date(loc.createdAt).getTime();
+      const dup = server.some(srv => {
+        const srvTitle = (srv.title || '').trim();
+        const near = Math.abs(new Date(srv.createdAt).getTime() - t) <= DUP_WINDOW_MS;
+        return near && srvTitle.length > 0 && text.length > 0 && (text.startsWith(srvTitle) || srvTitle.startsWith(text));
+      });
+      if (dup) continue;
+    }
+    byId.set(loc.id, loc);
+  }
+  return Array.from(byId.values()).sort(
+    (a, b) => new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime()
+  );
+}

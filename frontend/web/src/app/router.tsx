@@ -1,5 +1,5 @@
-import React, { Suspense } from 'react';
-import { Routes, Route, Navigate, useParams } from 'react-router-dom';
+import React, { Suspense, useEffect } from 'react';
+import { Routes, Route, Navigate, useParams, useLocation, useNavigationType } from 'react-router-dom';
 import { AppShell } from './AppShell';
 import { AuthLayout } from './AuthLayout';
 import { RequireRole } from './RequireRole';
@@ -62,8 +62,21 @@ const LegacyProductRedirect: React.FC = () => {
   return <Navigate to={id ? `/store/${encodeURIComponent(id)}` : '/store'} replace />;
 };
 
+// Sang trang mới thì về đầu trang; bấm Quay lại / Tiến (POP) thì để trình duyệt giữ vị trí cũ (TASK-68 D).
+// Chỉ xét pathname nên đổi ?conversation= trong trang chat không làm nhảy màn hình.
+const ScrollToTopOnNavigate: React.FC = () => {
+  const { pathname } = useLocation();
+  const navigationType = useNavigationType();
+  useEffect(() => {
+    if (navigationType !== 'POP') window.scrollTo(0, 0);
+  }, [pathname, navigationType]);
+  return null;
+};
+
 export const AppRouter: React.FC = () => {
   return (
+    <>
+    <ScrollToTopOnNavigate />
     <Routes>
       {/* ================= AUTH (W-05, W-06): nền video toàn màn hình ================= */}
       <Route element={<AuthLayout />}>
@@ -289,6 +302,7 @@ export const AppRouter: React.FC = () => {
       <Route path="/404" element={<NotFoundPage />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
+    </>
   );
 };
 
