@@ -5743,7 +5743,7 @@ export const AdminIngestPage: React.FC = () => {
               >
                 {diseases.map((d) => (
                   <option key={d.classCode} value={d.classCode}>
-                    {formatTopicLabel(d.plantName, d.commonNameVi)}
+                    {d.plantName} — {formatTopicLabel(d.commonNameVi, d.classCode)}
                   </option>
                 ))}
               </select>
