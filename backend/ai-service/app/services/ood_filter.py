@@ -21,6 +21,10 @@ logger = logging.getLogger(__name__)
 
 LEAF_GATE_PATH = Path(__file__).resolve().parent.parent / "models" / "leaf_gate.json"
 
+# TASK-58: dưới ngưỡng này là "chưa chắc chắn". Chọn trên PlantDoc val cho model mới (docs/evidence/task-58, mục 5.2).
+# Phải khớp VisionStatsService.UncertaintyThreshold ở Core API.
+UNCERTAINTY_THRESHOLD = 0.90
+
 def calculate_vegetation_ratio(image: Image.Image) -> float:
     """
     Tầng 1 (Tín hiệu sơ bộ - Heuristic Vegetation Pre-check):
@@ -188,9 +192,9 @@ class OODFilter:
         1. Nếu is_ood = true: Từ chối chẩn đoán.
            - Mặc định: điểm bộ phân loại lá < ngưỡng (TASK-13). Energy Score chỉ còn để giám sát.
            - Không có bộ phân loại lá hoặc không truyền features: Energy Score < tau.
-        2. Nếu is_ood = false nhưng vegetation_ratio < 5% và confidence < 0.70: Cảnh báo tỷ lệ lá thấp.
-        3. Nếu is_ood = false, confidence < 0.70 và vegetation_ratio >= 5%: Cảnh báo bất định mô hình.
-        4. Nếu is_ood = false và confidence >= 0.70: Chấp thuận dự đoán, sinh cảnh báo dễ nhầm / mẹo chụp.
+        2. Nếu is_ood = false nhưng vegetation_ratio < 5% và confidence < 0.90: Cảnh báo tỷ lệ lá thấp.
+        3. Nếu is_ood = false, confidence < 0.90 và vegetation_ratio >= 5%: Cảnh báo bất định mô hình.
+        4. Nếu is_ood = false và confidence >= 0.90: Chấp thuận dự đoán, sinh cảnh báo dễ nhầm / mẹo chụp.
         """
         energy_score = calculate_energy_score(logits, temperature=self.temperature)
         vegetation_ratio = calculate_vegetation_ratio(pil_image)
@@ -222,18 +226,18 @@ class OODFilter:
                 "leaf_score": leaf_score,
             }
 
-        # Xác định độ bất định của Softmax (confidence < 0.70)
-        is_uncertain = bool(confidence < 0.70)
+        # Xác định độ bất định của Softmax (confidence < UNCERTAINTY_THRESHOLD)
+        is_uncertain = bool(confidence < UNCERTAINTY_THRESHOLD)
 
         if is_uncertain and vegetation_ratio < 0.05:
-            # Trường hợp 2: Tỷ lệ lá thấp và confidence < 0.70
+            # Trường hợp 2: Tỷ lệ lá thấp và confidence < 0.90
             warning_message = "Ảnh có tỷ lệ lá thấp và độ tin cậy chưa tối ưu, vui lòng căn chỉnh lá vào đúng khung ngắm."
         elif is_uncertain and vegetation_ratio >= 0.05:
             # Trường hợp 3: Ảnh lá thật nhưng mô hình phân vân
             base_msg = "Mô hình chưa hoàn toàn chắc chắn về loại bệnh này. Khuyến nghị chụp lại cận cảnh vết bệnh dưới đủ ánh sáng."
             warning_message = f"{base_msg} {capture_tip}" if capture_tip else base_msg
         else:
-            # Trường hợp 4: Chấp thuận dự đoán (confidence >= 0.70)
+            # Trường hợp 4: Chấp thuận dự đoán (confidence >= UNCERTAINTY_THRESHOLD)
             if confusion_group and top1_class_code:
                 warning_message = class_mapping_service.format_confusion_warning(top1_class_code, capture_tip)
             else:

@@ -114,7 +114,7 @@ Lưu 14 loài cây mục tiêu của Lavitree (Cà chua, Khoai tây, Ngô, Táo,
 | `OriginalImageUrl` | `VARCHAR(500)` | NOT NULL | Đường dẫn ảnh lá gốc người dùng tải lên |
 | `GradCamImageUrl` | `VARCHAR(500)` | NULL | Đường dẫn ảnh nhiệt Grad-CAM do AI sinh |
 | `Confidence` | `FLOAT` | NOT NULL | Điểm tin cậy (Ví dụ: 0.946 = 94.6%) |
-| `IsUncertain` | `BOOLEAN` | DEFAULT FALSE | Cờ cảnh báo bất định (confidence $< 0.70$) |
+| `IsUncertain` | `BOOLEAN` | DEFAULT FALSE | Cờ cảnh báo bất định (confidence $< 0.90$; trước TASK-58 là $0.70$) |
 | `Notes` | `TEXT` | NULL | Ghi chú của nông dân lúc khám; khi nhờ Bác sĩ, mô tả mới được nối thêm sau dòng `[Gửi Bác sĩ]:` (tối đa 4000 ký tự) |
 | `RecoveryStatus` | `VARCHAR(50)` | DEFAULT 'Đang theo dõi' | 'Đang theo dõi' \| 'Đã phục hồi' \| 'Tái phát' |
 | `Top3Json` | `TEXT` | NULL | Dự đoán Top-3 của mô hình Vision dưới dạng JSON (class_name, confidence) |

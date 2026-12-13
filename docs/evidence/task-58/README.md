@@ -1,6 +1,6 @@
 # TASK-58: Học lại model với ảnh ngoài vườn
 
-Ngày chấm: 13/12/2026. Train trên Kaggle (Tesla T4, PyTorch 2.11.0), chấm trên CPU. **Model mới chưa đưa vào dịch vụ.**
+Ngày chấm: 13/12/2026. Train trên Kaggle (Tesla T4, PyTorch 2.11.0), chấm trên CPU. **Model mới đã thay vào ai-service trên nhánh `feat/task-58-retrain-field-images`, chưa merge, chưa lên production.**
 
 ## Kết luận
 1. **Ảnh ngoài vườn: từ 19,8% lên 53,3%** trên cùng 212 ảnh PlantDoc `test` (khoảng tin cậy 95%: 15,1–25,0 và 46,7–59,9). McNemar p = 3,2 × 10⁻¹⁴.
@@ -118,10 +118,10 @@ Model mới vẫn **tự tin quá mức**. Ngưỡng 0,70 cần nâng lên, xem 
 | Bộ lọc lá học lại: chặn ≥ 95%, từ chối nhầm ≤ 11,5% | **Đạt**: chặn 99,0%, từ chối nhầm 5,6% (mục 5) |
 | Test ai-service xanh với model mới, suy luận chậm thêm ≤ 10% | **Đạt**: 62 test qua, 2 bỏ qua như bản hiện tại; thời gian không tăng |
 
-Thí nghiệm hợp lệ và model mới **đạt mọi tiêu chí**. Việc thay model chờ chủ dự án duyệt, và nên đổi ngưỡng tin cậy cùng lúc (mục 5.2).
+Thí nghiệm hợp lệ và model mới **đạt mọi tiêu chí**. Chủ dự án đã duyệt thay trên nhánh ngày 13/12/2026 (mục 5.5).
 
 ## 5. Thử model mới trong dịch vụ (Pha 5)
-Đo trên một **bản sao** của ai-service nằm ngoài repo, gắn `V3_s2` và bộ lọc lá học lại. Dịch vụ thật chưa đổi.
+Đo trên một **bản sao** của ai-service nằm ngoài repo, gắn `V3_s2` và bộ lọc lá học lại. Sau khi được duyệt thì thay vào nhánh (mục 5.5).
 
 ### 5.1. Bộ lọc lá
 Cùng phương pháp và cùng tập ảnh không phải lá như TASK-13. Vì model mới đã học ảnh PlantVillage và PlantDoc `train`, bộ lọc được học và chọn ngưỡng bằng ảnh **validation** mà model chưa học trực tiếp.
@@ -160,6 +160,23 @@ Nhóm đang khai báo là đốm vòng và đốm mắt chim cà chua. Trên t�
 - Thời gian mỗi ảnh (CPU, trung vị, 3 lượt đo xen kẽ, 20 ảnh): không heatmap 44–46 ms với model cũ, 44–45 ms với model mới; có heatmap 115–117 ms và 106–112 ms.
 - Grad-CAM trên 6 ảnh test chọn cố định theo tên (không chọn theo kết quả): model mới nhìn vào vùng lá bệnh ở cả 5 ảnh được chấp nhận. Model cũ có 2 ảnh nhìn ra nền hoặc mép ảnh và 1 ảnh gần như không có vùng nổi. Model mới đúng 4/6, chặn nhầm 1 ảnh lá táo cắt rời trên nền trắng, đoán sai gỉ sắt ngô thành bệnh cà chua với độ tin cậy 82%. Sáu ảnh chỉ để minh họa. Hình không commit vì ảnh PlantDoc có watermark của bên thứ ba.
 
+### 5.5. Đã thay trên nhánh
+| Thành phần | Trước | Sau |
+|---|---|---|
+| `app/models/best_plant_model.pt` | `sha256:3c3041bbeff0` | `sha256:eaddf2b6b3d0` (`V3_s2`) |
+| `app/models/leaf_gate.json` | `task13-seed13`, ngưỡng 0,7551 | `task58-seed13`, ngưỡng 0,3358 |
+| Ngưỡng "chưa chắc chắn" (ai-service, Core API, web) | 0,70 | 0,90 |
+| F1 từng lớp trong CSV danh mục và `docs/spec/classes.md` | số của model cũ | số trên tập test của TASK-58 |
+
+Kiểm lại sau khi thay:
+- Gửi 252 ảnh PlantDoc test qua API của ai-service: kết quả trùng 100% với lúc chấm ở mọi ảnh được nhận. 14 ảnh bị bộ lọc lá chặn; 6 ảnh bị từ chối vì quá 10 triệu điểm ảnh (web và Android tự thu nhỏ còn 1.600 px trước khi gửi). Trong 146 kết quả "chắc chắn", 74,0% đúng.
+- ai-service: 62 test qua, 2 bỏ qua. Core API biên dịch không lỗi, test giám sát nhận diện 117/117 qua trên Postgres tạm. Web chỉ đổi chữ và giá trị mặc định, **chưa build lại**.
+- Biểu đồ phân bố độ tin cậy ở Core trước đây ép log theo ngưỡng hiện hành; đã sửa để log cũ (ngưỡng 0,70) vẫn nằm đúng ngăn.
+
+Ảnh hưởng: nhiều ảnh hơn bị báo "chưa chắc chắn" (ngoài vườn khoảng 37% thay vì 18% số ảnh qua bộ lọc nếu giữ 0,70). Với các ảnh đó, Lavi không gợi ý thuốc hóa học, nên thay đổi này thiên về an toàn.
+**Quay lại bản cũ:** khôi phục đồng thời ba file `best_plant_model.pt`, `leaf_gate.json`, `ood_filter.py` và hằng số ở Core từ commit `5bd9277`.
+Chưa làm: thêm nhóm dễ nhầm cho ngô và khoai tây; dữ liệu demo của trang quản trị (`seed_demo_*`) vẫn theo ngưỡng 0,70.
+
 ## 6. Giới hạn
 - PlantDoc lấy nhiều ảnh từ Internet, không đại diện cho vườn ở Việt Nam. Chưa có ảnh do nhóm tự chụp.
 - PlantDoc `test` đã được xem khi thăm dò 4 cách ở TASK-13, nên không còn là tập hoàn toàn mới.
@@ -180,6 +197,7 @@ python scripts/train/prepare_data.py --pv <plantvillage.zip> --pd <thư mục pl
 python scripts/train/evaluate.py select --runs <runs>
 python scripts/train/evaluate.py final --runs <runs> --manifest <data>/manifest.csv.gz
 python scripts/train/plot_results.py --runs <runs> --out ../../docs/evidence/task-58
+# evaluate.py lấy model cũ ở app/models/best_plant_model.pt. File này nay là model mới: muốn chấm lại từ đầu, dùng bản của commit 5bd9277.
 # Pha 5, chạy trong bản sao ai-service đã gắn model mới: trích điểm bằng scripts/ood/extract_scores.py (xem TASK-13, thêm --workers 2 nếu ít RAM), rồi
 python scripts/ood/compare_methods.py --scores <pha5/scores> --manifest <data>/manifest.csv.gz --out <pha5/out> --save-gate <pha5/out>/leaf_gate.json --version task58-seed13
 python scripts/train/confidence_check.py --scores <pha5/scores> --manifest <data>/manifest.csv.gz --gate <pha5/out>/leaf_gate.json --out ../../docs/evidence/task-58

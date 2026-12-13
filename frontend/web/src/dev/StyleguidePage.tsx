@@ -217,7 +217,7 @@ export const StyleguidePage: React.FC = () => {
             hex="#B91C1C / #FEE2E2"
             bgClass="bg-status-uncertain-bg"
             textClass="text-status-uncertain"
-            usage="Độ tin cậy < 70%, guardrail chặn thuốc"
+            usage="Độ tin cậy < 90%, guardrail chặn thuốc"
             contrast="5.3:1"
           />
           <ColorSwatch
@@ -453,7 +453,7 @@ export const StyleguidePage: React.FC = () => {
             <AlertCircle className="h-4 w-4" />
             <AlertTitle>Chưa chắc chắn về kết quả</AlertTitle>
             <AlertDescription>
-              Mô hình nhận diện với độ tin cậy thấp (dưới 70%). Bạn nên chụp lại ảnh cận cảnh hơn
+              Mô hình nhận diện với độ tin cậy thấp (dưới 90%). Bạn nên chụp lại ảnh cận cảnh hơn
               hoặc nhờ chuyên gia xác nhận.
             </AlertDescription>
           </Alert>

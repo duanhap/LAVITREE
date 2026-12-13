@@ -138,14 +138,14 @@ def test_4_confusion_group_handling():
     assert "Target spot" in warning or "đốm mắt" in warning.lower()
     assert warning.count("dễ nhầm với") == 1, f"Cảnh báo bị lặp lại cụm 'dễ nhầm với': {warning}"
 
-    # Kiểm tra evaluate sinh đúng cảnh báo khi confidence >= 0.70
+    # Kiểm tra evaluate sinh đúng cảnh báo khi confidence >= 0.90
     import torch
     dummy_logits = torch.zeros(38)
     dummy_img = Image.new("RGB", (100, 100), color=(34, 139, 34))
     eval_res = ood_filter.evaluate(
         logits=dummy_logits,
         pil_image=dummy_img,
-        confidence=0.88,
+        confidence=0.95,
         top1_class_code="Tomato___Early_blight"
     )
     assert eval_res["is_ood"] is False

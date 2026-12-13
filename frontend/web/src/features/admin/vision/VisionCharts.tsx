@@ -123,7 +123,7 @@ export const OutcomeChart: React.FC<RowChartProps> = ({ rows, loading, error, on
   <ChartCard
     title="Kết quả theo thời gian"
     subtitle="Số lượt chẩn đoán ảnh mỗi khung, chồng theo kết quả"
-    info="Chắc chắn: confidence ≥ 0,70. Chưa chắc: dưới 0,70. OOD: ai-service không nhận ra lá cây. Ảnh không hợp lệ: thiếu ảnh, sai định dạng, ai-service trả 400/422. Lỗi hệ thống: ai-service không trả lời, lỗi lưu ảnh, lỗi nội bộ."
+    info="Chắc chắn: confidence ≥ 0,90. Chưa chắc: dưới 0,90 (trước khi đổi model ở TASK-58 là 0,70). OOD: ai-service không nhận ra lá cây. Ảnh không hợp lệ: thiếu ảnh, sai định dạng, ai-service trả 400/422. Lỗi hệ thống: ai-service không trả lời, lỗi lưu ảnh, lỗi nội bộ."
     ariaLabel="Biểu đồ cột chồng số lượt chẩn đoán ảnh theo thời gian, theo kết quả"
     loading={loading}
     error={error}
@@ -267,7 +267,7 @@ export const VisionLatencyChart: React.FC<RowChartProps> = ({ rows, data, loadin
 // ---------------------------------------------------------------------------- Histogram confidence
 
 export const ConfidenceHistogram: React.FC<ChartBaseProps> = ({ data, loading, error, onRetry }) => {
-  const threshold = data?.uncertainty_threshold ?? 0.7;
+  const threshold = data?.uncertainty_threshold ?? 0.9;
   const bins = useMemo(
     () =>
       (data?.confidence_histogram ?? []).map((b) => ({
@@ -287,8 +287,8 @@ export const ConfidenceHistogram: React.FC<ChartBaseProps> = ({ data, loading, e
     <ChartCard
       title="Phân bố confidence"
       subtitle={total > 0 ? `${uncertain.toLocaleString('vi-VN')} / ${recognized.toLocaleString('vi-VN')} kết quả nhận diện (${formatRate(data?.kpis.uncertain_of_recognized_pct)}) dưới ngưỡng ${formatConfidence(threshold)}` : 'Chỉ tính kết quả nhận diện được'}
-      info="Histogram 10 ngăn 0–0,1 … 0,9–1,0 của confidence top-1, chỉ tính kết quả nhận diện được (chắc chắn + chưa chắc chắn; không tính OOD, ảnh lỗi, lỗi hệ thống). Phần dưới ngưỡng đúng bằng số ở thẻ Chưa chắc chắn. Vạch dọc là ngưỡng 0,70: bên trái, nông dân nhận cảnh báo &quot;chưa chắc chắn&quot;."
-      ariaLabel="Histogram độ tin cậy của model, có vạch ngưỡng 0,70"
+      info="Histogram 10 ngăn 0–0,1 … 0,9–1,0 của confidence top-1, chỉ tính kết quả nhận diện được (chắc chắn + chưa chắc chắn; không tính OOD, ảnh lỗi, lỗi hệ thống). Phần dưới ngưỡng đúng bằng số ở thẻ Chưa chắc chắn. Vạch dọc là ngưỡng 0,90: bên trái, nông dân nhận cảnh báo &quot;chưa chắc chắn&quot;."
+      ariaLabel="Histogram độ tin cậy của model, có vạch ngưỡng 0,90"
       loading={loading}
       error={error}
       onRetry={onRetry}

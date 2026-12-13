@@ -31,7 +31,6 @@ def file_sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-UNCERTAINTY_THRESHOLD = 0.70  # Ngưỡng bất định Softmax theo PRD/BRD: confidence < 70%
 
 
 def compute_model_version(model_path: Path = MODEL_PATH) -> str:

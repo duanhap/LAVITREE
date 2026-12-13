@@ -421,8 +421,8 @@ def test_kpi_and_charts_use_same_source(cur, conn, admin_token: str) -> None:
     print("\n[6b] test_kpi_and_charts_use_same_source")
     truncate_logs(cur, conn)
     now = datetime.now(UTC) - timedelta(minutes=5)
-    confident = [0.70, 0.7001, 0.85, 0.91, 0.95, 0.99]       # 0,70 đúng biên: float4 -> 0,6999999 khi đổi float8
-    uncertain = [0.6999, 0.69, 0.55, 0.30]
+    confident = [0.90, 0.9001, 0.92, 0.93, 0.95, 0.99]       # 0,90 đúng biên: float4 -> 0,8999999 khi đổi float8
+    uncertain = [0.8999, 0.75, 0.55, 0.30]
     for c in confident:
         insert_log(cur, now, "CONFIDENT", conf=c)
     for c in uncertain:
@@ -447,7 +447,7 @@ def test_kpi_and_charts_use_same_source(cur, conn, admin_token: str) -> None:
     below = sum(b["count"] for b in hist if b["to"] <= d["uncertainty_threshold"] + 1e-9)
     check("kpis.recognized = confident + uncertain = 10", k["recognized"] == recognized == 10, str(k["recognized"]))
     check("tổng histogram = kpis.recognized (không tính OOD/lỗi dù có Confidence)", total_hist == k["recognized"], f"{total_hist}")
-    check("phần histogram dưới ngưỡng = số thẻ 'Chưa chắc chắn' (4, kể cả 0,70 ở biên)",
+    check("phần histogram dưới ngưỡng = số thẻ 'Chưa chắc chắn' (4, kể cả 0,90 ở biên)",
           below == k["outcomes"]["uncertain"] == 4, f"below={below} hist={[b['count'] for b in hist]}")
     check("uncertain_of_recognized_pct = phần dưới ngưỡng / tổng histogram = 40%",
           k["uncertain_of_recognized_pct"] == round(below * 100 / total_hist, 2) == 40.0, str(k["uncertain_of_recognized_pct"]))

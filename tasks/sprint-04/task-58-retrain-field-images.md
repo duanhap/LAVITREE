@@ -2,7 +2,7 @@
 
 * **Sprint**: Sprint 4
 * **Phân hệ**: backend/ai-service (train trên Kaggle GPU)
-* **Trạng thái**: `[/] ACTIVE`. Pha 1 đến 4 và 6 xong, Pha 5 đã đo, chờ chủ dự án duyệt thay model
+* **Trạng thái**: `[/] ACTIVE`. Pha 1 đến 4 và 6 xong, đã thay model trên nhánh, chờ duyệt merge
 * **Người phụ trách**: AI Agent. Chủ dự án duyệt trước khi thay model.
 * **Độ ưu tiên**: P1. Không chặn việc nộp báo cáo: nếu không kịp, dùng số thử nghiệm ở TASK-13 và viết phần còn lại vào hướng phát triển.
 * **Nhánh Git**: `feat/task-58-retrain-field-images`
@@ -74,12 +74,12 @@ Mỗi dòng chỉ thêm một thay đổi so với dòng trước. Khởi tạo 
 - [x] **Pha 2 – Train:** một script trong `backend/ai-service/scripts/train/`, chạy được trên Kaggle và chạy thử vài trăm ảnh trên CPU. Ghi phiên bản thư viện, seed, log từng epoch. Có test khẳng định tập train thực sự dùng augmentation.
 - [x] **Pha 3 – Chọn:** chọn một mã bằng tập val và ghi lại quyết định **trước khi** chấm PD-test.
 - [x] **Pha 4 – Chấm cuối:** chấm model đang chạy, V0, V1 và model được chọn. Kết quả từng ảnh lưu CSV.
-- [ ] **Pha 5 – Đưa vào dịch vụ, chỉ khi đạt mục 6 và chủ dự án duyệt:**
+- [x] **Pha 5 – Đưa vào dịch vụ, chỉ khi đạt mục 6 và chủ dự án duyệt:**
   - [x] Học lại bộ lọc lá trên đặc trưng của model mới bằng `scripts/ood/`, rồi đo lại toàn bộ bảng TASK-13. Nếu quên, dịch vụ tự quay về Energy Score.
   - [x] Kiểm lại ngưỡng `UNCERTAINTY_THRESHOLD = 0.70` và các nhóm bệnh dễ nhầm.
   - [x] Kiểm Grad-CAM trên cùng bộ ảnh mẫu, trước và sau.
-  - [ ] Giữ thứ tự lớp trong `class_indices.json`. Cập nhật `docs/spec/classes.md`, model card và test.
-  - [ ] File trọng số khoảng 45 MB: chỉ commit **một** bản cuối.
+  - [x] Giữ thứ tự lớp trong `class_indices.json`. Cập nhật `docs/spec/classes.md`, model card và test.
+  - [x] File trọng số khoảng 45 MB: chỉ commit **một** bản cuối.
 - [x] **Pha 6 – Tài liệu:** bảng, biểu đồ, giới hạn, cách chạy lại.
 
 ## 6. TIÊU CHÍ NGHIỆM THU
@@ -131,3 +131,7 @@ Không đạt thì giữ model cũ và vẫn viết kết quả vào báo cáo.
 - Bộ lọc lá học lại: chặn 99,0%, từ chối nhầm lá ngoài vườn 5,6%. Test ai-service xanh, thời gian suy luận không tăng. Đạt mọi tiêu chí mục 6.
 - Đề xuất nâng ngưỡng tin cậy 0,70 lên 0,90 và thêm nhóm dễ nhầm cho ngô, khoai tây.
 - **Chưa thay** model, bộ lọc, ngưỡng trong dịch vụ. Khi thay phải đổi model và `leaf_gate.json` cùng lúc.
+
+**13/12/2026, thay model (chủ dự án duyệt trên nhánh):**
+- Thay model, bộ lọc lá và ngưỡng 0,90 ở ai-service, Core API, web, tài liệu. Chi tiết, cách kiểm và cách quay lại: `docs/evidence/task-58/README.md`, mục 5.5.
+- Còn lại: merge và đưa lên production (push vào `main` sẽ tự deploy), build web, nhóm dễ nhầm cho ngô và khoai tây, dữ liệu demo.

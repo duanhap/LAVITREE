@@ -74,7 +74,7 @@ export const VisionKpis: React.FC<{ data: VisionStats | undefined }> = ({ data }
         label="Chắc chắn"
         icon={ShieldCheck}
         value={formatRate(k?.confident_rate_pct)}
-        sub={`${outcomes?.confident ?? 0} lượt · confidence ≥ ${formatConfidence(data?.uncertainty_threshold ?? 0.7)}`}
+        sub={`${outcomes?.confident ?? 0} lượt · confidence ≥ ${formatConfidence(data?.uncertainty_threshold ?? 0.9)}`}
       />
       <KpiTile
         label="Chưa chắc chắn"
