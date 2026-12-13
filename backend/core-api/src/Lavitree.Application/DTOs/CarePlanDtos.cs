@@ -356,6 +356,10 @@ public class CarePlanOperationDto
     [JsonPropertyName("title")]
     public string? Title { get; set; }
 
+    /// <summary>Tên loài cây do Lavi gửi; Core tra ra PlantId và ghi lại tên chuẩn để hiện trên thẻ đề xuất.</summary>
+    [JsonPropertyName("plant_name")]
+    public string? PlantName { get; set; }
+
     [JsonPropertyName("plant_id")]
     public int? PlantId { get; set; }
 
@@ -364,6 +368,10 @@ public class CarePlanOperationDto
 
     [JsonPropertyName("disease_code")]
     public string? DiseaseCode { get; set; }
+
+    /// <summary>Tên bệnh tiếng Việt do Core điền theo DiseaseCode để hiện trên thẻ đề xuất.</summary>
+    [JsonPropertyName("disease_name_vi")]
+    public string? DiseaseNameVi { get; set; }
 
     [JsonPropertyName("clear_disease_code")]
     public bool ClearDiseaseCode { get; set; }

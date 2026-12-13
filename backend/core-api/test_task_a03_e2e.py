@@ -340,6 +340,8 @@ try:
     # tick từng mẩu vụn. Mỗi đoạn mẫu dài hơn 450 ký tự nên phải được giữ thành một đoạn riêng.
     # Cần (giới hạn - 1) đoạn để bước 14 vượt giới hạn sau khi bước 13 đã lưu 2 đoạn.
     sample_paragraphs = [make_paragraph(i) for i in range(1, max(4, MAX_CHUNKS - 1) + 1)]
+    # Câu hoàn chỉnh mở đầu giống tiêu đề tiểu mục vẫn phải được giữ đúng từng ký tự
+    sample_paragraphs[1] = "Biện pháp canh tác được áp dụng là thu gom lá bệnh và tỉa cành sát gốc. " + sample_paragraphs[1]
     sample_article_text = "\n\n".join(sample_paragraphs)
 
     code, ingest_res = http_json("POST", "/api/v1/knowledge/ingestions", {

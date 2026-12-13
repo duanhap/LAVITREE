@@ -25,13 +25,14 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
+from app.agent.harvest_text import HARVEST_WORDS
 from app.errors import ConversationDeletedError
 
 logger = logging.getLogger("agent.memory")
 
 _HARVEST_SUMMARY_RE = re.compile(
-    r"(?<!\w)(\d+)\s*(ngày|ngay|tuần|tuan)(?!\w)[^.,;!?\n]{0,20}?(?<!\w)(?:thu hoạch|thu hoach|thu trái|hái|cắt)(?!\w)"
-    r"|(?<!\w)(?:thu hoạch|thu hoach|thu trái|hái|cắt)(?!\w)[^.,;!?\n]{0,20}?(?<!\w)(\d+)\s*(ngày|ngay|tuần|tuan)(?!\w)",
+    r"(?<!\w)(\d+)\s*(ngày|ngay|tuần|tuan)(?!\w)[^.,;!?\n]{0,20}?(?<!\w)(?:" + HARVEST_WORDS + r")(?!\w)"
+    r"|(?<!\w)(?:" + HARVEST_WORDS + r")(?!\w)[^.,;!?\n]{0,20}?(?<!\w)(\d+)\s*(ngày|ngay|tuần|tuan)(?!\w)",
     re.IGNORECASE,
 )
 _MEDICINE_SIGNAL_RE = re.compile(

@@ -2322,13 +2322,26 @@ public class KnowledgeController : ControllerBase
         return Regex.IsMatch(stripped, @"^(?:\d+(?:\.\d+)*|[a-zđ]|[IVX]+)[.)/:]?$", RegexOptions.IgnoreCase);
     }
 
-    private static bool IsSubMeasureHeading(string text)
+    // Dòng mở đầu bằng "Biện pháp canh tác", "Lưu ý khi phun"...: có thể là tiêu đề tiểu mục hoặc câu văn
+    private static bool StartsWithSubMeasure(string text)
     {
         var trimmed = text.Trim();
         if (trimmed.Contains('\n')) return false;
         var plain = StripMarkdownInline(trimmed);
         return Regex.IsMatch(plain, @"^(?:###\s*)?(?:[-•*+–—]\s*)?(?:(?:\d+(?:\.\d+)*|[a-zđ])[.)/]\s*)?(?:biện pháp|kỹ thuật|phương pháp)\s+(?:canh tác|sinh học|hóa học|vật lý|cơ giới|thủ công|chăm sóc|bảo vệ|sử dụng|giống|xử lý)\b", RegexOptions.IgnoreCase)
             || Regex.IsMatch(plain, @"^(?:###\s*)?(?:[-•*+–—]\s*)?(?:lưu ý|hướng dẫn|nguyên tắc)\s+(?:khi\s+phun|khi\s+dùng|sử dụng|canh tác)\b", RegexOptions.IgnoreCase);
+    }
+
+    // Chỉ dòng ngắn không phải câu hoàn chỉnh mới là tiêu đề. Câu văn phải giữ nguyên từng ký tự (TASK-A03),
+    // nếu coi là tiêu đề sẽ bị thêm "### " và ":". Giữ cùng quy tắc với subMeasureHeading.ts của web.
+    private static bool IsSubMeasureHeading(string text)
+    {
+        if (!StartsWithSubMeasure(text)) return false;
+        var plain = Regex.Replace(StripMarkdownInline(text), @"^(?:\d+(?:\.\d+)*|[a-zđ])[.)/]\s*", "", RegexOptions.IgnoreCase);
+        return plain.Length <= 140
+            && !Regex.IsMatch(plain, @"[.!?;,…][""'”’»)\]]*$")   // kết thúc như một câu
+            && !Regex.IsMatch(plain, @"[.!?…]\s+\p{Lu}")        // có hơn một câu
+            && !Regex.IsMatch(plain, @":\s*\S");               // "Nhãn: nội dung" trên cùng một dòng
     }
 
     private static bool IsSectionHeading(string text)
@@ -2343,7 +2356,7 @@ public class KnowledgeController : ControllerBase
         if (IsQuestionOrFaqBlock(trimmed)) return false;
 
         // Các tiểu mục như "Biện pháp sinh học:", "Biện pháp canh tác:" không được coi là Section Break độc lập
-        if (IsSubMeasureHeading(trimmed)) return false;
+        if (StartsWithSubMeasure(trimmed)) return false;
 
         var plain = StripMarkdownInline(trimmed);
         if (plain.Length < 3 || plain.Length > 140 || HeadingStarterExclusionRegex.IsMatch(plain)) return false;
@@ -2385,7 +2398,7 @@ public class KnowledgeController : ControllerBase
         if (IsSubMeasureHeading(trimmed))
         {
             var cleanMeasure = Regex.Replace(trimmed, @"^#{1,6}\s+", "");
-            cleanMeasure = Regex.Replace(cleanMeasure, @"^[-•*+–—]\s*", "").Replace("**", "").Trim();
+            cleanMeasure = Regex.Replace(cleanMeasure.Replace("**", ""), @"^[-•*+–—]\s*", "").Trim();
             return $"### {(cleanMeasure.EndsWith(':') ? cleanMeasure : $"{cleanMeasure}:")}";
         }
         if (Regex.IsMatch(trimmed, @"^#{1,6}\s+")) return trimmed;
@@ -2393,7 +2406,7 @@ public class KnowledgeController : ControllerBase
         trimmed = Regex.Replace(trimmed, @"^[-•*+–—]\s+[-•*+–—]\s+", "- ");
         if (trimmed.StartsWith("• ")) return $"- {trimmed[2..]}";
         if (Regex.IsMatch(trimmed, @"^([-*+]\s+|\d+[.)]\s+|--?>\s+)")) return trimmed;
-        if (trimmed.Length <= 265 && !trimmed.Contains("**") && !Regex.IsMatch(trimmed, @"^#{1,6}\s+"))
+        if (trimmed.Length <= 265 && !StartsWithSubMeasure(trimmed) && !trimmed.Contains("**") && !Regex.IsMatch(trimmed, @"^#{1,6}\s+"))
         {
             var m = Regex.Match(trimmed, @"^([^:.\n!?*]{2,60}):\s+(\S[\s\S]*)$");
             if (m.Success)
@@ -2411,7 +2424,7 @@ public class KnowledgeController : ControllerBase
             || (!plain.Contains('\n') && Regex.IsMatch(plain, @"\?\s*$") && plain.Length <= 160);
     }
 
-    private static string CoalesceArticleParagraphs(string rawText)
+    internal static string CoalesceArticleParagraphs(string rawText)
     {
         if (string.IsNullOrWhiteSpace(rawText)) return string.Empty;
         const int maxGroupChars = 2200;
@@ -2447,7 +2460,7 @@ public class KnowledgeController : ControllerBase
             var plain = StripMarkdownInline(rawBlock);
             var isRole = !plain.Contains('\n') && plain.Length <= 120 && !Regex.IsMatch(plain, @"[.!?;]$") && RoleLineRegex.IsMatch(plain);
             var isStray = PromoLinkRegex.IsMatch(plain)
-                || (idx > 0 && !rawBlock.Contains('\n') && plain.Length < 90 && !IsStandaloneMetadataBlock(rawBlock) && !IsSectionHeading(rawBlock) && !IsSubItemBlock(rawBlock) && !isRole && !Regex.IsMatch(plain, @"[.!?:;]"));
+                || (idx > 0 && !rawBlock.Contains('\n') && plain.Length < 90 && !IsStandaloneMetadataBlock(rawBlock) && !IsSectionHeading(rawBlock) && !IsSubItemBlock(rawBlock) && !StartsWithSubMeasure(rawBlock) && !isRole && !Regex.IsMatch(plain, @"[.!?:;]"));
             if (isStray) continue;
 
             if (IsStandaloneMetadataBlock(rawBlock) || IsTitleHeaderBlock(rawBlock, idx))

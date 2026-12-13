@@ -1472,6 +1472,8 @@ Runbook ở `docs/runbooks/vision-*.md`; gốc link đổi bằng env `VISION_RU
   - `image_context`: (object, optional - TASK-25). Ngữ cảnh ảnh lá cây do AI Vision (`/api/v1/diagnose`) phân tích trước đó, giúp Agent nắm chắc độ tin cậy và không trả lời bịa.
   - Giới hạn độ dài (vượt thì `422`): `message` 1–2000 ký tự, `conversation_id` ≤ 64 và chỉ gồm chữ cái không dấu, số, `-`, `_` (chống path traversal khi gọi Core), `location` ≤ 120, `current_disease_code` ≤ 100, `harvest_days_left` từ 0 đến 3650.
   - `harvest_days_left`: (int, optional). Nếu Client bỏ trống (null/omitted), Agent mặc định giả định tình huống cận thu hoạch an toàn nhất ($DaysToHarvest = 0 \rightarrow$ chặn toàn bộ thuốc hóa học) và gắn câu hỏi yêu cầu nông dân xác nhận lại số ngày dự kiến thu hoạch trong câu trả lời.
+  - `is_organic`, `is_vietgap`: (bool, optional, mặc định `false`). Lựa chọn trong "Vườn của tôi": ưu tiên biện pháp sinh học, nhắc ghi nhật ký VietGAP. Không nới lỏng chốt chặn PHI. Lượt có một trong hai giá trị `true` không dùng bộ nhớ đệm câu trả lời chung.
+  - Câu nhờ tạo kế hoạch mới (`message` kiểu "tạo kế hoạch ...") khi đã đăng nhập: Agent bắt buộc gọi công cụ tạo đề xuất. Nếu model trả lời mà chưa gọi, Agent nhắc lại một lần (phát `answer_reset` với `reason: "plan_not_created"`). Câu này không dùng bộ nhớ đệm, và ngày thu hoạch ghi trong câu được ưu tiên hơn `harvest_days_left` khi không gửi `plan_id`.
 
 - **Streaming Response (`text/event-stream`)**:
   ```text
@@ -1931,7 +1933,7 @@ Runbook ở `docs/runbooks/vision-*.md`; gốc link đổi bằng env `VISION_RU
   - `GET /api/v1/internal/farmers/{userId}/care-plans?status=ACTIVE`: Liệt kê tóm tắt tối đa 30 kế hoạch của `userId`.
   - `GET /api/v1/internal/farmers/{userId}/care-plans/{planId}`: Đọc chi tiết 1 kế hoạch của `userId` (`404` nếu không khớp chủ).
   - `POST /api/v1/internal/farmers/{userId}/care-plans/{planId}/agent-edits`: Thực thi thao tác Nhóm A (tối đa 5 lượt/trace, idempotent theo `idempotency_key`). Nếu chứa thao tác Nhóm B (`create_plan`, `delete_plan`, `harvest_date`, `SPRAY`, `delete_step`, `DONE`/`ARCHIVED`) $\rightarrow$ trả `403` với `error_code = "PROPOSAL_REQUIRED"`.
-  - `POST /api/v1/internal/farmers/{userId}/care-plan-proposals`: Tạo đề xuất Nhóm B (tối đa 3 đề xuất/trace, idempotent theo `idempotency_key`), chạy thử `CarePlanValidator` ngay lúc tạo (`422` nếu vi phạm PHI/thuốc cấm) và trả kèm `preview_last_safe_spray_date`.
+  - `POST /api/v1/internal/farmers/{userId}/care-plan-proposals`: Tạo đề xuất Nhóm B (tối đa 3 đề xuất/trace, idempotent theo `idempotency_key`), chạy thử `CarePlanValidator` ngay lúc tạo (`422` nếu vi phạm PHI/thuốc cấm) và trả kèm `preview_last_safe_spray_date`. Agent gửi `plant_name` (tên tiếng Việt) thay cho `plant_id`; Core tra danh mục và trả lại tên chuẩn trong `operations` (`422 PLANT_NOT_FOUND` kèm danh mục nếu tên lạ). Core điền `disease_name_vi` theo `disease_code`; mã lạ, hoặc khi tạo kế hoạch mà mã không thuộc loài cây đã chọn, trả `422 DISEASE_NOT_FOUND` kèm các mã dùng được. Ngày thu hoạch hoặc ngày bước chưa làm nằm trước hôm nay (giờ Việt Nam) bị từ chối `422 DATE_IN_PAST`. Hai quy tắc này áp dụng cả cho `agent-edits`.
 - **Mở rộng `POST /api/v1/agent/chat` & SSE (Mục 4.1)**:
   - Thêm 2 trường tùy chọn chuẩn UUID: `plan_id` (TASK-38) và `step_id` (TASK-39 — tập trung trả lời vào đúng 1 bước khi nông dân kéo thả bước hoặc bấm *"Hỏi về bước này"*).
   - Thêm 2 sự kiện SSE:

@@ -401,6 +401,8 @@ class ChatViewModel(
         }
 
         var receivedFinal = false
+        // Giữ bản gốc để nhận ra nhãn [DRAFT_RECOMMENDATION] bị cắt qua nhiều token
+        val rawAnswer = StringBuilder()
 
         try {
             chatRepository.streamChat(request).collect { event ->
@@ -468,8 +470,11 @@ class ChatViewModel(
                         }
                     }
                     is AgentSseEvent.Delta -> {
+                        rawAnswer.append(event.token)
+                        val (isDraft, visibleText) =
+                            ChatAnswerFormatting.extractDraftTag(rawAnswer.toString())
                         updateMessage(assistantMsgId) { msg ->
-                            msg.copy(text = msg.text + event.token)
+                            msg.copy(text = visibleText, isDraft = isDraft && visibleText.isNotBlank())
                         }
                     }
                     is AgentSseEvent.FinalAnswer -> {

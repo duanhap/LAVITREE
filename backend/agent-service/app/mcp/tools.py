@@ -1,7 +1,10 @@
 import contextvars
 import logging
+import re
+from datetime import date, timedelta
 from typing import Any, Dict, List, Optional
 
+from app.agent.vn_dates import today_vn
 from app.agent.guardrails import find_banned_substances
 from app.mcp.schema import (
     CitationChunk,
@@ -58,12 +61,16 @@ def set_agent_turn_context(
     conversation_id: Optional[str],
     tool_call_index: int = 0,
     harvest_days_left: Optional[int] = None,
+    message_harvest_days: Optional[int] = None,
+    message: str = "",
 ) -> contextvars.Token:
     return _agent_turn_ctx.set({
         "trace_id": trace_id or "",
         "conversation_id": conversation_id or "",
         "tool_call_index": int(tool_call_index),
         "harvest_days_left": harvest_days_left,
+        "message_harvest_days": message_harvest_days,
+        "message": message,
     })
 
 
@@ -477,6 +484,141 @@ def _check_proposal_ops_guardrail(operations: List[Dict[str, Any]]) -> Optional[
     return None
 
 
+PLANT_UNKNOWN = "KHONG_RO"
+NO_DISEASE = "KHONG_CO"
+
+
+def _check_plan_subject(operations: List[Dict[str, Any]]) -> Optional[str]:
+    """
+    Model đôi khi quên loài cây hoặc bệnh dù người dùng đã nói: bắt nó điền lại thay vì lưu kế hoạch thiếu.
+    KHONG_RO / KHONG_CO là lựa chọn có chủ ý (người dùng không nói, hoặc ngoài danh mục) nên bỏ đi trước khi gửi Core.
+    """
+    for op in operations:
+        missing = []
+        if op.get("op") == "create_plan":
+            if not (op.get("plant_name") or "").strip() and not op.get("plant_id"):
+                missing.append(f"plant_name (chỉ điền '{PLANT_UNKNOWN}' nếu người dùng chưa nói cây gì)")
+            if not (op.get("disease_code") or "").strip():
+                missing.append(f"disease_code (chỉ điền '{NO_DISEASE}' nếu người dùng không nhắc tới bệnh nào)")
+        if missing:
+            return f"Thiếu {' và '.join(missing)} cho create_plan. Hãy gọi lại theo đúng điều người dùng đã nói."
+        for field, marker in (("plant_name", PLANT_UNKNOWN), ("disease_code", NO_DISEASE)):
+            if str(op.get(field) or "").strip().upper() == marker:
+                op.pop(field)
+    return None
+
+
+def _fill_missing_harvest_date(operations: List[Dict[str, Any]], days: Optional[int]) -> None:
+    """
+    Người dùng nói ngày thu hoạch ngay trong câu nhưng model quên ghi: điền giúp, vì thiếu ngày này thì
+    Core không kiểm tra được thời gian cách ly. Ngày vẫn hiện trên thẻ để người dùng xem trước khi bấm Áp dụng.
+    """
+    creates = [op for op in operations if op.get("op") == "create_plan"]
+    if days is None or len(creates) != 1 or any(op.get("harvest_date") for op in operations):
+        return
+    creates[0]["harvest_date"] = (today_vn() + timedelta(days=days)).isoformat()
+
+
+# Trùng với tiêu đề ghi chú do CareScheduler.cs của Core tạo ra
+STOP_SPRAY_NOTE_PREFIX = "Ngừng phun thuốc"
+
+
+def _iso_date(value: Any) -> Optional[date]:
+    try:
+        return date.fromisoformat(str(value)[:10])
+    except ValueError:
+        return None
+
+
+def _align_steps_with_harvest(operations: List[Dict[str, Any]], plan: Dict[str, Any]) -> List[str]:
+    """
+    Đổi ngày thu hoạch của kế hoạch đã có: bỏ các lần phun chưa làm nay phạm thời gian cách ly và dời bước thu hoạch
+    theo ngày mới. Core chặn cả đề xuất nếu còn một lần phun phạm, mà model hay thử lại đến hết lượt vì không biết bỏ
+    bước nào. Mọi thay đổi vẫn hiện trên thẻ đề xuất để người dùng duyệt. Trả về các câu mô tả phần được thêm.
+    """
+    harvest_op = next((op for op in operations if op.get("op") == "update_plan" and op.get("harvest_date")), None)
+    new_harvest = _iso_date(harvest_op["harvest_date"]) if harvest_op else None
+    if new_harvest is None:
+        return []
+
+    touched = {str(op.get("step_id")) for op in operations if op.get("step_id")}
+    extra: List[Dict[str, Any]] = []
+    notes: List[str] = []
+    for step in plan.get("steps") or []:
+        step_id, when = str(step.get("id")), _iso_date(step.get("scheduled_date"))
+        if step.get("status") != "TODO" or when is None or step_id in touched:
+            continue
+        if step.get("step_type") == "SPRAY" and step.get("product_phi_days") is not None:
+            if when > new_harvest - timedelta(days=max(0, int(step["product_phi_days"]))):
+                extra.append({"op": "delete_step", "step_id": step_id, "title": step.get("title")})
+                notes.append(f"bỏ lần phun ngày {when:%d/%m} vì không kịp hết thời gian cách ly")
+        elif step.get("step_type") == "HARVEST" and when != new_harvest:
+            extra.append({"op": "update_step", "step_id": step_id, "title": step.get("title"),
+                          "scheduled_date": new_harvest.isoformat()})
+            notes.append(f"dời bước thu hoạch sang {new_harvest:%d/%m}")
+
+    # Bộ lập lịch đặt ghi chú "Ngừng phun thuốc" vào hôm sau lần phun cuối: bỏ bớt lần phun thì ghi chú phải dời theo
+    dropped = {op["step_id"] for op in extra if op["op"] == "delete_step"}
+    if dropped:
+        sprays = [
+            _iso_date(s.get("scheduled_date")) for s in plan.get("steps") or []
+            if s.get("step_type") == "SPRAY" and s.get("status") != "SKIPPED" and str(s.get("id")) not in dropped
+        ]
+        last_spray = max((d for d in sprays if d), default=None)
+        for step in plan.get("steps") or []:
+            if step.get("step_type") != "NOTE" or step.get("status") != "TODO" or str(step.get("id")) in touched:
+                continue
+            if not str(step.get("title") or "").startswith(STOP_SPRAY_NOTE_PREFIX):
+                continue
+            if last_spray is None:
+                extra.append({"op": "delete_step", "step_id": str(step.get("id")), "title": step.get("title")})
+            else:
+                extra.append({"op": "update_step", "step_id": str(step.get("id")), "title": step.get("title"),
+                              "scheduled_date": (last_spray + timedelta(days=1)).isoformat()})
+
+    # Core kiểm tra lần lượt từng thao tác: xóa bước, rồi đổi ngày thu hoạch, rồi mới sửa / thêm bước.
+    # Thu hoạch sớm lên thì phải dời lần phun về trước khi đổi ngày.
+    old_harvest = _iso_date(plan.get("harvest_date"))
+    earlier = old_harvest is not None and new_harvest < old_harvest
+    step_types = {str(s.get("id")): s.get("step_type") for s in plan.get("steps") or []}
+
+    def _rank(op: Dict[str, Any]) -> int:
+        if op.get("op") == "delete_step":
+            return 0
+        if op is harvest_op:
+            return 2
+        if earlier and op.get("op") == "update_step" and step_types.get(str(op.get("step_id"))) == "SPRAY":
+            return 1
+        return 3
+
+    operations[:] = sorted([*operations, *extra], key=_rank)
+    return notes
+
+
+_THAT_DAY = re.compile(r"\b(?:hôm|ngày|bữa)\s+(?:đó|ấy|đấy)\b", re.IGNORECASE)
+_DAY_MONTH = re.compile(r"(?<![\d/])(\d{1,2})[/-](\d{1,2})(?![\d])")
+
+
+def _wrong_day_question(message: str, operations: List[Dict[str, Any]], plan: Dict[str, Any]) -> Optional[str]:
+    """
+    "Tôi bận 23/12, dời lần phun hôm đó": nếu ngày 23/12 không có bước nào thì model hay tự dời một lần phun khác.
+    Trả về câu cần hỏi lại; None nếu câu không trỏ tới một ngày cụ thể hoặc ngày đó đúng là có bước.
+    """
+    mentioned = {(int(d), int(m)) for d, m in _DAY_MONTH.findall(message)}
+    if len(mentioned) != 1 or not _THAT_DAY.search(message):
+        return None
+    if not any(op.get("op") in {"update_step", "delete_step"} for op in operations):
+        return None
+    dates = sorted({d for s in plan.get("steps") or []
+                    if s.get("status") == "TODO" and (d := _iso_date(s.get("scheduled_date")))})
+    day_no, month_no = next(iter(mentioned))
+    if any((d.day, d.month) == (day_no, month_no) for d in dates):
+        return None
+    listed = ", ".join(f"{d:%d/%m}" for d in dates) or "chưa có ngày nào"
+    return (f"Kế hoạch không có bước nào vào ngày {day_no:02d}/{month_no:02d}. Các ngày đang có việc: {listed}. "
+            "Nói rõ điều này với người dùng và hỏi họ muốn đổi bước nào; không tự chọn bước khác.")
+
+
 def propose_care_plan_change(
     operations: List[Dict[str, Any]],
     summary: str,
@@ -508,17 +650,49 @@ def propose_care_plan_change(
             "detail": guardrail_err,
         }
 
+    missing_subject = _check_plan_subject(serialized_ops)
+    if missing_subject:
+        return {"status": "VALIDATION_ERROR", "error_code": "PLAN_SUBJECT_REQUIRED", "detail": missing_subject}
+
     turn = get_agent_turn_context()
+    _fill_missing_harvest_date(serialized_ops, turn.get("message_harvest_days"))
     client = CoreApiClient()
-    status_code, data = client.create_care_plan_proposal(
-        user_id=user_id,
-        care_plan_id=valid_input.care_plan_id,
-        operations=serialized_ops,
-        summary=valid_input.summary,
-        trace_id=str(turn.get("trace_id") or ""),
-        conversation_id=str(turn.get("conversation_id") or ""),
-        idempotency_key=_build_idempotency_key("proposal"),
+    summary_text = valid_input.summary
+    changes_harvest = bool(valid_input.care_plan_id) and any(
+        op.get("op") == "update_plan" and op.get("harvest_date") for op in serialized_ops
     )
+    aligned: List[str] = []
+    message = str(turn.get("message") or "")
+    current_plan = None
+    if valid_input.care_plan_id and (changes_harvest or _THAT_DAY.search(message)):
+        current_plan = client.fetch_farmer_care_plan(user_id, valid_input.care_plan_id)
+    if current_plan:
+        question = _wrong_day_question(message, serialized_ops, current_plan)
+        if question:
+            return {"status": "VALIDATION_ERROR", "error_code": "STEP_DATE_NOT_FOUND", "detail": question}
+        if changes_harvest:
+            aligned = _align_steps_with_harvest(serialized_ops, current_plan)
+            if aligned:
+                summary_text = f"{summary_text.rstrip('. ')}. Kèm theo: {'; '.join(aligned)}."[:500]
+
+    def _send(ops: List[Dict[str, Any]], key: str):
+        return client.create_care_plan_proposal(
+            user_id=user_id,
+            care_plan_id=valid_input.care_plan_id,
+            operations=ops,
+            summary=summary_text,
+            trace_id=str(turn.get("trace_id") or ""),
+            conversation_id=str(turn.get("conversation_id") or ""),
+            idempotency_key=_build_idempotency_key(key),
+        )
+
+    status_code, data = _send(serialized_ops, "proposal")
+    skipped_additions = False
+    if status_code == 422 and changes_harvest and any(op.get("op") == "add_step" for op in serialized_ops):
+        # Model hay thêm lại cả loạt lần phun đã có sẵn nên phạm khoảng cách: giữ phần đổi ngày, bỏ phần thêm
+        retry_code, retry_data = _send([op for op in serialized_ops if op.get("op") != "add_step"], "proposal-harvest")
+        if retry_code < 400:
+            status_code, data, skipped_additions = retry_code, retry_data, True
 
     if status_code == 404:
         return {
@@ -539,11 +713,14 @@ def propose_care_plan_change(
         "proposal_id": data.get("id"),
         "care_plan_id": data.get("care_plan_id"),
         "care_plan_title": data.get("care_plan_title"),
-        "summary": data.get("summary") or valid_input.summary,
+        "summary": data.get("summary") or summary_text,
         "operations": data.get("operations") or serialized_ops,
         "expires_at": data.get("expires_at"),
         "preview_last_safe_spray_date": data.get("preview_last_safe_spray_date"),
         "idempotent_replay": bool(data.get("idempotent_replay", False)),
+        "adjusted_steps": aligned,
+        **({"note": "Các bước thêm mới không hợp lệ nên đã bỏ khỏi đề xuất; chỉ mô tả các thao tác có trong operations."}
+           if skipped_additions else {}),
     }
 
 

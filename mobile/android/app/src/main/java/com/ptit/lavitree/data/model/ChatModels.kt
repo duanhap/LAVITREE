@@ -213,9 +213,19 @@ data class UpsertFarmerProfileRequest(
 object ChatAnswerFormatting {
     private const val DRAFT_TAG = "[DRAFT_RECOMMENDATION]"
 
+    /**
+     * Dùng được cho cả nội dung đang stream: nhãn có thể bị cắt qua nhiều token, nên phần đầu
+     * nhãn còn dở ở cuối chuỗi (vd `[DRAFT_RECO`) cũng bị ẩn cho tới khi nhận đủ.
+     */
     fun extractDraftTag(rawText: String): Pair<Boolean, String> {
-        if (!rawText.contains(DRAFT_TAG)) return false to rawText
-        val cleaned = rawText.replace(DRAFT_TAG, "").trimStart('\n', '\r', ' ')
-        return true to cleaned
+        val hasTag = rawText.contains(DRAFT_TAG)
+        val withoutTag = if (hasTag) {
+            rawText.replace(DRAFT_TAG, "").trimStart('\n', '\r', ' ')
+        } else {
+            rawText
+        }
+        val partialLength = (DRAFT_TAG.length - 1 downTo 1)
+            .firstOrNull { withoutTag.endsWith(DRAFT_TAG.substring(0, it)) } ?: 0
+        return hasTag to withoutTag.dropLast(partialLength)
     }
 }

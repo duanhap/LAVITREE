@@ -23,6 +23,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { DRAFT_TAG, stripDraftTag } from './draftTag';
 import { ChatMessage, Citation, PlanApprovalItem } from './types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -31,6 +32,7 @@ import { cn } from '@/lib/utils';
 import laviAvatarImg from '@/assets/brand/lavi-avatar-96.webp';
 import { ReferenceImageGallery } from './ReferenceImageGallery';
 import { ProductSuggestionCards } from './ProductSuggestionCards';
+import { StatusChip } from './StatusChip';
 import { ResultStatusBadge } from '@/features/diagnose/components/ResultStatusBadge';
 import { CarePlanActionCards } from '@/features/carePlans/CarePlanActionCards';
 import type {
@@ -280,8 +282,8 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
 
   if (isUser) {
     return (
-      <div className="flex justify-end gap-3 mb-6">
-        <div className="max-w-[85%] sm:max-w-[75%] bg-emerald-700 text-white rounded-2xl rounded-tr-none px-4 py-3 shadow-sm">
+      <div className="flex justify-end gap-2.5 mb-5">
+        <div className="max-w-[85%] sm:max-w-[75%] bg-emerald-700 text-white rounded-2xl rounded-tr-none px-3.5 py-2.5 shadow-sm">
           {message.image_url && (
             <div className="mb-2.5 rounded-xl overflow-hidden max-w-xs border border-white/20 bg-black/20">
               <img
@@ -297,7 +299,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               📷 Đã gửi 1 ảnh (ảnh không được lưu vì không nhận diện được lá cây)
             </p>
           )}
-          <p className="whitespace-pre-wrap leading-relaxed text-sm sm:text-base font-normal">
+          <p className="whitespace-pre-wrap leading-relaxed text-[length:var(--chat-text,14px)] font-normal">
             {message.content}
           </p>
           <div className="text-[10px] text-emerald-200 mt-1 text-right">
@@ -318,24 +320,25 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   const hasTraceSteps = message.traceSteps && message.traceSteps.length > 0;
   const isDraft =
     Boolean(message.guardrail_triggered) ||
-    message.content.includes('[DRAFT_RECOMMENDATION]') ||
+    message.content.includes(DRAFT_TAG) ||
     message.content.toLowerCase().includes('bản nháp');
+  // Chưa có quyết định của kỹ sư thì chỉ hiện nhãn nhỏ
+  const showDraftChip = isDraft && (!approval || approval.status === 'PENDING');
   // Token kỹ thuật được thay bằng nhãn "Bản nháp" phía trên;
   // Loại bỏ câu khuyến cáo lặp lại ở cuối vì đã chuyển thành thanh ghi chú cố định bên dưới khung chat
-  const displayContent = message.content
-    .replace(/\[DRAFT_RECOMMENDATION\]\s*/g, '')
+  const displayContent = stripDraftTag(message.content)
     .replace(/(?:\r?\n)*\s*Đây là gợi ý tham khảo, không thay thế tư vấn của chuyên gia\.?/gi, '')
     .trim();
 
   return (
-    <div className="flex gap-3 mb-8 items-start">
+    <div className="flex gap-2.5 mb-5 items-start">
       <img
         src={laviAvatarImg}
         alt="Lavi"
         className="w-9 h-9 rounded-full bg-emerald-50 border border-emerald-200 object-contain p-0.5 shrink-0 shadow-sm mt-1 dark:bg-emerald-950/40 dark:border-emerald-800"
       />
 
-      <div className="flex-1 max-w-[92%] sm:max-w-[85%] bg-card text-card-foreground border border-border rounded-2xl rounded-tl-none p-4 sm:p-5 shadow-xs space-y-4">
+      <div className="flex-1 min-w-0 bg-card text-card-foreground border border-border rounded-2xl rounded-tl-none p-3.5 sm:p-4 shadow-xs space-y-3">
         {/* Header tin nhắn AI */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2">
           <div className="flex items-center gap-2">
@@ -467,23 +470,72 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
           </div>
         )}
 
-        {/* Khối các bước suy luận ReAct (XAI Observability) */}
-        {hasTraceSteps && (
-          <div className="rounded-xl border border-border bg-muted/40 overflow-hidden text-xs">
-            <button
-              type="button"
-              onClick={() => setIsStepsOpen(!isStepsOpen)}
-              className="w-full flex items-center justify-between px-3.5 py-2 text-foreground/80 hover:bg-muted/70 transition-colors"
-            >
-              <div className="flex items-center gap-2 font-medium">
-                <BrainCircuit className="w-4 h-4 text-emerald-600" />
-                <span>Tiến trình suy luận & Tra cứu dữ liệu ({message.traceSteps?.length} bước)</span>
-              </div>
-              {isStepsOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-            </button>
+        {/* Các mục phụ thu thành nhãn nhỏ để không đẩy câu trả lời xuống dưới */}
+        {(hasTraceSteps || message.guardrail_triggered || showDraftChip) && (
+          <div className="relative flex flex-wrap items-center gap-1.5">
+            {message.guardrail_triggered && (
+              <StatusChip icon={ShieldAlert} label="Thời gian cách ly" tone="danger">
+                <strong className="block mb-1">Đã chặn thuốc không kịp thời gian cách ly</strong>
+                Vườn sắp thu hoạch hoặc chưa rõ ngày thu hoạch, nên Lavi đã bỏ các thuốc hóa học chưa kịp phân hủy. Hãy
+                dùng biện pháp canh tác hoặc chế phẩm sinh học.
+              </StatusChip>
+            )}
+            {showDraftChip && (
+              <StatusChip
+                icon={approval?.status === 'PENDING' ? Clock : AlertTriangle}
+                label={approval?.status === 'PENDING' ? 'Chờ kỹ sư duyệt' : 'Chưa có kỹ sư duyệt'}
+                tone="warning"
+              >
+                {approval?.status === 'PENDING' ? (
+                  'Đã gửi cho kỹ sư nông nghiệp. Kết quả sẽ hiện ngay tại tin nhắn này.'
+                ) : (
+                  <>
+                    Đây là gợi ý của AI. Trước khi phun thuốc, hãy hỏi kỹ sư hoặc cán bộ khuyến nông.
+                    {canRequestApproval &&
+                      onRequestApproval &&
+                      Boolean(message.trace_id) &&
+                      !message.isStreaming &&
+                      message.receivedFinal !== false && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={isSubmittingApproval}
+                          onClick={async () => {
+                            try {
+                              setIsSubmittingApproval(true);
+                              await onRequestApproval(message);
+                            } finally {
+                              setIsSubmittingApproval(false);
+                            }
+                          }}
+                          className="mt-2 h-7 w-full text-[11px]"
+                        >
+                          {isSubmittingApproval ? 'Đang gửi...' : 'Gửi kỹ sư xác nhận'}
+                        </Button>
+                      )}
+                  </>
+                )}
+              </StatusChip>
+            )}
+            {hasTraceSteps && (
+              <button
+                type="button"
+                aria-expanded={isStepsOpen}
+                onClick={() => setIsStepsOpen(!isStepsOpen)}
+                className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[11px] font-medium text-muted-foreground hover:bg-muted transition-colors focus:outline-hidden focus:ring-2 focus:ring-ring"
+              >
+                <BrainCircuit className="w-3 h-3 text-emerald-600" />
+                {message.traceSteps?.length} bước tra cứu
+                {isStepsOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+              </button>
+            )}
+          </div>
+        )}
 
-            {isStepsOpen && (
-              <div className="p-3 border-t border-border space-y-2.5 max-h-64 overflow-y-auto">
+        {/* Khối các bước suy luận ReAct (XAI Observability) */}
+        {hasTraceSteps && isStepsOpen && (
+          <div className="rounded-xl border border-border bg-muted/40 overflow-hidden text-xs">
+              <div className="p-3 space-y-2.5 max-h-64 overflow-y-auto">
                 {message.traceSteps?.map((step, idx) => (
                   <div key={idx} className="flex gap-2 items-start text-muted-foreground">
                     <span className="font-mono text-[10px] bg-muted px-1.5 py-0.5 rounded text-foreground mt-0.5 border border-border">
@@ -521,27 +573,11 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                   </div>
                 ))}
               </div>
-            )}
           </div>
         )}
 
-        {/* Cảnh báo an toàn cách ly PHI & Chốt chặn Guardrail (BUG-84) */}
-        {message.guardrail_triggered && (
-          <div className="rounded-xl border border-red-200 bg-red-50 dark:bg-red-950/30 dark:border-red-900 p-3.5 flex gap-2.5 items-start text-xs text-red-900 dark:text-red-200">
-            <ShieldAlert className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
-            <div>
-              <div className="font-semibold text-red-800 dark:text-red-300">
-                Chốt chặn An toàn Thuốc Bảo vệ Thực vật & PHI:
-              </div>
-              <p className="mt-0.5 leading-relaxed">
-                Đã kích hoạt chốt chặn an toàn thời gian cách ly (PHI). Nông sản gần ngày thu hoạch bắt buộc phải ngưng sử dụng hóa chất hoặc chuyển sang chế phẩm sinh học đối kháng.
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* Cảnh báo Bản nháp chuyên gia & Luồng xác nhận HITL (TASK-36 / DAY27) */}
-        {isDraft && (
+        {/* Kết quả kỹ sư đã duyệt (TASK-36): nội dung quyết định nên luôn hiện đầy đủ */}
+        {isDraft && !showDraftChip && (
           <div className="space-y-2">
             {approval?.status === 'APPROVED' ? (
               <div className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/80 dark:bg-emerald-950/30 p-3 text-xs text-emerald-900 dark:text-emerald-200 space-y-1.5">
@@ -601,53 +637,13 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                   </p>
                 )}
               </div>
-            ) : (
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 px-3 py-2 rounded-lg font-medium">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                  <span>
-                    {approval?.status === 'PENDING'
-                      ? 'Đã gửi Kỹ sư nông nghiệp — Đang chờ xác nhận phác đồ.'
-                      : 'Phác đồ dự kiến — Cần Bác sĩ Cây trồng hoặc Cán bộ Khuyến nông xác nhận trước khi phun.'}
-                  </span>
-                </div>
-                {approval?.status === 'PENDING' ? (
-                  <Badge variant="outline" className="bg-amber-100/80 text-amber-900 border-amber-300 text-[10px] shrink-0">
-                    Chờ Kỹ sư duyệt
-                  </Badge>
-                ) : (
-                  canRequestApproval &&
-                  onRequestApproval &&
-                  Boolean(message.trace_id) &&
-                  !message.isStreaming &&
-                  message.receivedFinal !== false && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={isSubmittingApproval}
-                      onClick={async () => {
-                        try {
-                          setIsSubmittingApproval(true);
-                          await onRequestApproval(message);
-                        } finally {
-                          setIsSubmittingApproval(false);
-                        }
-                      }}
-                      className="h-7 px-2.5 text-[11px] bg-card border-amber-300 text-amber-900 hover:bg-amber-100/70 dark:text-amber-200 dark:border-amber-800 shrink-0"
-                    >
-                      {isSubmittingApproval ? 'Đang gửi...' : 'Gửi Kỹ sư xác nhận'}
-                    </Button>
-                  )
-                )}
-              </div>
-            )}
+            ) : null}
           </div>
         )}
 
         {/* Nội dung câu trả lời chính (Markdown Rendering an toàn) */}
         {/* Dự án không dùng plugin typography: tự định dạng danh sách, tiêu đề, đoạn cho markdown */}
-        <div className="text-sm sm:text-[15px] text-foreground leading-relaxed break-words [&_p]:my-2 [&_p:first-child]:mt-0 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-1 [&_strong]:font-semibold [&_h1]:mt-4 [&_h1]:mb-2 [&_h1]:text-lg [&_h1]:font-bold [&_h2]:mt-4 [&_h2]:mb-2 [&_h2]:text-base [&_h2]:font-bold [&_h3]:mt-3 [&_h3]:mb-1.5 [&_h3]:font-semibold [&_blockquote]:border-l-4 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_hr]:my-3 [&_hr]:border-border">
+        <div className="text-[length:var(--chat-text,14px)] text-foreground leading-relaxed break-words [&_p]:my-2 [&_p:first-child]:mt-0 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-1 [&_strong]:font-semibold [&_h1]:mt-4 [&_h1]:mb-2 [&_h1]:text-lg [&_h1]:font-bold [&_h2]:mt-4 [&_h2]:mb-2 [&_h2]:text-base [&_h2]:font-bold [&_h3]:mt-3 [&_h3]:mb-1.5 [&_h3]:font-semibold [&_blockquote]:border-l-4 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_hr]:my-3 [&_hr]:border-border">
           <ReactMarkdown
             components={{
               // Chặn các thẻ HTML nguy hiểm, style chuẩn Be Vietnam Pro

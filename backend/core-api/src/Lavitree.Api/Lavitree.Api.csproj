@@ -17,6 +17,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Lavitree.Application.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Lavitree.Application\Lavitree.Application.csproj" />
     <ProjectReference Include="..\Lavitree.Infrastructure\Lavitree.Infrastructure.csproj" />
   </ItemGroup>

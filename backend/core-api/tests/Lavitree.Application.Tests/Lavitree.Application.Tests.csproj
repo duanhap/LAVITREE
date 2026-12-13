@@ -22,6 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Lavitree.Api\Lavitree.Api.csproj" />
     <ProjectReference Include="..\..\src\Lavitree.Application\Lavitree.Application.csproj" />
     <ProjectReference Include="..\..\src\Lavitree.Infrastructure\Lavitree.Infrastructure.csproj" />
   </ItemGroup>
