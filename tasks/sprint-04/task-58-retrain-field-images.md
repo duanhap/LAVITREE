@@ -2,7 +2,7 @@
 
 * **Sprint**: Sprint 4
 * **Phân hệ**: backend/ai-service (train trên Kaggle GPU)
-* **Trạng thái**: `[/] ACTIVE`. Pha 1 đến 4 và 6 xong, Pha 5 chờ chủ dự án duyệt
+* **Trạng thái**: `[/] ACTIVE`. Pha 1 đến 4 và 6 xong, Pha 5 đã đo, chờ chủ dự án duyệt thay model
 * **Người phụ trách**: AI Agent. Chủ dự án duyệt trước khi thay model.
 * **Độ ưu tiên**: P1. Không chặn việc nộp báo cáo: nếu không kịp, dùng số thử nghiệm ở TASK-13 và viết phần còn lại vào hướng phát triển.
 * **Nhánh Git**: `feat/task-58-retrain-field-images`
@@ -75,11 +75,11 @@ Mỗi dòng chỉ thêm một thay đổi so với dòng trước. Khởi tạo 
 - [x] **Pha 3 – Chọn:** chọn một mã bằng tập val và ghi lại quyết định **trước khi** chấm PD-test.
 - [x] **Pha 4 – Chấm cuối:** chấm model đang chạy, V0, V1 và model được chọn. Kết quả từng ảnh lưu CSV.
 - [ ] **Pha 5 – Đưa vào dịch vụ, chỉ khi đạt mục 6 và chủ dự án duyệt:**
-  - Học lại bộ lọc lá trên đặc trưng của model mới bằng `scripts/ood/`, rồi đo lại toàn bộ bảng TASK-13. Nếu quên, dịch vụ tự quay về Energy Score.
-  - Kiểm lại ngưỡng `UNCERTAINTY_THRESHOLD = 0.70` và các nhóm bệnh dễ nhầm.
-  - Kiểm Grad-CAM trên cùng bộ ảnh mẫu, trước và sau.
-  - Giữ thứ tự lớp trong `class_indices.json`. Cập nhật `docs/spec/classes.md`, model card và test.
-  - File trọng số khoảng 45 MB: chỉ commit **một** bản cuối.
+  - [x] Học lại bộ lọc lá trên đặc trưng của model mới bằng `scripts/ood/`, rồi đo lại toàn bộ bảng TASK-13. Nếu quên, dịch vụ tự quay về Energy Score.
+  - [x] Kiểm lại ngưỡng `UNCERTAINTY_THRESHOLD = 0.70` và các nhóm bệnh dễ nhầm.
+  - [x] Kiểm Grad-CAM trên cùng bộ ảnh mẫu, trước và sau.
+  - [ ] Giữ thứ tự lớp trong `class_indices.json`. Cập nhật `docs/spec/classes.md`, model card và test.
+  - [ ] File trọng số khoảng 45 MB: chỉ commit **một** bản cuối.
 - [x] **Pha 6 – Tài liệu:** bảng, biểu đồ, giới hạn, cách chạy lại.
 
 ## 6. TIÊU CHÍ NGHIỆM THU
@@ -95,8 +95,8 @@ Mỗi dòng chỉ thêm một thay đổi so với dòng trước. Khởi tạo 
 - [x] Accuracy PD-test (212 ảnh) ≥ 40%, cận dưới khoảng tin cậy cao hơn model đang chạy.
 - [x] PV-test giảm không quá 2 điểm so với V1.
 - [x] Với ảnh ngoài vườn có độ tin cậy ≥ 0,70: tỷ lệ đúng cao hơn model cũ, và báo kèm còn bao nhiêu ảnh đạt mức đó.
-- [ ] Bộ lọc lá học lại: chặn ≥ 95% ảnh không phải lá, từ chối nhầm lá ngoài vườn không cao hơn 11,5%.
-- [ ] Toàn bộ test ai-service xanh; thời gian suy luận tăng không quá 10%.
+- [x] Bộ lọc lá học lại: chặn ≥ 95% ảnh không phải lá, từ chối nhầm lá ngoài vườn không cao hơn 11,5%.
+- [x] Toàn bộ test ai-service xanh; thời gian suy luận tăng không quá 10%.
 
 Không đạt thì giữ model cũ và vẫn viết kết quả vào báo cáo.
 
@@ -126,3 +126,8 @@ Không đạt thì giữ model cũ và vẫn viết kết quả vào báo cáo.
 - Đã chấm tập test một lần: ngoài vườn (212 ảnh) 19,8% → **53,3%** (trung bình 3 seed của V3: 50,9%); phòng thí nghiệm 96,9% → 97,5%. Bảng, biểu đồ, giới hạn: `docs/evidence/task-58/README.md`.
 - Đạt các tiêu chí về độ chính xác. Bộ lọc lá, test ai-service và thời gian suy luận với model mới **chưa đo**, thuộc Pha 5.
 - Chưa đổi model trong ai-service. V4 (ghép nền) bỏ qua.
+
+**13/12/2026, Pha 5 (phần đo, trên bản sao của ai-service):**
+- Bộ lọc lá học lại: chặn 99,0%, từ chối nhầm lá ngoài vườn 5,6%. Test ai-service xanh, thời gian suy luận không tăng. Đạt mọi tiêu chí mục 6.
+- Đề xuất nâng ngưỡng tin cậy 0,70 lên 0,90 và thêm nhóm dễ nhầm cho ngô, khoai tây.
+- **Chưa thay** model, bộ lọc, ngưỡng trong dịch vụ. Khi thay phải đổi model và `leaf_gate.json` cùng lúc.

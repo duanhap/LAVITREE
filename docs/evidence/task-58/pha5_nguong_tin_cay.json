@@ -1,0 +1,428 @@
+{
+  "quy_tac": "ngưỡng nhỏ nhất có độ đúng >= 0.8 trên PlantDoc val",
+  "qua_loc_pd_val": {
+    "so_anh": 531,
+    "qua_loc": 517,
+    "dung_truoc_loc": 0.6572504708097928,
+    "dung_sau_loc": 0.6692456479690522
+  },
+  "qua_loc_pd_test": {
+    "so_anh": 252,
+    "qua_loc": 238,
+    "dung_truoc_loc": 0.5833333333333334,
+    "dung_sau_loc": 0.5882352941176471
+  },
+  "qua_loc_pv_val": {
+    "so_anh": 8151,
+    "qua_loc": 8136,
+    "dung_truoc_loc": 0.9732548153600785,
+    "dung_sau_loc": 0.9736971484759095
+  },
+  "qua_loc_pv_test": {
+    "so_anh": 8130,
+    "qua_loc": 8117,
+    "dung_truoc_loc": 0.9752767527675277,
+    "dung_sau_loc": 0.9754835530368363
+  },
+  "nguong_chon": 0.9,
+  "bang_nguong": {
+    "pd_val": [
+      {
+        "nguong": 0.5,
+        "ty_le_anh": 0.9491525423728814,
+        "so_anh": 504,
+        "dung": 0.6825396825396826
+      },
+      {
+        "nguong": 0.55,
+        "ty_le_anh": 0.9190207156308852,
+        "so_anh": 488,
+        "dung": 0.694672131147541
+      },
+      {
+        "nguong": 0.6,
+        "ty_le_anh": 0.8851224105461394,
+        "so_anh": 470,
+        "dung": 0.7127659574468085
+      },
+      {
+        "nguong": 0.65,
+        "ty_le_anh": 0.8493408662900188,
+        "so_anh": 451,
+        "dung": 0.720620842572062
+      },
+      {
+        "nguong": 0.7,
+        "ty_le_anh": 0.8267419962335216,
+        "so_anh": 439,
+        "dung": 0.7312072892938497
+      },
+      {
+        "nguong": 0.75,
+        "ty_le_anh": 0.7984934086629002,
+        "so_anh": 424,
+        "dung": 0.7476415094339622
+      },
+      {
+        "nguong": 0.8,
+        "ty_le_anh": 0.7608286252354048,
+        "so_anh": 404,
+        "dung": 0.7722772277227723
+      },
+      {
+        "nguong": 0.85,
+        "ty_le_anh": 0.7306967984934086,
+        "so_anh": 388,
+        "dung": 0.788659793814433
+      },
+      {
+        "nguong": 0.9,
+        "ty_le_anh": 0.687382297551789,
+        "so_anh": 365,
+        "dung": 0.8082191780821918
+      },
+      {
+        "nguong": 0.95,
+        "ty_le_anh": 0.6195856873822976,
+        "so_anh": 329,
+        "dung": 0.8419452887537994
+      },
+      {
+        "nguong": 0.97,
+        "ty_le_anh": 0.5875706214689266,
+        "so_anh": 312,
+        "dung": 0.8557692307692307
+      },
+      {
+        "nguong": 0.99,
+        "ty_le_anh": 0.5103578154425612,
+        "so_anh": 271,
+        "dung": 0.8671586715867159
+      }
+    ],
+    "pd_test": [
+      {
+        "nguong": 0.5,
+        "ty_le_anh": 0.9484126984126984,
+        "so_anh": 239,
+        "dung": 0.606694560669456
+      },
+      {
+        "nguong": 0.55,
+        "ty_le_anh": 0.9087301587301587,
+        "so_anh": 229,
+        "dung": 0.6157205240174672
+      },
+      {
+        "nguong": 0.6,
+        "ty_le_anh": 0.8809523809523809,
+        "so_anh": 222,
+        "dung": 0.6171171171171171
+      },
+      {
+        "nguong": 0.65,
+        "ty_le_anh": 0.8531746031746031,
+        "so_anh": 215,
+        "dung": 0.627906976744186
+      },
+      {
+        "nguong": 0.7,
+        "ty_le_anh": 0.7976190476190477,
+        "so_anh": 201,
+        "dung": 0.6467661691542289
+      },
+      {
+        "nguong": 0.75,
+        "ty_le_anh": 0.7698412698412699,
+        "so_anh": 194,
+        "dung": 0.6597938144329897
+      },
+      {
+        "nguong": 0.8,
+        "ty_le_anh": 0.7301587301587301,
+        "so_anh": 184,
+        "dung": 0.6630434782608695
+      },
+      {
+        "nguong": 0.85,
+        "ty_le_anh": 0.6865079365079365,
+        "so_anh": 173,
+        "dung": 0.6820809248554913
+      },
+      {
+        "nguong": 0.9,
+        "ty_le_anh": 0.6190476190476191,
+        "so_anh": 156,
+        "dung": 0.7307692307692307
+      },
+      {
+        "nguong": 0.95,
+        "ty_le_anh": 0.5753968253968254,
+        "so_anh": 145,
+        "dung": 0.7586206896551724
+      },
+      {
+        "nguong": 0.97,
+        "ty_le_anh": 0.5357142857142857,
+        "so_anh": 135,
+        "dung": 0.7703703703703704
+      },
+      {
+        "nguong": 0.99,
+        "ty_le_anh": 0.4523809523809524,
+        "so_anh": 114,
+        "dung": 0.8157894736842105
+      }
+    ],
+    "pv_val": [
+      {
+        "nguong": 0.5,
+        "ty_le_anh": 0.9968102073365231,
+        "so_anh": 8125,
+        "dung": 0.9756307692307692
+      },
+      {
+        "nguong": 0.55,
+        "ty_le_anh": 0.9911667280088333,
+        "so_anh": 8079,
+        "dung": 0.9787102364153979
+      },
+      {
+        "nguong": 0.6,
+        "ty_le_anh": 0.9868727763464605,
+        "so_anh": 8044,
+        "dung": 0.9808552958727002
+      },
+      {
+        "nguong": 0.65,
+        "ty_le_anh": 0.9819654030180346,
+        "so_anh": 8004,
+        "dung": 0.9826336831584208
+      },
+      {
+        "nguong": 0.7,
+        "ty_le_anh": 0.9770580296896086,
+        "so_anh": 7964,
+        "dung": 0.9841788046207935
+      },
+      {
+        "nguong": 0.75,
+        "ty_le_anh": 0.9715372346951294,
+        "so_anh": 7919,
+        "dung": 0.9852254072483899
+      },
+      {
+        "nguong": 0.8,
+        "ty_le_anh": 0.9646669120353331,
+        "so_anh": 7863,
+        "dung": 0.9875365636525499
+      },
+      {
+        "nguong": 0.85,
+        "ty_le_anh": 0.9550975340449025,
+        "so_anh": 7785,
+        "dung": 0.9893384714193962
+      },
+      {
+        "nguong": 0.9,
+        "ty_le_anh": 0.9422156790577844,
+        "so_anh": 7680,
+        "dung": 0.9911458333333333
+      },
+      {
+        "nguong": 0.95,
+        "ty_le_anh": 0.9202551834130781,
+        "so_anh": 7501,
+        "dung": 0.9938674843354219
+      },
+      {
+        "nguong": 0.97,
+        "ty_le_anh": 0.9022205864311127,
+        "so_anh": 7354,
+        "dung": 0.9951047049224911
+      },
+      {
+        "nguong": 0.99,
+        "ty_le_anh": 0.8675009201324991,
+        "so_anh": 7071,
+        "dung": 0.9964644321878093
+      }
+    ],
+    "pv_test": [
+      {
+        "nguong": 0.5,
+        "ty_le_anh": 0.9955719557195571,
+        "so_anh": 8094,
+        "dung": 0.9772671114405732
+      },
+      {
+        "nguong": 0.55,
+        "ty_le_anh": 0.9891758917589176,
+        "so_anh": 8042,
+        "dung": 0.9808505346928624
+      },
+      {
+        "nguong": 0.6,
+        "ty_le_anh": 0.9846248462484625,
+        "so_anh": 8005,
+        "dung": 0.982261086820737
+      },
+      {
+        "nguong": 0.65,
+        "ty_le_anh": 0.9814268142681427,
+        "so_anh": 7979,
+        "dung": 0.9830805865396667
+      },
+      {
+        "nguong": 0.7,
+        "ty_le_anh": 0.9768757687576876,
+        "so_anh": 7942,
+        "dung": 0.9845127171996978
+      },
+      {
+        "nguong": 0.75,
+        "ty_le_anh": 0.9722017220172202,
+        "so_anh": 7904,
+        "dung": 0.9858299595141701
+      },
+      {
+        "nguong": 0.8,
+        "ty_le_anh": 0.9665436654366544,
+        "so_anh": 7858,
+        "dung": 0.988419445151438
+      },
+      {
+        "nguong": 0.85,
+        "ty_le_anh": 0.958179581795818,
+        "so_anh": 7790,
+        "dung": 0.9903722721437741
+      },
+      {
+        "nguong": 0.9,
+        "ty_le_anh": 0.9453874538745387,
+        "so_anh": 7686,
+        "dung": 0.9934946656258131
+      },
+      {
+        "nguong": 0.95,
+        "ty_le_anh": 0.9274292742927429,
+        "so_anh": 7540,
+        "dung": 0.9953580901856764
+      },
+      {
+        "nguong": 0.97,
+        "ty_le_anh": 0.9115621156211562,
+        "so_anh": 7411,
+        "dung": 0.9960868978545405
+      },
+      {
+        "nguong": 0.99,
+        "ty_le_anh": 0.8749077490774908,
+        "so_anh": 7113,
+        "dung": 0.9980317728103473
+      }
+    ]
+  },
+  "cap_de_nham_tren_val": {
+    "pd": [
+      {
+        "that": "Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot",
+        "doan": "Corn_(maize)___Northern_Leaf_Blight",
+        "so_anh": 6,
+        "tong_anh_lop": 12
+      },
+      {
+        "that": "Potato___Late_blight",
+        "doan": "Potato___Early_blight",
+        "so_anh": 6,
+        "tong_anh_lop": 40
+      },
+      {
+        "that": "Apple___Apple_scab",
+        "doan": "Blueberry___healthy",
+        "so_anh": 5,
+        "tong_anh_lop": 17
+      },
+      {
+        "that": "Potato___Late_blight",
+        "doan": "Tomato___Late_blight",
+        "so_anh": 5,
+        "tong_anh_lop": 40
+      },
+      {
+        "that": "Tomato___Late_blight",
+        "doan": "Tomato___Early_blight",
+        "so_anh": 5,
+        "tong_anh_lop": 20
+      },
+      {
+        "that": "Tomato___Bacterial_spot",
+        "doan": "Tomato___Septoria_leaf_spot",
+        "so_anh": 5,
+        "tong_anh_lop": 20
+      },
+      {
+        "that": "Potato___Early_blight",
+        "doan": "Potato___Late_blight",
+        "so_anh": 4,
+        "tong_anh_lop": 30
+      },
+      {
+        "that": "Tomato___Bacterial_spot",
+        "doan": "Tomato___Late_blight",
+        "so_anh": 4,
+        "tong_anh_lop": 20
+      }
+    ],
+    "pv": [
+      {
+        "that": "Tomato___Late_blight",
+        "doan": "Tomato___Early_blight",
+        "so_anh": 20,
+        "tong_anh_lop": 285
+      },
+      {
+        "that": "Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot",
+        "doan": "Corn_(maize)___Northern_Leaf_Blight",
+        "so_anh": 16,
+        "tong_anh_lop": 77
+      },
+      {
+        "that": "Tomato___Bacterial_spot",
+        "doan": "Tomato___Tomato_Yellow_Leaf_Curl_Virus",
+        "so_anh": 13,
+        "tong_anh_lop": 319
+      },
+      {
+        "that": "Tomato___Septoria_leaf_spot",
+        "doan": "Tomato___Early_blight",
+        "so_anh": 12,
+        "tong_anh_lop": 266
+      },
+      {
+        "that": "Tomato___Early_blight",
+        "doan": "Tomato___Bacterial_spot",
+        "so_anh": 10,
+        "tong_anh_lop": 151
+      },
+      {
+        "that": "Potato___Late_blight",
+        "doan": "Tomato___Late_blight",
+        "so_anh": 10,
+        "tong_anh_lop": 150
+      },
+      {
+        "that": "Potato___Late_blight",
+        "doan": "Tomato___Early_blight",
+        "so_anh": 9,
+        "tong_anh_lop": 150
+      },
+      {
+        "that": "Pepper,_bell___Bacterial_spot",
+        "doan": "Pepper,_bell___healthy",
+        "so_anh": 9,
+        "tong_anh_lop": 149
+      }
+    ]
+  }
+}

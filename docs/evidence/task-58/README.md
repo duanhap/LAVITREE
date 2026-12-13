@@ -101,7 +101,7 @@ V3 chạy 8 epoch, V2 chạy 5, nên phần tăng của V3 gồm cả ảnh hư�
 | Tỷ lệ ảnh có độ tin cậy ≥ 0,70 | 57,1% | 79,2% |
 | Trong số đó, đoán đúng | 22,3% | 59,5% |
 
-Model mới vẫn **tự tin quá mức**. Phải chọn lại ngưỡng 0,70 trước khi đưa vào dịch vụ.
+Model mới vẫn **tự tin quá mức**. Ngưỡng 0,70 cần nâng lên, xem mục 5.2.
 
 ## 4. Đối chiếu tiêu chí nghiệm thu (mục 6 của ticket)
 
@@ -115,12 +115,52 @@ Model mới vẫn **tự tin quá mức**. Phải chọn lại ngưỡng 0,70 tr
 | Ngoài vườn ≥ 40%, cận dưới cao hơn model đang chạy | **Đạt**: 53,3%, cận dưới 46,7% |
 | PlantVillage giảm không quá 2 điểm so với V1 | **Đạt**: 97,5% so với 90,4% |
 | Ảnh tin cậy ≥ 0,70 đúng nhiều hơn model cũ | **Đạt**: 59,5% so với 22,3%, còn 79,2% số ảnh |
-| Bộ lọc lá học lại: chặn ≥ 95%, từ chối nhầm ≤ 11,5% | **Chưa đo** (Pha 5) |
-| Test ai-service xanh với model mới, suy luận chậm thêm ≤ 10% | **Chưa đo** (Pha 5). Kiến trúc không đổi nên dự kiến thời gian như cũ |
+| Bộ lọc lá học lại: chặn ≥ 95%, từ chối nhầm ≤ 11,5% | **Đạt**: chặn 99,0%, từ chối nhầm 5,6% (mục 5) |
+| Test ai-service xanh với model mới, suy luận chậm thêm ≤ 10% | **Đạt**: 62 test qua, 2 bỏ qua như bản hiện tại; thời gian không tăng |
 
-Thí nghiệm hợp lệ. Model mới đạt mọi tiêu chí về độ chính xác, nhưng **chưa đủ điều kiện thay model** vì hai dòng cuối chưa đo.
+Thí nghiệm hợp lệ và model mới **đạt mọi tiêu chí**. Việc thay model chờ chủ dự án duyệt, và nên đổi ngưỡng tin cậy cùng lúc (mục 5.2).
 
-## 5. Giới hạn
+## 5. Thử model mới trong dịch vụ (Pha 5)
+Đo trên một **bản sao** của ai-service nằm ngoài repo, gắn `V3_s2` và bộ lọc lá học lại. Dịch vụ thật chưa đổi.
+
+### 5.1. Bộ lọc lá
+Cùng phương pháp và cùng tập ảnh không phải lá như TASK-13. Vì model mới đã học ảnh PlantVillage và PlantDoc `train`, bộ lọc được học và chọn ngưỡng bằng ảnh **validation** mà model chưa học trực tiếp.
+
+| | Bộ lọc đang chạy (TASK-13) | Bộ lọc học lại |
+|---|---:|---:|
+| Chặn ảnh không phải lá (1.116 ảnh) | 99,3% | 99,0% (98,2–99,4) |
+| Riêng ảnh phòng (396 ảnh) | 99,7% | 100,0% (99,0–100,0) |
+| Từ chối nhầm lá ngoài vườn (252 ảnh) | 11,5% | **5,6%** (3,3–9,1) |
+| Từ chối nhầm lá phòng thí nghiệm | 0,8% (5.440 ảnh) | 0,2% (8.130 ảnh, tập khác) |
+| Chặn hoa, bonsai, nhà kính (114 ảnh) | 79,8% | **67,5%** (58,5–75,4), kém hơn |
+
+Với model mới, cách dự phòng Energy Score ngưỡng −2,5 chỉ chặn **1,0%** ảnh không phải lá. Vì vậy **phải thay `leaf_gate.json` cùng lúc với model**; nếu quên, dịch vụ gần như không còn lọc ảnh. Bảng đủ: `pha5_so_sanh_bo_loc.csv`.
+
+### 5.2. Ngưỡng tin cậy nên là 0,90
+Quy tắc đặt trước: ngưỡng nhỏ nhất mà ảnh vượt ngưỡng đúng ít nhất 80% trên PlantDoc **val**. Kết quả là 0,90. Kiểm lại trên test:
+
+| Ngưỡng | Val: còn lại / đúng | Test ngoài vườn (252 ảnh): còn lại / đúng | Test phòng thí nghiệm: còn lại / đúng |
+|---|---:|---:|---:|
+| 0,70 (đang dùng) | 82,7% / 73,1% | 79,8% / 64,7% | 97,7% / 98,5% |
+| **0,90 (đề xuất)** | 68,7% / 80,8% | 61,9% / **73,1%** | 94,5% / 99,3% |
+
+Trên test chỉ đạt 73,1%, không tới 80%: cứ 4 kết quả "chắc chắn" vẫn có khoảng 1 kết quả sai. Nâng ngưỡng giúp giảm lỗi, không thay được cảnh báo và chuyên gia.
+Số liệu: `pha5_nguong_tin_cay.json`. Đổi ngưỡng phải sửa cả hằng số trong `predictor.py`, số 0,70 viết thẳng trong `ood_filter.py`, `docs/spec/classes.md` và câu chữ "70%" trên web.
+
+### 5.3. Cặp bệnh dễ nhầm
+Nhóm đang khai báo là đốm vòng và đốm mắt chim cà chua. Trên tập val, model mới nhầm nhiều ở các cặp khác:
+- Đốm xám ngô thành cháy lá lớn ngô: 6/12 ảnh ngoài vườn, 16/77 ảnh phòng thí nghiệm.
+- Mốc sương và đốm vòng khoai tây, nhầm cả hai chiều: 6/40 và 4/30 ảnh ngoài vườn. Trên test, 9/14 ảnh đốm vòng bị đoán thành mốc sương.
+- Mốc sương thành đốm vòng cà chua: 5/20 ảnh ngoài vườn, 20/285 ảnh phòng thí nghiệm.
+
+Đề xuất thêm hai nhóm: **ngô** (đốm xám, cháy lá lớn) và **khoai tây** (mốc sương, đốm vòng). Cần chủ dự án duyệt vì phải sửa CSV danh mục lớp dùng chung.
+
+### 5.4. Test, thời gian, Grad-CAM
+- Toàn bộ test ai-service: 62 qua, 2 bỏ qua, giống bản hiện tại.
+- Thời gian mỗi ảnh (CPU, trung vị, 3 lượt đo xen kẽ, 20 ảnh): không heatmap 44–46 ms với model cũ, 44–45 ms với model mới; có heatmap 115–117 ms và 106–112 ms.
+- Grad-CAM trên 6 ảnh test chọn cố định theo tên (không chọn theo kết quả): model mới nhìn vào vùng lá bệnh ở cả 5 ảnh được chấp nhận. Model cũ có 2 ảnh nhìn ra nền hoặc mép ảnh và 1 ảnh gần như không có vùng nổi. Model mới đúng 4/6, chặn nhầm 1 ảnh lá táo cắt rời trên nền trắng, đoán sai gỉ sắt ngô thành bệnh cà chua với độ tin cậy 82%. Sáu ảnh chỉ để minh họa. Hình không commit vì ảnh PlantDoc có watermark của bên thứ ba.
+
+## 6. Giới hạn
 - PlantDoc lấy nhiều ảnh từ Internet, không đại diện cho vườn ở Việt Nam. Chưa có ảnh do nhóm tự chụp.
 - PlantDoc `test` đã được xem khi thăm dò 4 cách ở TASK-13, nên không còn là tập hoàn toàn mới.
 - Ảnh học và ảnh test ngoài vườn cùng thuộc bộ PlantDoc. Với ảnh từ nguồn khác, kết quả có thể thấp hơn.
@@ -128,9 +168,11 @@ Thí nghiệm hợp lệ. Model mới đạt mọi tiêu chí về độ chính 
 - Một số ảnh PlantVillage chụp cùng một lá có thể vẫn nằm ở cả hai phía, nên điểm phòng thí nghiệm có thể hơi cao.
 - Lượt GPU dùng bản script ngay trước khi thêm tùy chọn giới hạn thời gian; cách train giống nhau.
 - Khi train Giai đoạn 1, augmentation không được áp dụng (bị ghi đè) và thống kê BatchNorm có thay đổi. Không viết "đã train với augmentation" hay "giữ nguyên backbone" cho model đang chạy.
+- Tập PlantDoc val đã dùng để chọn epoch, và lại dùng để học bộ lọc lá và chọn ngưỡng 0,90, nên số trên val hơi lạc quan. Dùng số trên test.
+- Tập PlantDoc test được dùng thêm để đo bộ lọc lá và ngưỡng, không dùng để chọn chúng.
 - Không so 11,13% (macro F1, bản PlantDoc khác) với các số ở đây.
 
-## 6. Chạy lại
+## 7. Chạy lại
 ```bash
 cd backend/ai-service
 python scripts/train/prepare_data.py --pv <plantvillage.zip> --pd <thư mục plantdoc> --out <data>
@@ -138,5 +180,8 @@ python scripts/train/prepare_data.py --pv <plantvillage.zip> --pd <thư mục pl
 python scripts/train/evaluate.py select --runs <runs>
 python scripts/train/evaluate.py final --runs <runs> --manifest <data>/manifest.csv.gz
 python scripts/train/plot_results.py --runs <runs> --out ../../docs/evidence/task-58
+# Pha 5, chạy trong bản sao ai-service đã gắn model mới: trích điểm bằng scripts/ood/extract_scores.py (xem TASK-13, thêm --workers 2 nếu ít RAM), rồi
+python scripts/ood/compare_methods.py --scores <pha5/scores> --manifest <data>/manifest.csv.gz --out <pha5/out> --save-gate <pha5/out>/leaf_gate.json --version task58-seed13
+python scripts/train/confidence_check.py --scores <pha5/scores> --manifest <data>/manifest.csv.gz --gate <pha5/out>/leaf_gate.json --out ../../docs/evidence/task-58
 ```
 Trọng số 15 lượt chạy (624 MB) không commit, lưu ở máy của chủ dự án và kernel Kaggle riêng tư `lavitree-task58-train`.
