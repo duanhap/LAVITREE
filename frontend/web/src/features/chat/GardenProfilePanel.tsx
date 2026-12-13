@@ -1,0 +1,178 @@
+import React from 'react';
+import { Calendar, MapPin, Sprout, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { LocationSelect } from '@/components/common/LocationSelect';
+import type { CarePlan, CarePlanPlantOption } from '@/features/carePlans/types';
+import { plantEmoji } from '@/features/carePlans/plantEmoji';
+import { cn } from '@/lib/utils';
+import type { ChatContextParams, FarmerProfile } from './types';
+import { daysUntil, isoDateAfter } from './harvestDate';
+
+interface GardenProfilePanelProps {
+  isAuthenticated: boolean;
+  activePlan: CarePlan | null;
+  contextParams: ChatContextParams;
+  onChangeContext: (patch: Partial<ChatContextParams>) => void;
+  profile: FarmerProfile;
+  onChangeProfile: (patch: Partial<FarmerProfile>) => void;
+  plants: CarePlanPlantOption[];
+  saving: boolean;
+  onSave: () => void;
+}
+
+const MAX_CROPS = 20;
+
+const PREFERENCES: Array<{ key: 'is_vietgap' | 'is_organic'; label: string; hint: string }> = [
+  {
+    key: 'is_vietgap',
+    label: 'Vườn làm theo chuẩn VietGAP',
+    hint: 'VietGAP là quy trình trồng sạch có ghi sổ. Lavi sẽ nhắc bạn ghi nhật ký và giữ đúng thời gian cách ly.',
+  },
+  {
+    key: 'is_organic',
+    label: 'Ưu tiên cách sinh học, hạn chế thuốc hóa học',
+    hint: 'Lavi sẽ gợi ý chế phẩm sinh học và biện pháp canh tác trước.',
+  },
+];
+
+export const GardenProfilePanel: React.FC<GardenProfilePanelProps> = ({
+  isAuthenticated,
+  activePlan,
+  contextParams,
+  onChangeContext,
+  profile,
+  onChangeProfile,
+  plants,
+  saving,
+  onSave,
+}) => {
+  const locked = Boolean(activePlan);
+  const crops = profile.primary_crops || [];
+  // Cây đã lưu từ trước nhưng không còn trong danh mục vẫn hiện để người dùng bỏ chọn được
+  const cropOptions = [...plants.map((p) => p.name), ...crops.filter((c) => !plants.some((p) => p.name === c))];
+
+  const toggleCrop = (name: string) =>
+    onChangeProfile({
+      primary_crops: crops.includes(name) ? crops.filter((c) => c !== name) : [...crops, name].slice(0, MAX_CROPS),
+    });
+
+  return (
+    <div className="p-4 text-xs space-y-4">
+      <p className="text-[11px] leading-relaxed text-muted-foreground">
+        {activePlan ? (
+          <>
+            Đang hỏi theo kế hoạch <strong className="text-foreground">{activePlan.title}</strong>, Lavi dùng địa điểm và
+            ngày thu hoạch của kế hoạch đó. Bỏ chọn kế hoạch để sửa 2 mục đầu.
+          </>
+        ) : (
+          'Lavi dùng thông tin này khi bạn hỏi mà chưa chọn kế hoạch nào. Bỏ trống cũng được.'
+        )}
+      </p>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="garden-location" className="text-xs font-medium flex items-center gap-1.5">
+          <MapPin className="w-3.5 h-3.5 text-primary" />
+          Vườn ở đâu?
+        </Label>
+        <LocationSelect
+          id="garden-location"
+          value={contextParams.location}
+          disabled={locked}
+          onChange={(location) => onChangeContext({ location })}
+        />
+        <p className="text-[11px] text-muted-foreground">Để xem dự báo mưa trước khi phun.</p>
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="garden-harvest" className="text-xs font-medium flex items-center gap-1.5">
+          <Calendar className="w-3.5 h-3.5 text-primary" />
+          Dự kiến thu hoạch ngày nào?
+        </Label>
+        <div className="flex gap-2">
+          <Input
+            id="garden-harvest"
+            type="date"
+            min={isoDateAfter(0)}
+            max={isoDateAfter(3650)}
+            value={contextParams.harvest_days_left === null ? '' : isoDateAfter(contextParams.harvest_days_left)}
+            disabled={locked}
+            onChange={(e) => onChangeContext({ harvest_days_left: daysUntil(e.target.value) })}
+            className="h-8 text-xs bg-background"
+          />
+          {contextParams.harvest_days_left !== null && !locked && (
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              aria-label="Xóa ngày thu hoạch"
+              onClick={() => onChangeContext({ harvest_days_left: null })}
+              className="h-8 w-8 shrink-0 text-muted-foreground"
+            >
+              <X className="w-3.5 h-3.5" />
+            </Button>
+          )}
+        </div>
+        <p className="text-[11px] text-muted-foreground">
+          {contextParams.harvest_days_left === null
+            ? 'Chưa chọn thì Lavi coi như sắp thu hoạch và không gợi ý thuốc hóa học.'
+            : `Còn ${contextParams.harvest_days_left} ngày. Lavi bỏ các thuốc không kịp hết thời gian cách ly.`}
+        </p>
+      </div>
+
+      {isAuthenticated && (
+        <div className="pt-4 border-t border-border/70 space-y-4">
+          <div className="space-y-2">
+            <div className="text-xs font-medium flex items-center gap-1.5">
+              <Sprout className="w-3.5 h-3.5 text-primary" />
+              Bạn đang trồng cây gì?
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {cropOptions.map((name) => {
+                const selected = crops.includes(name);
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => toggleCrop(name)}
+                    className={cn(
+                      'rounded-full border px-2.5 py-1 text-[11px] transition-colors focus:outline-hidden focus:ring-2 focus:ring-ring',
+                      selected
+                        ? 'border-primary bg-primary text-primary-foreground'
+                        : 'border-border bg-background text-foreground hover:border-primary/50'
+                    )}
+                  >
+                    <span aria-hidden="true">{plantEmoji(name)}</span> {name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            {PREFERENCES.map(({ key, label, hint }) => (
+              <label key={key} className="flex items-start gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={profile[key]}
+                  onChange={(e) => onChangeProfile({ [key]: e.target.checked })}
+                  className="mt-0.5 rounded border-border accent-primary"
+                />
+                <span>
+                  <span className="block font-medium text-foreground">{label}</span>
+                  <span className="block text-[11px] leading-relaxed text-muted-foreground">{hint}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+
+          <Button size="sm" onClick={onSave} disabled={saving} className="h-8 w-full text-xs">
+            {saving ? 'Đang lưu...' : 'Lưu thông tin vườn'}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+};

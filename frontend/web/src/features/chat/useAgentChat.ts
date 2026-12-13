@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import {
   ChatMessage,
   ChatContextParams,
+  FarmerProfile,
   ImageContext,
   ImageDiagnosisInfo,
 } from './types';
@@ -14,6 +15,8 @@ import apiClient from '@/lib/api-client';
 export interface UseAgentChatOptions {
   initialDiseaseCode?: string | null;
   initialLocation?: string;
+  /** Lựa chọn trong "Vườn của tôi", gửi kèm mỗi câu hỏi */
+  preferences?: Pick<FarmerProfile, 'is_organic' | 'is_vietgap'>;
   onPlanUpdate?: (evt: PlanUpdateEvent) => void;
   onPlanProposal?: (evt: PlanProposalEvent) => void;
 }
@@ -43,6 +46,8 @@ export function useAgentChat(options: UseAgentChatOptions = {}) {
   }, [options.initialDiseaseCode]);
 
   const abortControllerRef = useRef<AbortController | null>(null);
+  const preferencesRef = useRef(options.preferences);
+  preferencesRef.current = options.preferences;
   const onPlanUpdateRef = useRef(options.onPlanUpdate);
   onPlanUpdateRef.current = options.onPlanUpdate;
   const onPlanProposalRef = useRef(options.onPlanProposal);
@@ -144,6 +149,8 @@ export function useAgentChat(options: UseAgentChatOptions = {}) {
           location: mergedParams.location?.trim() || null,
           harvest_days_left: mergedParams.harvest_days_left ?? null,
           current_disease_code: mergedParams.current_disease_code || null,
+          is_organic: preferencesRef.current?.is_organic ?? false,
+          is_vietgap: preferencesRef.current?.is_vietgap ?? false,
         };
         if (planId) {
           payload.plan_id = planId;

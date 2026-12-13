@@ -4,19 +4,26 @@ import {
   Calendar,
   CalendarClock,
   CheckCircle2,
+  ChevronUp,
   Circle,
   GripVertical,
   History,
   MapPin,
   MessageSquarePlus,
+  MoreVertical,
   Pencil,
   Plus,
   ShieldAlert,
-  Sprout,
   Trash2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import {
   CARE_PLAN_DRAG_MIME,
@@ -25,6 +32,7 @@ import {
   type CarePlanStep,
   type CarePlanStepType,
 } from './types';
+import { plantEmoji } from './plantEmoji';
 import { TIME_OF_DAY_LABEL } from './scheduleText';
 
 interface CarePlanCardProps {
@@ -38,7 +46,6 @@ interface CarePlanCardProps {
   onSuggestSchedule: (plan: CarePlan) => void;
   onDelete: (plan: CarePlan) => void;
   onToggleStep: (planId: string, step: CarePlanStep) => void;
-  onClickMissingField: (plan: CarePlan, field: string) => void;
 }
 
 const STEP_TYPE_META: Record<CarePlanStepType, { label: string; className: string }> = {
@@ -107,8 +114,8 @@ export const CarePlanCard: React.FC<CarePlanCardProps> = ({
   onSuggestSchedule,
   onDelete,
   onToggleStep,
-  onClickMissingField,
 }) => {
+  const [isExpanded, setIsExpanded] = useState(false);
   const [isDraggingPlan, setIsDraggingPlan] = useState(false);
   const [draggingStepId, setDraggingStepId] = useState<string | null>(null);
 
@@ -134,6 +141,23 @@ export const CarePlanCard: React.FC<CarePlanCardProps> = ({
           ? 'border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200'
           : 'border-emerald-300/80 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200';
 
+  const subtitle = [plan.plant_name || 'Chưa chọn cây', plan.disease_name_vi].filter(Boolean).join(' · ');
+  const warningCount = (plan.phi_warnings?.length || 0) + (plan.schedule_warnings?.length || 0);
+
+  const askButton = (
+    <Button
+      type="button"
+      size="sm"
+      variant={isActive ? 'default' : 'outline'}
+      onClick={() => onAskLavi(plan)}
+      aria-label={`Hỏi Lavi về kế hoạch ${plan.title}`}
+      className="h-7.5 w-full text-[11px] gap-1.5 rounded-xl font-medium"
+    >
+      <MessageSquarePlus className="w-3.5 h-3.5" />
+      <span>{isActive ? 'Đang hỏi Lavi' : 'Hỏi Lavi'}</span>
+    </Button>
+  );
+
   const handlePlanDragStart = (e: React.DragEvent<HTMLElement>) => {
     setIsDraggingPlan(true);
     writeDragPayload(e, {
@@ -149,7 +173,8 @@ export const CarePlanCard: React.FC<CarePlanCardProps> = ({
       onDragStart={handlePlanDragStart}
       onDragEnd={() => setIsDraggingPlan(false)}
       className={cn(
-        'group rounded-2xl border bg-card transition-all overflow-hidden text-xs',
+        'group relative rounded-2xl border bg-card transition-all overflow-hidden text-xs cursor-grab active:cursor-grabbing',
+        isExpanded && 'col-span-2',
         isActive
           ? 'border-primary ring-2 ring-primary/20 shadow-sm'
           : 'border-border/90 hover:border-primary/40 shadow-2xs hover:shadow-xs',
@@ -159,48 +184,89 @@ export const CarePlanCard: React.FC<CarePlanCardProps> = ({
       {/* Thanh nhấn đầu thẻ khi đang được gắn hỏi Lavi */}
       {isActive && <div className="h-1 w-full bg-primary" />}
 
-      <div className="p-3.5 space-y-3">
-        {/* Header: Tay nắm kéo thả + Tiêu đề + Trạng thái đang hỏi */}
-        <div className="flex items-start gap-2">
-          <div
-            className="mt-0.5 text-muted-foreground/60 group-hover:text-muted-foreground cursor-grab active:cursor-grabbing shrink-0"
-            title="Kéo thẻ kế hoạch vào khung chat để hỏi Lavi"
-            aria-hidden="true"
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            aria-label={`Tùy chọn cho kế hoạch ${plan.title}`}
+            className="absolute right-1.5 top-1.5 z-10 h-7 w-7 rounded-lg text-muted-foreground"
           >
-            <GripVertical className="w-4 h-4" />
-          </div>
+            <MoreVertical className="w-4 h-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-44">
+          {plan.status === 'ACTIVE' && (
+            <DropdownMenuItem className="text-xs gap-2" onSelect={() => onSuggestSchedule(plan)}>
+              <CalendarClock className="w-3.5 h-3.5" /> Gợi ý lịch phun, bón
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem className="text-xs gap-2" onSelect={() => onEdit(plan)}>
+            <Pencil className="w-3.5 h-3.5" /> Sửa kế hoạch
+          </DropdownMenuItem>
+          <DropdownMenuItem className="text-xs gap-2" onSelect={() => onViewHistory(plan)}>
+            <History className="w-3.5 h-3.5" /> Lịch sử thay đổi
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            className="text-xs gap-2 text-destructive focus:text-destructive"
+            onSelect={() => {
+              // Đợi menu đóng hẳn rồi mới hỏi, tránh hộp thoại chặn lúc menu đang giữ con trỏ
+              setTimeout(() => {
+                if (window.confirm(`Xóa kế hoạch "${plan.title}"?`)) onDelete(plan);
+              }, 0);
+            }}
+          >
+            <Trash2 className="w-3.5 h-3.5" /> Xóa kế hoạch
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
 
-          <div className="min-w-0 flex-1">
-            <div className="flex items-start justify-between gap-2">
-              <h3 className="font-bold text-[13px] text-foreground leading-snug break-words">
-                {plan.title}
-              </h3>
-              {isActive && (
-                <Badge
-                  variant="secondary"
-                  className="text-[10px] px-2 py-0.5 shrink-0 bg-primary/15 text-primary border border-primary/25 font-semibold"
-                >
-                  Đang hỏi
-                </Badge>
-              )}
-            </div>
-
-            {(plan.plant_name || plan.disease_name_vi) && (
-              <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground mt-1 flex-wrap">
-                <span className="inline-flex items-center gap-1 font-medium text-foreground/85">
-                  <Sprout className="w-3 h-3 text-primary shrink-0" />
-                  {plan.plant_name || 'Chưa rõ cây'}
-                </span>
-                {plan.disease_name_vi && (
-                  <>
-                    <span className="text-border">•</span>
-                    <span className="truncate">{plan.disease_name_vi}</span>
-                  </>
-                )}
-              </div>
+      {!isExpanded && (
+        <div className="flex h-full flex-col p-3 pt-4">
+          <button
+            type="button"
+            aria-expanded={false}
+            onClick={() => setIsExpanded(true)}
+            className="flex flex-1 flex-col items-center gap-1 rounded-xl text-center focus:outline-hidden focus:ring-2 focus:ring-ring"
+          >
+            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-muted text-3xl" aria-hidden="true">
+              {plantEmoji(plan.plant_name)}
+            </span>
+            <span className="mt-1 line-clamp-2 text-[13px] font-bold leading-snug text-foreground break-words">{plan.title}</span>
+            <span className="line-clamp-2 text-[11px] leading-snug text-muted-foreground">{subtitle}</span>
+            {daysText && (
+              <span className={cn('mt-1 rounded-full border px-2 py-0.5 text-[10px] font-medium', daysBadgeClass)}>
+                <Calendar className="mr-1 inline w-3 h-3 align-[-2px]" aria-label="Thu hoạch" />
+                {daysText}
+              </span>
             )}
-          </div>
+            <span className="mt-auto flex items-center gap-1.5 pt-1.5 text-[10px] text-muted-foreground">
+              {totalSteps > 0 ? `Xong ${doneSteps}/${totalSteps} bước` : 'Chưa có bước nào'}
+              {warningCount > 0 && (
+                <span className="inline-flex items-center gap-0.5 font-semibold text-destructive">
+                  <ShieldAlert className="w-3 h-3" />
+                  {warningCount} cảnh báo
+                </span>
+              )}
+            </span>
+          </button>
+          <div className="pt-2.5">{askButton}</div>
         </div>
+      )}
+
+      {isExpanded && (
+      <div className="p-3.5 space-y-3">
+        {isExpanded && (
+          <div className="flex items-start gap-2 pr-7">
+            <span className="text-2xl leading-none" aria-hidden="true">{plantEmoji(plan.plant_name)}</span>
+            <div className="min-w-0 flex-1">
+              <h3 className="font-bold text-[13px] text-foreground leading-snug break-words">{plan.title}</h3>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">{subtitle}</p>
+            </div>
+          </div>
+        )}
 
         {/* Metadata pills: Địa điểm & Ngày thu hoạch */}
         {(plan.location || plan.harvest_date) && (
@@ -291,7 +357,7 @@ export const CarePlanCard: React.FC<CarePlanCardProps> = ({
           </div>
         )}
 
-        {/* Chip thông tin còn thiếu (bấm để hỏi Lavi điền hộ) */}
+        {/* Chip thông tin còn thiếu (bấm để điền) */}
         {plan.missing_fields && plan.missing_fields.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {plan.missing_fields.map((field) => {
@@ -300,8 +366,8 @@ export const CarePlanCard: React.FC<CarePlanCardProps> = ({
                 <button
                   key={field}
                   type="button"
-                  onClick={() => onClickMissingField(plan, field)}
-                  aria-label={`Hỏi Lavi bổ sung ${label} cho ${plan.title}`}
+                  onClick={() => onEdit(plan)}
+                  aria-label={`Điền ${label} cho ${plan.title}`}
                   className="inline-flex items-center gap-1 rounded-full border border-dashed border-amber-400 dark:border-amber-700 bg-amber-50/70 dark:bg-amber-950/25 px-2.5 py-0.5 text-[10px] font-medium text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/40 hover:border-solid focus:outline-hidden focus:ring-2 focus:ring-ring transition-all"
                 >
                   <Plus className="w-2.5 h-2.5" />
@@ -442,73 +508,16 @@ export const CarePlanCard: React.FC<CarePlanCardProps> = ({
           </div>
         )}
 
-        {/* Thanh hành động chân thẻ */}
-        <div className="flex items-center gap-1.5 pt-2 border-t border-border/60">
-          <Button
-            type="button"
-            size="sm"
-            variant={isActive ? 'default' : 'outline'}
-            onClick={() => onAskLavi(plan)}
-            aria-label={`Hỏi Lavi về kế hoạch ${plan.title}`}
-            className="h-7.5 flex-1 text-[11px] gap-1.5 rounded-xl font-medium"
-          >
-            <MessageSquarePlus className="w-3.5 h-3.5" />
-            <span>{isActive ? 'Đang hỏi Lavi' : 'Hỏi Lavi'}</span>
-          </Button>
-          {plan.status === 'ACTIVE' && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => onSuggestSchedule(plan)}
-              aria-label={`Gợi ý lịch phun / bón cho ${plan.title}`}
-              title="Gợi ý lịch phun / bón"
-              className="h-7.5 px-2 text-[11px] gap-1 rounded-xl"
-            >
-              <CalendarClock className="w-3.5 h-3.5" />
-              <span className="hidden xl:inline">Gợi ý lịch</span>
-            </Button>
-          )}
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => onViewHistory(plan)}
-            aria-label={`Xem lịch sử thay đổi kế hoạch ${plan.title}`}
-            title="Lịch sử thay đổi & Hoàn tác"
-            className="h-7.5 px-2 text-[11px] gap-1 rounded-xl"
-          >
-            <History className="w-3.5 h-3.5" />
-            <span className="hidden xl:inline">Lịch sử</span>
-          </Button>
-          <Button
-            type="button"
-            size="icon"
-            variant="outline"
-            onClick={() => onEdit(plan)}
-            aria-label={`Sửa kế hoạch ${plan.title}`}
-            title="Sửa kế hoạch"
-            className="h-7.5 w-7.5 rounded-xl shrink-0"
-          >
-            <Pencil className="w-3.5 h-3.5" />
-          </Button>
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            onClick={() => {
-              if (window.confirm(`Xóa kế hoạch "${plan.title}"?`)) {
-                onDelete(plan);
-              }
-            }}
-            aria-label={`Xóa kế hoạch ${plan.title}`}
-            title="Xóa kế hoạch"
-            className="h-7.5 w-7.5 rounded-xl shrink-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </Button>
-        </div>
+        {askButton}
+        <button
+          type="button"
+          onClick={() => setIsExpanded(false)}
+          className="flex w-full items-center justify-center gap-1 rounded-lg py-0.5 text-[11px] text-muted-foreground hover:text-foreground focus:outline-hidden focus:ring-2 focus:ring-ring"
+        >
+          <ChevronUp className="w-3.5 h-3.5" /> Thu gọn
+        </button>
       </div>
+      )}
     </article>
   );
 };

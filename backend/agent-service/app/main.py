@@ -111,6 +111,9 @@ class ChatRequest(BaseModel):
         pattern=r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
     )
     image_context: Optional[ImageContext] = None
+    # Lựa chọn trong "Vườn của tôi"
+    is_organic: bool = False
+    is_vietgap: bool = False
 
 class ReindexRequest(BaseModel):
     source_id: Optional[str] = Field(None, max_length=64)
@@ -229,7 +232,9 @@ async def stream_react_chat(
         owner_id=owner_id,
         image_context=img_ctx_dict,
         plan_id=request.plan_id,
-        step_id=request.step_id
+        step_id=request.step_id,
+        is_organic=request.is_organic,
+        is_vietgap=request.is_vietgap
     ):
         yield f"event: {event_name}\ndata: {json.dumps(event_data, ensure_ascii=False)}\n\n"
 
@@ -256,7 +261,9 @@ def run_agent_turn(request: ChatRequest):
         harvest_days_left=request.harvest_days_left,
         image_context=img_ctx_dict,
         plan_id=request.plan_id,
-        step_id=request.step_id
+        step_id=request.step_id,
+        is_organic=request.is_organic,
+        is_vietgap=request.is_vietgap
     )
     return response.to_dict()
 

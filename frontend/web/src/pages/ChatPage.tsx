@@ -7,7 +7,6 @@ import {
   MessageSquare,
   Trash2,
   MapPin,
-  Calendar,
   Sprout,
   X,
   PanelLeftClose,
@@ -27,8 +26,6 @@ import {
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import {
   Dialog,
   DialogContent,
@@ -52,6 +49,9 @@ import { getResultStatus } from '@/features/diagnose/status';
 import type { DiagnoseResponse } from '@/features/diagnose/types';
 import { useAgentChat } from '@/features/chat/useAgentChat';
 import { ChatMessageItem } from '@/features/chat/ChatMessageItem';
+import { ChatDisplaySettings } from '@/features/chat/ChatDisplaySettings';
+import { GardenProfilePanel } from '@/features/chat/GardenProfilePanel';
+import { CHAT_FONTS, CHAT_TEXT_SIZES, readChatDisplay, saveChatDisplay } from '@/features/chat/chatDisplay';
 import {
   deleteServerSession,
   fetchFarmerProfile,
@@ -78,6 +78,8 @@ import laviAvatarImg from '@/assets/brand/lavi-avatar-192.webp';
 import lavi3dImg from '@/assets/brand/lavi-3d-happy-720.webp';
 
 
+/** Từ bề rộng này mới đủ chỗ cho cả lịch sử, chat và khung phải */
+const WIDE_SCREEN_PX = 1440;
 const CARE_PLAN_PANEL_STORAGE_KEY = 'lavitree_care_plan_panel_open';
 
 function readSavedCarePlanPanelOpen(): boolean {
@@ -115,7 +117,6 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     is_organic: false,
     farm_notes: null,
   });
-  const [cropsInput, setCropsInput] = useState('');
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [planApprovals, setPlanApprovals] = useState<PlanApprovalItem[]>([]);
 
@@ -126,7 +127,11 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
   const [diseaseNameVi, setDiseaseNameVi] = useState<string | null>(null);
 
   // Giao diện: Thu gọn / mở rộng sidebar lịch sử, bảng cài đặt vườn & khung Kế hoạch chăm vườn (TASK-38)
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  // Màn hình hẹp: khung Vườn & Kế hoạch đang mở thì thu lịch sử lại để phần chat đủ rộng
+  const [isSidebarOpen, setIsSidebarOpen] = useState(
+    () => window.innerWidth >= WIDE_SCREEN_PX || (window.innerWidth >= 1024 && !readSavedCarePlanPanelOpen())
+  );
+  const [chatDisplay, setChatDisplay] = useState(readChatDisplay);
   // Khung phải gồm 2 tab: Kế hoạch chăm vườn & Ngữ cảnh vườn (thay cho bảng xổ xuống ở header)
   const [rightPanelTab, setRightPanelTab] = useState<'plans' | 'garden'>('plans');
   const [isCarePlanPanelOpen, setIsCarePlanPanelOpen] = useState<boolean>(() => readSavedCarePlanPanelOpen());
@@ -185,6 +190,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
   } = useAgentChat({
     initialDiseaseCode: classCodeParam,
     initialLocation: readSavedLocation(),
+    preferences: farmerProfile,
     onPlanUpdate: () => {
       carePlans.refresh();
     },
@@ -393,7 +399,6 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
       .then(profile => {
         if (cancelled) return;
         setFarmerProfile(profile);
-        setCropsInput((profile.primary_crops || []).join(', '));
         if (profile.default_location) {
           setContextParams(prev => (prev.location ? prev : { ...prev, location: profile.default_location || '' }));
         }
@@ -430,20 +435,6 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     },
     [activeSessionId, isAuthenticated, loadSession]
   );
-
-  // TASK-38 / TASK-39: Bấm chip "Thiếu: ..." trên kế hoạch -> chọn kế hoạch và điền sẵn câu hỏi (không tự gửi)
-  const handleClickMissingPlanField = useCallback((plan: CarePlan, field: string) => {
-    setActivePlanId(plan.id);
-    setActiveStepId(null);
-    const promptMap: Record<string, string> = {
-      harvest_date: `Giúp mình cập nhật ngày thu hoạch cho ${plan.title}`,
-      location: `Giúp mình cập nhật địa điểm canh tác cho ${plan.title}`,
-      plant: `Giúp mình xác định và cập nhật loài cây trồng cho ${plan.title}`,
-    };
-    setInputMessage(promptMap[field] || `Giúp mình bổ sung thông tin còn thiếu cho ${plan.title}`);
-    setIsMobilePlanSheetOpen(false);
-    focusInput();
-  }, []);
 
   // TASK-39: Chọn bước cụ thể từ nút "Hỏi về bước này" hoặc kéo thả
   const handleSelectStepForChat = useCallback((plan: CarePlan, step: CarePlanStep) => {
@@ -542,27 +533,21 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     if (!isAuthenticated || isSavingProfile) return;
     setIsSavingProfile(true);
     try {
-      const crops = cropsInput
-        .split(',')
-        .map(c => c.trim())
-        .filter(Boolean)
-        .slice(0, 20);
       const saved = await updateFarmerProfile({
         default_location: contextParams.location.trim() || null,
-        primary_crops: crops,
+        primary_crops: farmerProfile.primary_crops,
         is_vietgap: farmerProfile.is_vietgap,
         is_organic: farmerProfile.is_organic,
         farm_notes: farmerProfile.farm_notes,
       });
       setFarmerProfile(saved);
-      setCropsInput((saved.primary_crops || []).join(', '));
       toast.success('Đã lưu hồ sơ vườn để Lavi tự động nhớ cho các phiên tư vấn sau.');
     } catch {
       toast.error('Không lưu được hồ sơ vườn lúc này. Vui lòng thử lại.');
     } finally {
       setIsSavingProfile(false);
     }
-  }, [contextParams.location, cropsInput, farmerProfile, isAuthenticated, isSavingProfile]);
+  }, [contextParams.location, farmerProfile, isAuthenticated, isSavingProfile]);
 
   // TASK-36: Nạp trạng thái các phiếu xin Kỹ sư xác nhận phác đồ cho phiên hiện tại
   useEffect(() => {
@@ -1040,120 +1025,18 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
       weatherQuestion,
     ];
 
-  // Ngữ cảnh vườn (địa phương, số ngày đến thu hoạch, hồ sơ vườn dài hạn): hiển thị trong tab của khung phải.
-  // Khi đang chọn một kế hoạch, Agent chỉ dùng ngày thu hoạch & địa điểm của kế hoạch (TASK-38) nên 2 ô nhanh bị khóa.
-  const gardenContextSection = (
-    <div className="p-4 text-xs space-y-3 overflow-y-auto">
-      {activePlan && (
-        <p className="rounded-lg border border-border bg-muted/60 px-3 py-2 text-[11px] text-muted-foreground">
-          Đang hỏi theo kế hoạch <strong className="text-foreground">{activePlan.title}</strong>: Lavi dùng ngày thu hoạch
-          và địa điểm của kế hoạch. Bỏ chọn kế hoạch để dùng 2 ô bên dưới.
-        </p>
-      )}
-        <div className="grid grid-cols-1 gap-4">
-          <div>
-            <Label className="text-[11px] text-muted-foreground flex items-center gap-1.5 mb-1.5 font-medium">
-              <MapPin className="w-3.5 h-3.5 text-emerald-600" />
-              Địa phương canh tác (để kiểm tra dự báo mưa rửa trôi thuốc):
-            </Label>
-            <Input
-              value={contextParams.location}
-              maxLength={120}
-              onChange={e =>
-                setContextParams(prev => ({ ...prev, location: e.target.value.slice(0, 120) }))
-              }
-              placeholder="VD: Đức Trọng, Lâm Đồng"
-              disabled={Boolean(activePlan)}
-              className="h-8 text-xs bg-background"
-            />
-          </div>
-
-          <div>
-            <Label className="text-[11px] text-muted-foreground flex items-center gap-1.5 mb-1.5 font-medium">
-              <Calendar className="w-3.5 h-3.5 text-emerald-600" />
-              Số ngày dự kiến đến kỳ thu hoạch (để kiểm tra PHI):
-            </Label>
-            <div className="flex gap-2">
-              <Input
-                type="number"
-                min="0"
-                max="3650"
-                value={
-                  contextParams.harvest_days_left === null
-                    ? ''
-                    : contextParams.harvest_days_left
-                }
-                onChange={e => {
-                  const parsed = e.target.value === '' ? NaN : parseInt(e.target.value, 10);
-                  const val = Number.isNaN(parsed) ? null : Math.min(3650, Math.max(0, parsed));
-                  setContextParams(prev => ({ ...prev, harvest_days_left: val }));
-                }}
-                placeholder="Chưa rõ (áp dụng an toàn nhất)"
-                disabled={Boolean(activePlan)}
-                className="h-8 text-xs bg-background"
-              />
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setContextParams(prev => ({ ...prev, harvest_days_left: 3 }))}
-                disabled={Boolean(activePlan)}
-                className="h-8 text-xs shrink-0 bg-background"
-              >
-                Gần hái (3 ngày)
-              </Button>
-            </div>
-          </div>
-
-          {isAuthenticated && (
-            <div className="pt-3 border-t border-border/70 flex flex-col gap-3">
-              <div className="flex-1 space-y-2">
-                <Label className="text-[11px] text-muted-foreground font-medium block">
-                  Hồ sơ vườn dài hạn (cây trồng chính, cách nhau bởi dấu phẩy):
-                </Label>
-                <Input
-                  value={cropsInput}
-                  maxLength={200}
-                  onChange={e => setCropsInput(e.target.value)}
-                  placeholder="VD: Cà chua, Khoai tây, Ớt chuông"
-                  className="h-8 text-xs bg-background"
-                />
-                <div className="flex flex-wrap items-center gap-4 pt-0.5">
-                  <label className="inline-flex items-center gap-1.5 cursor-pointer text-foreground/90">
-                    <input
-                      type="checkbox"
-                      checked={farmerProfile.is_vietgap}
-                      onChange={e =>
-                        setFarmerProfile(prev => ({ ...prev, is_vietgap: e.target.checked }))
-                      }
-                      className="rounded border-border accent-emerald-600"
-                    />
-                    <span>Canh tác theo VietGAP</span>
-                  </label>
-                  <label className="inline-flex items-center gap-1.5 cursor-pointer text-foreground/90">
-                    <input
-                      type="checkbox"
-                      checked={farmerProfile.is_organic}
-                      onChange={e =>
-                        setFarmerProfile(prev => ({ ...prev, is_organic: e.target.checked }))
-                      }
-                      className="rounded border-border accent-emerald-600"
-                    />
-                    <span>Ưu tiên Hữu cơ / Sinh học</span>
-                  </label>
-                </div>
-              </div>
-              <Button
-                size="sm"
-                onClick={handleSaveFarmerProfile}
-                disabled={isSavingProfile}
-                className="h-8 text-xs bg-emerald-600 hover:bg-emerald-700 text-white self-end"
-              >
-                {isSavingProfile ? 'Đang lưu...' : 'Lưu hồ sơ vườn'}
-              </Button>
-            </div>
-          )}
-        </div>
-    </div>
+  const gardenPanel = (
+    <GardenProfilePanel
+      isAuthenticated={isAuthenticated}
+      activePlan={activePlan}
+      contextParams={contextParams}
+      onChangeContext={patch => setContextParams(prev => ({ ...prev, ...patch }))}
+      profile={farmerProfile}
+      onChangeProfile={patch => setFarmerProfile(prev => ({ ...prev, ...patch }))}
+      plants={carePlans.plants}
+      saving={isSavingProfile}
+      onSave={handleSaveFarmerProfile}
+    />
   );
 
   // Khung phải (desktop) và Sheet (mobile) dùng chung bố cục 2 tab
@@ -1178,27 +1061,33 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
         </TabsTrigger>
         <TabsTrigger value="garden" className="text-xs gap-1.5 rounded-lg">
           <MapPin className="w-3.5 h-3.5" />
-          Ngữ cảnh vườn
+          Vườn của tôi
         </TabsTrigger>
       </TabsList>
       <TabsContent value="plans" className="flex-1 min-h-0 mt-2 data-[state=inactive]:hidden">
         {planPanel}
       </TabsContent>
       <TabsContent value="garden" className="flex-1 min-h-0 mt-0 overflow-y-auto data-[state=inactive]:hidden">
-        {gardenContextSection}
+        {gardenPanel}
       </TabsContent>
     </Tabs>
   );
 
   return (
-    <div className="flex h-full w-full overflow-hidden bg-background">
+    <div
+      className="flex h-full w-full overflow-hidden bg-background"
+      style={{
+        fontFamily: CHAT_FONTS[chatDisplay.font].css,
+        ['--chat-text' as string]: CHAT_TEXT_SIZES[chatDisplay.size].css,
+      }}
+    >
       {/* ========================================================================= */}
       {/* 1. SIDEBAR TRÁI: LỊCH SỬ CHAT & NÚT TẠO ĐOẠN CHAT MỚI (CHATGPT STYLE) */}
       {/* ========================================================================= */}
       <aside
         className={cn(
           'h-full border-r border-border bg-card/60 backdrop-blur-xs flex flex-col shrink-0 transition-all duration-300 z-30',
-          isSidebarOpen ? 'w-72 sm:w-80' : 'w-0 -translate-x-full border-r-0 overflow-hidden'
+          isSidebarOpen ? 'w-64' : 'w-0 -translate-x-full border-r-0 overflow-hidden'
         )}
       >
         {/* Header Sidebar: Nút New Chat + Ẩn Sidebar */}
@@ -1390,6 +1279,13 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <ChatDisplaySettings
+              value={chatDisplay}
+              onChange={next => {
+                setChatDisplay(next);
+                saveChatDisplay(next);
+              }}
+            />
             {/* Nút bật/tắt Kế hoạch chăm vườn: desktop (lg+) mở khung phải, màn hình nhỏ mở bottom sheet */}
             <Button
               variant={isCarePlanPanelOpen ? 'secondary' : 'outline'}
@@ -1453,7 +1349,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
         <div
           ref={scrollAreaRef}
           onScroll={handleScroll}
-          className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-4 sm:py-6"
+          className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-5 py-4"
         >
           <div className="max-w-3xl sm:max-w-4xl mx-auto w-full space-y-6">
             {messages.length === 0 ? (
@@ -1708,7 +1604,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
                   disabled={isAnalyzingImage}
                   aria-label="Câu hỏi cho Lavi"
                   className={cn(
-                    'w-full resize-none bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-hidden px-1.5 py-1.5 max-h-36 leading-relaxed disabled:opacity-50',
+                    'w-full resize-none bg-transparent text-[length:var(--chat-text,14px)] text-foreground placeholder:text-muted-foreground focus:outline-hidden px-1.5 py-1.5 max-h-36 leading-relaxed disabled:opacity-50',
                     !inputMessage && 'overflow-hidden'
                   )}
                 />
@@ -1768,12 +1664,12 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
       </section>
 
       {/* ========================================================================= */}
-      {/* 3. KHUNG KẾ HOẠCH CHĂM VƯỜN BÊN PHẢI (DESKTOP lg+ 360-385px, TOGGLEABLE) */}
+      {/* 3. KHUNG KẾ HOẠCH CHĂM VƯỜN BÊN PHẢI (DESKTOP lg+, TOGGLEABLE) */}
       {/* ========================================================================= */}
       {isCarePlanPanelOpen && (
         <aside
           aria-label="Khung Vườn & Kế hoạch"
-          className="hidden lg:flex flex-col w-[360px] xl:w-[385px] shrink-0 h-full border-l border-border bg-card/95"
+          className="hidden lg:flex flex-col w-[320px] 2xl:w-[360px] shrink-0 h-full border-l border-border bg-card/95"
         >
           {renderRightPanelTabs(
           <CarePlanPanel
@@ -1792,7 +1688,6 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
               setActiveStepId(null);
             }}
             onSelectStepForChat={handleSelectStepForChat}
-            onClickMissingField={handleClickMissingPlanField}
             onCreatePlan={carePlans.handleCreate}
             onUpdatePlan={carePlans.handleUpdate}
             onDeletePlan={carePlans.handleDelete}
@@ -1834,7 +1729,6 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
               if (plan) setIsMobilePlanSheetOpen(false);
             }}
             onSelectStepForChat={handleSelectStepForChat}
-            onClickMissingField={handleClickMissingPlanField}
             onCreatePlan={carePlans.handleCreate}
             onUpdatePlan={carePlans.handleUpdate}
             onDeletePlan={carePlans.handleDelete}
