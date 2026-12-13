@@ -15,10 +15,18 @@ import {
   type CalendarItem,
   type CalendarSlot,
 } from './calendar';
-import { extractCarePlanError } from './carePlanApi';
+import { extractCarePlanError, fetchPlanWeather } from './carePlanApi';
 import { plantEmoji } from './plantEmoji';
 import { TIME_OF_DAY_LABEL, formatDateDdMm, todayIso } from './scheduleText';
 import { STEP_TYPE_META } from './stepMeta';
+import {
+  RAIN_ICON,
+  describeWeather,
+  rainLevel,
+  weatherFor,
+  weatherLocations,
+  type PlanWeatherSlots,
+} from './weather';
 import { CARE_PLAN_DRAG_MIME, type CarePlan, type CarePlanDragPayload, type CarePlanProposal, type CarePlanStep } from './types';
 
 interface CarePlanCalendarProps {
@@ -75,6 +83,31 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
     }
     knownDates.current = calendarSignatures(items);
   }, [items, loaded]);
+
+  // Dự báo mưa theo buổi: một địa điểm một lúc; nhiều địa điểm thì cho chọn
+  const locations = useMemo(() => weatherLocations(plans), [plans]);
+  const [weatherLocation, setWeatherLocation] = useState<string | null>(null);
+  const activeLocation = locations.find((l) => l.location === weatherLocation) || locations[0] || null;
+  const [weather, setWeather] = useState<PlanWeatherSlots | null>(null);
+  const [weatherNote, setWeatherNote] = useState<string | null>(null);
+  useEffect(() => {
+    setWeatherNote(null);
+    if (!activeLocation) {
+      setWeather(null);
+      return;
+    }
+    let cancelled = false;
+    fetchPlanWeather(activeLocation.planId)
+      .then((data) => {
+        if (!cancelled) setWeather(data);
+      })
+      .catch(() => {
+        if (!cancelled) setWeather(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeLocation?.planId]);
 
   const selected = items.find((item) => item.key === selectedKey) || null;
   const selectedPlan = selected?.planId ? plans.find((p) => p.id === selected.planId) || null : null;
@@ -154,6 +187,35 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
     );
   };
 
+  const cellWeather = (date: string, slot: CalendarSlot) =>
+    slot === 'ALL_DAY' ? null : weatherFor(weather, date, slot);
+
+  // Tô nhẹ ô có mưa để dễ tránh khi chọn ngày phun
+  const cellTint = (date: string, slot: CalendarSlot) => {
+    const w = cellWeather(date, slot);
+    if (!w) return null;
+    const level = rainLevel(w);
+    return level === 'rain' ? 'bg-sky-100/70 dark:bg-sky-950/40' : level === 'maybe' ? 'bg-sky-50/70 dark:bg-sky-950/20' : null;
+  };
+
+  const renderWeather = (date: string, slot: CalendarSlot, label: string) => {
+    const w = cellWeather(date, slot);
+    if (!w) return null;
+    const text = describeWeather(date, label, w);
+    return (
+      <button
+        type="button"
+        onClick={() => setWeatherNote((prev) => (prev === text ? null : text))}
+        title={text}
+        aria-label={text}
+        className="flex w-full items-center justify-center gap-0.5 rounded text-[9px] leading-none text-sky-900 dark:text-sky-200 hover:bg-sky-200/40 focus:outline-hidden focus:ring-2 focus:ring-ring"
+      >
+        <span aria-hidden="true">{RAIN_ICON[rainLevel(w)]}</span>
+        <span className="tabular-nums">{Math.round(w.rain_probability_percent)}%</span>
+      </button>
+    );
+  };
+
   return (
     <div className="@container space-y-2.5 text-xs">
       <div className="flex items-center justify-between gap-1">
@@ -221,9 +283,11 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
                   onDrop={(e) => handleDrop(e, date)}
                   className={cn(
                     'min-h-12 min-w-0 space-y-1 border-b border-l border-border/70 p-0.5',
+                    cellTint(date, slot),
                     dropDate === date && 'bg-primary/10'
                   )}
                 >
+                  {renderWeather(date, slot, label)}
                   {weekItems.filter((item) => item.date === date && item.slot === slot).map(renderChip)}
                 </div>
               ))}
@@ -231,6 +295,12 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
           ))}
         </div>
       </div>
+
+      {weatherNote && (
+        <p className="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-[11px] text-sky-950 dark:border-sky-900 dark:bg-sky-950/30 dark:text-sky-100" aria-live="polite">
+          {weatherNote}
+        </p>
+      )}
 
       {selected && (
         <div className="space-y-2 rounded-xl border border-primary/30 bg-card p-2.5">
@@ -294,6 +364,39 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
         <div className="space-y-1">
           <p className="text-[11px] text-muted-foreground">Chưa có ngày (kéo vào lịch để xếp):</p>
           <div className="grid grid-cols-6 gap-1 @min-[520px]:grid-cols-3">{undated.map(renderChip)}</div>
+        </div>
+      )}
+
+      {plans.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10.5px] leading-relaxed text-muted-foreground">
+          {locations.length === 0 ? (
+            <span>Thêm địa điểm cho kế hoạch để xem dự báo mưa theo buổi.</span>
+          ) : (
+            <>
+              <span>Dự báo mưa 5 ngày tại</span>
+              {locations.length > 1 ? (
+                <select
+                  aria-label="Xem dự báo tại"
+                  value={activeLocation?.location ?? ''}
+                  onChange={(e) => setWeatherLocation(e.target.value)}
+                  className="h-6 max-w-[11rem] rounded border border-border bg-background px-1 text-[10.5px] text-foreground"
+                >
+                  {locations.map((l) => (
+                    <option key={l.location} value={l.location}>
+                      {l.location}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="font-medium text-foreground">{activeLocation?.location}</span>
+              )}
+              <span>
+                ☀️ Khô · 🌦️ Có thể mưa · 🌧️ Mưa
+                {weather?.is_simulated ? ' · đang là số liệu mô phỏng' : ''}
+                {weather && !weather.available ? ' · chưa lấy được dự báo' : ''}
+              </span>
+            </>
+          )}
         </div>
       )}
 
