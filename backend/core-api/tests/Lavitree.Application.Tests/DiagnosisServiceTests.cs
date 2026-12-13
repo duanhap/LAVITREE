@@ -236,6 +236,7 @@ public class DiagnosisServiceTests
         public Task<Dictionary<string, string>> GetNamesByClassCodesAsync(IReadOnlyCollection<string> classCodes, CancellationToken cancellationToken) => Task.FromResult(new Dictionary<string, string>());
         public Task<string?> GetNameByClassCodeAsync(string classCode, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
         public Task<bool> ExistsAsync(int id, CancellationToken cancellationToken) => Task.FromResult(id is 7 or 8);
+        public Task<List<Disease>> ListActiveAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<Disease?> GetActiveAsync(string classCode, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 

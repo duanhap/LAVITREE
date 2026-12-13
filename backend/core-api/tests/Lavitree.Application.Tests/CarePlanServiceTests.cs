@@ -95,6 +95,41 @@ public class CarePlanServiceTests
         Assert.Equal(0, _unitOfWork.Saves);
     }
 
+    private Task<CarePlanProposalResponse?> ProposeNewPlan(string? plantName, string? diseaseCode) =>
+        CreateService().CreateProposalAsync(
+            _userId,
+            new CreateCarePlanProposalRequest
+            {
+                Operations = new() { new() { Op = "create_plan", Title = "Vườn 1", PlantName = plantName, DiseaseCode = diseaseCode } },
+                Summary = "Đề xuất"
+            },
+            CancellationToken.None);
+
+    [Theory]
+    [InlineData("ca chua", null)]
+    [InlineData(null, FakeDiseases.Code)]
+    public async Task Agent_plan_resolves_plant_from_name_or_disease(string? plantName, string? diseaseCode)
+    {
+        var proposal = await ProposeNewPlan(plantName, diseaseCode);
+
+        var operation = Assert.Single(proposal!.Operations);
+        Assert.Equal(3, operation.PlantId);
+        Assert.Equal("Cà chua", operation.PlantName);
+        Assert.Equal(diseaseCode == null ? null : "Mốc sương", operation.DiseaseNameVi);
+    }
+
+    [Theory]
+    [InlineData("Sầu riêng", null, "PLANT_NOT_FOUND")]
+    [InlineData("Khoai tây", FakeDiseases.Code, "DISEASE_NOT_FOUND")]
+    public async Task Agent_plan_with_unknown_plant_or_mismatched_disease_is_rejected(string plantName, string? diseaseCode, string errorCode)
+    {
+        var error = await Assert.ThrowsAsync<CarePlanValidationException>(() => ProposeNewPlan(plantName, diseaseCode));
+
+        Assert.Equal(422, error.StatusCode);
+        Assert.Equal(errorCode, error.ErrorCode);
+        Assert.Empty(_proposals.Items);
+    }
+
     [Fact]
     public async Task Agent_cannot_write_spray_step_without_proposal()
     {
@@ -317,6 +352,8 @@ public class CarePlanServiceTests
     private sealed class FakeDiseases : IDiseaseRepository
     {
         public const string Code = "Tomato___Late_blight";
+        public Task<List<Disease>> ListActiveAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(new List<Disease> { new() { Id = 7, ClassCode = Code, CommonNameVi = "Mốc sương", PlantId = 3 } });
         public Task<Disease?> GetActiveAsync(string classCode, CancellationToken cancellationToken) =>
             Task.FromResult(classCode == Code ? new Disease { Id = 7, ClassCode = Code, PlantId = 3 } : null);
         public Task<Dictionary<string, string>> GetNamesByClassCodesAsync(IReadOnlyCollection<string> classCodes, CancellationToken cancellationToken) => Task.FromResult(new Dictionary<string, string>());
@@ -327,7 +364,8 @@ public class CarePlanServiceTests
 
     private sealed class FakePlants : IPlantRepository
     {
-        public Task<List<PlantOptionDto>> GetOptionsAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<List<PlantOptionDto>> GetOptionsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(new List<PlantOptionDto> { new() { Id = 3, Name = "Cà chua" }, new() { Id = 4, Name = "Khoai tây" } });
         public Task<bool> ExistsAsync(int id, CancellationToken cancellationToken) => Task.FromResult(id == 3);
     }
 

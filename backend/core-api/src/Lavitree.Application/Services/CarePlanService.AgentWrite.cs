@@ -893,17 +893,8 @@ public partial class CarePlanService
             .ToList();
         if (planOps.Count == 0) return;
 
-        var plants = await _dbContext.PlantCategories
-            .AsNoTracking()
-            .Where(p => !p.IsDeleted)
-            .OrderBy(p => p.Name)
-            .ToDictionaryAsync(p => p.Id, p => p.Name, ct);
-        var diseases = await _dbContext.Diseases
-            .AsNoTracking()
-            .Where(d => !d.IsDeleted)
-            .OrderBy(d => d.ClassCode)
-            .Select(d => new { d.ClassCode, d.CommonNameVi, d.PlantId })
-            .ToListAsync(ct);
+        var plants = (await _plants.GetOptionsAsync(ct)).ToDictionary(p => p.Id, p => p.Name);
+        var diseases = await _diseases.ListActiveAsync(ct);
 
         foreach (var op in planOps)
         {

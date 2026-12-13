@@ -36,6 +36,13 @@ public sealed class DiseaseRepository : IDiseaseRepository
             .AsNoTracking()
             .FirstOrDefaultAsync(d => d.ClassCode == classCode && !d.IsDeleted, cancellationToken);
 
+    public Task<List<Disease>> ListActiveAsync(CancellationToken cancellationToken) =>
+        _dbContext.Diseases
+            .AsNoTracking()
+            .Where(d => !d.IsDeleted)
+            .OrderBy(d => d.ClassCode)
+            .ToListAsync(cancellationToken);
+
     public Task<bool> ExistsAsync(int id, CancellationToken cancellationToken) =>
         _dbContext.Diseases.AnyAsync(d => d.Id == id, cancellationToken);
 }

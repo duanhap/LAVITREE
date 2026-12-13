@@ -14,5 +14,8 @@ public interface IDiseaseRepository
     /// <summary>Bệnh chỉ đọc, chưa bị xóa, không kèm bảng liên quan.</summary>
     Task<Disease?> GetActiveAsync(string classCode, CancellationToken cancellationToken);
 
+    /// <summary>Mọi bệnh chưa bị xóa, chỉ đọc, xếp theo mã bệnh, không kèm bảng liên quan.</summary>
+    Task<List<Disease>> ListActiveAsync(CancellationToken cancellationToken);
+
     Task<bool> ExistsAsync(int id, CancellationToken cancellationToken);
 }
