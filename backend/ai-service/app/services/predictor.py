@@ -38,7 +38,7 @@ def compute_model_version(model_path: Path = MODEL_PATH) -> str:
     TASK-44: Phiên bản model để giám sát/so sánh sau này.
     - Ưu tiên biến môi trường MODEL_VERSION (nếu có và không rỗng).
     - Nếu không: "sha256:" + 12 ký tự đầu SHA-256 của file trọng số.
-    Chỉ gọi MỘT lần lúc nạp model (đọc file ~45MB theo khối 1MB).
+    Chỉ gọi MỘT lần lúc nạp model (đọc file theo khối 1MB).
     """
     env_val = (os.getenv("MODEL_VERSION") or "").strip()
     if env_val:
@@ -48,6 +48,23 @@ def compute_model_version(model_path: Path = MODEL_PATH) -> str:
     except OSError as exc:
         logger.warning("Không tính được hash model: %s", exc)
         return "unknown"
+
+
+def build_network(state: Dict[str, torch.Tensor], num_classes: int):
+    """
+    TASK-58: nhận kiến trúc từ tên tham số trong file trọng số, nên quay lại model cũ chỉ cần đổi file.
+    Trả về (model, tầng dùng cho Grad-CAM, tên kiến trúc). File có thể lưu float16, khi nạp được đổi về float32.
+    """
+    if "classifier.2.weight" in state:
+        model = models.convnext_tiny()
+        model.classifier[2] = torch.nn.Linear(model.classifier[2].in_features, num_classes)
+        cam_layer, name = model.features[-1][-1], "ConvNeXt-Tiny"
+    else:
+        model = models.resnet18()
+        model.fc = torch.nn.Linear(model.fc.in_features, num_classes)
+        cam_layer, name = model.layer4[-1], "ResNet-18"
+    model.load_state_dict(state)
+    return model, cam_layer, name
 
 
 class PlantPredictor:
@@ -62,7 +79,7 @@ class PlantPredictor:
         self._load_model()
         self._setup_transforms()
         if self.model is not None:
-            self.grad_cam = GradCAM(self.model, self.model.layer4[-1])
+            self.grad_cam = GradCAM(self.model, self._cam_layer)
         else:
             self.grad_cam = None
 
@@ -73,19 +90,16 @@ class PlantPredictor:
         logger.info("Đã nạp ánh xạ %d chỉ số lớp từ %s", self.num_classes, CLASS_INDICES_PATH.name)
 
     def _load_model(self):
-        self.model = models.resnet18()
-        self.model.fc = torch.nn.Linear(self.model.fc.in_features, self.num_classes)
-        self.model.load_state_dict(
-            torch.load(MODEL_PATH, map_location=self.device, weights_only=True)
-        )
+        state = torch.load(MODEL_PATH, map_location=self.device, weights_only=True)
+        self.model, self._cam_layer, self.architecture = build_network(state, self.num_classes)
         self.model.to(self.device)
         self.model.eval()
         self.model_version = compute_model_version(MODEL_PATH)
-        # TASK-13: giữ lại vector đặc trưng 512 chiều của lượt forward hiện tại cho bộ phân loại lá (không chạy thêm model)
+        # TASK-13: giữ lại vector đặc trưng sau avgpool của lượt forward hiện tại cho bộ phân loại lá (không chạy thêm model)
         self._features: Optional[torch.Tensor] = None
         self.model.avgpool.register_forward_hook(self._keep_features)
         ood_filter.enable_leaf_gate(file_sha256(MODEL_PATH))
-        logger.info("Đã nạp thành công mô hình ResNet-18 từ %s lên thiết bị %s", MODEL_PATH.name, self.device)
+        logger.info("Đã nạp thành công mô hình %s từ %s lên thiết bị %s", self.architecture, MODEL_PATH.name, self.device)
 
     def _keep_features(self, _module, _inputs, output):
         self._features = output.detach()

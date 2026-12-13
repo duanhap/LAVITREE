@@ -8,7 +8,7 @@ Ví dụ (chạy trong backend/ai-service):
     python scripts/ood/extract_scores.py --zip <plantvillage-dataset.zip> --inner color --group ID-lab --out <thu_muc>/id_lab
     python scripts/ood/extract_scores.py --dir <thu_muc_anh_khong_phai_la> --group OOD-far --out <thu_muc>/ood_far
 
-Kết quả: <out>.csv (mỗi ảnh một dòng) và <out>.npz (vector đặc trưng 512 chiều + logits, dùng cho bước phân tích).
+Kết quả: <out>.csv (mỗi ảnh một dòng) và <out>.npz (vector đặc trưng sau avgpool + logits, dùng cho bước phân tích).
 """
 import argparse
 import csv
@@ -37,7 +37,7 @@ IMAGE_EXT = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
 class ImageSource(Dataset):
     """Liệt kê ảnh theo đúng thứ tự của torchvision.ImageFolder (lớp, rồi tên file) để chia seed=42 tái lập được."""
 
-    def __init__(self, zip_path, inner, dir_path, transform, veg_fn):
+    def __init__(self, zip_path, inner, dir_path, transform, veg_fn, keep=None):
         self.zip_path, self.dir_path = zip_path, dir_path
         self.transform, self.veg_fn = transform, veg_fn
         self._zip = None
@@ -51,6 +51,8 @@ class ImageSource(Dataset):
             root = Path(dir_path)
             files = [p for p in root.rglob("*") if p.suffix.lower() in IMAGE_EXT]
             self.items = sorted((p.parent.name if p.parent != root else "", p.name, str(p)) for p in files)
+        if keep is not None:
+            self.items = [i for i in self.items if f"{i[0]}/{i[1]}" in keep]
         if not self.items:
             raise SystemExit("Không tìm thấy ảnh nào, kiểm tra lại --zip/--inner/--dir.")
 
@@ -83,18 +85,23 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--batch", type=int, default=64)
+    ap.add_argument("--manifest", help="TASK-58: chỉ trích ảnh thuộc tập val và test trong manifest")
     args = ap.parse_args()
+    keep = None
+    if args.manifest:
+        import pandas as pd
+        m = pd.read_csv(args.manifest)
+        keep = set(m[m.split != "train"].path.str.replace("\\", "/", regex=False).str.split("/").str[-2:].str.join("/"))
 
     from app.services.ood_filter import calculate_vegetation_ratio
     from app.services.predictor import PlantPredictor
 
     pred = PlantPredictor()
     model = pred.model
-    backbone = torch.nn.Sequential(*list(model.children())[:-1])
-    ds = ImageSource(args.zip, args.inner, args.dir, pred.transform, calculate_vegetation_ratio)
+    ds = ImageSource(args.zip, args.inner, args.dir, pred.transform, calculate_vegetation_ratio, keep)
     print(f"[{args.group}] {len(ds)} ảnh, model {pred.model_version}, ngưỡng đang cấu hình {pred.ood_threshold}")
 
-    feats = np.zeros((len(ds), model.fc.in_features), dtype=np.float32)
+    feats = None
     logits = np.zeros((len(ds), pred.num_classes), dtype=np.float32)
     veg = np.zeros(len(ds), dtype=np.float32)
     ok = np.zeros(len(ds), dtype=bool)
@@ -102,9 +109,12 @@ def main():
     t0 = time.time()
     with torch.inference_mode():
         for n, (idx, x, v, h, good) in enumerate(DataLoader(ds, batch_size=args.batch, num_workers=args.workers)):
-            f = backbone(x).flatten(1)
+            z = model(x.to(pred.device)).cpu().numpy()
+            f = pred._features.flatten(1).cpu().numpy()  # đúng vector mà bộ phân loại lá nhận khi chạy thật
             k = idx.numpy()
-            feats[k], logits[k], veg[k], ok[k] = f.numpy(), model.fc(f).numpy(), v.numpy(), good.numpy()
+            if feats is None:
+                feats = np.zeros((len(ds), f.shape[1]), dtype=np.float32)
+            feats[k], logits[k], veg[k], ok[k] = f, z, v.numpy(), good.numpy()
             for a, b in zip(k, h):
                 md5[a] = b
             if n % 50 == 0:

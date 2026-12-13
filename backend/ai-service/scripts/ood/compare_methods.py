@@ -1,5 +1,5 @@
 """
-TASK-13, bước 3: so sánh các cách chặn ảnh không phải lá, dùng chung model ResNet-18 hiện tại (không train lại backbone).
+TASK-13, bước 3: so sánh các cách chặn ảnh không phải lá, dùng chung model đang chạy (không train lại backbone).
 
 Nguyên tắc chống "học tủ":
 - Ảnh không phải lá chia calib/test theo LOẠI (vd học trên 'chair', kiểm trên 'camera'), không chia ngẫu nhiên từng ảnh.
@@ -110,7 +110,7 @@ def main():
         "Energy Score": lambda d: d.energy.to_numpy(),
         "Softmax cao nhất": lambda d: d.top1_conf.to_numpy(),
         "Tỷ lệ màu lá (HSV + ExG)": lambda d: d.vegetation_ratio.to_numpy(),
-        "Gần tâm lớp (đặc trưng 512 chiều)": lambda d: (X(d) @ centers.T).max(1),
+        "Gần tâm lớp (đặc trưng của model)": lambda d: (X(d) @ centers.T).max(1),
         "Bộ phân loại lá / không phải lá": lambda d: clf.decision_function(X(d)),
     }
 

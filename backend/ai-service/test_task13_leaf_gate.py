@@ -105,4 +105,5 @@ def test_falls_back_to_energy(case, monkeypatch, tmp_path):
 
 def test_gate_file_matches_shipped_model():
     g = json.loads(LEAF_GATE_PATH.read_text(encoding="utf-8"))
-    assert g["model_sha256"] == SHA and len(g["weights"]) == 512
+    predictor.predict(Image.open(SAMPLES / "leaf.jpg"), include_heatmap=False)
+    assert g["model_sha256"] == SHA and len(g["weights"]) == predictor._features.numel()

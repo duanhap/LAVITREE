@@ -81,7 +81,7 @@ def calculate_energy_score(logits: torch.Tensor, temperature: float = 1.0) -> fl
 
 class LeafGate:
     """
-    TASK-13: bộ phân loại tuyến tính "lá / không phải lá" trên vector đặc trưng 512 chiều của chính ResNet-18 đang dùng.
+    TASK-13: bộ phân loại tuyến tính "lá / không phải lá" trên vector đặc trưng (sau avgpool) của chính model đang dùng.
     Thay Energy Score làm tiêu chí từ chối vì Energy không tách được lá ngoài vườn với ảnh không phải lá
     (AUROC 0,576; xem docs/evidence/task-13/README.md). Sinh file bằng scripts/ood/compare_methods.py --save-gate.
     """
