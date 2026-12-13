@@ -41,7 +41,6 @@ interface CarePlanPanelProps {
   onRefresh: () => void;
   onSelectPlanForChat: (plan: CarePlan | null) => void;
   onSelectStepForChat: (plan: CarePlan, step: CarePlanStep) => void;
-  onClickMissingField: (plan: CarePlan, field: string) => void;
   onCreatePlan: (payload: CreateCarePlanPayload) => Promise<CarePlan>;
   onUpdatePlan: (id: string, payload: UpdateCarePlanPayload) => Promise<CarePlan>;
   onDeletePlan: (id: string) => Promise<void>;
@@ -67,7 +66,6 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
   onRefresh,
   onSelectPlanForChat,
   onSelectStepForChat,
-  onClickMissingField,
   onCreatePlan,
   onUpdatePlan,
   onDeletePlan,
@@ -79,6 +77,7 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
   onUndoRevision,
   onAskRepropose,
 }) => {
+  const [showAllProposals, setShowAllProposals] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingPlan, setEditingPlan] = useState<CarePlan | null>(null);
   const [historyPlan, setHistoryPlan] = useState<CarePlan | null>(null);
@@ -113,7 +112,7 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
         <div className="flex items-center gap-1.5 min-w-0">
           <CalendarCheck2 className="w-4 h-4 text-primary shrink-0" />
           <h2 className="text-xs font-bold text-foreground truncate">
-            Kế hoạch chăm vườn
+            Kế hoạch
           </h2>
           <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 font-semibold">
             {plans.length}
@@ -158,7 +157,7 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
                 Đề xuất chờ áp dụng ({proposals.length})
               </span>
             </div>
-            {proposals.map((prop) => (
+            {(showAllProposals ? proposals : proposals.slice(0, 1)).map((prop) => (
               <CarePlanProposalCard
                 key={prop.id}
                 proposalId={prop.id}
@@ -175,6 +174,15 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
                 onAskRepropose={onAskRepropose}
               />
             ))}
+            {proposals.length > 1 && (
+              <button
+                type="button"
+                onClick={() => setShowAllProposals((prev) => !prev)}
+                className="w-full rounded-lg py-1 text-[11px] font-medium text-amber-800 hover:underline focus:outline-hidden focus:ring-2 focus:ring-ring"
+              >
+                {showAllProposals ? 'Thu gọn' : `Xem ${proposals.length - 1} đề xuất khác`}
+              </button>
+            )}
           </div>
         )}
 
@@ -182,7 +190,7 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
         {plans.length > 0 && (
           <div className="flex items-center gap-1.5 rounded-xl bg-muted/45 border border-border/60 px-2.5 py-1.5 text-[10.5px] text-muted-foreground">
             <GripVertical className="w-3.5 h-3.5 shrink-0 text-primary/70" />
-            <span>Kéo thả kế hoạch hoặc từng bước vào khung chat để hỏi Lavi.</span>
+            <span>Bấm thẻ để xem các bước. Kéo thẻ vào chat để hỏi Lavi.</span>
           </div>
         )}
 
@@ -217,7 +225,8 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
             </Button>
           </div>
         ) : (
-          plans.map((plan) => (
+          <div className="grid grid-cols-2 gap-2.5 items-stretch">
+          {plans.map((plan) => (
             <CarePlanCard
               key={plan.id}
               plan={plan}
@@ -240,9 +249,9 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
                 }
               }}
               onToggleStep={onToggleStep}
-              onClickMissingField={onClickMissingField}
             />
-          ))
+          ))}
+          </div>
         )}
       </div>
 

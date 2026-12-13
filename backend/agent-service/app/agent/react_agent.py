@@ -12,6 +12,13 @@ from dataclasses import dataclass, field
 
 from app.observability.prompt_registry import prompt_registry
 from app.agent.harvest_text import extract_harvest_days_from_text
+from app.agent.plan_intent import (
+    CREATE_PLAN_INSTRUCTION,
+    CREATE_PLAN_REMINDER,
+    PLAN_NOT_CREATED_NOTE,
+    PLAN_TOOLS,
+    wants_new_plan,
+)
 from app.agent.vn_dates import build_date_context
 from app.agent.memory import extract_user_id_from_owner, stm_memory
 from app.agent.guardrails import (
@@ -56,6 +63,16 @@ MAX_PARALLEL_TOOL_WORKERS = 4
 STREAM_TOKEN_DELAY_SECONDS = float(os.getenv("STREAM_TOKEN_DELAY_SECONDS", "0"))
 REPLAY_CHUNK_MIN_CHARS = 40
 REPLAY_CHUNK_MAX_CHARS = 80
+
+
+def _farming_preference_lines(is_organic: bool, is_vietgap: bool) -> List[str]:
+    """Hai lựa chọn trong "Vườn của tôi" trên web; chỉ đổi thứ tự ưu tiên, không nới chốt chặn PHI nào."""
+    lines = []
+    if is_organic:
+        lines.append("- Vườn ưu tiên sinh học: gợi ý biện pháp canh tác và chế phẩm sinh học trước, hạn chế thuốc hóa học.")
+    if is_vietgap:
+        lines.append("- Vườn làm theo VietGAP: khi nói về phun hoặc bón, nhắc ghi nhật ký và giữ đúng thời gian cách ly.")
+    return lines
 
 
 def _is_real_streaming_enabled() -> bool:
@@ -275,9 +292,11 @@ class ReActAgent:
         owner_id: Optional[str] = None,
         image_context: Optional[Dict[str, Any]] = None,
         plan_id: Optional[str] = None,
-        step_id: Optional[str] = None
+        step_id: Optional[str] = None,
+        is_organic: bool = False,
+        is_vietgap: bool = False,
     ) -> AgentResponse:
-        events = self._events(message, conversation_id, disease_code, location, harvest_days_left, owner_id, image_context, plan_id, step_id)
+        events = self._events(message, conversation_id, disease_code, location, harvest_days_left, owner_id, image_context, plan_id, step_id, is_organic, is_vietgap)
         while True:
             done, value = _advance(events)
             if done:
@@ -293,13 +312,15 @@ class ReActAgent:
         owner_id: Optional[str] = None,
         image_context: Optional[Dict[str, Any]] = None,
         plan_id: Optional[str] = None,
-        step_id: Optional[str] = None
+        step_id: Optional[str] = None,
+        is_organic: bool = False,
+        is_vietgap: bool = False,
     ) -> AsyncGenerator[AgentEvent, None]:
         """
         Streaming SSE chuẩn api-contracts.md Mục 4.1: trace_start, thought, action, observation phát ngay khi có.
         Token 'delta' chỉ được cắt từ câu trả lời SAU KHI đã qua toàn bộ chốt chặn hậu kiểm.
         """
-        events = self._events(message, conversation_id, disease_code, location, harvest_days_left, owner_id, image_context, plan_id, step_id)
+        events = self._events(message, conversation_id, disease_code, location, harvest_days_left, owner_id, image_context, plan_id, step_id, is_organic, is_vietgap)
         streamed_delta_emitted = False
         while True:
             # Gemini và MCP là lời gọi chặn: chạy ở luồng khác để không làm đứng các luồng SSE khác
@@ -343,7 +364,9 @@ class ReActAgent:
         owner_id: Optional[str],
         image_context: Optional[Dict[str, Any]] = None,
         plan_id: Optional[str] = None,
-        step_id: Optional[str] = None
+        step_id: Optional[str] = None,
+        is_organic: bool = False,
+        is_vietgap: bool = False,
     ) -> Generator[AgentEvent, None, AgentResponse]:
         start_time = time.perf_counter()
         conv_id = conversation_id or f"conv-{uuid.uuid4().hex[:12]}"
@@ -375,6 +398,11 @@ class ReActAgent:
         # (coi như sắp thu hoạch), KHÔNG lấy số ngày của thanh ngữ cảnh chung / phiên vốn có thể thuộc lô khác.
         # Vẫn giữ nguyên tắc bảo thủ nếu câu chat hiện tại nêu số ngày thu hoạch ngắn hơn.
         text_harvest_days = extract_harvest_days_from_text(message)
+        wants_plan = wants_new_plan(message)
+        if wants_plan and care_plan is None and text_harvest_days is not None:
+            # Nhờ tạo kế hoạch cho lô mới và nói rõ ngày thu hoạch của lô đó: số ngày ở thanh ngữ cảnh / phiên
+            # là của vườn khác hoặc đã cũ, không dùng để chặn thuốc cho lô này.
+            harvest_days_left = text_harvest_days
         if care_plan is not None:
             effective_harvest_days: Optional[int] = plan_harvest_days
         elif harvest_days_left is not None:
@@ -398,6 +426,8 @@ class ReActAgent:
             effective_location = location or session_ctx.get("location")
         effective_disease = plan_disease or disease_code or session_ctx.get("disease_code")
 
+        farming_preferences = _farming_preference_lines(is_organic, is_vietgap)
+
         active_prompt = prompt_registry.get_active()
         cache_key = build_phi_safe_cache_key(
             query=message,
@@ -417,14 +447,17 @@ class ReActAgent:
             plan_id=resolved_plan_id,
             requested_plan_id=plan_id,
             step_id=step_id,
-            cache_key=cache_key,
+            cache_key=None if wants_plan or farming_preferences else cache_key,
+            farming_preferences=farming_preferences,
+            wants_new_plan=wants_plan and bool(auth_user_id),
             prompt_version=active_prompt.version,
             system_prompt=active_prompt.content,
             model_name=gemini_client.model_name,
         )
 
         # 0. KIỂM TRA PHI-SAFE RESPONSE CACHE (TASK-36 / TASK-38: lượt có plan_id TUYỆT ĐỐI không được cache)
-        if not plan_id and not (session_ctx.get("history") or []) and image_context is None:
+        # Không cache câu nhờ tạo kế hoạch (bản lưu không kèm thẻ đề xuất) và câu trả lời theo hồ sơ riêng của vườn
+        if not wants_plan and not farming_preferences and not plan_id and not (session_ctx.get("history") or []) and image_context is None:
             cached = response_cache.get(cache_key)
             if cached is not None:
                 return (yield from self._cache_hit_events(context, cached))
@@ -638,6 +671,8 @@ class ReActAgent:
         else:
             context_lines.append(f"- Số ngày thu hoạch: Không rõ (BẮT BUỘC COI NHƯ SẮP THU HOẠCH - KHÔNG DÙNG THUỐC HÓA HỌC)")
 
+        context_lines.extend(context.get("farming_preferences") or [])
+
         care_plan = context.get("care_plan")
         if care_plan and isinstance(care_plan, dict):
             context_lines.append("")
@@ -760,7 +795,13 @@ class ReActAgent:
             # Gemini chỉ nhận role "user" và "model"
             role = "model" if turn["role"] == "assistant" else "user"
             contents.append({"role": role, "parts": [{"text": turn["content"]}]})
-        contents.append({"role": "user", "parts": [{"text": f"{context_prompt}\n\nVui lòng suy luận cẩn thận và gọi công cụ kiểm tra thông tin trước khi đưa ra phác đồ điều trị."}]})
+        wants_plan = bool(context.get("wants_new_plan"))
+        instruction = (
+            CREATE_PLAN_INSTRUCTION if wants_plan
+            else "Vui lòng suy luận cẩn thận và gọi công cụ kiểm tra thông tin trước khi đưa ra phác đồ điều trị."
+        )
+        contents.append({"role": "user", "parts": [{"text": f"{context_prompt}\n\n{instruction}"}]})
+        reminded_to_create_plan = False
 
         # 3. VÒNG LẶP REACT LOOP (TỐI ĐA 5 BƯỚC)
         final_answer_text = ""
@@ -1274,6 +1315,22 @@ class ReActAgent:
             elif text_parts:
                 turn_record["kind"] = "final_answer"
                 llm_turns.append(turn_record)
+                if (
+                    wants_plan
+                    and not reminded_to_create_plan
+                    and not PLAN_TOOLS.intersection(tools_called_in_turn)
+                    and current_iteration < self.max_iterations
+                ):
+                    # Model trả lời chung chung mà không tạo thẻ: nhắc đúng một lần rồi chạy tiếp
+                    reminded_to_create_plan = True
+                    logger.warning("[ReActAgent] Plan requested but no plan tool was called. Reminding the model once.")
+                    if streamed_deltas:
+                        yield ("answer_reset", {"step": current_iteration, "reason": "plan_not_created"})
+                        streamed_deltas.clear()
+                        first_text_delta_time = None
+                    contents.append(candidate_content)
+                    contents.append({"role": "user", "parts": [{"text": CREATE_PLAN_REMINDER}]})
+                    continue
                 # Các part là những đoạn liên tiếp của một văn bản, có thể bị cắt ngay giữa từ
                 final_answer_text = "".join(text_parts).strip()
                 steps.append(AgentStep(
@@ -1310,6 +1367,12 @@ class ReActAgent:
 
             summary_lines.append("Bạn nên ưu tiên biện pháp canh tác, vệ sinh vườn và tham vấn Kỹ sư nông nghiệp trước khi dùng thuốc.")
             final_answer_text = "\n".join(summary_lines)
+
+        # Đã gọi công cụ mà không ra thẻ (Core từ chối, mất mạng...): nói thẳng là chưa tạo được,
+        # trừ khi Lavi đang hỏi lại thông tin còn thiếu
+        plan_attempted = bool(PLAN_TOOLS.intersection(tools_called_in_turn))
+        if wants_plan and plan_attempted and not collected_plan_proposals and not collected_plan_updates and "?" not in final_answer_text:
+            final_answer_text = f"{final_answer_text}\n\n{PLAN_NOT_CREATED_NOTE}"
 
         # Chốt chặn hậu kiểm: Bóc tách triệt để tên thuốc hóa học nếu vi phạm PHI
         final_answer_text = post_filter_response(

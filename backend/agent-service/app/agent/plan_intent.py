@@ -1,0 +1,37 @@
+"""Nhận biết câu nhờ Lavi TẠO kế hoạch chăm vườn, để bảo đảm lượt đó thật sự gọi công cụ tạo thẻ đề xuất."""
+import re
+
+PLAN_TOOLS = frozenset({"propose_care_plan_change", "suggest_care_schedule", "edit_care_plan"})
+
+_CREATE_PLAN = re.compile(
+    r"(?<!\w)(?:tạo|lập|lên|soạn|làm|xây dựng|tao|lap|len|soan|lam)(?!\w)[^.?!\n]{0,25}?(?<!\w)(?:kế hoạch|ke hoach)(?!\w)",
+    re.IGNORECASE,
+)
+# "Tạo kế hoạch như thế nào?" là hỏi cách dùng, không phải nhờ tạo; "đừng tạo kế hoạch" là từ chối
+_NOT_A_REQUEST = re.compile(
+    r"(?<!\w)(?:cách|hướng dẫn|đừng|không cần|chưa cần|không muốn|khỏi)(?!\w)[^.?!\n]{0,15}?(?<!\w)(?:tạo|lập|lên|soạn|làm)(?!\w)"
+    r"|kế hoạch[^.!\n]{0,20}?(?:thế nào|ra sao|ở đâu|là gì|được không|bằng cách nào)",
+    re.IGNORECASE,
+)
+
+CREATE_PLAN_INSTRUCTION = (
+    "Người dùng đang nhờ TẠO KẾ HOẠCH CHĂM VƯỜN. Trong lượt này BẮT BUỘC gọi propose_care_plan_change với create_plan "
+    "(kèm các bước người dùng nêu) để hiện thẻ đề xuất; không tra kho thuốc nếu người dùng không hỏi thuốc. "
+    "Chỉ khi người dùng chưa nói loài cây thì mới hỏi lại đúng thông tin đó thay vì gọi công cụ. "
+    "Sau khi có thẻ đề xuất, trả lời ngắn gọn về các bước trong thẻ."
+)
+
+CREATE_PLAN_REMINDER = (
+    "Bạn chưa gọi propose_care_plan_change nên người dùng chưa nhận được kế hoạch nào. Nếu người dùng đã nói loài cây, "
+    "hãy gọi ngay propose_care_plan_change với create_plan và đủ các bước, ngày đã nêu. "
+    "Nếu chưa nói loài cây, hãy hỏi lại đúng thông tin đó."
+)
+
+PLAN_NOT_CREATED_NOTE = (
+    "**Lavi chưa tạo được thẻ kế hoạch trong lần này.** Bạn gửi lại câu trên giúp mình, hoặc bấm **Tạo mới** ở khung Kế hoạch."
+)
+
+
+def wants_new_plan(message: str) -> bool:
+    text = message or ""
+    return bool(_CREATE_PLAN.search(text)) and not _NOT_A_REQUEST.search(text)

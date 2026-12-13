@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { LocationSelect } from '@/components/common/LocationSelect';
 import { extractCarePlanError } from './carePlanApi';
 import type {
   CarePlan,
@@ -302,14 +303,7 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
               <Label htmlFor="cp-location" className="text-xs font-medium">
                 Địa điểm vườn
               </Label>
-              <Input
-                id="cp-location"
-                value={location}
-                maxLength={120}
-                onChange={(e) => setLocation(e.target.value)}
-                placeholder="VD: Đức Trọng, Lâm Đồng"
-                className="h-8 text-xs"
-              />
+              <LocationSelect id="cp-location" value={location} onChange={setLocation} />
             </div>
 
             <div className="space-y-1">

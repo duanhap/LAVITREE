@@ -1466,6 +1466,8 @@ Runbook ở `docs/runbooks/vision-*.md`; gốc link đổi bằng env `VISION_RU
   - `image_context`: (object, optional - TASK-25). Ngữ cảnh ảnh lá cây do AI Vision (`/api/v1/diagnose`) phân tích trước đó, giúp Agent nắm chắc độ tin cậy và không trả lời bịa.
   - Giới hạn độ dài (vượt thì `422`): `message` 1–2000 ký tự, `conversation_id` ≤ 64 và chỉ gồm chữ cái không dấu, số, `-`, `_` (chống path traversal khi gọi Core), `location` ≤ 120, `current_disease_code` ≤ 100, `harvest_days_left` từ 0 đến 3650.
   - `harvest_days_left`: (int, optional). Nếu Client bỏ trống (null/omitted), Agent mặc định giả định tình huống cận thu hoạch an toàn nhất ($DaysToHarvest = 0 \rightarrow$ chặn toàn bộ thuốc hóa học) và gắn câu hỏi yêu cầu nông dân xác nhận lại số ngày dự kiến thu hoạch trong câu trả lời.
+  - `is_organic`, `is_vietgap`: (bool, optional, mặc định `false`). Lựa chọn trong "Vườn của tôi": ưu tiên biện pháp sinh học, nhắc ghi nhật ký VietGAP. Không nới lỏng chốt chặn PHI. Lượt có một trong hai giá trị `true` không dùng bộ nhớ đệm câu trả lời chung.
+  - Câu nhờ tạo kế hoạch mới (`message` kiểu "tạo kế hoạch ...") khi đã đăng nhập: Agent bắt buộc gọi công cụ tạo đề xuất. Nếu model trả lời mà chưa gọi, Agent nhắc lại một lần (phát `answer_reset` với `reason: "plan_not_created"`). Câu này không dùng bộ nhớ đệm, và ngày thu hoạch ghi trong câu được ưu tiên hơn `harvest_days_left` khi không gửi `plan_id`.
 
 - **Streaming Response (`text/event-stream`)**:
   ```text
