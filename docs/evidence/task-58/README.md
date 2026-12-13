@@ -173,7 +173,7 @@ Kiểm lại sau khi thay:
 - ai-service: 62 test qua, 2 bỏ qua. Core API biên dịch không lỗi, test giám sát nhận diện 117/117 qua trên Postgres tạm. Web chỉ đổi chữ và giá trị mặc định, **chưa build lại**.
 - Biểu đồ phân bố độ tin cậy ở Core trước đây ép log theo ngưỡng hiện hành; đã sửa để log cũ (ngưỡng 0,70) vẫn nằm đúng ngăn.
 
-Ảnh hưởng: nhiều ảnh hơn bị báo "chưa chắc chắn" (ngoài vườn khoảng 37% thay vì 18% số ảnh qua bộ lọc nếu giữ 0,70). Với các ảnh đó, Lavi không gợi ý thuốc hóa học, nên thay đổi này thiên về an toàn.
+Ảnh hưởng: nhiều ảnh hơn bị báo "chưa chắc chắn" (ngoài vườn 37,4% thay vì 21,0% của 238 ảnh qua bộ lọc). Với các ảnh đó, Lavi không gợi ý thuốc hóa học, nên thay đổi này thiên về an toàn.
 **Quay lại bản cũ:** khôi phục đồng thời ba file `best_plant_model.pt`, `leaf_gate.json`, `ood_filter.py` và hằng số ở Core từ commit `5bd9277`.
 Chưa làm: thêm nhóm dễ nhầm cho ngô và khoai tây; dữ liệu demo của trang quản trị (`seed_demo_*`) vẫn theo ngưỡng 0,70.
 
