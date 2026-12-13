@@ -67,6 +67,8 @@ export function describeScheduleWarning(w: ScheduleWarning): string {
       return `${name}: chưa có ngày thu hoạch nên lịch bón dừng sau 120 ngày hoặc 12 lần.`;
     case 'NO_SLOT_FOUND':
       return `${name}: không tìm được ngày phù hợp${w.detail ? ` từ ${formatDateDdMm(w.detail)}` : ''} (ngày bận / mưa / trùng lịch quá nhiều).`;
+    case 'LIMIT_REACHED':
+      return `${name} đã có đủ ${w.detail ?? 'số'} lần dùng tối đa trong vụ của kế hoạch này nên không xếp thêm. Chọn thuốc khác nhóm hoặc hỏi kỹ sư.`;
     case 'TRUNCATED':
       return `Kế hoạch đã gần đủ 40 bước, bỏ bớt ${w.detail ?? 'một số'} bước cuối.`;
     case 'SIMULATED_WEATHER':

@@ -323,4 +323,50 @@ public class CareSchedulerTests
         Assert.Contains(r.Warnings, w => w.Code == ScheduleCodes.NotAllowed && w.ProductId == 5);
         Assert.Contains(r.Warnings, w => w.Code == ScheduleCodes.PhiUnknown && w.ProductId == 6);
     }
+
+    // Lỗi 19: hỏi lúc 21 giờ thì buổi sáng sớm hôm nay đã qua, lần phun đầu là ngày mai
+    [Fact]
+    public void MorningSlotAlreadyPassed_StartsTomorrow()
+    {
+        var harvest = Today.AddDays(30);
+        var req = Request(new[] { Drug(1, "Ridomil Gold", 7, Profile(7, 10, 3)) }, harvest);
+        var late = new ScheduleRequest
+        {
+            Today = req.Today, StartDate = req.StartDate, NowHourVn = 21, HarvestDate = req.HarvestDate,
+            Products = req.Products, Preferences = req.Preferences, ExistingSteps = req.ExistingSteps,
+        };
+        var sprays = Sprays(CareScheduler.Plan(late));
+        Assert.Equal(Today.AddDays(1), sprays[0].Date);
+        Assert.Equal(Today.AddDays(8), sprays[1].Date);
+    }
+
+    // Lỗi 19: 8 giờ sáng vẫn kịp buổi sáng sớm; 17 giờ vẫn kịp buổi chiều mát
+    [Theory]
+    [InlineData(8, "sáng sớm")]
+    [InlineData(17, "chiều mát")]
+    public void SlotNotPassedYet_StartsToday(int hour, string timeOfDay)
+    {
+        var req = Request(new[] { Drug(1, "Ridomil Gold", 7, Profile(7, 10, 3, timeOfDay: timeOfDay)) }, Today.AddDays(30));
+        var withHour = new ScheduleRequest
+        {
+            Today = req.Today, StartDate = req.StartDate, NowHourVn = hour, HarvestDate = req.HarvestDate,
+            Products = req.Products, Preferences = req.Preferences, ExistingSteps = req.ExistingSteps,
+        };
+        Assert.Equal(Today, Sprays(CareScheduler.Plan(withHour))[0].Date);
+    }
+
+    // Lỗi 19: đã đủ số lần dùng trong vụ thì không có bước nào nhưng phải có cảnh báo giải thích
+    [Fact]
+    public void LimitAlreadyReached_NoSteps_HasWarning()
+    {
+        var existing = new List<ExistingStepInput>
+        {
+            new(true, "SPRAY", Today.AddDays(-14), 2, "DONE"),
+            new(true, "SPRAY", Today.AddDays(-7), 2, "DONE"),
+            new(true, "SPRAY", Today.AddDays(1), 2, "TODO"),
+        };
+        var r = CareScheduler.Plan(Request(new[] { Drug(2, "Antracol 70WP", 7, Profile(7, 10, 3)) }, Today.AddDays(40), existing: existing));
+        Assert.Empty(Sprays(r));
+        Assert.Contains(r.Warnings, w => w.Code == ScheduleCodes.LimitReached && w.ProductId == 2 && w.Detail == "3");
+    }
 }

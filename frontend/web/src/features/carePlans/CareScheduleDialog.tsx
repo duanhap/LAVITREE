@@ -430,7 +430,11 @@ export const CareScheduleDialog: React.FC<CareScheduleDialogProps> = ({
                 )}
 
                 {preview.steps.length === 0 ? (
-                  <p className="text-muted-foreground">Không có bước nào lập được. Xem các cảnh báo ở trên.</p>
+                  <p className="text-muted-foreground">
+                    {preview.warnings.length > 0
+                      ? 'Không có bước nào lập được. Xem các cảnh báo ở trên.'
+                      : 'Không có bước mới nào để thêm với các sản phẩm đã chọn. Thử chọn sản phẩm khác hoặc ngày bắt đầu khác.'}
+                  </p>
                 ) : (
                   <table className="w-full text-[11px]">
                     <thead>

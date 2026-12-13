@@ -1472,7 +1472,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
                     canRequestApproval={isAuthenticated && Boolean(realConvId) && Boolean(msg.trace_id)}
                     onRequestApproval={handleRequestPlanApproval}
                     carePlans={carePlans.plans}
-                    carePlanProposals={carePlans.proposals}
+                    carePlanProposals={carePlans.knownProposals}
                     onUndoPlanRevision={carePlans.handleUndoRevision}
                     onApplyPlanProposal={carePlans.handleApplyProposal}
                     onDismissPlanProposal={carePlans.handleDismissProposal}

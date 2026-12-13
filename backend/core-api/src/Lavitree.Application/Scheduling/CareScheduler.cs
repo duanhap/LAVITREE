@@ -31,6 +31,8 @@ public static class ScheduleCodes
     public const string NoLimitCap = "NO_LIMIT_CAP";
     public const string SameDaySpray = "SAME_DAY_SPRAY";
     public const string NoSlotFound = "NO_SLOT_FOUND";
+    /// <summary>Kế hoạch đã có đủ số lần dùng tối đa của sản phẩm nên không xếp thêm (Detail = số lần đã có).</summary>
+    public const string LimitReached = "LIMIT_REACHED";
 }
 
 public static class ScheduleTimeOfDay
@@ -42,6 +44,9 @@ public static class ScheduleTimeOfDay
 
     /// <summary>Giờ bắt đầu (giờ Việt Nam) của buổi, dùng để xét khung tránh mưa.</summary>
     public static int StartHour(string code) => code == ChieuMat ? 16 : 6;
+
+    /// <summary>Quá giờ này (giờ Việt Nam) thì buổi đó của hôm nay đã qua: sáng sớm sau 9 giờ, chiều mát sau 19 giờ (lỗi 19).</summary>
+    public static int PassedAfterHour(string code) => StartHour(code) + 3;
 
     /// <summary>Đổi chữ trong phiếu ("sáng sớm", "chiều mát"...) sang mã buổi. Không nhận ra thì null.</summary>
     public static string? FromProfileText(string? text)
@@ -101,6 +106,8 @@ public sealed class ScheduleRequest
 {
     public DateOnly Today { get; init; }
     public DateOnly StartDate { get; init; }
+    /// <summary>Giờ hiện tại (giờ Việt Nam). Có giá trị thì không xếp vào buổi đã qua của hôm nay; null = không xét.</summary>
+    public int? NowHourVn { get; init; }
     public DateOnly? HarvestDate { get; init; }
     public List<ScheduleProductInput> Products { get; init; } = new();
     public SchedulePreferencesInput Preferences { get; init; } = new();
@@ -189,6 +196,11 @@ public static class CareScheduler
         {
             var cand = BuildCandidate(p, req, prefs, result);
             if (cand == null) continue;
+            if (cand.Used >= cand.Limit)
+            {
+                // Lỗi 19: trước đây bỏ qua lặng lẽ, hộp thoại báo "xem cảnh báo" mà không có cảnh báo nào
+                result.Warnings.Add(new ScheduleWarning(ScheduleCodes.LimitReached, p.ProductId, cand.Used.ToString(CultureInfo.InvariantCulture)));
+            }
             (p.IsSupply ? supplies : sprays).Add(cand);
         }
 
@@ -402,6 +414,12 @@ public static class CareScheduler
                 if (IsBusy(d))
                 {
                     AddOnce(reasons, ScheduleCodes.MovedBusy);
+                    continue;
+                }
+                // Lỗi 19: buổi của hôm nay đã qua (vd. hỏi lúc 21 giờ) thì bắt đầu từ ngày mai
+                if (d == req.Today && req.NowHourVn.HasValue
+                    && req.NowHourVn.Value >= ScheduleTimeOfDay.PassedAfterHour(cand.TimeOfDay))
+                {
                     continue;
                 }
                 if (isSpray && sprayCount.GetValueOrDefault(d) >= maxPerDay)

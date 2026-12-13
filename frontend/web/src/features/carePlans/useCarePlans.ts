@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
   addCarePlanStep,
@@ -35,6 +35,15 @@ import type {
 export function useCarePlans(isAuthenticated: boolean) {
   const [plans, setPlans] = useState<CarePlan[]>([]);
   const [proposals, setProposals] = useState<CarePlanProposal[]>([]);
+  // Lỗi 19: đề xuất đã áp dụng / bỏ qua / hết hạn, để thẻ trong khung chat hiện đúng trạng thái sau khi tải lại
+  const [resolvedProposals, setResolvedProposals] = useState<CarePlanProposal[]>([]);
+  const markResolved = useCallback((proposalId: string, status: CarePlanProposal['status'], fallback?: CarePlanProposal) => {
+    setResolvedProposals((prev) => {
+      const base = prev.find((p) => p.id === proposalId) || fallback;
+      if (!base) return prev;
+      return [{ ...base, status }, ...prev.filter((p) => p.id !== proposalId)];
+    });
+  }, []);
   const [loading, setLoading] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [plants, setPlants] = useState<CarePlanPlantOption[]>([]);
@@ -49,13 +58,15 @@ export function useCarePlans(isAuthenticated: boolean) {
     if (!isAuthenticated) {
       setPlans([]);
       setProposals([]);
+      setResolvedProposals([]);
       return;
     }
     setLoading(true);
     try {
-      const [listRes, proposalsRes] = await Promise.allSettled([
+      const [listRes, proposalsRes, allProposalsRes] = await Promise.allSettled([
         fetchCarePlans('ACTIVE'),
         fetchCarePlanProposals('PENDING'),
+        fetchCarePlanProposals('ALL'),
       ]);
       if (listRes.status === 'fulfilled') {
         setPlans(listRes.value);
@@ -68,6 +79,9 @@ export function useCarePlans(isAuthenticated: boolean) {
       if (proposalsRes.status === 'fulfilled') {
         setProposals(proposalsRes.value);
       }
+      if (allProposalsRes.status === 'fulfilled') {
+        setResolvedProposals(allProposalsRes.value.filter((p) => p.status !== 'PENDING'));
+      }
       setLoaded(true);
     } finally {
       setLoading(false);
@@ -78,6 +92,7 @@ export function useCarePlans(isAuthenticated: boolean) {
     if (!isAuthenticated) {
       setPlans([]);
       setProposals([]);
+      setResolvedProposals([]);
       return;
     }
     refresh();
@@ -216,7 +231,10 @@ export function useCarePlans(isAuthenticated: boolean) {
   const handleApplyProposal = useCallback(
     async (proposalId: string): Promise<ApplyCarePlanProposalResponse> => {
       const res = await applyCarePlanProposal(proposalId);
-      setProposals((prev) => prev.filter((p) => p.id !== proposalId));
+      setProposals((prev) => {
+        markResolved(proposalId, 'APPLIED', prev.find((p) => p.id === proposalId));
+        return prev.filter((p) => p.id !== proposalId);
+      });
       if (res.plan) {
         const updatedPlan = res.plan;
         setPlans((prev) => {
@@ -234,15 +252,18 @@ export function useCarePlans(isAuthenticated: boolean) {
       toast.success('Đã áp dụng đề xuất vào kế hoạch chăm vườn.');
       return res;
     },
-    [refresh]
+    [refresh, markResolved]
   );
 
   const handleDismissProposal = useCallback(async (proposalId: string) => {
     const dismissed = await dismissCarePlanProposal(proposalId);
-    setProposals((prev) => prev.filter((p) => p.id !== proposalId));
+    setProposals((prev) => {
+      markResolved(proposalId, 'DISMISSED', dismissed || prev.find((p) => p.id === proposalId));
+      return prev.filter((p) => p.id !== proposalId);
+    });
     toast.info('Đã bỏ qua đề xuất thay đổi kế hoạch.');
     return dismissed;
-  }, []);
+  }, [markResolved]);
 
   const handleUndoRevision = useCallback(
     async (planId: string, revisionId: string): Promise<CarePlan | null> => {
@@ -263,9 +284,13 @@ export function useCarePlans(isAuthenticated: boolean) {
     []
   );
 
+  // Đề xuất đang chờ + đã xử lý: dùng cho thẻ đề xuất trong khung chat
+  const knownProposals = useMemo(() => [...proposals, ...resolvedProposals], [proposals, resolvedProposals]);
+
   return {
     plans,
     proposals,
+    knownProposals,
     loading,
     loaded,
     plants,
