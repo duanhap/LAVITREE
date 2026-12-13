@@ -57,19 +57,34 @@ def main():
     ap.add_argument("--scores", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--save-gate")
+    ap.add_argument("--manifest", help="TASK-58: lấy A = PlantVillage val, B = PlantVillage test, D-calib = PlantDoc val để không dùng ảnh model đã học")
+    ap.add_argument("--version", default=f"task13-seed{SEED}")
     a = ap.parse_args()
     out, rng = Path(a.out), np.random.default_rng(SEED)
 
     lab = load(a.scores, "id_lab")
-    n_train = int(.8 * len(lab))
-    held = torch.randperm(len(lab), generator=torch.Generator().manual_seed(42)).numpy()[n_train:]
-    A_idx, B_idx = ab_split(lab.label.to_numpy(), held)
-    A, B = lab.iloc[A_idx], lab.iloc[B_idx]
+    if a.manifest:
+        man = pd.read_csv(a.manifest)
+        key = man.path.str.replace("\\", "/", regex=False).str.split("/").str[-2:].str.join("/")
+        man = {(s, sp): set(key[(man.source == s) & (man.split == sp)]) for s in ("pv", "pd") for sp in ("val", "test")}
+
+        def in_split(df, source, split):
+            out = df[(df.label + "/" + df.image).isin(man[source, split])]
+            assert len(out) == len(man[source, split]), (source, split, len(out), len(man[source, split]))
+            return out
+        A, B = in_split(lab, "pv", "val"), in_split(lab, "pv", "test")
+    else:
+        n_train = int(.8 * len(lab))
+        held = torch.randperm(len(lab), generator=torch.Generator().manual_seed(42)).numpy()[n_train:]
+        A_idx, B_idx = ab_split(lab.label.to_numpy(), held)
+        A, B = lab.iloc[A_idx], lab.iloc[B_idx]
     B = B[~B.md5.isin(A.md5)]
 
     pdoc = load(a.scores, "plantdoc")
     D_test = pdoc[pdoc.image.str.startswith("test__")]
     D_cal = pdoc[pdoc.image.str.startswith("train__") & ~pdoc.md5.isin(D_test.md5)]
+    if a.manifest:
+        D_cal = in_split(pdoc, "pd", "val")
 
     obj, room = load(a.scores, "caltech101"), load(a.scores, "indoor")
     near = pd.concat([obj[obj.label.isin(PLANTLIKE)], room[room.label.isin(PLANTLIKE)]])
@@ -171,7 +186,7 @@ def main():
         chk = X(C_test[:50]) @ coef + bias
         assert np.allclose(chk, clf.decision_function(X(C_test[:50])), atol=1e-4)
         from app.services.predictor import MODEL_PATH, file_sha256
-        json.dump({"version": f"task13-seed{SEED}", "model_sha256": file_sha256(MODEL_PATH), "threshold": float(row.nguong), "bias": bias,
+        json.dump({"version": a.version, "model_sha256": file_sha256(MODEL_PATH), "threshold": float(row.nguong), "bias": bias,
                    "weights": [round(float(v), 6) for v in coef]}, open(a.save_gate, "w"))
     print(sizes)
     print(tab.drop(columns=[c for c in tab if c.endswith("ci95")]).to_string())
