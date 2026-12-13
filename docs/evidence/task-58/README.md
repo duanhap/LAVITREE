@@ -177,6 +177,23 @@ Kiểm lại sau khi thay:
 **Quay lại bản cũ:** khôi phục đồng thời ba file `best_plant_model.pt`, `leaf_gate.json`, `ood_filter.py` và hằng số ở Core từ commit `5bd9277`.
 Chưa làm: thêm nhóm dễ nhầm cho ngô và khoai tây; dữ liệu demo của trang quản trị (`seed_demo_*`) vẫn theo ngưỡng 0,70.
 
+### 5.6. Thử ConvNeXt-Tiny (chỉ chấm trên tập kiểm định, chưa thay model)
+Cùng dữ liệu (trùng hash tập chia), tăng cường ảnh, tốc độ học và 8 epoch như V3; 3 seed, GPU T4. R1 là đối chứng: ResNet-18 cũng học toàn mạng. Trung bình ± độ lệch chuẩn, %:
+
+| Bản | Ngoài vườn, độ chính xác (531 ảnh) | Ngoài vườn, macro F1 | Phòng thí nghiệm, độ chính xác |
+|---|---|---|---|
+| V3 (đang dùng) | 65,7 ± 0,8 | 61,8 ± 1,0 | 96,4 ± 0,9 |
+| R1 | 63,5 ± 0,9 | 60,2 ± 1,6 | 95,8 ± 1,5 |
+| **C1 (ConvNeXt-Tiny)** | **75,3 ± 0,6** | **72,5 ± 0,4** | **98,6 ± 0,2** |
+
+- Tiêu chí đặt trước khi chạy: macro F1 ngoài vườn hơn V3 từ 3 điểm, ảnh phòng giảm không quá 2 điểm. **C1 đạt:** hơn 10,7 điểm macro F1 (khoảng tin cậy 95%: 7,4–14,0) và 9,6 điểm độ chính xác (7,0–12,2).
+- Phần hơn là nhờ kiến trúc: R1 không hơn V3 (−1,6 điểm; −4,5 đến 1,3).
+- Lớp vẫn yếu: đốm vi khuẩn (F1 0,27), đốm vòng (0,32) và khảm lá cà chua (0,34).
+- **Giới hạn:** tập kiểm định cũng được dùng để chọn epoch nên các số này lạc quan; V3 đạt 65,7% ở đây nhưng 58,3% (bản được chọn, 252 ảnh) trên tập test. Chưa chấm tập test cho C1.
+- **Nếu thay:** file 111,4 MB vượt giới hạn 100 MB của GitHub (phải lưu float16 hoặc dùng LFS); suy luận riêng mạng trên CPU khoảng 58 ms so với 18 ms; đặc trưng 768 chiều nên phải sửa phần nạp model, Grad-CAM, học lại bộ lọc lá và chọn lại ngưỡng.
+
+Log: `thu_kien_truc_log.csv`. Notebook: `scripts/train/kaggle_task58_thu_kien_truc.ipynb`, kernel riêng tư `lavitree-task58-arch`.
+
 ## 6. Giới hạn
 - PlantDoc lấy nhiều ảnh từ Internet, không đại diện cho vườn ở Việt Nam. Chưa có ảnh do nhóm tự chụp.
 - PlantDoc `test` đã được xem khi thăm dò 4 cách ở TASK-13, nên không còn là tập hoàn toàn mới.
