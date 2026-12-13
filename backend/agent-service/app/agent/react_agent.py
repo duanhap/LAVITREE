@@ -11,6 +11,8 @@ from typing import Any, AsyncGenerator, Dict, Generator, List, Optional, Tuple
 from dataclasses import dataclass, field
 
 from app.observability.prompt_registry import prompt_registry
+from app.agent.harvest_text import extract_harvest_days_from_text
+from app.agent.vn_dates import build_date_context
 from app.agent.memory import extract_user_id_from_owner, stm_memory
 from app.agent.guardrails import (
     DRAFT_RECOMMENDATION_TAG,
@@ -126,27 +128,6 @@ def _chunk_replay_text(
         chunks.append(buf)
     return chunks
 
-_HARVEST_WORDS = r"thu hoạch|thu hoach|thu trái|hái|cắt"
-_NUMBER_WORDS = {
-    "một": 1, "hai": 2, "ba": 3, "bốn": 4, "năm": 5,
-    "sáu": 6, "bảy": 7, "tám": 8, "chín": 9, "mười": 10
-}
-_RELATIVE_DAYS = {
-    "hôm nay": 0, "bữa nay": 0, "ngày mai": 1, "mai": 1, "ngày kia": 2,
-    "ngày mốt": 2, "mốt": 2, "tuần sau": 7, "tuần tới": 7
-}
-_NUMBER = r"\d+|" + "|".join(_NUMBER_WORDS)
-_GAP = r"[^.,;!?\n]{0,20}?"
-_RELATIVE = "|".join(sorted(_RELATIVE_DAYS, key=len, reverse=True))
-_HARVEST_PATTERNS = [
-    re.compile(rf"(?<!\w)({_NUMBER})\s*(ngày|ngay|tuần|tuan)(?!\w){_GAP}(?<!\w)(?:{_HARVEST_WORDS})(?!\w)", re.IGNORECASE),
-    re.compile(rf"(?<!\w)(?:{_HARVEST_WORDS})(?!\w){_GAP}(?<!\w)({_NUMBER})\s*(ngày|ngay|tuần|tuan)(?!\w)", re.IGNORECASE),
-]
-_HARVEST_RELATIVE_PATTERNS = [
-    re.compile(rf"(?<!\w)({_RELATIVE})(?!\w){_GAP}(?<!\w)(?:{_HARVEST_WORDS})(?!\w)", re.IGNORECASE),
-    re.compile(rf"(?<!\w)(?:{_HARVEST_WORDS})(?!\w){_GAP}(?<!\w)({_RELATIVE})(?!\w)", re.IGNORECASE),
-]
-
 
 @dataclass
 class AgentStep:
@@ -218,21 +199,6 @@ class AgentResponse:
             "is_offline_fallback": self.is_offline_fallback,
             "latency_ms": round(self.latency_ms, 2)
         }
-
-
-def extract_harvest_days_from_text(text: str) -> Optional[int]:
-    """
-    Trích xuất số ngày đến kỳ thu hoạch từ câu chat của nông dân (ví dụ "2 ngày nữa là thu hoạch",
-    "thu hoạch sau hai ngày", "ngày mai hái"). Có nhiều giá trị thì lấy giá trị nhỏ nhất (bảo thủ).
-    """
-    candidates: List[int] = []
-    for pattern in _HARVEST_PATTERNS:
-        for number, unit in pattern.findall(text):
-            value = int(number) if number.isdigit() else _NUMBER_WORDS[number.lower()]
-            candidates.append(value * 7 if unit.lower() in ("tuần", "tuan") else value)
-    for pattern in _HARVEST_RELATIVE_PATTERNS:
-        candidates.extend(_RELATIVE_DAYS[word.lower()] for word in pattern.findall(text))
-    return min(candidates) if candidates else None
 
 
 AgentEvent = Tuple[str, Dict[str, Any]]
@@ -657,6 +623,7 @@ class ReActAgent:
         context_lines = [
             f"BỐI CẢNH CA BỆNH:",
             f"- Câu hỏi của Nông dân: '{message}'",
+            build_date_context(),
         ]
         if memory_summary:
             context_lines.append("")
@@ -1114,6 +1081,7 @@ class ReActAgent:
                             conversation_id=conv_id,
                             tool_call_index=call_seq,
                             harvest_days_left=effective_harvest_days,
+                            message_harvest_days=extract_harvest_days_from_text(context["message"]),
                         )
                         try:
                             return mcp_server.call_tool(fn_name, fn_args)

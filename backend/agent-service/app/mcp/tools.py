@@ -1,7 +1,9 @@
 import contextvars
 import logging
+from datetime import timedelta
 from typing import Any, Dict, List, Optional
 
+from app.agent.vn_dates import today_vn
 from app.agent.guardrails import find_banned_substances
 from app.mcp.schema import (
     CitationChunk,
@@ -58,12 +60,14 @@ def set_agent_turn_context(
     conversation_id: Optional[str],
     tool_call_index: int = 0,
     harvest_days_left: Optional[int] = None,
+    message_harvest_days: Optional[int] = None,
 ) -> contextvars.Token:
     return _agent_turn_ctx.set({
         "trace_id": trace_id or "",
         "conversation_id": conversation_id or "",
         "tool_call_index": int(tool_call_index),
         "harvest_days_left": harvest_days_left,
+        "message_harvest_days": message_harvest_days,
     })
 
 
@@ -477,6 +481,41 @@ def _check_proposal_ops_guardrail(operations: List[Dict[str, Any]]) -> Optional[
     return None
 
 
+PLANT_UNKNOWN = "KHONG_RO"
+NO_DISEASE = "KHONG_CO"
+
+
+def _check_plan_subject(operations: List[Dict[str, Any]]) -> Optional[str]:
+    """
+    Model đôi khi quên loài cây hoặc bệnh dù người dùng đã nói: bắt nó điền lại thay vì lưu kế hoạch thiếu.
+    KHONG_RO / KHONG_CO là lựa chọn có chủ ý (người dùng không nói, hoặc ngoài danh mục) nên bỏ đi trước khi gửi Core.
+    """
+    for op in operations:
+        missing = []
+        if op.get("op") == "create_plan":
+            if not (op.get("plant_name") or "").strip() and not op.get("plant_id"):
+                missing.append(f"plant_name (chỉ điền '{PLANT_UNKNOWN}' nếu người dùng chưa nói cây gì)")
+            if not (op.get("disease_code") or "").strip():
+                missing.append(f"disease_code (chỉ điền '{NO_DISEASE}' nếu người dùng không nhắc tới bệnh nào)")
+        if missing:
+            return f"Thiếu {' và '.join(missing)} cho create_plan. Hãy gọi lại theo đúng điều người dùng đã nói."
+        for field, marker in (("plant_name", PLANT_UNKNOWN), ("disease_code", NO_DISEASE)):
+            if str(op.get(field) or "").strip().upper() == marker:
+                op.pop(field)
+    return None
+
+
+def _fill_missing_harvest_date(operations: List[Dict[str, Any]], days: Optional[int]) -> None:
+    """
+    Người dùng nói ngày thu hoạch ngay trong câu nhưng model quên ghi: điền giúp, vì thiếu ngày này thì
+    Core không kiểm tra được thời gian cách ly. Ngày vẫn hiện trên thẻ để người dùng xem trước khi bấm Áp dụng.
+    """
+    creates = [op for op in operations if op.get("op") == "create_plan"]
+    if days is None or len(creates) != 1 or any(op.get("harvest_date") for op in operations):
+        return
+    creates[0]["harvest_date"] = (today_vn() + timedelta(days=days)).isoformat()
+
+
 def propose_care_plan_change(
     operations: List[Dict[str, Any]],
     summary: str,
@@ -508,7 +547,12 @@ def propose_care_plan_change(
             "detail": guardrail_err,
         }
 
+    missing_subject = _check_plan_subject(serialized_ops)
+    if missing_subject:
+        return {"status": "VALIDATION_ERROR", "error_code": "PLAN_SUBJECT_REQUIRED", "detail": missing_subject}
+
     turn = get_agent_turn_context()
+    _fill_missing_harvest_date(serialized_ops, turn.get("message_harvest_days"))
     client = CoreApiClient()
     status_code, data = client.create_care_plan_proposal(
         user_id=user_id,

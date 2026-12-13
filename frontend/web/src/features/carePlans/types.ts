@@ -176,9 +176,11 @@ export interface CarePlanOperation {
   op: CarePlanOperationKind;
   step_id?: string | null;
   title?: string | null;
+  plant_name?: string | null;
   plant_id?: number | null;
   clear_plant_id?: boolean | null;
   disease_code?: string | null;
+  disease_name_vi?: string | null;
   clear_disease_code?: boolean | null;
   location?: string | null;
   clear_location?: boolean | null;
