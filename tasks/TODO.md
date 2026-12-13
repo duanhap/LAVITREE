@@ -272,7 +272,7 @@
 
 - [~] **TASK-60 (R1–R3): Tách tầng Chẩn đoán, Kế hoạch chăm vườn, Đơn hàng** *(P1)*
   - Trách nhiệm: **Trưởng nhóm** (Claude làm)
-  - Trạng thái: `[~] Code xong, đã commit, chưa merge vào main` *(12/12/2026: `b0d4d81`, `df20362`, `0cf857f`; `dotnet build` 0 lỗi, `dotnet test` 100/100, phản hồi API trước và sau giống nhau trên DB local; chưa kiểm trên giao diện web)*
+  - Trạng thái: `[~] Code xong, đã commit, chưa merge vào main` *(12/12/2026: `b0d4d81`, `df20362`, `0cf857f`; `dotnet build` 0 lỗi, gộp `main` ngày 13/12 và sửa `0d903fb`; `dotnet test` 119/119, 98 lượt gọi API giống `main` trên DB local; chưa kiểm trên giao diện web)*
   - Nhánh Git: `refactor/core-diagnosis-layers`
 
 - [ ] **TASK-61 (R4): Tách tầng Tài khoản, bệnh cây, sổ tay** *(P2)*
