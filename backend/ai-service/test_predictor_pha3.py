@@ -20,8 +20,8 @@ def test_predictor_loaded():
     print("[1/5] Kiểm tra khởi tạo mô hình...")
     assert predictor.is_loaded is True, "Model chưa được nạp"
     assert predictor.num_classes == 38, f"Số lớp phải là 38, thực tế: {predictor.num_classes}"
-    assert predictor.model is not None, "Model ResNet-18 là None"
-    print(" -> PASSED: Model ResNet-18 đã nạp thành công 38 lớp!")
+    assert predictor.model is not None, "Model ConvNeXt-Tiny là None"
+    print(" -> PASSED: Model ConvNeXt-Tiny đã nạp thành công 38 lớp!")
 
 def test_predict_in_distribution():
     print("[2/5] Kiểm tra dự đoán ảnh In-Distribution (Ảnh hợp lệ)...")

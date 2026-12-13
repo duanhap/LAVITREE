@@ -31,7 +31,7 @@ def test_health():
     print(" -> PASSED: GET /health (model_loaded=True)")
 
 def test_predict_real_model():
-    print("[2/7] Kiểm tra POST /api/v1/predict (Mô hình thật ResNet-18)...")
+    print("[2/7] Kiểm tra POST /api/v1/predict (Mô hình thật ConvNeXt-Tiny)...")
     # TASK-13: ảnh lá thật; ảnh một màu xanh trơn nay bị chặn đúng vì không phải lá
     img_bytes = (Path(__file__).resolve().parent / "tests" / "samples" / "leaf.jpg").read_bytes()
     files = {"file": ("sample_leaf.jpg", img_bytes, "image/jpeg")}

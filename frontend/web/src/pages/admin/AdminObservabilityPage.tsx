@@ -137,7 +137,7 @@ export const AdminObservabilityPage: React.FC = () => {
             </p>
           ) : (
             <p className="truncate text-xs text-muted-foreground">
-              Nhận diện bệnh qua ảnh lá · ResNet-18 · model <span className="font-mono font-semibold text-foreground">{visionModel}</span>
+              Nhận diện bệnh qua ảnh lá · ConvNeXt-Tiny · model <span className="font-mono font-semibold text-foreground">{visionModel}</span>
             </p>
           )}
         </div>

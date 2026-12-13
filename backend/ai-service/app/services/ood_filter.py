@@ -25,6 +25,15 @@ LEAF_GATE_PATH = Path(__file__).resolve().parent.parent / "models" / "leaf_gate.
 # Phải khớp VisionStatsService.UncertaintyThreshold ở Core API.
 UNCERTAINTY_THRESHOLD = 0.90
 
+# TASK-58: ảnh gần như một màu (tường, vải, che ống kính) không có chi tiết để bộ phân loại lá quyết định.
+# Ảnh lá thật trên tập val có độ lệch chuẩn mức xám từ 10 trở lên (docs/evidence/task-58, mục 5.7).
+MIN_CONTRAST = 5.0
+
+
+def is_flat_image(image: Image.Image) -> bool:
+    return float(np.asarray(image.convert("L").resize((224, 224))).std()) < MIN_CONTRAST
+
+
 def calculate_vegetation_ratio(image: Image.Image) -> float:
     """
     Tầng 1 (Tín hiệu sơ bộ - Heuristic Vegetation Pre-check):
@@ -190,7 +199,7 @@ class OODFilter:
         """
         Đánh giá OOD và Softmax Uncertainty theo Decision Fusion Policy:
         1. Nếu is_ood = true: Từ chối chẩn đoán.
-           - Mặc định: điểm bộ phân loại lá < ngưỡng (TASK-13). Energy Score chỉ còn để giám sát.
+           - Mặc định: điểm bộ phân loại lá < ngưỡng (TASK-13), hoặc ảnh gần như một màu (TASK-58). Energy Score chỉ còn để giám sát.
            - Không có bộ phân loại lá hoặc không truyền features: Energy Score < tau.
         2. Nếu is_ood = false nhưng vegetation_ratio < 5% và confidence < 0.90: Cảnh báo tỷ lệ lá thấp.
         3. Nếu is_ood = false, confidence < 0.90 và vegetation_ratio >= 5%: Cảnh báo bất định mô hình.
@@ -204,7 +213,7 @@ class OODFilter:
         if self.energy_threshold is None:
             is_ood = False
         elif leaf_score is not None:
-            is_ood = leaf_score < self.leaf_gate.threshold
+            is_ood = leaf_score < self.leaf_gate.threshold or is_flat_image(pil_image)
         else:
             is_ood = bool(energy_score < self.energy_threshold)
 

@@ -124,7 +124,7 @@ export const AppFooter: React.FC = () => {
             <ul className="space-y-2 text-xs text-emerald-100/75">
               <li className="flex items-start gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                <span>Mô hình ResNet-18 + Grad-CAM Heatmap khoanh vùng tổn thương lá</span>
+                <span>Mô hình ConvNeXt-Tiny + Grad-CAM Heatmap khoanh vùng tổn thương lá</span>
               </li>
               <li className="flex items-start gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />

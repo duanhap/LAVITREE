@@ -1,6 +1,6 @@
 # TASK-58: Học lại model với ảnh ngoài vườn
 
-Ngày chấm: 13/12/2026. Train trên Kaggle (Tesla T4, PyTorch 2.11.0), chấm trên CPU. **Model mới đã thay vào ai-service trên nhánh `feat/task-58-retrain-field-images`, chưa merge, chưa lên production.**
+Ngày chấm: 13/12/2026. Train trên Kaggle (Tesla T4, PyTorch 2.11.0), chấm trên CPU. **Nhánh `feat/task-58-retrain-field-images` hiện dùng ConvNeXt-Tiny `C1_s2` (mục 5.6, 5.7), chưa merge, chưa lên production.** Mục 2 đến 5.5 nói về bản ResNet-18 `V3_s2` đã thay trước đó.
 
 ## Kết luận
 1. **Ảnh ngoài vườn: từ 19,8% lên 53,3%** trên cùng 212 ảnh PlantDoc `test` (khoảng tin cậy 95%: 15,1–25,0 và 46,7–59,9). McNemar p = 3,2 × 10⁻¹⁴.
@@ -177,26 +177,64 @@ Kiểm lại sau khi thay:
 **Quay lại bản cũ:** khôi phục đồng thời ba file `best_plant_model.pt`, `leaf_gate.json`, `ood_filter.py` và hằng số ở Core từ commit `5bd9277`.
 Chưa làm: thêm nhóm dễ nhầm cho ngô và khoai tây; dữ liệu demo của trang quản trị (`seed_demo_*`) vẫn theo ngưỡng 0,70.
 
-### 5.6. Thử ConvNeXt-Tiny (chỉ chấm trên tập kiểm định, chưa thay model)
+### 5.6. Thử ConvNeXt-Tiny trên tập kiểm định
 Cùng dữ liệu (trùng hash tập chia), tăng cường ảnh, tốc độ học và 8 epoch như V3; 3 seed, GPU T4. R1 là đối chứng: ResNet-18 cũng học toàn mạng. Trung bình ± độ lệch chuẩn, %:
 
 | Bản | Ngoài vườn, độ chính xác (531 ảnh) | Ngoài vườn, macro F1 | Phòng thí nghiệm, độ chính xác |
 |---|---|---|---|
-| V3 (đang dùng) | 65,7 ± 0,8 | 61,8 ± 1,0 | 96,4 ± 0,9 |
+| V3 | 65,7 ± 0,8 | 61,8 ± 1,0 | 96,4 ± 0,9 |
 | R1 | 63,5 ± 0,9 | 60,2 ± 1,6 | 95,8 ± 1,5 |
 | **C1 (ConvNeXt-Tiny)** | **75,3 ± 0,6** | **72,5 ± 0,4** | **98,6 ± 0,2** |
 
 - Tiêu chí đặt trước khi chạy: macro F1 ngoài vườn hơn V3 từ 3 điểm, ảnh phòng giảm không quá 2 điểm. **C1 đạt:** hơn 10,7 điểm macro F1 (khoảng tin cậy 95%: 7,4–14,0) và 9,6 điểm độ chính xác (7,0–12,2).
 - Phần hơn là nhờ kiến trúc: R1 không hơn V3 (−1,6 điểm; −4,5 đến 1,3).
 - Lớp vẫn yếu: đốm vi khuẩn (F1 0,27), đốm vòng (0,32) và khảm lá cà chua (0,34).
-- **Giới hạn:** tập kiểm định cũng được dùng để chọn epoch nên các số này lạc quan; V3 đạt 65,7% ở đây nhưng 58,3% (bản được chọn, 252 ảnh) trên tập test. Chưa chấm tập test cho C1.
-- **Nếu thay:** file 111,4 MB vượt giới hạn 100 MB của GitHub (phải lưu float16 hoặc dùng LFS); suy luận riêng mạng trên CPU khoảng 58 ms so với 18 ms; đặc trưng 768 chiều nên phải sửa phần nạp model, Grad-CAM, học lại bộ lọc lá và chọn lại ngưỡng.
+- **Giới hạn:** tập kiểm định cũng được dùng để chọn epoch nên các số này lạc quan. Kết quả trên tập test ở mục 5.7.
 
 Log: `thu_kien_truc_log.csv`. Notebook: `scripts/train/kaggle_task58_thu_kien_truc.ipynb`, kernel riêng tư `lavitree-task58-arch`.
 
+### 5.7. Thay bằng ConvNeXt-Tiny (chủ dự án duyệt 13/12/2026)
+Ứng viên `C1_s2` và điều kiện thay được commit trước khi chấm (`convnext_lua_chon.json`, commit `24ba9b2`). **Đây là lần thứ hai tập test được dùng** (lần một cho V3), và ý định thử ConvNeXt có sau khi đã xem kết quả test của V3. Không chọn seed hay cấu hình theo test.
+
+| Tập test | Model gốc | V3_s2 | **C1_s2** | C1, trung bình 3 seed |
+|---|---:|---:|---:|---:|
+| Ngoài vườn, 22 lớp (212 ảnh), độ chính xác | 19,8% | 53,3% | **63,2%** (56,6–69,8) | 62,3% |
+| Ngoài vườn, 22 lớp, macro F1 | 19,2% | 52,2% | **63,2%** | 60,9% |
+| Ngoài vườn, 27 lớp (252 ảnh), độ chính xác | 19,4% | 58,3% | **64,7%** (58,7–70,6) | 63,9% |
+| Phòng thí nghiệm (8.130 ảnh), độ chính xác | 96,9% | 97,5% | **98,7%** (98,4–98,9) | 98,5% |
+
+- McNemar C1_s2 so với V3_s2: 22 lớp 30 và 9 ảnh, p = 0,0011; 27 lớp 30 và 14 ảnh, p = 0,023.
+- Mức hơn 6,4 điểm trên test (27 lớp) thấp hơn 9,6 điểm trên val. Vẫn sai hơn một phần ba ảnh ngoài vườn.
+- F1 ngoài vườn còn dưới 0,45: khảm lá cà chua (0,29), đốm xám ngô (0,31), đốm vòng khoai tây (0,35), cà chua khỏe (0,40), đốm vòng cà chua (0,42), mốc sương khoai tây (0,43). Sáu lớp giảm so với V3, nhiều nhất là việt quất khỏe (0,69 xuống 0,53) và đốm Septoria cà chua (0,69 xuống 0,54).
+
+**Bộ lọc lá học lại** (`convnext_so_sanh_bo_loc.csv`), cùng cách và cùng ảnh như mục 5.1:
+
+| | V3 | **C1** |
+|---|---:|---:|
+| Chặn ảnh không phải lá (1.116) | 99,0% | **99,8%** (99,3–100) |
+| Chặn hoa, bonsai, nhà kính (114) | 67,5% | **94,7%** (89,0–97,6) |
+| Từ chối nhầm lá ngoài vườn (252) | 5,6% | 6,7% (4,3–10,5) |
+| Từ chối nhầm lá phòng thí nghiệm (8.130) | 0,2% | 0,5% |
+
+Nếu dự phòng về Energy Score −2,5 thì **không chặn được ảnh nào** (0,0%): `leaf_gate.json` phải luôn đi cùng model.
+Test tự động phát hiện ảnh màu trơn lọt qua bộ lọc mới (5/21 mẫu tự tạo; bản V3 cũng lọt 4/21). Đã thêm bước chặn ảnh có độ lệch chuẩn mức xám dưới 5: còn 0/21, và 0/8.682 ảnh lá val bị ảnh hưởng (nhỏ nhất 10,2).
+
+**Ngưỡng tin cậy giữ 0,90.** Quy tắc cũ trên val cho 0,65, nhưng đã chốt trước là không hạ dưới 0,90. Trên 252 ảnh test ở 0,90: 71,0% ảnh vượt ngưỡng, 75,4% trong số đó đúng (V3: 61,9% và 73,1%). `convnext_nguong_tin_cay.json`.
+
+**Trong dịch vụ:**
+- `predictor.py` nhận kiến trúc từ file trọng số, nên quay lại V3 chỉ cần khôi phục `best_plant_model.pt` và `leaf_gate.json` từ commit `24ba9b2`.
+- File lưu float16: 55,8 MB (bản float32 111,4 MB vượt giới hạn 100 MB của GitHub). Trên 531 ảnh val: 0 dự đoán khác, độ tin cậy lệch tối đa 0,0025.
+- 252 ảnh test qua API: 17 bị bộ lọc chặn, 235 ảnh còn lại trùng 100% với lúc chấm; 127/164 kết quả "chắc chắn" đúng (77,4%).
+- **Chậm khoảng gấp đôi** (máy phát triển, CPU, 20 ảnh × 3 lượt, hai bản đo xen kẽ, trung vị): có bản đồ nhiệt 392 ms so với 195–203 ms; không có 138–144 ms so với 73–76 ms. Vượt mức "chậm thêm ≤ 10%" trong ticket, vẫn dưới 1.000 ms. **Chưa đo trên EC2.**
+- **Tốn thêm khoảng 240 MB RAM** (tiến trình suy luận 642 MB so với 400 MB). Kiểm RAM trống của EC2 trước khi deploy.
+- ai-service: 69 test qua, 2 bỏ qua. Web chỉ đổi chữ, **chưa build lại**.
+- Bản đồ nhiệt xem bằng mắt trên 6 ảnh: thường khoanh hẹp hơn quanh vết bệnh, một ảnh lá ngô khoanh lệch ra mép. Chưa có đánh giá định lượng.
+
+Chạy lại: `scripts/train/evaluate_arch.py` (`select`, `final`), rồi các lệnh Pha 5 ở mục 7, thêm `--manifest` cho `extract_scores.py` với ảnh PlantVillage.
+
 ## 6. Giới hạn
 - PlantDoc lấy nhiều ảnh từ Internet, không đại diện cho vườn ở Việt Nam. Chưa có ảnh do nhóm tự chụp.
-- PlantDoc `test` đã được xem khi thăm dò 4 cách ở TASK-13, nên không còn là tập hoàn toàn mới.
+- PlantDoc `test` đã được xem khi thăm dò 4 cách ở TASK-13, và được chấm hai lần ở TASK-58 (V3, C1), nên không còn là tập hoàn toàn mới.
 - Ảnh học và ảnh test ngoài vườn cùng thuộc bộ PlantDoc. Với ảnh từ nguồn khác, kết quả có thể thấp hơn.
 - Tập test nhỏ: khoảng tin cậy khoảng ±6,6 điểm. Chọn bản tốt nhất trong 3 seed bằng val, nên cần nêu kèm trung bình 50,9%.
 - Một số ảnh PlantVillage chụp cùng một lá có thể vẫn nằm ở cả hai phía, nên điểm phòng thí nghiệm có thể hơi cao.

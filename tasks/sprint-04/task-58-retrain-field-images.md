@@ -135,3 +135,8 @@ Không đạt thì giữ model cũ và vẫn viết kết quả vào báo cáo.
 **13/12/2026, thay model (chủ dự án duyệt trên nhánh):**
 - Thay model, bộ lọc lá và ngưỡng 0,90 ở ai-service, Core API, web, tài liệu. Chi tiết, cách kiểm và cách quay lại: `docs/evidence/task-58/README.md`, mục 5.5.
 - Còn lại: merge và đưa lên production (push vào `main` sẽ tự deploy), build web, nhóm dễ nhầm cho ngô và khoai tây, dữ liệu demo.
+
+**13/12/2026, thay tiếp bằng ConvNeXt-Tiny (chủ dự án duyệt trên nhánh):**
+- Ảnh ngoài vườn 63,2% (22 lớp) và 64,7% (27 lớp), so với 53,3% và 58,3% của V3; ảnh phòng thí nghiệm 98,7%. Học lại bộ lọc lá, giữ ngưỡng 0,90, thêm bước chặn ảnh màu trơn.
+- Không đạt tiêu chí "chậm thêm ≤ 10%": chậm khoảng gấp đôi (392 ms trên máy phát triển), tốn thêm khoảng 240 MB RAM. Chủ dự án cần biết trước khi deploy.
+- Còn lại: kiểm RAM và tốc độ trên EC2, build web, merge. Chi tiết: `docs/evidence/task-58/README.md`, mục 5.6 và 5.7.

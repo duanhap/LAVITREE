@@ -31,7 +31,7 @@
 ---
 
 ## 2. PHÂN HỆ 1: AI VISION SERVICE (`ai-service:8000`)
-*Dịch vụ nội bộ nhận diện ảnh lá bằng ResNet18 & sinh Grad-CAM*
+*Dịch vụ nội bộ nhận diện ảnh lá bằng ConvNeXt-Tiny & sinh Grad-CAM*
 
 ### 2.1. `POST /api/v1/predict` (Chẩn đoán ảnh lá cây)
 - **Content-Type**: `multipart/form-data`
@@ -63,7 +63,7 @@
     "energy_score": -0.5512,
     "vegetation_ratio": 0.4731,
     "model_version": "sha256:4f1c2a9e07b3",
-    "ood_threshold": 0.3358,
+    "ood_threshold": 1.8311,
     "ood_method": "leaf_gate",
     "leaf_score": 6.4599
   }
@@ -74,7 +74,7 @@
     - `model_version`: env `MODEL_VERSION` nếu có, không thì `"sha256:"` + 12 ký tự đầu SHA-256 của `best_plant_model.pt`, tính một lần lúc nạp model.
     - `ood_method` (TASK-13): tiêu chí quyết định `is_ood`: `"leaf_gate"` (mặc định), `"energy"` hoặc `"off"`.
     - `leaf_score` (TASK-13): điểm "giống lá" của bộ phân loại lá, `null` khi không dùng.
-    - `ood_threshold`: ngưỡng của tiêu chí đang dùng, `null` khi tắt. `leaf_gate`: OOD khi `leaf_score < ood_threshold`; `energy`: OOD khi `energy_score < ood_threshold`.
+    - `ood_threshold`: ngưỡng của tiêu chí đang dùng, `null` khi tắt. `leaf_gate`: OOD khi `leaf_score < ood_threshold`, hoặc ảnh gần như một màu (độ lệch chuẩn mức xám dưới 5); `energy`: OOD khi `energy_score < ood_threshold`.
     - Nhánh giả lập `ALLOW_MOCK_OOD` trả `energy_score`/`vegetation_ratio` = `null` nhưng có `model_version`, `ood_threshold`.
   - `confusion_group`: mã nhóm lớp dễ nhầm (ví dụ `"TOMATO_LEAF_SPOT"` cho Early blight ↔ Target spot), `null` nếu không thuộc nhóm nào.
   - `warning_message`: sinh theo thứ tự ưu tiên trong [docs/spec/classes.md](../spec/classes.md#3-quy-tắc-sinh-warning_message-thứ-tự-ưu-tiên) (OOD → bất định → dễ nhầm → mẹo chụp `Capture_Tip`).
@@ -94,7 +94,7 @@
     "energy_score": -4.4021,
     "vegetation_ratio": 0.0312,
     "model_version": "sha256:4f1c2a9e07b3",
-    "ood_threshold": 0.3358,
+    "ood_threshold": 1.8311,
     "ood_method": "leaf_gate",
     "leaf_score": -0.8457
   }
@@ -106,7 +106,7 @@
 
 ### 2.2. `GET /health` (TASK-44 bổ sung thông tin model)
 ```json
-{ "status": "ok", "model_loaded": true, "model_version": "sha256:4f1c2a9e07b3", "ood_threshold": 0.3358, "ood_method": "leaf_gate", "num_classes": 38 }
+{ "status": "ok", "model_loaded": true, "model_version": "sha256:4f1c2a9e07b3", "ood_threshold": 1.8311, "ood_method": "leaf_gate", "num_classes": 38 }
 ```
 Core gọi endpoint này (timeout 3 s) để hiện thẻ trạng thái dịch vụ và cảnh báo `VisionServiceDown`.
 
@@ -1402,7 +1402,7 @@ Query: `hours` 1–2160 (mặc định 24), `bucket` = `auto` | `5m` | `15m` | `
                        "low_sample": false, "min_sample": 10, "window_hours": 720,
                        "per_class": [ { "class_code": "...", "disease_name": "...", "cases": 3, "correct": 2, "incorrect": 1, "inconclusive": 0, "accuracy_pct": 66.7 } ],
                        "confusions": [ { "predicted_class_code": "...", "predicted_name": "...", "expert_disease_id": 12, "expert_class_code": "...", "expert_name": "...", "count": 2 } ] },
-  "health": { "reachable": true, "model_loaded": true, "model_version": "sha256:9d81e6b2c450", "ood_threshold": 0.3358, "num_classes": 38, "latency_ms": 4, "checked_at": "2026-12-11T16:15:00+07:00" }
+  "health": { "reachable": true, "model_loaded": true, "model_version": "sha256:9d81e6b2c450", "ood_threshold": 1.8311, "num_classes": 38, "latency_ms": 4, "checked_at": "2026-12-11T16:15:00+07:00" }
 }
 ```
 
@@ -1420,7 +1420,7 @@ Query: `hours` 1–2160 (mặc định 24), `bucket` = `auto` | `5m` | `15m` | `
 
 Cùng cấu trúc cảnh báo với `GET /agent/observability/alerts` (TASK-43, mục 4.2.7), thêm `health`:
 ```json
-{ "evaluated_at_epoch": 1796979428.7, "health": { "reachable": true, "model_loaded": true, "model_version": "...", "ood_threshold": 0.3358, "num_classes": 38, "latency_ms": 2.7, "checked_at": "..." },
+{ "evaluated_at_epoch": 1796979428.7, "health": { "reachable": true, "model_loaded": true, "model_version": "...", "ood_threshold": 1.8311, "num_classes": 38, "latency_ms": 2.7, "checked_at": "..." },
   "alerts": [ { "name": "VisionHighErrorRate", "severity": "critical",
                 "summary": "55% lượt chẩn đoán ảnh bị lỗi, nông dân không nhận được kết quả (30 phút qua)",
                 "description": "...", "value": 54.69, "threshold": 5, "window_minutes": 30, "requests": 64,

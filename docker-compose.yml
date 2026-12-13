@@ -1,7 +1,7 @@
 version: '3.8'
 
 services:
-  # 1. AI Vision Microservice (FastAPI + PyTorch ResNet-18 + Grad-CAM)
+  # 1. AI Vision Microservice (FastAPI + PyTorch ConvNeXt-Tiny + Grad-CAM)
   ai-service:
     build:
       context: ./backend/ai-service

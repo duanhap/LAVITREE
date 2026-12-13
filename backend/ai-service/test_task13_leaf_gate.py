@@ -64,6 +64,11 @@ def test_non_leaf_that_energy_lets_through_is_rejected(img, monkeypatch):
     assert post(raw)["is_ood"] is False, "Cách cũ để lọt ảnh này: nếu không còn lọt thì test mất ý nghĩa"
 
 
+@pytest.mark.parametrize("color", [(144, 200, 120), (20, 70, 25), (200, 190, 60), (180, 40, 40), (128, 128, 128)])
+def test_flat_color_is_rejected(color):
+    assert post(jpeg(Image.new("RGB", (640, 480), color)))["is_ood"] is True
+
+
 def test_same_decision_with_and_without_heatmap():
     img = Image.open(SAMPLES / "leaf.jpg")
     a, b = predictor.predict(img, include_heatmap=True), predictor.predict(img, include_heatmap=False)

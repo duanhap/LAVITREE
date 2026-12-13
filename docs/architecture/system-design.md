@@ -36,7 +36,7 @@ HTTP / Internal         HTTP / Internal                  S3 API / Internal
 │ AI VISION ENGINE │ │       AUTONOMOUS AGRI-AGENT SERVICE       │ │ OBJECT STORAGE  │
 │ [🧠 AI Service]  │ │ [🤖 Agent Service] (FastAPI - Port 8001)  │ │ [📦 MinIO S3]   │
 │ (FastAPI:8000)   │ │ - Vòng lặp ReAct (Thought-Action-Obs)     │ │ (Port 9000/9001)│
-│ - ResNet-18      │ │ - MCP Server Tools (Weather, Store, PHI)  │ │ - Bucket:       │
+│ - ConvNeXt-Tiny  │ │ - MCP Server Tools (Weather, Store, PHI)  │ │ - Bucket:       │
 │ - Grad-CAM XAI   │ │ - Boundary Guardrails (PHI, HITL - DAY 2) │ │   lavitree-     │
 │ - OOD Filter     │ │ - Waterfall Trace Log & Streaming SSE     │ │   diagnoses     │
 └───────┬──────────┘ └─────────────────────┬─────────────────────┘ └─────────┬───────┘
@@ -69,7 +69,7 @@ sequenceDiagram
     Farmer->>Core: 1. Gửi ảnh lá chụp qua khung ngắm (POST /api/v1/diagnose)
     Core->>MinIO: 2. Upload ảnh lá gốc vào bucket 'lavitree-diagnoses'
     Core->>Vision: 3. Chuyển tiếp ảnh (POST /api/v1/predict?include_heatmap=true)
-    Vision->>Vision: 4. ResNet18 suy luận, tính Grad-CAM, gắn cờ OOD / bất định
+    Vision->>Vision: 4. ConvNeXt-Tiny suy luận, tính Grad-CAM, gắn cờ OOD / bất định
     Vision-->>Core: 5. Trả về JSON (Top-1, Top-3, Confusion group, Warning, Base64 Heatmap)
     Core->>MinIO: 6. Giải mã Base64 & Upload ảnh Grad-CAM vào bucket 'lavitree-diagnoses'
     Core->>DB: 7. Truy vấn hướng dẫn xử lý chuẩn IPM & vật tư đặc trị theo ClassCode

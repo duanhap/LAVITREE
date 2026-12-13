@@ -18,7 +18,7 @@
 #### FEAT-02: Nhận diện bệnh cây bằng AI & Trực quan hóa Grad-CAM
 - **Mục tiêu**: Đưa ra kết quả chẩn đoán minh bạch, có giải thích.
 - **Mô tả**:
-  - Nhận diện 38 phân lớp trên mô hình ResNet-18 trong thời gian $< 0.5$ giây.
+  - Nhận diện 38 phân lớp trên mô hình ConvNeXt-Tiny trong thời gian $< 0.5$ giây.
   - Trả về Top-1 (kèm độ tin cậy) và Top-3 ứng viên.
   - Sinh bản đồ nhiệt **Grad-CAM (layer4[-1])** phủ màu Jet lên ảnh gốc, chỉ rõ vùng đốm bệnh kích hoạt mạng nơ-ron.
   - **Cơ chế chống đoán bừa (Uncertainty Check)**: Nếu độ tin cậy $< 70\%$, hệ thống gắn cờ `is_uncertain` và khuyến nghị chụp lại. Mỗi lớp có mẹo chụp riêng (`Capture_Tip`); các lớp dễ nhầm (Early blight ↔ Target spot) luôn hiện Top-3. Chi tiết: `docs/spec/classes.md`.

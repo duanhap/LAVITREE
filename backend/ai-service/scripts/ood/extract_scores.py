@@ -37,7 +37,7 @@ IMAGE_EXT = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
 class ImageSource(Dataset):
     """Liệt kê ảnh theo đúng thứ tự của torchvision.ImageFolder (lớp, rồi tên file) để chia seed=42 tái lập được."""
 
-    def __init__(self, zip_path, inner, dir_path, transform, veg_fn, keep=None):
+    def __init__(self, zip_path, inner, dir_path, transform, veg_fn, only=None):
         self.zip_path, self.dir_path = zip_path, dir_path
         self.transform, self.veg_fn = transform, veg_fn
         self._zip = None
@@ -51,8 +51,8 @@ class ImageSource(Dataset):
             root = Path(dir_path)
             files = [p for p in root.rglob("*") if p.suffix.lower() in IMAGE_EXT]
             self.items = sorted((p.parent.name if p.parent != root else "", p.name, str(p)) for p in files)
-        if keep is not None:
-            self.items = [i for i in self.items if f"{i[0]}/{i[1]}" in keep]
+        if only is not None:
+            self.items = [i for i in self.items if f"{i[0]}/{i[1]}" in only]
         if not self.items:
             raise SystemExit("Không tìm thấy ảnh nào, kiểm tra lại --zip/--inner/--dir.")
 

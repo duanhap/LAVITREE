@@ -46,55 +46,55 @@ Phiên bản trước chia 38 lớp thành Tier 1 (Approved) / Tier 2 (Condition
 ---
 
 ### 5. BẢNG CHI TIẾT 38 LỚP NHẬN DIỆN
-F1 đo trên model TASK-58 (`V3_s2`, `sha256:eaddf2b6b3d0`): lab là 8.130 ảnh PlantVillage test, ngoài đồng là 252 ảnh PlantDoc test. Mức: khá từ 0.70, trung bình từ 0.50, còn lại là kém. Mỗi lớp chỉ 4–15 ảnh ngoài đồng nên chỉ để tham khảo.
+F1 đo trên model TASK-58 (ConvNeXt-Tiny `C1_s2`, `sha256:a90316a44bfb`): lab là 8.130 ảnh PlantVillage test, ngoài đồng là 252 ảnh PlantDoc test. Mức: khá từ 0.70, trung bình từ 0.50, còn lại là kém. Mỗi lớp chỉ 4–15 ảnh ngoài đồng nên chỉ để tham khảo.
 
 | ID | Mã Model (Class Code) | Tên cây | Tên bệnh / Tình trạng | F1 Lab | F1 ngoài đồng | Kiểm chứng ngoài đồng | Mẹo chụp (`Capture_Tip`) |
 |:---:|---|---|---|:---:|:---:|---|---|
-| 0 | `Apple___Apple_scab` | Táo | Bệnh vảy táo (Scab) | 97.3% | 0.53 (10 ảnh) | Đã test – trung bình | Chụp cận cảnh 15–20cm các vết vảy nâu ô liu trên mặt lá, đặt lá trên nền trơn. |
-| 1 | `Apple___Black_rot` | Táo | Bệnh thối đen (Black rot) | 99.5% | — | Chưa có dữ liệu | Chụp rõ đốm tròn có viền tím sẫm trên phiến lá. |
-| 2 | `Apple___Cedar_apple_rust` | Táo | Bệnh gỉ sắt tuyết tùng | 96.3% | 0.61 (10 ảnh) | Đã test – trung bình | Chụp rõ các đốm màu cam vàng ở mặt trên lá. |
-| 3 | `Apple___healthy` | Táo | Cây khỏe mạnh | 99.0% | 0.56 (9 ảnh) | Đã test – trung bình | Đặt lá trên nền trơn, tránh để lẫn nền đất trong khung hình. |
-| 4 | `Blueberry___healthy` | Việt quất | Cây khỏe mạnh | 99.6% | 0.69 (11 ảnh) | Đã test – trung bình | Chụp một phiến lá đơn, đủ ánh sáng. |
-| 5 | `Cherry_(including_sour)___Powdery_mildew` | Anh đào (Cherry) | Bệnh phấn trắng anh đào | 99.4% | — | Chưa có dữ liệu | Chụp rõ lớp phấn trắng trên mặt lá. |
-| 6 | `Cherry_(including_sour)___healthy` | Anh đào (Cherry) | Cây khỏe mạnh | 98.4% | 0.47 (10 ảnh) | Đã test – kém | Tránh ánh nắng chói trực tiếp khi chụp. |
-| 7 | `Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot` | Ngô (Bắp) | Bệnh đốm xám ngô | 83.1% | 0.20 (4 ảnh) | Đã test – kém | Chụp cận các vết đốm dài chạy dọc gân lá; bệnh này dễ nhầm với cháy lá lớn. |
-| 8 | `Corn_(maize)___Common_rust_` | Ngô (Bắp) | Bệnh gỉ sắt ngô | 100.0% | 0.86 (10 ảnh) | Đã test – khá | Chụp rõ các ổ bột gỉ sắt màu nâu đỏ trên lá. |
-| 9 | `Corn_(maize)___Northern_Leaf_Blight` | Ngô (Bắp) | Bệnh cháy lá lớn ngô | 93.1% | 0.48 (12 ảnh) | Đã test – kém | Chụp trọn vết bệnh hình thoi dài, tránh để cỏ nền lọt vào khung. |
-| 10 | `Corn_(maize)___healthy` | Ngô (Bắp) | Cây khỏe mạnh | 99.7% | — | Chưa có dữ liệu | Chụp một đoạn phiến lá, đủ ánh sáng. |
-| 11 | `Grape___Black_rot` | Nho | Bệnh thối đen trên nho | 98.3% | 0.67 (8 ảnh) | Đã test – trung bình | Chụp cận các đốm tròn có viền sẫm màu. |
-| 12 | `Grape___Esca_(Black_Measles)` | Nho | Bệnh sởi đen / Bệnh Esca nho | 98.6% | — | Chưa có dữ liệu | Chụp rõ các sọc vằn vàng nâu giữa các gân lá. |
-| 13 | `Grape___Leaf_blight_(Isariopsis_Leaf_Spot)` | Nho | Bệnh cháy lá nho (Isariopsis) | 99.7% | — | Chưa có dữ liệu | Chụp rõ các đốm nâu sẫm hình dạng không đều trên lá. |
-| 14 | `Grape___healthy` | Nho | Cây khỏe mạnh | 100.0% | 0.88 (12 ảnh) | Đã test – khá | Chụp một phiến lá đơn. |
-| 15 | `Orange___Haunglongbing_(Citrus_greening)` | Cam / Cây có múi | Bệnh vàng lá gân xanh (Greening) | 99.8% | — | Chưa có dữ liệu | Chụp rõ vùng vàng loang lổ không đối xứng hai bên gân chính. Bệnh cần xét nghiệm để khẳng định. |
-| 16 | `Peach___Bacterial_spot` | Đào | Bệnh đốm vi khuẩn trên đào | 99.4% | — | Chưa có dữ liệu | Chụp cận các đốm nhỏ góc cạnh, có thể thủng lỗ trên lá. |
-| 17 | `Peach___healthy` | Đào | Cây khỏe mạnh | 94.6% | 0.88 (9 ảnh) | Đã test – khá | Chụp trọn phiến lá trên nền sạch. |
-| 18 | `Pepper,_bell___Bacterial_spot` | Ớt chuông | Bệnh đốm vi khuẩn trên ớt | 96.6% | 0.67 (9 ảnh) | Đã test – trung bình | Đưa lá lại gần; vết đốm nhỏ dễ mất nét khi chụp xa. |
-| 19 | `Pepper,_bell___healthy` | Ớt chuông | Cây khỏe mạnh | 96.5% | 0.53 (8 ảnh) | Đã test – trung bình | Đưa lá lại gần khung ngắm. |
-| 20 | `Potato___Early_blight` | Khoai tây | Bệnh đốm vòng khoai tây | 99.7% | 0.25 (14 ảnh) | Đã test – kém | Chụp rõ các vòng đồng tâm trên vết bệnh. |
-| 21 | `Potato___Late_blight` | Khoai tây | Bệnh mốc sương khoai tây | 92.3% | 0.10 (8 ảnh) | Đã test – kém | Chụp thêm mặt dưới lá để kiểm tra lớp mốc trắng. |
-| 22 | `Potato___healthy` | Khoai tây | Cây khỏe mạnh | 88.0% | — | Chưa có dữ liệu | Chụp từng phiến lá, không chụp cả luống cây. |
-| 23 | `Raspberry___healthy` | Mâm xôi | Cây khỏe mạnh | 99.1% | 0.78 (7 ảnh) | Đã test – khá | Chụp một phiến lá đơn, đủ ánh sáng. |
-| 24 | `Soybean___healthy` | Đậu nành (Đậu tương) | Cây khỏe mạnh | 99.4% | 0.71 (8 ảnh) | Đã test – khá | Chụp một phiến lá đơn, đủ ánh sáng. |
-| 25 | `Squash___Powdery_mildew` | Bí đỏ / Bí ngô | Bệnh phấn trắng trên bí | 99.8% | 0.83 (6 ảnh) | Đã test – khá | Chụp rõ lớp phấn trắng trên mặt lá. |
-| 26 | `Strawberry___Leaf_scorch` | Dâu tây | Bệnh đốm cháy lá dâu tây | 99.7% | — | Chưa có dữ liệu | Chụp cận các đốm tím sẫm trên lá. |
+| 0 | `Apple___Apple_scab` | Táo | Bệnh vảy táo (Scab) | 99.5% | 0.71 (10 ảnh) | Đã test – khá | Chụp cận cảnh 15–20cm các vết vảy nâu ô liu trên mặt lá, đặt lá trên nền trơn. |
+| 1 | `Apple___Black_rot` | Táo | Bệnh thối đen (Black rot) | 98.9% | — | Chưa có dữ liệu | Chụp rõ đốm tròn có viền tím sẫm trên phiến lá. |
+| 2 | `Apple___Cedar_apple_rust` | Táo | Bệnh gỉ sắt tuyết tùng | 100.0% | 0.71 (10 ảnh) | Đã test – khá | Chụp rõ các đốm màu cam vàng ở mặt trên lá. |
+| 3 | `Apple___healthy` | Táo | Cây khỏe mạnh | 97.7% | 0.67 (9 ảnh) | Đã test – trung bình | Đặt lá trên nền trơn, tránh để lẫn nền đất trong khung hình. |
+| 4 | `Blueberry___healthy` | Việt quất | Cây khỏe mạnh | 98.7% | 0.53 (11 ảnh) | Đã test – trung bình | Chụp một phiến lá đơn, đủ ánh sáng. |
+| 5 | `Cherry_(including_sour)___Powdery_mildew` | Anh đào (Cherry) | Bệnh phấn trắng anh đào | 99.7% | — | Chưa có dữ liệu | Chụp rõ lớp phấn trắng trên mặt lá. |
+| 6 | `Cherry_(including_sour)___healthy` | Anh đào (Cherry) | Cây khỏe mạnh | 98.8% | 0.62 (10 ảnh) | Đã test – trung bình | Tránh ánh nắng chói trực tiếp khi chụp. |
+| 7 | `Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot` | Ngô (Bắp) | Bệnh đốm xám ngô | 88.2% | 0.31 (4 ảnh) | Đã test – kém | Chụp cận các vết đốm dài chạy dọc gân lá; bệnh này dễ nhầm với cháy lá lớn. |
+| 8 | `Corn_(maize)___Common_rust_` | Ngô (Bắp) | Bệnh gỉ sắt ngô | 100.0% | 0.90 (10 ảnh) | Đã test – khá | Chụp rõ các ổ bột gỉ sắt màu nâu đỏ trên lá. |
+| 9 | `Corn_(maize)___Northern_Leaf_Blight` | Ngô (Bắp) | Bệnh cháy lá lớn ngô | 94.9% | 0.60 (12 ảnh) | Đã test – trung bình | Chụp trọn vết bệnh hình thoi dài, tránh để cỏ nền lọt vào khung. |
+| 10 | `Corn_(maize)___healthy` | Ngô (Bắp) | Cây khỏe mạnh | 100.0% | — | Chưa có dữ liệu | Chụp một đoạn phiến lá, đủ ánh sáng. |
+| 11 | `Grape___Black_rot` | Nho | Bệnh thối đen trên nho | 100.0% | 0.80 (8 ảnh) | Đã test – khá | Chụp cận các đốm tròn có viền sẫm màu. |
+| 12 | `Grape___Esca_(Black_Measles)` | Nho | Bệnh sởi đen / Bệnh Esca nho | 100.0% | — | Chưa có dữ liệu | Chụp rõ các sọc vằn vàng nâu giữa các gân lá. |
+| 13 | `Grape___Leaf_blight_(Isariopsis_Leaf_Spot)` | Nho | Bệnh cháy lá nho (Isariopsis) | 100.0% | — | Chưa có dữ liệu | Chụp rõ các đốm nâu sẫm hình dạng không đều trên lá. |
+| 14 | `Grape___healthy` | Nho | Cây khỏe mạnh | 100.0% | 0.96 (12 ảnh) | Đã test – khá | Chụp một phiến lá đơn. |
+| 15 | `Orange___Haunglongbing_(Citrus_greening)` | Cam / Cây có múi | Bệnh vàng lá gân xanh (Greening) | 100.0% | — | Chưa có dữ liệu | Chụp rõ vùng vàng loang lổ không đối xứng hai bên gân chính. Bệnh cần xét nghiệm để khẳng định. |
+| 16 | `Peach___Bacterial_spot` | Đào | Bệnh đốm vi khuẩn trên đào | 99.9% | — | Chưa có dữ liệu | Chụp cận các đốm nhỏ góc cạnh, có thể thủng lỗ trên lá. |
+| 17 | `Peach___healthy` | Đào | Cây khỏe mạnh | 95.6% | 0.89 (9 ảnh) | Đã test – khá | Chụp trọn phiến lá trên nền sạch. |
+| 18 | `Pepper,_bell___Bacterial_spot` | Ớt chuông | Bệnh đốm vi khuẩn trên ớt | 96.0% | 0.71 (9 ảnh) | Đã test – khá | Đưa lá lại gần; vết đốm nhỏ dễ mất nét khi chụp xa. |
+| 19 | `Pepper,_bell___healthy` | Ớt chuông | Cây khỏe mạnh | 97.3% | 0.80 (8 ảnh) | Đã test – khá | Đưa lá lại gần khung ngắm. |
+| 20 | `Potato___Early_blight` | Khoai tây | Bệnh đốm vòng khoai tây | 100.0% | 0.35 (14 ảnh) | Đã test – kém | Chụp rõ các vòng đồng tâm trên vết bệnh. |
+| 21 | `Potato___Late_blight` | Khoai tây | Bệnh mốc sương khoai tây | 96.8% | 0.43 (8 ảnh) | Đã test – kém | Chụp thêm mặt dưới lá để kiểm tra lớp mốc trắng. |
+| 22 | `Potato___healthy` | Khoai tây | Cây khỏe mạnh | 100.0% | — | Chưa có dữ liệu | Chụp từng phiến lá, không chụp cả luống cây. |
+| 23 | `Raspberry___healthy` | Mâm xôi | Cây khỏe mạnh | 100.0% | 0.78 (7 ảnh) | Đã test – khá | Chụp một phiến lá đơn, đủ ánh sáng. |
+| 24 | `Soybean___healthy` | Đậu nành (Đậu tương) | Cây khỏe mạnh | 99.7% | 0.62 (8 ảnh) | Đã test – trung bình | Chụp một phiến lá đơn, đủ ánh sáng. |
+| 25 | `Squash___Powdery_mildew` | Bí đỏ / Bí ngô | Bệnh phấn trắng trên bí | 100.0% | 0.80 (6 ảnh) | Đã test – khá | Chụp rõ lớp phấn trắng trên mặt lá. |
+| 26 | `Strawberry___Leaf_scorch` | Dâu tây | Bệnh đốm cháy lá dâu tây | 100.0% | — | Chưa có dữ liệu | Chụp cận các đốm tím sẫm trên lá. |
 | 27 | `Strawberry___healthy` | Dâu tây | Cây khỏe mạnh | 100.0% | 1.00 (8 ảnh) | Đã test – khá | Chụp một phiến lá đơn, đủ ánh sáng. |
-| 28 | `Tomato___Bacterial_spot` | Cà chua | Bệnh đốm vi khuẩn | 95.1% | 0.25 (9 ảnh) | Đã test – kém | Chụp cận cảnh; các đốm li ti dễ mất nét khi chụp ngoài trời. |
-| 29 | `Tomato___Early_blight` | Cà chua | Bệnh đốm vòng / Cháy lá sớm | 88.1% | 0.50 (9 ảnh) | Đã test – trung bình ⚠️ dễ nhầm | Chụp rõ các vòng đồng tâm; bệnh này dễ nhầm với đốm mắt cua (Target spot). |
-| 30 | `Tomato___Late_blight` | Cà chua | Bệnh mốc sương (Late blight) | 92.8% | 0.50 (10 ảnh) | Đã test – trung bình | Chụp kỹ cả mặt dưới lá để thấy lớp mốc trắng. |
-| 31 | `Tomato___Leaf_Mold` | Cà chua | Bệnh mốc lá cà chua | 93.4% | 0.25 (6 ảnh) | Đã test – kém | Lật mặt dưới lá, chụp lớp mốc nhung màu ô liu. |
-| 32 | `Tomato___Septoria_leaf_spot` | Cà chua | Bệnh đốm lá Septoria | 93.9% | 0.69 (12 ảnh) | Đã test – trung bình | Chụp rõ các đốm tròn tâm xám viền nâu. |
-| 33 | `Tomato___Spider_mites Two-spotted_spider_mite` | Cà chua | Nhện đỏ hại cà chua | 96.0% | — | Chưa có dữ liệu | Chụp cận các chấm vàng li ti và tơ mịn ở mặt dưới lá. |
-| 34 | `Tomato___Target_Spot` | Cà chua | Bệnh đốm mắt chim / Target spot | 93.7% | — | Chưa có dữ liệu ⚠️ dễ nhầm | Chụp rõ tâm vết bệnh; bệnh này dễ nhầm với đốm vòng (Early blight). |
-| 35 | `Tomato___Tomato_Yellow_Leaf_Curl_Virus` | Cà chua | Bệnh xoăn vàng lá (TYLCV) | 98.5% | 0.84 (15 ảnh) | Đã test – khá | Chụp phần ngọn có lá xoăn vàng, tránh bóng râm. |
-| 36 | `Tomato___Tomato_mosaic_virus` | Cà chua | Bệnh khảm lá (ToMV) | 93.9% | 0.17 (10 ảnh) | Đã test – kém | Tránh nắng gắt; chụp rõ vùng khảm loang xanh đậm – xanh nhạt. |
-| 37 | `Tomato___healthy` | Cà chua | Cây khỏe mạnh | 98.7% | 0.46 (8 ảnh) | Đã test – kém | Chụp một phiến lá đơn, đủ ánh sáng. |
+| 28 | `Tomato___Bacterial_spot` | Cà chua | Bệnh đốm vi khuẩn | 97.7% | 0.46 (9 ảnh) | Đã test – kém | Chụp cận cảnh; các đốm li ti dễ mất nét khi chụp ngoài trời. |
+| 29 | `Tomato___Early_blight` | Cà chua | Bệnh đốm vòng / Cháy lá sớm | 94.3% | 0.42 (9 ảnh) | Đã test – kém | Chụp rõ các vòng đồng tâm; bệnh này dễ nhầm với đốm mắt cua (Target spot). |
+| 30 | `Tomato___Late_blight` | Cà chua | Bệnh mốc sương (Late blight) | 95.3% | 0.63 (10 ảnh) | Đã test – trung bình | Chụp kỹ cả mặt dưới lá để thấy lớp mốc trắng. |
+| 31 | `Tomato___Leaf_Mold` | Cà chua | Bệnh mốc lá cà chua | 98.6% | 0.50 (6 ảnh) | Đã test – trung bình | Lật mặt dưới lá, chụp lớp mốc nhung màu ô liu. |
+| 32 | `Tomato___Septoria_leaf_spot` | Cà chua | Bệnh đốm lá Septoria | 97.9% | 0.54 (12 ảnh) | Đã test – trung bình | Chụp rõ các đốm tròn tâm xám viền nâu. |
+| 33 | `Tomato___Spider_mites Two-spotted_spider_mite` | Cà chua | Nhện đỏ hại cà chua | 98.0% | — | Chưa có dữ liệu | Chụp cận các chấm vàng li ti và tơ mịn ở mặt dưới lá. |
+| 34 | `Tomato___Target_Spot` | Cà chua | Bệnh đốm mắt chim / Target spot | 96.1% | — | Chưa có dữ liệu ⚠️ dễ nhầm | Chụp rõ tâm vết bệnh; bệnh này dễ nhầm với đốm vòng (Early blight). |
+| 35 | `Tomato___Tomato_Yellow_Leaf_Curl_Virus` | Cà chua | Bệnh xoăn vàng lá (TYLCV) | 99.4% | 0.88 (15 ảnh) | Đã test – khá | Chụp phần ngọn có lá xoăn vàng, tránh bóng râm. |
+| 36 | `Tomato___Tomato_mosaic_virus` | Cà chua | Bệnh khảm lá (ToMV) | 100.0% | 0.29 (10 ảnh) | Đã test – kém | Tránh nắng gắt; chụp rõ vùng khảm loang xanh đậm – xanh nhạt. |
+| 37 | `Tomato___healthy` | Cà chua | Cây khỏe mạnh | 99.0% | 0.40 (8 ảnh) | Đã test – kém | Chụp một phiến lá đơn, đủ ánh sáng. |
 
 **2 lớp bổ trợ sổ tay** (`HANDBOOK_ONLY`, model không nhận diện): `Orange___healthy` (Cam / Cây có múi), `Squash___healthy` (Bí đỏ / Bí ngô). Chỉ dùng cho bảng `Diseases` và Sổ tay để 4 bài báo trong `KnowledgeSources` không bị mồ côi.
 
 ---
 
 ### 6. GHI CHÚ CHO CHƯƠNG ĐÁNH GIÁ CỦA BÁO CÁO
-- Trên PlantVillage (ảnh lab, nền trơn): độ chính xác 97,5%, F1 từng lớp từ 83.1% đến 100.0%.
-- Trên PlantDoc (ảnh ngoài đồng): độ chính xác 53,3% trên 22 lớp cũ (model trước: 19,8%), 58,3% trên 27 lớp; F1 từng lớp từ 0.10 đến 1.00. Đã tốt hơn nhiều nhưng **vẫn sai gần một nửa**, nên mô hình chỉ hỗ trợ tham khảo. Hệ thống xử lý giới hạn này bằng khung ngắm cận cảnh 15–20cm, bộ lọc lá, cờ `is_uncertain`, mẹo chụp theo từng lớp và chuyên gia.
+- Trên PlantVillage (ảnh lab, nền trơn): độ chính xác 98,7%, F1 từng lớp từ 88.2% đến 100.0%.
+- Trên PlantDoc (ảnh ngoài đồng): độ chính xác 63,2% trên 22 lớp cũ (model đầu tiên: 19,8%), 64,7% trên 27 lớp; F1 từng lớp từ 0.29 đến 1.00. Đã tốt hơn nhiều nhưng **vẫn sai hơn một phần ba**, nên mô hình chỉ hỗ trợ tham khảo. Hệ thống xử lý giới hạn này bằng khung ngắm cận cảnh 15–20cm, bộ lọc lá, cờ `is_uncertain`, mẹo chụp theo từng lớp và chuyên gia.
 - 11 lớp chưa có ảnh ngoài đồng trong tập test: không được trình bày là "đáng tin cậy", chỉ ghi "chưa kiểm chứng".
 - Chi tiết thí nghiệm, khoảng tin cậy và giới hạn: `docs/evidence/task-58/README.md`.

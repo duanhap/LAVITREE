@@ -641,7 +641,7 @@ export const DiagnosePage: React.FC = () => {
                   AI Vision khoanh vùng tổn thương
                 </h3>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  Mạng nơ-ron ResNet-18 đối chiếu với 38 lớp bệnh, bản đồ nhiệt Grad-CAM chỉ rõ vùng lá nghi bệnh sau ≤ 1.5 giây.
+                  Mạng nơ-ron ConvNeXt-Tiny đối chiếu với 38 lớp bệnh, bản đồ nhiệt Grad-CAM chỉ rõ vùng lá nghi bệnh sau ≤ 1.5 giây.
                 </p>
               </div>
             </div>

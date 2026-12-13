@@ -13,7 +13,7 @@ from app.services.predictor import predictor
 
 app = FastAPI(
     title="Lavitree AI Vision Microservice",
-    description="Microservice phân loại 38 lớp bệnh cây (ResNet-18) và sinh nhiệt đồ Grad-CAM",
+    description="Microservice phân loại 38 lớp bệnh cây (ConvNeXt-Tiny) và sinh nhiệt đồ Grad-CAM",
     version="1.0.0"
 )
 
