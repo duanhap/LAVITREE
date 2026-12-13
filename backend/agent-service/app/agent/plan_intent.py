@@ -31,6 +31,16 @@ PLAN_NOT_CREATED_NOTE = (
     "**Lavi chưa tạo được thẻ kế hoạch trong lần này.** Bạn gửi lại câu trên giúp mình, hoặc bấm **Tạo mới** ở khung Kế hoạch."
 )
 
+PLAN_OFFLINE_NOTE = (
+    "**Lavi chưa tạo được kế hoạch** vì dịch vụ AI đang bận. Bạn gửi lại sau khoảng một phút, "
+    "hoặc bấm **Tạo mới** ở khung Kế hoạch."
+)
+
+PLAN_LOGIN_NOTE = "**Lavi chưa tạo kế hoạch** vì bạn chưa đăng nhập hoặc phiên đăng nhập đã hết hạn. Bạn đăng nhập rồi gửi lại câu trên nhé."
+
+# Từ vòng này mà vẫn chưa gọi công cụ tạo kế hoạch thì bắt buộc gọi, để không tra cứu đến hết lượt
+FORCE_PLAN_TOOL_FROM_STEP = 3
+
 
 def wants_new_plan(message: str) -> bool:
     text = message or ""

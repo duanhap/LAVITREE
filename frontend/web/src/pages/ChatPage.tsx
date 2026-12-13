@@ -15,7 +15,6 @@ import {
   PanelRightClose,
   CalendarCheck2,
   HelpCircle,
-  ShieldCheck,
   RotateCcw,
   Mic,
   MicOff,
@@ -36,6 +35,7 @@ import {
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { CarePlanPanel } from '@/features/carePlans/CarePlanPanel';
+import { extractCarePlanError } from '@/features/carePlans/carePlanApi';
 import { useCarePlans } from '@/features/carePlans/useCarePlans';
 import {
   CARE_PLAN_DRAG_MIME,
@@ -51,6 +51,7 @@ import { useAgentChat } from '@/features/chat/useAgentChat';
 import { ChatMessageItem } from '@/features/chat/ChatMessageItem';
 import { ChatDisplaySettings } from '@/features/chat/ChatDisplaySettings';
 import { GardenProfilePanel } from '@/features/chat/GardenProfilePanel';
+import { PanelResizer, usePanelWidth } from '@/features/chat/PanelResizer';
 import { CHAT_FONTS, CHAT_TEXT_SIZES, readChatDisplay, saveChatDisplay } from '@/features/chat/chatDisplay';
 import {
   deleteServerSession,
@@ -80,6 +81,8 @@ import lavi3dImg from '@/assets/brand/lavi-3d-happy-720.webp';
 
 /** Từ bề rộng này mới đủ chỗ cho cả lịch sử, chat và khung phải */
 const WIDE_SCREEN_PX = 1440;
+/** Gần chạm giới hạn 2000 ký tự mới hiện bộ đếm, bình thường để ô nhập gọn */
+const SHOW_COUNT_FROM = 1800;
 const CARE_PLAN_PANEL_STORAGE_KEY = 'lavitree_care_plan_panel_open';
 
 function readSavedCarePlanPanelOpen(): boolean {
@@ -131,6 +134,13 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(
     () => window.innerWidth >= WIDE_SCREEN_PX || (window.innerWidth >= 1024 && !readSavedCarePlanPanelOpen())
   );
+  const historyPanel = usePanelWidth({ storageKey: 'lavitree_history_width', initial: 256, min: 200, max: 420 });
+  const planPanel = usePanelWidth({
+    storageKey: 'lavitree_plan_panel_width',
+    initial: window.innerWidth >= WIDE_SCREEN_PX ? 400 : 340,
+    min: 300,
+    max: 760,
+  });
   const [chatDisplay, setChatDisplay] = useState(readChatDisplay);
   // Khung phải gồm 2 tab: Kế hoạch chăm vườn & Ngữ cảnh vườn (thay cho bảng xổ xuống ở header)
   const [rightPanelTab, setRightPanelTab] = useState<'plans' | 'garden'>('plans');
@@ -1036,11 +1046,20 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
       plants={carePlans.plants}
       saving={isSavingProfile}
       onSave={handleSaveFarmerProfile}
+      onFillPlanLocation={async (plan, location) => {
+        try {
+          await carePlans.handleUpdate(plan.id, { location, row_version: plan.row_version });
+        } catch (err) {
+          const parsed = extractCarePlanError(err);
+          // 409 đã được báo ở useCarePlans
+          if (parsed.status !== 409) toast.error(parsed.detail);
+        }
+      }}
     />
   );
 
   // Khung phải (desktop) và Sheet (mobile) dùng chung bố cục 2 tab
-  const renderRightPanelTabs = (planPanel: React.ReactNode, tabsListClassName = '') => (
+  const renderRightPanelTabs = (planContent: React.ReactNode, tabsListClassName = '') => (
     <Tabs
       value={rightPanelTab}
       onValueChange={value => setRightPanelTab(value as 'plans' | 'garden')}
@@ -1064,10 +1083,10 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
           Vườn của tôi
         </TabsTrigger>
       </TabsList>
-      <TabsContent value="plans" className="flex-1 min-h-0 mt-2 data-[state=inactive]:hidden">
-        {planPanel}
+      <TabsContent value="plans" forceMount className="flex-1 min-h-0 mt-2 data-[state=inactive]:hidden">
+        {planContent}
       </TabsContent>
-      <TabsContent value="garden" className="flex-1 min-h-0 mt-0 overflow-y-auto data-[state=inactive]:hidden">
+      <TabsContent value="garden" forceMount className="flex-1 min-h-0 mt-0 overflow-y-auto data-[state=inactive]:hidden">
         {gardenPanel}
       </TabsContent>
     </Tabs>
@@ -1086,15 +1105,18 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
       {/* ========================================================================= */}
       <aside
         className={cn(
-          'h-full border-r border-border bg-card/60 backdrop-blur-xs flex flex-col shrink-0 transition-all duration-300 z-30',
-          isSidebarOpen ? 'w-64' : 'w-0 -translate-x-full border-r-0 overflow-hidden'
+          'h-full bg-card/60 backdrop-blur-xs flex flex-col shrink-0 lg:shrink z-30',
+          isSidebarOpen
+            ? 'w-64 border-r border-border lg:w-(--history-width) lg:min-w-[180px] lg:border-r-0'
+            : 'w-0 -translate-x-full overflow-hidden'
         )}
+        style={{ ['--history-width' as string]: `${historyPanel.width}px` }}
       >
         {/* Header Sidebar: Nút New Chat + Ẩn Sidebar */}
         <div className="p-3 border-b border-border/70 flex items-center gap-2">
           <Button
             onClick={handleNewChat}
-            className="flex-1 justify-start gap-2 h-10 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-xl shadow-xs transition-colors"
+            className="flex-1 min-w-0 justify-start gap-2 h-10 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-xl shadow-xs transition-colors"
           >
             <Plus className="w-4 h-4 shrink-0" />
             <span className="text-xs sm:text-sm font-semibold truncate">Đoạn chat mới</span>
@@ -1200,6 +1222,14 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
           </div>
         )}
       </aside>
+      {isSidebarOpen && (
+        <PanelResizer
+          label="Chỉnh độ rộng khung lịch sử"
+          side="left"
+          panel={historyPanel}
+          onCollapse={() => setIsSidebarOpen(false)}
+        />
+      )}
 
       {/* ========================================================================= */}
       {/* 2. KHU VỰC CHAT CHÍNH (FULL SCREEN CONTAINER) */}
@@ -1209,7 +1239,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
         onDragOver={handleChatDragOver}
         onDragLeave={handleChatDragLeave}
         onDrop={handleChatDrop}
-        className="flex-1 flex flex-col h-full min-w-0 bg-background relative"
+        className="flex-1 flex flex-col h-full min-w-0 lg:min-w-[360px] bg-background relative @container"
       >
         {/* Vùng thả trực quan khi đang kéo kế hoạch / bước vào khung chat (TASK-39) */}
         {isDragOverChat && (
@@ -1226,7 +1256,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
           </div>
         )}
         {/* Thanh Tiêu đề Trên cùng của Khung Chat */}
-        <header className="border-b border-border bg-card/80 backdrop-blur-md px-4 py-2.5 flex items-center justify-between shrink-0 z-20">
+        <header className="border-b border-border bg-card/80 backdrop-blur-md px-3 py-1.5 flex items-center justify-between gap-2 shrink-0 z-20">
           <div className="flex items-center gap-3 min-w-0">
             {/* Nút bật/tắt Sidebar lịch sử */}
             {!isSidebarOpen && (
@@ -1258,23 +1288,20 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
               <img
                 src={laviAvatarImg}
                 alt="Lavi"
-                className="w-9 h-9 rounded-full bg-emerald-50 border border-emerald-200 dark:border-emerald-800 object-contain p-0.5 shadow-2xs"
+                className="w-7 h-7 rounded-full bg-emerald-50 border border-emerald-200 dark:border-emerald-800 object-contain p-0.5 shadow-2xs"
               />
-              <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 border-2 border-card rounded-full" />
+              <span className="absolute bottom-0 right-0 w-2 h-2 bg-emerald-500 border border-card rounded-full" />
             </div>
 
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
-                <h1 className="text-sm sm:text-base font-bold text-foreground truncate">
+                <h1 className="text-sm font-bold text-foreground truncate">
                   Trợ lý Cây trồng Lavi
                 </h1>
-                <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border-none text-[10px] px-1.5 py-0">
+                <Badge className="@max-[560px]:hidden bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border-none text-[10px] px-1.5 py-0">
                   AI Khuyến nông
                 </Badge>
               </div>
-              <p className="text-[11px] text-muted-foreground truncate hidden sm:block">
-                Tư vấn chuẩn tri thức khuyến nông · Cảnh báo mưa & An toàn PHI thuốc BVTV
-              </p>
             </div>
           </div>
 
@@ -1299,7 +1326,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
               ) : (
                 <PanelRight className="w-3.5 h-3.5 text-primary" />
               )}
-              <span>Vườn & Kế hoạch</span>
+              <span className="@max-[560px]:hidden">Vườn & Kế hoạch</span>
               {isAuthenticated && carePlans.plans.length > 0 && (
                 <Badge variant="secondary" className="text-[10px] px-1 py-0 h-4">
                   {carePlans.plans.length}
@@ -1431,7 +1458,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
         {/* ========================================================================= */}
         {/* 3. KHU VỰC NHẬP TIN NHẮN PHÍA DƯỚI (PINNED INPUT BAR) */}
         {/* ========================================================================= */}
-        <div className="shrink-0 p-3 sm:p-4 bg-background border-t border-border/80">
+        <div className="shrink-0 px-3 pt-2 pb-1.5 bg-background">
           <div className="max-w-3xl sm:max-w-4xl mx-auto w-full">
             {/* Chip Kế hoạch / Bước chăm vườn đang hỏi (TASK-38 & TASK-39) */}
             {activePlan && (
@@ -1527,7 +1554,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
               </div>
             )}
 
-            <div className="bg-card border border-border rounded-2xl p-2 sm:p-2.5 shadow-sm focus-within:border-emerald-600 focus-within:ring-2 focus-within:ring-emerald-500/20 transition-all space-y-1.5">
+            <div className="bg-card border border-border rounded-2xl p-1.5 shadow-sm focus-within:border-emerald-600 focus-within:ring-2 focus-within:ring-emerald-500/20 transition-all">
               <div className="relative flex items-end gap-1.5 sm:gap-2">
                 {/* Nút đính kèm ảnh lá cây */}
                 <input
@@ -1598,13 +1625,13 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
                         ? 'Lavi đang phân tích ảnh lá cây…'
                         : isListening
                           ? 'Lavi đang nghe bạn nói... hãy nói câu hỏi...'
-                          : 'Hỏi Lavi về bệnh cây, thời tiết hoặc kế hoạch chăm vườn...'
+                          : 'Hỏi Lavi về bệnh cây, thời tiết, kế hoạch...'
                   }
                   maxLength={2000}
                   disabled={isAnalyzingImage}
                   aria-label="Câu hỏi cho Lavi"
                   className={cn(
-                    'w-full resize-none bg-transparent text-[length:var(--chat-text,14px)] text-foreground placeholder:text-muted-foreground focus:outline-hidden px-1.5 py-1.5 max-h-36 leading-relaxed disabled:opacity-50',
+                    'w-full resize-none bg-transparent text-[length:var(--chat-text,14px)] text-foreground placeholder:text-muted-foreground placeholder:truncate focus:outline-hidden px-1.5 py-1.5 max-h-36 leading-relaxed disabled:opacity-50',
                     !inputMessage && 'overflow-hidden'
                   )}
                 />
@@ -1645,19 +1672,12 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
                   )}
                 </div>
               </div>
-
-              <div className="flex items-center justify-between text-[11px] text-muted-foreground px-2 pt-0.5 border-t border-border/40">
-                <span className="flex items-center gap-1">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                  Bảo vệ cách ly PHI & thuốc cấm tự động
-                </span>
-                <span>{inputMessage.length}/2000 ký tự</span>
-              </div>
             </div>
 
             {/* Disclaimer cố định ở giữa dưới giống ChatGPT / Claude */}
-            <p className="text-center text-[11px] text-muted-foreground mt-2 pb-0.5">
-              Lavi có thể mắc sai lầm. Hãy kiểm tra lại thông tin quan trọng hoặc tham khảo ý kiến chuyên gia bảo vệ thực vật.
+            <p className="text-center text-[10.5px] text-muted-foreground mt-1">
+              Lavi có thể sai, hãy kiểm tra lại thông tin quan trọng.
+              {inputMessage.length >= SHOW_COUNT_FROM && ` · ${inputMessage.length}/2000 ký tự`}
             </p>
           </div>
         </div>
@@ -1667,9 +1687,17 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
       {/* 3. KHUNG KẾ HOẠCH CHĂM VƯỜN BÊN PHẢI (DESKTOP lg+, TOGGLEABLE) */}
       {/* ========================================================================= */}
       {isCarePlanPanelOpen && (
+        <>
+        <PanelResizer
+          label="Chỉnh độ rộng khung Vườn & Kế hoạch"
+          side="right"
+          panel={planPanel}
+          onCollapse={() => setIsCarePlanPanelOpen(false)}
+        />
         <aside
           aria-label="Khung Vườn & Kế hoạch"
-          className="hidden lg:flex flex-col w-[320px] 2xl:w-[360px] shrink-0 h-full border-l border-border bg-card/95"
+          className="hidden lg:flex flex-col min-w-[300px] h-full bg-card/95"
+          style={{ width: planPanel.width }}
         >
           {renderRightPanelTabs(
           <CarePlanPanel
@@ -1677,6 +1705,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
             plans={carePlans.plans}
             proposals={carePlans.proposals}
             loading={carePlans.loading}
+            loaded={carePlans.loaded}
             activePlanId={activePlanId}
             activeStepId={activeStepId}
             plants={carePlans.plants}
@@ -1695,6 +1724,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
             onToggleStep={(planId, step) =>
               carePlans.handleToggleStepStatus(planId, step.id, step.status)
             }
+            onMoveStep={(planId, stepId, date) => carePlans.handleUpdateStep(planId, stepId, { scheduled_date: date })}
             onDeleteStep={carePlans.handleDeleteStep}
             onApplyProposal={carePlans.handleApplyProposal}
             onDismissProposal={carePlans.handleDismissProposal}
@@ -1703,6 +1733,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
           />
           )}
         </aside>
+        </>
       )}
 
       {/* SHEET KẾ HOẠCH CHĂM VƯỜN CHO MÀN HÌNH NHỎ (< lg) */}
@@ -1717,6 +1748,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
             plans={carePlans.plans}
             proposals={carePlans.proposals}
             loading={carePlans.loading}
+            loaded={carePlans.loaded}
             activePlanId={activePlanId}
             activeStepId={activeStepId}
             plants={carePlans.plants}
@@ -1736,6 +1768,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
             onToggleStep={(planId, step) =>
               carePlans.handleToggleStepStatus(planId, step.id, step.status)
             }
+            onMoveStep={(planId, stepId, date) => carePlans.handleUpdateStep(planId, stepId, { scheduled_date: date })}
             onDeleteStep={carePlans.handleDeleteStep}
             onApplyProposal={carePlans.handleApplyProposal}
             onDismissProposal={carePlans.handleDismissProposal}

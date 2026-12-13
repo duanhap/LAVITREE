@@ -262,3 +262,61 @@ textarea::placeholder {
   background-image: url("data:image/svg+xml,%3Csvg width='32' height='32' viewBox='0 0 32 32' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M32 0H0V32' stroke='%232E6B3F' stroke-opacity='0.08' stroke-width='1'/%3E%3Ccircle cx='0' cy='0' r='1.2' fill='%232E6B3F' fill-opacity='0.25'/%3E%3C/svg%3E");
   background-size: 32px 32px;
 }
+
+/* Trang chat trên máy tính có chuột: thanh tiêu đề trượt lên trên, đưa chuột tới mép trên thì hiện mờ ra.
+   Máy cảm ứng và điện thoại không rê chuột được nên giữ nguyên thanh tiêu đề. */
+.auto-hide-header-edge {
+  display: none;
+}
+
+@media (hover: hover) and (min-width: 768px) {
+  .auto-hide-header-edge {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    z-index: 35;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    width: 4.5rem;
+    height: 0.65rem;
+    transform: translateX(-50%);
+    border-radius: 0 0 0.6rem 0.6rem;
+    background: color-mix(in oklab, var(--primary) 22%, transparent);
+    color: var(--primary);
+  }
+
+  .auto-hide-header {
+    position: absolute;
+    opacity: 0;
+    transform: translateY(-100%);
+    transition:
+      transform 180ms ease 250ms,
+      opacity 180ms ease 250ms;
+  }
+
+  /* Dải mỏng nhô ra dưới thanh tiêu đề đang ẩn: nơi bắt con trỏ chuột */
+  .auto-hide-header::after {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    height: 6px;
+    content: '';
+  }
+
+  .auto-hide-header-edge:hover + .auto-hide-header,
+  .auto-hide-header:hover,
+  .auto-hide-header:focus-within,
+  .auto-hide-header:has([data-state='open']) {
+    opacity: 0.97;
+    transform: none;
+    transition-delay: 60ms;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auto-hide-header {
+    transition: none;
+  }
+}

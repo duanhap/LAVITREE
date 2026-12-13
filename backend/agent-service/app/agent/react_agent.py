@@ -15,7 +15,10 @@ from app.agent.harvest_text import extract_harvest_days_from_text
 from app.agent.plan_intent import (
     CREATE_PLAN_INSTRUCTION,
     CREATE_PLAN_REMINDER,
+    FORCE_PLAN_TOOL_FROM_STEP,
+    PLAN_LOGIN_NOTE,
     PLAN_NOT_CREATED_NOTE,
+    PLAN_OFFLINE_NOTE,
     PLAN_TOOLS,
     wants_new_plan,
 )
@@ -450,6 +453,7 @@ class ReActAgent:
             cache_key=None if wants_plan or farming_preferences else cache_key,
             farming_preferences=farming_preferences,
             wants_new_plan=wants_plan and bool(auth_user_id),
+            plan_needs_login=wants_plan and not auth_user_id,
             prompt_version=active_prompt.version,
             system_prompt=active_prompt.content,
             model_name=gemini_client.model_name,
@@ -571,6 +575,10 @@ class ReActAgent:
             harvest_days_left=context["harvest_days"],
             user_query=context["message"]
         )
+        # Nhờ tạo kế hoạch mà rơi vào ngoại tuyến: nói rõ là chưa tạo, đừng để phác đồ chung bị hiểu là đã xong
+        plan_note = PLAN_OFFLINE_NOTE if context.get("wants_new_plan") else PLAN_LOGIN_NOTE if context.get("plan_needs_login") else None
+        if plan_note:
+            offline_result = {**offline_result, "final_answer": f"{offline_result['final_answer']}\n\n{plan_note}"}
         stm_memory.record_turn(
             context["conv_id"],
             context["message"],
@@ -824,6 +832,17 @@ class ReActAgent:
         while current_iteration < self.max_iterations:
             current_iteration += 1
             call_start = time.perf_counter()
+            turn_options: Dict[str, Any] = {}
+            if current_iteration == self.max_iterations and tools_called_in_turn:
+                # Vòng cuối: phải trả lời từ những gì đã tra, nếu không người dùng chỉ nhận được danh sách thuốc vô nghĩa
+                turn_options["tool_choice"] = "none"
+            elif (
+                wants_plan
+                and current_iteration >= FORCE_PLAN_TOOL_FROM_STEP
+                and not reminded_to_create_plan
+                and not PLAN_TOOLS.intersection(tools_called_in_turn)
+            ):
+                turn_options["tool_choice"] = ["propose_care_plan_change"]
 
             candidate_content: Any = None
             function_calls: List[Any] = []
@@ -889,7 +908,8 @@ class ReActAgent:
                     for chunk in gemini_client.stream_react_turn(
                         contents=contents,
                         tools_declarations=tools_decl,
-                        system_instruction=context["system_prompt"]
+                        system_instruction=context["system_prompt"],
+                        **turn_options
                     ):
                         chunk_usage = _extract_usage_details(chunk)
                         if any(v is not None for v in chunk_usage.values()):
@@ -969,7 +989,8 @@ class ReActAgent:
                     response = gemini_client.call_react_turn(
                         contents=contents,
                         tools_declarations=tools_decl,
-                        system_instruction=context["system_prompt"]
+                        system_instruction=context["system_prompt"],
+                        **turn_options
                     )
                 except Exception as e:
                     logger.error(f"[ReActAgent] Upstream Gemini call failed during ReAct turn: {e}")
@@ -1123,6 +1144,7 @@ class ReActAgent:
                             tool_call_index=call_seq,
                             harvest_days_left=effective_harvest_days,
                             message_harvest_days=extract_harvest_days_from_text(context["message"]),
+                            message=context["message"],
                         )
                         try:
                             return mcp_server.call_tool(fn_name, fn_args)
@@ -1368,10 +1390,11 @@ class ReActAgent:
             summary_lines.append("Bạn nên ưu tiên biện pháp canh tác, vệ sinh vườn và tham vấn Kỹ sư nông nghiệp trước khi dùng thuốc.")
             final_answer_text = "\n".join(summary_lines)
 
-        # Đã gọi công cụ mà không ra thẻ (Core từ chối, mất mạng...): nói thẳng là chưa tạo được,
+        # Không ra được thẻ (Core từ chối, mất mạng, hết lượt...): nói thẳng là chưa tạo được,
         # trừ khi Lavi đang hỏi lại thông tin còn thiếu
-        plan_attempted = bool(PLAN_TOOLS.intersection(tools_called_in_turn))
-        if wants_plan and plan_attempted and not collected_plan_proposals and not collected_plan_updates and "?" not in final_answer_text:
+        if context.get("plan_needs_login"):
+            final_answer_text = f"{final_answer_text}\n\n{PLAN_LOGIN_NOTE}"
+        if wants_plan and not collected_plan_proposals and not collected_plan_updates and "?" not in final_answer_text:
             final_answer_text = f"{final_answer_text}\n\n{PLAN_NOT_CREATED_NOTE}"
 
         # Chốt chặn hậu kiểm: Bóc tách triệt để tên thuốc hóa học nếu vi phạm PHI
@@ -1575,4 +1598,5 @@ class ReActAgent:
 
 
 # Singleton instance toàn cục của ReAct Agent
-react_agent = ReActAgent(max_iterations=5)
+# 5 vòng tra cứu + 1 vòng cuối chỉ để trả lời
+react_agent = ReActAgent(max_iterations=6)

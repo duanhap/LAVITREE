@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Calendar, MapPin, Sprout, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { LocationSelect } from '@/components/common/LocationSelect';
 import type { CarePlan, CarePlanPlantOption } from '@/features/carePlans/types';
+import { formatDateDdMm } from '@/features/carePlans/scheduleText';
 import { plantEmoji } from '@/features/carePlans/plantEmoji';
 import { cn } from '@/lib/utils';
 import type { ChatContextParams, FarmerProfile } from './types';
@@ -20,6 +21,7 @@ interface GardenProfilePanelProps {
   plants: CarePlanPlantOption[];
   saving: boolean;
   onSave: () => void;
+  onFillPlanLocation: (plan: CarePlan, location: string) => Promise<void>;
 }
 
 const MAX_CROPS = 20;
@@ -47,7 +49,9 @@ export const GardenProfilePanel: React.FC<GardenProfilePanelProps> = ({
   plants,
   saving,
   onSave,
+  onFillPlanLocation,
 }) => {
+  const [filling, setFilling] = useState(false);
   const locked = Boolean(activePlan);
   const crops = profile.primary_crops || [];
   // Cây đã lưu từ trước nhưng không còn trong danh mục vẫn hiện để người dùng bỏ chọn được
@@ -60,16 +64,48 @@ export const GardenProfilePanel: React.FC<GardenProfilePanelProps> = ({
 
   return (
     <div className="p-4 text-xs space-y-4">
-      <p className="text-[11px] leading-relaxed text-muted-foreground">
-        {activePlan ? (
-          <>
-            Đang hỏi theo kế hoạch <strong className="text-foreground">{activePlan.title}</strong>, Lavi dùng địa điểm và
-            ngày thu hoạch của kế hoạch đó. Bỏ chọn kế hoạch để sửa 2 mục đầu.
-          </>
-        ) : (
-          'Lavi dùng thông tin này khi bạn hỏi mà chưa chọn kế hoạch nào. Bỏ trống cũng được.'
-        )}
-      </p>
+      <div className="space-y-1">
+        <h2 className="text-sm font-semibold text-foreground">Thông tin chung của vườn</h2>
+        <p className="text-[11px] leading-relaxed text-muted-foreground">
+          Điền một lần để Lavi khỏi hỏi lại mỗi khi bạn chat. Bỏ trống cũng được.
+        </p>
+      </div>
+
+      {activePlan && (
+        <div className="space-y-2 rounded-xl border border-primary/30 bg-primary/5 p-2.5">
+          <p className="text-[11px] leading-relaxed text-foreground">
+            Bạn đang hỏi về kế hoạch <strong>{activePlan.title}</strong>, nên Lavi dùng thông tin của kế hoạch này, không dùng
+            địa điểm và ngày thu hoạch ở dưới:
+          </p>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-[11px]">
+            <dt className="text-muted-foreground">Cây</dt>
+            <dd>{activePlan.plant_name || 'Chưa có'}</dd>
+            <dt className="text-muted-foreground">Địa điểm</dt>
+            <dd>{activePlan.location || 'Chưa có'}</dd>
+            <dt className="text-muted-foreground">Thu hoạch</dt>
+            <dd>{activePlan.harvest_date ? formatDateDdMm(activePlan.harvest_date) : 'Chưa có'}</dd>
+          </dl>
+          {!activePlan.location && contextParams.location && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={filling}
+              onClick={async () => {
+                setFilling(true);
+                try {
+                  await onFillPlanLocation(activePlan, contextParams.location);
+                } finally {
+                  setFilling(false);
+                }
+              }}
+              className="h-auto min-h-8 w-full whitespace-normal py-1 text-[11px]"
+            >
+              Dùng địa điểm vườn cho kế hoạch này ({contextParams.location})
+            </Button>
+          )}
+        </div>
+      )}
 
       <div className="space-y-1.5">
         <Label htmlFor="garden-location" className="text-xs font-medium flex items-center gap-1.5">

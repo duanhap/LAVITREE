@@ -374,7 +374,9 @@ class MCPServer:
             name="propose_care_plan_change",
             description=(
                 "Tạo thẻ đề xuất (Nhóm B, người dùng bấm Áp dụng mới lưu) cho các thay đổi ảnh hưởng an toàn: "
-                "tạo kế hoạch mới (care_plan_id=null, op=create_plan), đặt/đổi harvest_date, "
+                "tạo kế hoạch mới (care_plan_id=null, op=create_plan), đặt/đổi harvest_date (chỉ cần gửi update_plan, hệ thống tự bỏ "
+                "lần phun phạm thời gian cách ly và dời bước thu hoạch; đừng thêm lại các lần phun đã có), "
+                "dời bước đã có (người dùng nhắc một ngày mà kế hoạch không có bước nào vào ngày đó thì nói rõ các ngày đang có và hỏi lại, không tự chọn bước khác), "
                 "thêm/sửa/xóa bước SPRAY (thuốc/ngày/liều), xóa kế hoạch/bước, hoặc đổi status sang DONE/ARCHIVED."
             ),
             properties={

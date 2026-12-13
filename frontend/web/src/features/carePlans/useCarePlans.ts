@@ -36,6 +36,7 @@ export function useCarePlans(isAuthenticated: boolean) {
   const [plans, setPlans] = useState<CarePlan[]>([]);
   const [proposals, setProposals] = useState<CarePlanProposal[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [plants, setPlants] = useState<CarePlanPlantOption[]>([]);
   const [diseases, setDiseases] = useState<CarePlanDiseaseOption[]>([]);
   const [medicines, setMedicines] = useState<CarePlanMedicineOption[]>([]);
@@ -67,6 +68,7 @@ export function useCarePlans(isAuthenticated: boolean) {
       if (proposalsRes.status === 'fulfilled') {
         setProposals(proposalsRes.value);
       }
+      setLoaded(true);
     } finally {
       setLoading(false);
     }
@@ -265,6 +267,7 @@ export function useCarePlans(isAuthenticated: boolean) {
     plans,
     proposals,
     loading,
+    loaded,
     plants,
     diseases,
     medicines,

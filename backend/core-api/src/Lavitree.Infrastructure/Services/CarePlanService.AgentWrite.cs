@@ -1239,6 +1239,8 @@ public partial class CarePlanService
 
                 var beforeJson = SerializeStepSnapshot(step);
 
+                var previousDate = step.ScheduledDate;
+                var previousStatus = step.Status;
                 var nextTitle = op.Title != null ? op.Title.Trim() : step.Title;
                 if (string.IsNullOrWhiteSpace(nextTitle) || nextTitle.Length > 200)
                     throw new CarePlanValidationException("Tên bước không được để trống và tối đa 200 ký tự.", 422, "title");
@@ -1277,7 +1279,7 @@ public partial class CarePlanService
                 }
                 step.UpdatedAt = DateTime.UtcNow;
 
-                var summaryText = $"Cập nhật bước \"{step.Title}\" ({step.Status})";
+                var summaryText = DescribeStepUpdate(step, previousDate, previousStatus);
                 var rev = new CarePlanRevision
                 {
                     CarePlanId = plan.Id,
@@ -1331,6 +1333,21 @@ public partial class CarePlanService
             default:
                 throw new CarePlanValidationException($"Loại thao tác '{op.Op}' không được hỗ trợ.", 422, "op");
         }
+    }
+
+    /// <summary>Câu tóm tắt cho nông dân đọc: nói rõ dời sang ngày nào, không lộ mã trạng thái.</summary>
+    private static string DescribeStepUpdate(CarePlanStep step, DateOnly? previousDate, string previousStatus)
+    {
+        var changes = new List<string>();
+        if (step.ScheduledDate != previousDate)
+        {
+            changes.Add(step.ScheduledDate.HasValue ? $"ngày {step.ScheduledDate.Value:dd/MM/yyyy}" : "bỏ ngày làm");
+        }
+        if (!string.Equals(step.Status, previousStatus, StringComparison.OrdinalIgnoreCase))
+        {
+            changes.Add(step.Status switch { "DONE" => "đã làm xong", "SKIPPED" => "bỏ qua", _ => "chưa làm" });
+        }
+        return $"Cập nhật bước \"{step.Title}\"" + (changes.Count > 0 ? $": {string.Join(", ", changes)}" : string.Empty);
     }
 
     /// <summary>
