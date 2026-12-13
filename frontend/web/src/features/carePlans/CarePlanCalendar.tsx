@@ -20,8 +20,11 @@ import { plantEmoji } from './plantEmoji';
 import { TIME_OF_DAY_LABEL, formatDateDdMm, todayIso } from './scheduleText';
 import { STEP_TYPE_META } from './stepMeta';
 import {
+  OPEN_METEO_URL,
   RAIN_ICON,
   describeWeather,
+  forecastDayCount,
+  needsOpenMeteoCredit,
   rainLevel,
   weatherFor,
   weatherLocations,
@@ -165,10 +168,10 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
         }}
         onClick={() => setSelectedKey((prev) => (prev === item.key ? null : item.key))}
         aria-pressed={selectedKey === item.key}
-        aria-label={`${meta.label}: ${item.title}, ${item.planTitle}${item.pending ? `, ${PENDING_LABEL[item.pending]}` : ''}`}
+        aria-label={`${meta.label}: ${item.title}, ${item.planTitle}${item.pending ? `, ${PENDING_LABEL[item.pending]}` : ''}${item.rainMove ? ', đề xuất dời vì dự báo mưa' : ''}`}
         title={`${item.title} · ${item.planTitle}`}
         className={cn(
-          'flex w-full min-w-0 flex-col items-center gap-0.5 rounded-md border px-0.5 py-1 text-[10px] leading-tight focus:outline-hidden focus:ring-2 focus:ring-ring @min-[520px]:flex-row @min-[520px]:gap-1 @min-[520px]:px-1.5',
+          'relative flex w-full min-w-0 flex-col items-center gap-0.5 rounded-md border px-0.5 py-1 text-[10px] leading-tight focus:outline-hidden focus:ring-2 focus:ring-ring @min-[520px]:flex-row @min-[520px]:gap-1 @min-[520px]:px-1.5',
           meta.className,
           canDrag && 'cursor-grab active:cursor-grabbing',
           item.pending && 'border-dashed border-2',
@@ -177,6 +180,9 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
           selectedKey === item.key && 'ring-2 ring-primary'
         )}
       >
+        {item.rainMove && (
+          <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-red-500 ring-1 ring-card" />
+        )}
         <span aria-hidden="true">{item.done ? '✅' : meta.icon}</span>
         <span className="@min-[520px]:hidden">{meta.short}</span>
         <span className="hidden min-w-0 flex-1 text-left @min-[520px]:line-clamp-2">
@@ -315,7 +321,9 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
             </p>
             {selected.pending && (
               <p className="mt-1 text-[11px] font-medium text-amber-800 dark:text-amber-300">
-                {PENDING_LABEL[selected.pending]}. Chưa lưu cho tới khi bạn bấm Áp dụng.
+                {selected.rainMove
+                  ? 'Đề xuất dời vì dự báo mưa. Chưa đổi cho tới khi bạn bấm "Dời" ở mục Dời lịch vì dự báo mưa.'
+                  : `${PENDING_LABEL[selected.pending]}. Chưa lưu cho tới khi bạn bấm Áp dụng.`}
               </p>
             )}
           </div>
@@ -373,7 +381,7 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
             <span>Thêm địa điểm cho kế hoạch để xem dự báo mưa theo buổi.</span>
           ) : (
             <>
-              <span>Dự báo mưa 5 ngày tại</span>
+              <span>Dự báo mưa {forecastDayCount(weather) || 5} ngày tại</span>
               {locations.length > 1 ? (
                 <select
                   aria-label="Xem dự báo tại"
@@ -395,13 +403,18 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
                 {weather?.is_simulated ? ' · đang là số liệu mô phỏng' : ''}
                 {weather && !weather.available ? ' · chưa lấy được dự báo' : ''}
               </span>
+              {needsOpenMeteoCredit(weather) && (
+                <a href={OPEN_METEO_URL} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-foreground">
+                  Weather data by Open-Meteo.com
+                </a>
+              )}
             </>
           )}
         </div>
       )}
 
       <p className="text-[10.5px] leading-relaxed text-muted-foreground">
-        💧 Phun · 🌱 Bón · ✂️ Canh tác · 🔍 Kiểm tra · 🧺 Thu hoạch · ⛔ Hạn cuối phun. Viền đứt là đề xuất chưa áp dụng.
+        💧 Phun · 🌱 Bón · ✂️ Canh tác · 🔍 Kiểm tra · 🧺 Thu hoạch · ⛔ Hạn cuối phun. Viền đứt là đề xuất chưa áp dụng, chấm đỏ là đề xuất dời vì mưa.
         Bấm vào việc để xem, kéo sang ngày khác để dời.
       </p>
     </div>

@@ -315,6 +315,8 @@ export interface ScheduleWeatherInfo {
   is_simulated: boolean;
   missing_location: boolean;
   forecast_until: string | null;
+  /** TASK-69: openweather | openmeteo | simulated */
+  provider?: string | null;
 }
 
 export interface SchedulePreview {

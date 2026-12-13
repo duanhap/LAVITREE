@@ -133,6 +133,8 @@ builder.Services.AddHostedService<Lavitree.Api.Services.VisionLogRetentionServic
 
 // Danh mục chất cấm (TASK-19): nạp lại định kỳ để quyết định có ngày hiệu lực tự áp dụng
 builder.Services.AddHostedService<Lavitree.Api.Services.BannedSubstanceRefreshService>();
+// TASK-69: 6 giờ sáng (giờ Việt Nam) kiểm tra lại mưa cho bước phun 3 ngày tới, tạo thẻ đề xuất dời
+builder.Services.AddHostedService<Lavitree.Api.Services.RainRecheckService>();
 
 // 5. Authentication & JWT Bearer Configuration (Fail-Closed: Tối thiểu 32 ký tự, không hardcode secret)
 var jwtSecretKey = Environment.GetEnvironmentVariable("JWT_SECRET_KEY")

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -33,6 +34,34 @@ public class WeatherService : IWeatherService
         _logger = logger;
     }
 
+    /// <summary>
+    /// TASK-69: thứ tự nguồn dự báo. Không đặt WEATHER_PROVIDER: chỉ OpenWeather, giữ nguyên như trước.
+    /// Đặt WEATHER_PROVIDER=openweather|openmeteo: dùng nguồn đó trước, lỗi thì thử nguồn còn lại.
+    /// Cả hai đều lỗi thì mới tới giả lập (chỉ khi môi trường cho phép).
+    /// </summary>
+    internal static IReadOnlyList<string> ProviderOrder(string? setting)
+    {
+        var v = (setting ?? string.Empty).Trim().ToLowerInvariant();
+        return v switch
+        {
+            OpenMeteo.ProviderName => new[] { OpenMeteo.ProviderName, OpenWeatherProvider },
+            OpenWeatherProvider => new[] { OpenWeatherProvider, OpenMeteo.ProviderName },
+            _ => new[] { OpenWeatherProvider },
+        };
+    }
+
+    public const string OpenWeatherProvider = "openweather";
+    public const string SimulatedProvider = "simulated";
+
+    /// <summary>Đọc biến môi trường; kiểm thử thay bằng từ điển riêng.</summary>
+    internal Func<string, string?> GetEnv { get; init; } = Environment.GetEnvironmentVariable;
+
+    private string? OpenWeatherKey()
+    {
+        var apiKey = GetEnv("OPENWEATHER_API_KEY") ?? GetEnv("OPENWEATHERMAP_API_KEY") ?? GetEnv("WEATHER_API_KEY");
+        return string.IsNullOrWhiteSpace(apiKey) || apiKey.StartsWith("YOUR_", StringComparison.OrdinalIgnoreCase) ? null : apiKey;
+    }
+
     public async Task<WeatherForecastDto> GetWeatherForecastAsync(string location, int forecastHours = 12, CancellationToken cancellationToken = default)
     {
         if (forecastHours <= 0) forecastHours = 12;
@@ -45,42 +74,42 @@ public class WeatherService : IWeatherService
             return cachedResult;
         }
 
-        // Đọc các biến môi trường tương thích
-        var apiKey = Environment.GetEnvironmentVariable("OPENWEATHER_API_KEY")
-            ?? Environment.GetEnvironmentVariable("OPENWEATHERMAP_API_KEY")
-            ?? Environment.GetEnvironmentVariable("WEATHER_API_KEY");
-
-        if (string.IsNullOrWhiteSpace(apiKey) || apiKey.StartsWith("YOUR_", StringComparison.OrdinalIgnoreCase))
+        var apiKey = OpenWeatherKey();
+        foreach (var provider in ProviderOrder(GetEnv("WEATHER_PROVIDER")))
         {
-            _logger.LogWarning("OPENWEATHER_API_KEY is not configured.");
-            return SimulateOrThrow(displayLocation, forecastHours, cacheKey);
+            if (provider == OpenWeatherProvider && apiKey == null)
+            {
+                _logger.LogWarning("OPENWEATHER_API_KEY is not configured.");
+                continue;
+            }
+            try
+            {
+                var forecast = provider == OpenMeteo.ProviderName
+                    ? await FetchSummaryFromOpenMeteoAsync(displayLocation, forecastHours, cancellationToken)
+                    : await FetchFromOpenWeatherMapAsync(displayLocation, forecastHours, apiKey!, cancellationToken);
+                // Chỉ cache 1 giờ khi kết quả từ API thời tiết thật thành công
+                _cache.Set(cacheKey, forecast, CacheOptions(TimeSpan.FromHours(1)));
+                _logger.LogInformation("Cached live weather forecast for '{Location}' ({Hours}h, {Provider}) with TTL 1 hour.", displayLocation, forecastHours, provider);
+                return forecast;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // Client tự huỷ request. HttpClient hết giờ chờ thì không vào đây mà xử lý như lỗi API.
+                throw;
+            }
+            catch (Exception ex)
+            {
+                // BUG-36: khóa OpenWeather nằm trong URL (?appid=...). Không ghi cả đối tượng exception
+                // (thông báo / InnerException có thể chứa URL); chỉ ghi loại lỗi và thông báo đã che khóa.
+                _logger.LogWarning("Weather provider {Provider} error for '{Location}': {ErrorType}: {Error}",
+                    provider, displayLocation, ex.GetType().Name, RedactApiKey(ex.Message, apiKey));
+            }
         }
-
-        try
-        {
-            var forecast = await FetchFromOpenWeatherMapAsync(displayLocation, forecastHours, apiKey, cancellationToken);
-            // Chỉ cache 1 giờ khi kết quả từ API thời tiết thật thành công
-            _cache.Set(cacheKey, forecast, CacheOptions(TimeSpan.FromHours(1)));
-            _logger.LogInformation("Cached live weather forecast for '{Location}' ({Hours}h) with TTL 1 hour.", displayLocation, forecastHours);
-            return forecast;
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            // Client tự huỷ request. HttpClient hết giờ chờ thì không vào đây mà xử lý như lỗi API.
-            throw;
-        }
-        catch (Exception ex)
-        {
-            // BUG-36: khóa OpenWeather nằm trong URL (?appid=...). Không ghi cả đối tượng exception
-            // (thông báo / InnerException có thể chứa URL); chỉ ghi loại lỗi và thông báo đã che khóa.
-            _logger.LogWarning("OpenWeatherMap API error for '{Location}': {ErrorType}: {Error}",
-                displayLocation, ex.GetType().Name, RedactApiKey(ex.Message, apiKey));
-            return SimulateOrThrow(displayLocation, forecastHours, cacheKey);
-        }
+        return SimulateOrThrow(displayLocation, forecastHours, cacheKey);
     }
 
     /// <summary>
-    /// TASK-49: dự báo từng khung 3 giờ (5 ngày) cho bộ lập lịch. Dùng lại đúng API 5-day/3-hour đang gọi,
+    /// TASK-49: dự báo từng khung 3 giờ cho bộ lập lịch (OpenWeather 5 ngày; Open-Meteo 7 ngày, gộp theo 3 giờ),
     /// cache 1 giờ theo địa điểm. Giả lập chỉ khi môi trường cho phép, và luôn gắn IsSimulated = true.
     /// </summary>
     public async Task<WeatherSlotsDto> GetForecastSlotsAsync(string location, CancellationToken cancellationToken = default)
@@ -92,37 +121,22 @@ public class WeatherService : IWeatherService
             return cached;
         }
 
-        var apiKey = Environment.GetEnvironmentVariable("OPENWEATHER_API_KEY")
-            ?? Environment.GetEnvironmentVariable("OPENWEATHERMAP_API_KEY")
-            ?? Environment.GetEnvironmentVariable("WEATHER_API_KEY");
-
-        if (!string.IsNullOrWhiteSpace(apiKey) && !apiKey.StartsWith("YOUR_", StringComparison.OrdinalIgnoreCase))
+        var apiKey = OpenWeatherKey();
+        foreach (var provider in ProviderOrder(GetEnv("WEATHER_PROVIDER")))
         {
+            if (provider == OpenWeatherProvider && apiKey == null)
+            {
+                _logger.LogWarning("OPENWEATHER_API_KEY is not configured.");
+                continue;
+            }
             try
             {
-                var locationQuery = MapLocationToOpenWeatherQuery(displayLocation);
-                var url = $"https://api.openweathermap.org/data/2.5/forecast?{locationQuery}&appid={apiKey}&units=metric&lang=vi";
-                using var response = await _httpClient.GetAsync(url, cancellationToken);
-                response.EnsureSuccessStatusCode();
-                using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
-
-                var result = new WeatherSlotsDto { Location = displayLocation, IsSimulated = false };
-                foreach (var item in doc.RootElement.GetProperty("list").EnumerateArray())
-                {
-                    if (!item.TryGetProperty("dt", out var dtProp)) continue;
-                    var localStart = DateTimeOffset.FromUnixTimeSeconds(dtProp.GetInt64()).UtcDateTime.AddHours(7);
-                    var pop = item.TryGetProperty("pop", out var popProp) ? (int)Math.Round(popProp.GetDouble() * 100) : 0;
-                    var mm = item.TryGetProperty("rain", out var rainProp) && rainProp.TryGetProperty("3h", out var r3h) ? r3h.GetDouble() : 0.0;
-                    result.Slots.Add(new WeatherSlotDto
-                    {
-                        LocalStart = DateTime.SpecifyKind(localStart, DateTimeKind.Unspecified),
-                        RainProbabilityPercent = Math.Clamp(pop, 0, 100),
-                        RainMm = Math.Round(mm, 1),
-                    });
-                }
+                var result = provider == OpenMeteo.ProviderName
+                    ? await FetchSlotsFromOpenMeteoAsync(displayLocation, cancellationToken)
+                    : await FetchSlotsFromOpenWeatherAsync(displayLocation, apiKey!, cancellationToken);
                 if (result.Slots.Count == 0)
                 {
-                    throw new InvalidOperationException("OpenWeatherMap returned an empty forecast list.");
+                    throw new InvalidOperationException("Weather provider returned an empty forecast list.");
                 }
                 _cache.Set(cacheKey, result, CacheOptions(TimeSpan.FromHours(1)));
                 return result;
@@ -133,13 +147,9 @@ public class WeatherService : IWeatherService
             }
             catch (Exception ex)
             {
-                _logger.LogWarning("OpenWeatherMap slots error for '{Location}': {ErrorType}: {Error}",
-                    displayLocation, ex.GetType().Name, RedactApiKey(ex.Message, apiKey));
+                _logger.LogWarning("Weather provider {Provider} slots error for '{Location}': {ErrorType}: {Error}",
+                    provider, displayLocation, ex.GetType().Name, RedactApiKey(ex.Message, apiKey));
             }
-        }
-        else
-        {
-            _logger.LogWarning("OPENWEATHER_API_KEY is not configured.");
         }
 
         if (!IsSimulationAllowed())
@@ -151,7 +161,7 @@ public class WeatherService : IWeatherService
         var sim = GenerateSimulatedForecast(displayLocation, 3);
         var nowVn = DateTime.UtcNow.AddHours(7);
         var firstSlot = new DateTime(nowVn.Year, nowVn.Month, nowVn.Day, nowVn.Hour / 3 * 3, 0, 0, DateTimeKind.Unspecified);
-        var simulated = new WeatherSlotsDto { Location = displayLocation, IsSimulated = true };
+        var simulated = new WeatherSlotsDto { Location = displayLocation, IsSimulated = true, Provider = SimulatedProvider };
         for (var i = 0; i < 40; i++)
         {
             simulated.Slots.Add(new WeatherSlotDto
@@ -165,9 +175,93 @@ public class WeatherService : IWeatherService
         return simulated;
     }
 
-    private static bool IsSimulationAllowed() =>
-        string.Equals(Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT"), "Development", StringComparison.OrdinalIgnoreCase)
-        || Environment.GetEnvironmentVariable("ENABLE_DEV_FALLBACK") == "true";
+    private async Task<WeatherSlotsDto> FetchSlotsFromOpenWeatherAsync(string displayLocation, string apiKey, CancellationToken cancellationToken)
+    {
+        var locationQuery = MapLocationToOpenWeatherQuery(displayLocation);
+        var url = $"https://api.openweathermap.org/data/2.5/forecast?{locationQuery}&appid={apiKey}&units=metric&lang=vi";
+        using var response = await _httpClient.GetAsync(url, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
+
+        var result = new WeatherSlotsDto { Location = displayLocation, IsSimulated = false, Provider = OpenWeatherProvider };
+        foreach (var item in doc.RootElement.GetProperty("list").EnumerateArray())
+        {
+            if (!item.TryGetProperty("dt", out var dtProp)) continue;
+            var localStart = DateTimeOffset.FromUnixTimeSeconds(dtProp.GetInt64()).UtcDateTime.AddHours(7);
+            var pop = item.TryGetProperty("pop", out var popProp) ? (int)Math.Round(popProp.GetDouble() * 100) : 0;
+            var mm = item.TryGetProperty("rain", out var rainProp) && rainProp.TryGetProperty("3h", out var r3h) ? r3h.GetDouble() : 0.0;
+            result.Slots.Add(new WeatherSlotDto
+            {
+                LocalStart = DateTime.SpecifyKind(localStart, DateTimeKind.Unspecified),
+                RainProbabilityPercent = Math.Clamp(pop, 0, 100),
+                RainMm = Math.Round(mm, 1),
+            });
+        }
+        return result;
+    }
+
+    // =========================================================================
+    // TASK-69: OPEN-METEO (không cần khóa API)
+    // =========================================================================
+
+    private async Task<WeatherSlotsDto> FetchSlotsFromOpenMeteoAsync(string displayLocation, CancellationToken ct)
+    {
+        var hours = await FetchOpenMeteoHoursAsync(displayLocation, ct);
+        return new WeatherSlotsDto
+        {
+            Location = displayLocation,
+            IsSimulated = false,
+            Provider = OpenMeteo.ProviderName,
+            Slots = OpenMeteo.ToSlots(hours, DateTime.UtcNow.AddHours(7)),
+        };
+    }
+
+    private async Task<WeatherForecastDto> FetchSummaryFromOpenMeteoAsync(string displayLocation, int forecastHours, CancellationToken ct)
+    {
+        var hours = await FetchOpenMeteoHoursAsync(displayLocation, ct);
+        var (temp, humidity, prob, mm) = OpenMeteo.Summarize(hours, DateTime.UtcNow.AddHours(7), forecastHours);
+        var dto = BuildForecastResult(displayLocation, temp, humidity, prob, mm, forecastHours, isSimulated: false);
+        dto.Provider = OpenMeteo.ProviderName;
+        return dto;
+    }
+
+    /// <summary>Dự báo theo giờ 7 ngày của Open-Meteo, cache 1 giờ theo địa điểm (dùng chung cho khung 3 giờ và bản tóm tắt).</summary>
+    private async Task<List<OpenMeteo.Hour>> FetchOpenMeteoHoursAsync(string displayLocation, CancellationToken ct)
+    {
+        var key = $"weather_om_{Regex.Replace(displayLocation.ToLowerInvariant(), @"\s+", "_")}";
+        if (_cache.TryGetValue<List<OpenMeteo.Hour>>(key, out var cached) && cached != null) return cached;
+
+        var (lat, lon) = await ResolveCoordinatesAsync(displayLocation, ct);
+        using var response = await _httpClient.GetAsync(OpenMeteo.ForecastUrl(lat, lon), ct);
+        response.EnsureSuccessStatusCode();
+        using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+        var hours = OpenMeteo.ParseHourly(doc.RootElement);
+        _cache.Set(key, hours, CacheOptions(TimeSpan.FromHours(1)));
+        return hours;
+    }
+
+    /// <summary>Tọa độ: lấy sẵn trong danh mục, không có thì tra tên miễn phí ở geocoding-api.open-meteo.com (cache 1 ngày).</summary>
+    private async Task<(double Lat, double Lon)> ResolveCoordinatesAsync(string displayLocation, CancellationToken ct)
+    {
+        var place = WeatherLocationMap.FindPlace(displayLocation);
+        if (place?.Latitude is { } la && place.Longitude is { } lo) return (la, lo);
+
+        var name = place?.City ?? displayLocation.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? displayLocation;
+        var key = $"weather_geo_{name.ToLowerInvariant()}";
+        if (_cache.TryGetValue<double[]>(key, out var c) && c is { Length: 2 }) return (c[0], c[1]);
+
+        using var response = await _httpClient.GetAsync(OpenMeteo.GeocodeUrl(name), ct);
+        response.EnsureSuccessStatusCode();
+        using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+        var found = OpenMeteo.ParseGeocode(doc.RootElement)
+            ?? throw new InvalidOperationException($"Open-Meteo geocoding found no place for '{name}'.");
+        _cache.Set(key, new[] { found.Latitude, found.Longitude }, CacheOptions(TimeSpan.FromDays(1)));
+        return found;
+    }
+
+    private bool IsSimulationAllowed() =>
+        string.Equals(GetEnv("ASPNETCORE_ENVIRONMENT"), "Development", StringComparison.OrdinalIgnoreCase)
+        || GetEnv("ENABLE_DEV_FALLBACK") == "true";
 
     /// <summary>
     /// Production không được trả thời tiết giả: nông dân có thể phun thuốc ngay trước cơn mưa.
@@ -175,9 +269,7 @@ public class WeatherService : IWeatherService
     /// </summary>
     private WeatherForecastDto SimulateOrThrow(string location, int forecastHours, string cacheKey)
     {
-        var isDevelopment = string.Equals(
-            Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT"), "Development", StringComparison.OrdinalIgnoreCase);
-        if (!isDevelopment && Environment.GetEnvironmentVariable("ENABLE_DEV_FALLBACK") != "true")
+        if (!IsSimulationAllowed())
         {
             throw new WeatherUnavailableException();
         }
@@ -364,6 +456,7 @@ public class WeatherService : IWeatherService
             Recommendation = recommendation,
             ForecastHours = forecastHours,
             IsSimulated = isSimulated,
+            Provider = isSimulated ? SimulatedProvider : OpenWeatherProvider,
             CachedAt = DateTime.UtcNow
         };
     }

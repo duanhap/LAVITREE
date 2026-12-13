@@ -38,6 +38,10 @@ public class WeatherForecastDto
     [JsonPropertyName("is_simulated")]
     public bool IsSimulated { get; set; } = false;
 
+    /// <summary>TASK-69: nguồn dữ liệu (openweather | openmeteo | simulated). Open-Meteo phải ghi nguồn khi hiển thị.</summary>
+    [JsonPropertyName("provider")]
+    public string Provider { get; set; } = "openweather";
+
     [JsonPropertyName("cached_at")]
     public DateTime CachedAt { get; set; } = DateTime.UtcNow;
 }
@@ -63,6 +67,10 @@ public class WeatherSlotsDto
 
     [JsonPropertyName("is_simulated")]
     public bool IsSimulated { get; set; }
+
+    /// <summary>TASK-69: openweather | openmeteo | simulated.</summary>
+    [JsonPropertyName("provider")]
+    public string Provider { get; set; } = "openweather";
 
     [JsonPropertyName("slots")]
     public System.Collections.Generic.List<WeatherSlotDto> Slots { get; set; } = new();

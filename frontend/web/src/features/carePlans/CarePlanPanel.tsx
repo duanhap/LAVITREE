@@ -19,6 +19,8 @@ import { CarePlanEditor } from './CarePlanEditor';
 import { CarePlanHistoryDialog } from './CarePlanHistoryDialog';
 import { CareScheduleDialog } from './CareScheduleDialog';
 import { CarePlanProposalCard } from './CarePlanActionCards';
+import { RainRecheckList } from './RainRecheckList';
+import { isRainRecheck } from './rainRecheck';
 import type {
   ApplyCarePlanProposalResponse,
   CarePlan,
@@ -110,6 +112,13 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
     }
   };
   const [showAllProposals, setShowAllProposals] = useState(false);
+  // TASK-69: thẻ dời vì mưa có khung riêng, không lặp lại trong danh sách đề xuất chung
+  const otherProposals = proposals.filter((p) => !isRainRecheck(p));
+  // Tải lại khung dời vì mưa khi thẻ đề xuất hoặc ngày các bước phun đổi
+  const rainRefreshKey = [
+    ...proposals.filter(isRainRecheck).map((p) => p.id),
+    ...plans.flatMap((p) => p.steps.filter((s) => s.step_type === 'SPRAY').map((s) => `${s.id}:${s.scheduled_date}:${s.status}`)),
+  ].join('|');
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingPlan, setEditingPlan] = useState<CarePlan | null>(null);
   const [historyPlan, setHistoryPlan] = useState<CarePlan | null>(null);
@@ -180,16 +189,20 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
 
       {/* Nội dung cuộn: Đề xuất chờ duyệt + Danh sách kế hoạch */}
       <div className="flex-1 overflow-y-auto p-3 space-y-3">
+        {isAuthenticated && (
+          <RainRecheckList refreshKey={rainRefreshKey} onChanged={onRefresh} />
+        )}
+
         {/* Các đề xuất thay đổi đang chờ nông dân xác nhận (bền vững qua tải lại trang) */}
-        {proposals.length > 0 && (
+        {otherProposals.length > 0 && (
           <div className="space-y-2">
             <div className="flex items-center justify-between px-0.5">
               <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
                 <Sparkles className="w-3 h-3" />
-                Đề xuất chờ áp dụng ({proposals.length})
+                Đề xuất chờ áp dụng ({otherProposals.length})
               </span>
             </div>
-            {(showAllProposals ? proposals : proposals.slice(0, 1)).map((prop) => (
+            {(showAllProposals ? otherProposals : otherProposals.slice(0, 1)).map((prop) => (
               <CarePlanProposalCard
                 key={prop.id}
                 proposalId={prop.id}
@@ -206,13 +219,13 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
                 onAskRepropose={onAskRepropose}
               />
             ))}
-            {proposals.length > 1 && (
+            {otherProposals.length > 1 && (
               <button
                 type="button"
                 onClick={() => setShowAllProposals((prev) => !prev)}
                 className="w-full rounded-lg py-1 text-[11px] font-medium text-amber-800 hover:underline focus:outline-hidden focus:ring-2 focus:ring-ring"
               >
-                {showAllProposals ? 'Thu gọn' : `Xem ${proposals.length - 1} đề xuất khác`}
+                {showAllProposals ? 'Thu gọn' : `Xem ${otherProposals.length - 1} đề xuất khác`}
               </button>
             )}
           </div>

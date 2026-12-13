@@ -142,6 +142,38 @@ public sealed class ScheduleResult
     public DateOnly? LastSafeSprayDate { get; set; }
 }
 
+/// <summary>TASK-69: kết quả kiểm tra lại mưa cho một bước phun.</summary>
+public static class RainRecheckOutcome
+{
+    /// <summary>Không cần xét: vật tư, thuốc chống rửa trôi hoặc thuốc không còn được phép.</summary>
+    public const string NotNeeded = "NOT_NEEDED";
+    public const string Dry = "DRY";
+    /// <summary>Không có dự báo cho buổi đó.</summary>
+    public const string Unknown = "UNKNOWN";
+    /// <summary>Dự báo mưa nhưng là số liệu mô phỏng: không đề xuất dời.</summary>
+    public const string Simulated = "SIMULATED";
+    public const string Move = "MOVE";
+    /// <summary>Mưa nhưng không có ngày khô nào hợp lệ: chỉ cảnh báo.</summary>
+    public const string NoSafeDate = "NO_SAFE_DATE";
+}
+
+public sealed record RainRecheckResult(string Outcome, string TimeOfDay, DateOnly? NewDate = null);
+
+public sealed class RainRecheckRequest
+{
+    public DateOnly Today { get; init; }
+    public int? NowHourVn { get; init; }
+    public DateOnly? HarvestDate { get; init; }
+    public required ScheduleProductInput Product { get; init; }
+    public DateOnly StepDate { get; init; }
+    /// <summary>Buổi của bước (mã SANG_SOM / CHIEU_MAT hoặc chữ). Trống thì lấy theo phiếu liều.</summary>
+    public string? TimeOfDay { get; init; }
+    public SchedulePreferencesInput Preferences { get; init; } = new();
+    /// <summary>Mọi bước của các kế hoạch ACTIVE của user, TRỪ chính bước đang xét.</summary>
+    public List<ExistingStepInput> OtherSteps { get; init; } = new();
+    public WeatherInput? Weather { get; init; }
+}
+
 public static class CareScheduler
 {
     public const string SupplyType = "Vật tư canh tác";
@@ -179,16 +211,11 @@ public static class CareScheduler
     {
         var result = new ScheduleResult();
         var prefs = req.Preferences;
-        var maxPerDay = Math.Clamp(prefs.MaxSpraysPerDay, 1, 3);
-        var busyDates = new HashSet<DateOnly>(prefs.BusyDates);
         var start = req.StartDate < req.Today ? req.Today : req.StartDate;
 
         // Số bước phun theo ngày, tính trên mọi kế hoạch (R8). Bước DONE vẫn tính: ngày đó đã phun.
-        var sprayCount = new Dictionary<DateOnly, int>();
-        foreach (var s in req.ExistingSteps.Where(s => IsSpray(s.StepType) && !IsSkipped(s.Status)))
-        {
-            sprayCount[s.Date] = sprayCount.GetValueOrDefault(s.Date) + 1;
-        }
+        var sprayCount = CountSprays(req.ExistingSteps);
+        var rules = new DayRules(req.Today, req.NowHourVn, prefs, sprayCount, req.Weather);
 
         var sprays = new List<Candidate>();
         var supplies = new List<Candidate>();
@@ -411,18 +438,17 @@ public static class CareScheduler
             var d = earliest;
             for (var i = 0; i <= SearchHorizonDays; i++, d = d.AddDays(1))
             {
-                if (IsBusy(d))
+                if (rules.IsBusy(d))
                 {
                     AddOnce(reasons, ScheduleCodes.MovedBusy);
                     continue;
                 }
                 // Lỗi 19: buổi của hôm nay đã qua (vd. hỏi lúc 21 giờ) thì bắt đầu từ ngày mai
-                if (d == req.Today && req.NowHourVn.HasValue
-                    && req.NowHourVn.Value >= ScheduleTimeOfDay.PassedAfterHour(cand.TimeOfDay))
+                if (rules.SlotPassed(d, cand.TimeOfDay))
                 {
                     continue;
                 }
-                if (isSpray && sprayCount.GetValueOrDefault(d) >= maxPerDay)
+                if (isSpray && rules.SprayFull(d))
                 {
                     AddOnce(reasons, ScheduleCodes.MovedConflict);
                     continue;
@@ -431,7 +457,7 @@ public static class CareScheduler
                 bool? forecastAvailable = null;
                 if (isSpray && !cand.Product.RainResistant)
                 {
-                    var rain = RainAt(d, cand.TimeOfDay, cand.AvoidRainHours);
+                    var rain = rules.RainAt(d, cand.TimeOfDay, cand.AvoidRainHours);
                     forecastAvailable = rain != RainStatus.Unknown;
                     if (rain == RainStatus.Rainy)
                     {
@@ -452,13 +478,54 @@ public static class CareScheduler
             }
             return null;
         }
+    }
 
-        bool IsBusy(DateOnly d) =>
-            busyDates.Contains(d) || (prefs.BusyWeekdays & SchedulePreferencesInput.WeekdayBit(d.DayOfWeek)) != 0;
-
-        RainStatus RainAt(DateOnly d, string timeOfDay, int avoidHours)
+    private static Dictionary<DateOnly, int> CountSprays(IEnumerable<ExistingStepInput> steps)
+    {
+        var count = new Dictionary<DateOnly, int>();
+        foreach (var s in steps.Where(s => IsSpray(s.StepType) && !IsSkipped(s.Status)))
         {
-            var slots = req.Weather?.Slots;
+            count[s.Date] = count.GetValueOrDefault(s.Date) + 1;
+        }
+        return count;
+    }
+
+    /// <summary>
+    /// Quy tắc xét một ngày (S1 tránh mưa, S2 buổi đã qua, R7 ngày bận, R8 số lần phun / ngày).
+    /// Dùng chung cho <see cref="Plan"/> và <see cref="RecheckRain"/> để không có hai bộ quy tắc.
+    /// </summary>
+    private sealed class DayRules
+    {
+        private readonly DateOnly _today;
+        private readonly int? _nowHourVn;
+        private readonly HashSet<DateOnly> _busyDates;
+        private readonly int _busyWeekdays;
+        private readonly int _maxPerDay;
+        private readonly Dictionary<DateOnly, int> _sprayCount;
+        private readonly WeatherInput? _weather;
+
+        public DayRules(DateOnly today, int? nowHourVn, SchedulePreferencesInput prefs, Dictionary<DateOnly, int> sprayCount, WeatherInput? weather)
+        {
+            _today = today;
+            _nowHourVn = nowHourVn;
+            _busyDates = new HashSet<DateOnly>(prefs.BusyDates);
+            _busyWeekdays = prefs.BusyWeekdays;
+            _maxPerDay = Math.Clamp(prefs.MaxSpraysPerDay, 1, 3);
+            _sprayCount = sprayCount;
+            _weather = weather;
+        }
+
+        public bool IsBusy(DateOnly d) =>
+            _busyDates.Contains(d) || (_busyWeekdays & SchedulePreferencesInput.WeekdayBit(d.DayOfWeek)) != 0;
+
+        public bool SlotPassed(DateOnly d, string timeOfDay) =>
+            d == _today && _nowHourVn.HasValue && _nowHourVn.Value >= ScheduleTimeOfDay.PassedAfterHour(timeOfDay);
+
+        public bool SprayFull(DateOnly d) => _sprayCount.GetValueOrDefault(d) >= _maxPerDay;
+
+        public RainStatus RainAt(DateOnly d, string timeOfDay, int avoidHours)
+        {
+            var slots = _weather?.Slots;
             if (slots == null || slots.Count == 0) return RainStatus.Unknown;
             var windowStart = d.ToDateTime(new TimeOnly(ScheduleTimeOfDay.StartHour(timeOfDay), 0));
             var windowEnd = windowStart.AddHours(Math.Max(1, avoidHours));
@@ -472,6 +539,85 @@ public static class CareScheduler
                 || overlap.Sum(s => s.RainMm) >= RainMmThreshold;
             return rainy ? RainStatus.Rainy : RainStatus.Dry;
         }
+    }
+
+    // =========================================================================
+    // TASK-69: KIỂM TRA LẠI MƯA CHO MỘT BƯỚC PHUN ĐÃ CÓ
+    // =========================================================================
+
+    /// <summary>Số ngày tối đa dời trước / sau so với ngày đang xếp khi kiểm tra lại mưa.</summary>
+    public const int RecheckMaxShiftDays = 14;
+
+    /// <summary>
+    /// TASK-69: bước phun chưa làm, nay dự báo mưa đúng buổi phun (cùng ngưỡng S1). Tìm ngày khô gần nhất
+    /// (ưu tiên ngày sau nếu cách đều) vẫn giữ khoảng cách tối thiểu / tối đa, PHI trước thu hoạch, ngày bận
+    /// và số lần phun / ngày. Không ghi gì: service tạo thẻ đề xuất để người dùng bấm Áp dụng.
+    /// </summary>
+    public static RainRecheckResult RecheckRain(RainRecheckRequest req)
+    {
+        var p = req.Product;
+        if (p.IsSupply || p.RainResistant || !p.IsAllowed)
+        {
+            return new RainRecheckResult(RainRecheckOutcome.NotNeeded, ScheduleTimeOfDay.SangSom);
+        }
+
+        var profile = p.Profile;
+        var timeOfDay = ScheduleTimeOfDay.All.Contains(req.TimeOfDay ?? string.Empty)
+            ? req.TimeOfDay!
+            : ScheduleTimeOfDay.FromProfileText(req.TimeOfDay)
+                ?? (profile != null ? PickTimeOfDay(profile, req.Preferences.PreferredTimeOfDay) : ScheduleTimeOfDay.SangSom);
+        var avoidHours = profile?.AvoidRainHours is > 0 ? profile.AvoidRainHours.Value : DefaultAvoidRainHours;
+
+        var rules = new DayRules(req.Today, req.NowHourVn, req.Preferences, CountSprays(req.OtherSteps), req.Weather);
+        var rain = rules.RainAt(req.StepDate, timeOfDay, avoidHours);
+        if (rain == RainStatus.Unknown) return new RainRecheckResult(RainRecheckOutcome.Unknown, timeOfDay);
+        if (rain == RainStatus.Dry) return new RainRecheckResult(RainRecheckOutcome.Dry, timeOfDay);
+        // Dữ liệu mô phỏng không được dùng để dời ngày (giống Plan)
+        if (req.Weather!.IsSimulated) return new RainRecheckResult(RainRecheckOutcome.Simulated, timeOfDay);
+
+        // PHI chưa rõ mà đã có ngày thu hoạch: không chứng minh được ngày mới an toàn
+        if (req.HarvestDate.HasValue && !p.PhiDays.HasValue)
+        {
+            return new RainRecheckResult(RainRecheckOutcome.NoSafeDate, timeOfDay);
+        }
+
+        var iv = profile?.IntervalDays;
+        var minRaw = iv?.Min ?? iv?.Max;
+        var maxRaw = iv?.Max ?? iv?.Min;
+        int? intervalMin = minRaw is >= 1 ? (int)Math.Ceiling(minRaw.Value) : null;
+        int? intervalMax = intervalMin.HasValue && maxRaw.HasValue ? Math.Max(intervalMin.Value, (int)Math.Ceiling(maxRaw.Value)) : null;
+
+        // Cùng chuỗi sản phẩm trong kế hoạch này (R3 kiểm tra theo cùng sản phẩm, cả lần trước lẫn lần sau)
+        var series = req.OtherSteps
+            .Where(s => s.SamePlan && IsSpray(s.StepType) && !IsSkipped(s.Status) && s.ProductId == p.ProductId)
+            .Select(s => s.Date)
+            .ToList();
+        DateOnly? prev = series.Where(d => d <= req.StepDate).Select(d => (DateOnly?)d).Max();
+        DateOnly? next = series.Where(d => d > req.StepDate).Select(d => (DateOnly?)d).Min();
+
+        var lo = req.Today;
+        var hi = req.StepDate.AddDays(RecheckMaxShiftDays);
+        if (intervalMin.HasValue)
+        {
+            if (prev.HasValue) lo = Max(lo, prev.Value.AddDays(intervalMin.Value));
+            if (next.HasValue) hi = Min(hi, next.Value.AddDays(-intervalMin.Value));
+        }
+        if (intervalMax.HasValue && prev.HasValue) hi = Min(hi, prev.Value.AddDays(intervalMax.Value));
+        // R5 / S1: không bao giờ phun trong thời gian cách ly
+        if (req.HarvestDate.HasValue) hi = Min(hi, req.HarvestDate.Value.AddDays(-Math.Max(0, p.PhiDays ?? 0)));
+
+        for (var k = 1; k <= RecheckMaxShiftDays; k++)
+        {
+            foreach (var d in new[] { req.StepDate.AddDays(k), req.StepDate.AddDays(-k) })
+            {
+                if (d < lo || d > hi) continue;
+                if (rules.IsBusy(d) || rules.SlotPassed(d, timeOfDay) || rules.SprayFull(d)) continue;
+                // Chỉ chọn ngày dự báo chắc chắn khô; ngoài phạm vi dự báo thì không đoán
+                if (rules.RainAt(d, timeOfDay, avoidHours) != RainStatus.Dry) continue;
+                return new RainRecheckResult(RainRecheckOutcome.Move, timeOfDay, d);
+            }
+        }
+        return new RainRecheckResult(RainRecheckOutcome.NoSafeDate, timeOfDay);
     }
 
     private static Candidate? BuildCandidate(ScheduleProductInput p, ScheduleRequest req, SchedulePreferencesInput prefs, ScheduleResult result)
@@ -562,6 +708,7 @@ public static class CareScheduler
     private static bool IsSpray(string t) => string.Equals(t, "SPRAY", StringComparison.OrdinalIgnoreCase);
     private static bool IsSkipped(string s) => string.Equals(s, "SKIPPED", StringComparison.OrdinalIgnoreCase);
     private static DateOnly Max(DateOnly a, DateOnly b) => a > b ? a : b;
+    private static DateOnly Min(DateOnly a, DateOnly b) => a < b ? a : b;
 
     private static int StepRank(string t) => t switch
     {

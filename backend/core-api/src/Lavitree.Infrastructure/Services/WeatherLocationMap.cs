@@ -50,14 +50,31 @@ public static class WeatherLocationMap
     /// <summary>Phần truy vấn của OpenWeather ("q=Da Lat,VN" hoặc "lat=..&amp;lon=.."). Trả null khi không phần nào của địa điểm nằm trong danh mục (địa điểm cũ gõ tay).</summary>
     public static string? Find(string location)
     {
+        var place = FindPlace(location);
+        if (place == null) return null;
+        return place.Latitude.HasValue
+            ? $"lat={place.Latitude.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}&lon={place.Longitude!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
+            : $"q={Uri.EscapeDataString(place.City!)},VN";
+    }
+
+    /// <summary>TASK-69: tên thành phố hoặc tọa độ của địa điểm (dùng chung cho OpenWeather và Open-Meteo). Null khi không có trong danh mục.</summary>
+    public static KnownPlace? FindPlace(string location)
+    {
         foreach (var part in location.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
         {
             if (!Cities.TryGetValue(part.Normalize(), out var city)) continue;
             var coordinates = city.Split(',');
-            return coordinates.Length == 2
-                ? $"lat={coordinates[0]}&lon={coordinates[1]}"
-                : $"q={Uri.EscapeDataString(city)},VN";
+            if (coordinates.Length == 2
+                && double.TryParse(coordinates[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var lat)
+                && double.TryParse(coordinates[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var lon))
+            {
+                return new KnownPlace(null, lat, lon);
+            }
+            return new KnownPlace(city, null, null);
         }
         return null;
     }
 }
+
+/// <summary>Địa điểm đã biết: hoặc tên thành phố (cần tra tọa độ), hoặc tọa độ sẵn.</summary>
+public sealed record KnownPlace(string? City, double? Latitude, double? Longitude);

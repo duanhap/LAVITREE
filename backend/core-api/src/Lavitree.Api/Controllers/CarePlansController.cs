@@ -501,6 +501,36 @@ public class CarePlansController : ControllerBase
         return Ok(weather);
     }
 
+    /// <summary>
+    /// TASK-69: kết quả kiểm tra lại mưa cho các bước phun 3 ngày tới của chính người dùng (chỉ tính, không ghi),
+    /// kèm mọi thẻ dời vì mưa đang chờ trên tất cả kế hoạch. Web: khung "Dời lịch vì dự báo mưa" dùng lại được ở nhiều trang.
+    /// </summary>
+    [HttpGet("api/v1/care-plans/rain-recheck")]
+    [Authorize]
+    [EnableRateLimiting("care_schedule_preview_policy")]
+    public async Task<IActionResult> GetRainRecheck(CancellationToken ct = default)
+    {
+        var userId = GetAuthenticatedUserId();
+        if (userId == null) return Unauthorized(new { detail = "Không xác định được tài khoản." });
+        var result = await _carePlanService.RunRainRecheckAsync(userId.Value, write: false, ct);
+        result.Pending = await _carePlanService.ListPendingRainRechecksAsync(userId.Value, ct);
+        return Ok(result);
+    }
+
+    /// <summary>
+    /// TASK-69: chạy ngay kiểm tra lại mưa cho chính người dùng (giống lần chạy 6 giờ sáng): tạo thẻ đề xuất dời,
+    /// không bao giờ tự dời bước. Chống trùng theo bước + ngày cũ + ngày mới.
+    /// </summary>
+    [HttpPost("api/v1/care-plans/rain-recheck")]
+    [Authorize]
+    [EnableRateLimiting("care_schedule_preview_policy")]
+    public async Task<IActionResult> RunRainRecheck(CancellationToken ct = default)
+    {
+        var userId = GetAuthenticatedUserId();
+        if (userId == null) return Unauthorized(new { detail = "Không xác định được tài khoản." });
+        return Ok(await _carePlanService.RunRainRecheckAsync(userId.Value, write: true, ct));
+    }
+
     /// <summary>Bản nháp lịch: không ghi DB.</summary>
     [HttpPost("api/v1/care-plans/{id:guid}/schedule-preview")]
     [Authorize]
