@@ -1,0 +1,230 @@
+{
+  "lua_chon": {
+    "candidate": "C1_s2",
+    "val": {
+      "epoch": 4,
+      "train_loss": 0.0498,
+      "pv_val_acc": 0.98834,
+      "pv_val_f1": 0.9858,
+      "pd_val_acc": 0.7533,
+      "pd_val_f1": 0.72766,
+      "seconds": 387
+    },
+    "quy_tac": "Seed có macro F1 trên PlantDoc val cao nhất trong 3 seed của C1. Chỉ thay model nếu trên test ngoài vườn (252 ảnh) độ chính xác cao hơn V3_s2 và ảnh phòng thí nghiệm giảm không quá 2 điểm. Kết quả test ra sao cũng ghi lại, không quay lại chọn seed hay cấu hình khác.",
+    "model_float16_sha256": "a90316a44bfb1690f21ab591f774d5c64ee2bcbd8b1be3a6df206a8f3ac39456",
+    "float16_so_voi_float32_tren_pd_val": {
+      "so_anh": 531,
+      "khac_du_doan": 0,
+      "lech_do_tin_cay_max": 0.0025220513343811035
+    },
+    "thoi_diem": "2026-12-13T12:19:05+00:00",
+    "quy_tac_nguong_tin_cay": "Tính theo quy tắc cũ (ngưỡng nhỏ nhất đúng từ 80% trên PlantDoc val), nhưng không hạ dưới 0,90, vì với V3 quy tắc này chỉ đạt 73,1% trên test."
+  },
+  "ket_qua": {
+    "C1_s0": {
+      "pv_test": {
+        "n": 8130,
+        "accuracy": 0.9870848708487084,
+        "accuracy_ci95": [
+          0.9847447724477245,
+          0.9894218942189422
+        ],
+        "macro_f1": 0.9864492192305628,
+        "macro_f1_ci95": [
+          0.9835390486148431,
+          0.9891732308173465
+        ],
+        "ty_le_anh_conf_tu_070": 0.9892988929889299,
+        "accuracy_khi_conf_tu_070": 0.9919184383936342
+      },
+      "pd_test_27_lop": {
+        "n": 252,
+        "accuracy": 0.6587301587301587,
+        "accuracy_ci95": [
+          0.5992063492063492,
+          0.7143849206349201
+        ],
+        "macro_f1": 0.649816103234548,
+        "macro_f1_ci95": [
+          0.5767504057491817,
+          0.6957567917065043
+        ],
+        "ty_le_anh_conf_tu_070": 0.8293650793650794,
+        "accuracy_khi_conf_tu_070": 0.7272727272727273
+      },
+      "pd_test_22_lop": {
+        "n": 212,
+        "accuracy": 0.6415094339622641,
+        "accuracy_ci95": [
+          0.5754716981132075,
+          0.7075471698113207
+        ],
+        "macro_f1": 0.6251833392437981,
+        "macro_f1_ci95": [
+          0.546778422301678,
+          0.6755186193270748
+        ],
+        "ty_le_anh_conf_tu_070": 0.8254716981132075,
+        "accuracy_khi_conf_tu_070": 0.7142857142857143
+      }
+    },
+    "C1_s1": {
+      "pv_test": {
+        "n": 8130,
+        "accuracy": 0.9826568265682657,
+        "accuracy_ci95": [
+          0.9798277982779828,
+          0.9856088560885609
+        ],
+        "macro_f1": 0.9762916687027171,
+        "macro_f1_ci95": [
+          0.9716702927754736,
+          0.980424709969739
+        ],
+        "ty_le_anh_conf_tu_070": 0.9899138991389914,
+        "accuracy_khi_conf_tu_070": 0.9874502982107356
+      },
+      "pd_test_27_lop": {
+        "n": 252,
+        "accuracy": 0.6111111111111112,
+        "accuracy_ci95": [
+          0.5514880952380953,
+          0.6746031746031746
+        ],
+        "macro_f1": 0.5899701297144251,
+        "macro_f1_ci95": [
+          0.5206110053616483,
+          0.6329617593573946
+        ],
+        "ty_le_anh_conf_tu_070": 0.8809523809523809,
+        "accuracy_khi_conf_tu_070": 0.6531531531531531
+      },
+      "pd_test_22_lop": {
+        "n": 212,
+        "accuracy": 0.5943396226415094,
+        "accuracy_ci95": [
+          0.5329009433962265,
+          0.6650943396226415
+        ],
+        "macro_f1": 0.5681925974105119,
+        "macro_f1_ci95": [
+          0.5000578073140153,
+          0.6212294378698093
+        ],
+        "ty_le_anh_conf_tu_070": 0.8679245283018868,
+        "accuracy_khi_conf_tu_070": 0.6467391304347826
+      }
+    },
+    "C1_s2": {
+      "pv_test": {
+        "n": 8130,
+        "accuracy": 0.9867158671586715,
+        "accuracy_ci95": [
+          0.9841328413284133,
+          0.9890528905289053
+        ],
+        "macro_f1": 0.9836352896859676,
+        "macro_f1_ci95": [
+          0.9799945862944007,
+          0.9867202977683388
+        ],
+        "ty_le_anh_conf_tu_070": 0.9890528905289053,
+        "accuracy_khi_conf_tu_070": 0.9914189777390872
+      },
+      "pd_test_27_lop": {
+        "n": 252,
+        "accuracy": 0.6468253968253969,
+        "accuracy_ci95": [
+          0.5873015873015873,
+          0.7063492063492064
+        ],
+        "macro_f1": 0.6404052981346919,
+        "macro_f1_ci95": [
+          0.5682333363583606,
+          0.6859088208487935
+        ],
+        "ty_le_anh_conf_tu_070": 0.8373015873015873,
+        "accuracy_khi_conf_tu_070": 0.7014218009478673
+      },
+      "pd_test_22_lop": {
+        "n": 212,
+        "accuracy": 0.6320754716981132,
+        "accuracy_ci95": [
+          0.5660377358490566,
+          0.6981132075471698
+        ],
+        "macro_f1": 0.6322522552304488,
+        "macro_f1_ci95": [
+          0.5557970952502981,
+          0.6849625916504701
+        ],
+        "ty_le_anh_conf_tu_070": 0.839622641509434,
+        "accuracy_khi_conf_tu_070": 0.6741573033707865
+      }
+    }
+  },
+  "trung_binh_3_seed": {
+    "pv_test": {
+      "accuracy": [
+        0.9854858548585486,
+        0.002456947645195315
+      ],
+      "macro_f1": [
+        0.9821253925397492,
+        0.005244406565623381
+      ]
+    },
+    "pd_test_27_lop": {
+      "accuracy": [
+        0.6388888888888888,
+        0.024781738088882507
+      ],
+      "macro_f1": [
+        0.6267305103612216,
+        0.03218128341334294
+      ]
+    },
+    "pd_test_22_lop": {
+      "accuracy": [
+        0.6226415094339622,
+        0.024959918028911225
+      ],
+      "macro_f1": [
+        0.6085427306282529,
+        0.03512253309947432
+      ]
+    }
+  },
+  "mcnemar": {
+    "V3_s2|pv_test": {
+      "chi_model_cu_dung": 65,
+      "chi_model_moi_dung": 158,
+      "p": 4.0629851331781954e-10
+    },
+    "dang_chay|pv_test": {
+      "chi_model_cu_dung": 71,
+      "chi_model_moi_dung": 211,
+      "p": 2.69596886361911e-17
+    },
+    "V3_s2|pd_test_27_lop": {
+      "chi_model_cu_dung": 14,
+      "chi_model_moi_dung": 30,
+      "p": 0.022628841205914796
+    },
+    "V3_s2|pd_test_22_lop": {
+      "chi_model_cu_dung": 9,
+      "chi_model_moi_dung": 30,
+      "p": 0.0010650196345523
+    },
+    "dang_chay|pd_test_27_lop": {
+      "chi_model_cu_dung": 12,
+      "chi_model_moi_dung": 126,
+      "p": 3.855331674762765e-25
+    },
+    "dang_chay|pd_test_22_lop": {
+      "chi_model_cu_dung": 8,
+      "chi_model_moi_dung": 100,
+      "p": 2.3538835344558564e-21
+    }
+  }
+}
