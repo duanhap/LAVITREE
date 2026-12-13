@@ -3,7 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
 import { useAuth } from '@/context/AuthContext';
 import { DIAGNOSIS_DISCLAIMER } from '@/features/diagnose/constants';
-import { getResultStatus } from '@/features/diagnose/status';
+import { getHealthyBanner, getResultStatus } from '@/features/diagnose/status';
 import { prepareImageForUpload } from '@/features/diagnose/prepare-image';
 import type { DiagnoseResponse } from '@/features/diagnose/types';
 import ResultStatusBadge from '@/features/diagnose/components/ResultStatusBadge';
@@ -265,9 +265,12 @@ export const DiagnosePage: React.FC = () => {
   const displayGradcamImage =
     diagnoseData?.visual_evidence?.gradcam_image_url || null;
 
-  const isHealthy = Boolean(
-    diagnoseData?.result?.class_code?.toLowerCase().endsWith('___healthy') ||
-    diagnoseData?.result?.disease_name?.toLowerCase().includes('khỏe mạnh')
+  // loi-code/18: chưa chắc chắn thì không chúc mừng "hoàn toàn khỏe mạnh"
+  const healthyBanner = getHealthyBanner(
+    diagnoseData?.result?.class_code,
+    diagnoseData?.result?.disease_name,
+    diagnoseData?.is_ood,
+    diagnoseData?.is_uncertain
   );
 
   return (
@@ -960,7 +963,29 @@ export const DiagnosePage: React.FC = () => {
                   /* TRƯỜNG HỢP IN-DISTRIBUTION (Ảnh nhận diện hợp lệ) */
                   <div className="space-y-6">
                     {/* BANNER CHÚC MỪNG NẾU CÂY KHỎE MẠNH */}
-                    {isHealthy && (
+                    {healthyBanner === 'maybe_healthy' && (
+                      <Card className="border-status-uncertain/40 bg-status-uncertain-bg/30 shadow-xs overflow-hidden">
+                        <div className="p-6 md:p-8 flex flex-col sm:flex-row items-center gap-6 text-center sm:text-left">
+                          <img
+                            src={laviConfusedImg}
+                            alt="Lavi chưa chắc chắn"
+                            className="w-28 h-28 object-contain drop-shadow-md select-none shrink-0"
+                          />
+                          <div className="space-y-2">
+                            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-status-uncertain/20 text-status-uncertain text-xs font-bold">
+                              <HelpCircle className="h-4 w-4" /> Chưa chắc chắn
+                            </div>
+                            <h3 className="text-xl sm:text-2xl font-extrabold text-foreground tracking-tight">
+                              Có thể khỏe mạnh, nhưng chưa chắc chắn – nên chụp lại
+                            </h3>
+                            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed max-w-xl">
+                              Mô hình nghiêng về cây khỏe nhưng độ tin cậy còn thấp. Bà con chụp lại cận cảnh một phiến lá, đủ ánh sáng; nếu lá có đốm, vàng hay héo thì nên nhờ chuyên gia xem.
+                            </p>
+                          </div>
+                        </div>
+                      </Card>
+                    )}
+                    {healthyBanner === 'healthy' && (
                       <Card className="border-status-ok/40 bg-status-ok-bg/30 shadow-xs overflow-hidden">
                         <div className="p-6 md:p-8 flex flex-col sm:flex-row items-center gap-6 text-center sm:text-left">
                           <div className="relative shrink-0">

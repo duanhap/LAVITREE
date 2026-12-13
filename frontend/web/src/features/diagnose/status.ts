@@ -25,3 +25,22 @@ export function getResultStatus(
   }
   return 'reference';
 }
+
+export type HealthyBannerType = 'healthy' | 'maybe_healthy' | null;
+
+/**
+ * loi-code/18: khung "cây hoàn toàn khỏe mạnh" chỉ hiện khi model chắc chắn.
+ * Lớp khỏe nhưng is_uncertain -> 'maybe_healthy' (nhắc chụp lại); OOD hoặc lớp bệnh -> null.
+ */
+export function getHealthyBanner(
+  classCode?: string | null,
+  diseaseName?: string | null,
+  isOod?: boolean | null,
+  isUncertain?: boolean | null
+): HealthyBannerType {
+  const healthy =
+    (classCode ?? '').toLowerCase().endsWith('___healthy') ||
+    (diseaseName ?? '').toLowerCase().includes('khỏe mạnh');
+  if (!healthy || isOod) return null;
+  return isUncertain ? 'maybe_healthy' : 'healthy';
+}

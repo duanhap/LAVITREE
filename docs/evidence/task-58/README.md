@@ -238,7 +238,7 @@ Test tự động phát hiện ảnh màu trơn lọt qua bộ lọc mới (5/21
 | Lá đậu nành khỏe (PlantVillage test) | Đúng lớp nhưng 77,6% nên hiện "Chưa chắc chắn – nên chụp lại" | `web_convnext_2_la_kho_chua_chac_chan.jpg` |
 | Bàn tay (`tests/samples/hand.jpg`) | Bị từ chối: "Không nhận diện được lá cây" | `web_convnext_3_khong_phai_la.jpg` |
 
-Core ghi đủ ba lượt (CONFIDENT, UNCERTAIN, OOD) với `sha256:a90316a44bfb`. Container ai-service dùng khoảng 780 MB RAM sau vài lượt. Ảnh thứ hai cho thấy lỗi giao diện có từ trước: vẫn hiện khung "cây hoàn toàn khỏe mạnh" khi chưa chắc chắn (`loi-code/18`).
+Core ghi đủ ba lượt (CONFIDENT, UNCERTAIN, OOD) với `sha256:a90316a44bfb`. Container ai-service dùng khoảng 780 MB RAM sau vài lượt. Ảnh thứ hai cho thấy lỗi giao diện có từ trước: vẫn hiện khung "cây hoàn toàn khỏe mạnh" khi chưa chắc chắn (`loi-code/18`). Đã sửa trên nhánh: lớp khỏe mà chưa chắc chắn thì hiện "Có thể khỏe mạnh, nhưng chưa chắc chắn – nên chụp lại" (`web_convnext_2b_la_kho_sau_sua.jpg`).
 
 Chạy lại: `scripts/train/evaluate_arch.py` (`select`, `final`), rồi các lệnh Pha 5 ở mục 7, thêm `--manifest` cho `extract_scores.py` với ảnh PlantVillage.
 
