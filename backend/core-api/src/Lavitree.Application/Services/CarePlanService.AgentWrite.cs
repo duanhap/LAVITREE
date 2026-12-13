@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Lavitree.Application.Common;
 using Lavitree.Application.DTOs;
+using Lavitree.Application.Services;
 using Lavitree.Domain.Entities;
 
 namespace Lavitree.Application.Services;
@@ -302,6 +303,9 @@ public partial class CarePlanService
 
         if (plan == null) return null;
 
+        await ResolvePlantAndDiseaseAsync(req.Operations, ct);
+        CarePlanValidator.ValidateAgentDatesNotPast(req.Operations, plan, CarePlanValidator.TodayVn());
+
         // Server kiểm tra ranh giới Nhóm A / Nhóm B trước khi thực thi bất kỳ thao tác nào
         foreach (var op in req.Operations)
         {
@@ -433,6 +437,9 @@ public partial class CarePlanService
                     field: "care_plan_id");
             }
         }
+
+        await ResolvePlantAndDiseaseAsync(req.Operations, ct);
+        CarePlanValidator.ValidateAgentDatesNotPast(req.Operations, targetPlan, CarePlanValidator.TodayVn());
 
         // Dry-run kiểm tra toàn bộ quy tắc PHI, thuốc cấm, IsAllowed, giới hạn 30/40 ngay lúc tạo đề xuất
         var previewLastSafe = await DryRunValidateOperationsAsync(userId, targetPlan, req.Operations, ct);
@@ -875,6 +882,71 @@ public partial class CarePlanService
     // 7. HELPERS: THỰC THI & DRY-RUN VALIDATION DÙNG CHUNG CarePlanValidator
     // =========================================================================
 
+    /// <summary>
+    /// Tra plant_name Lavi gửi ra PlantId theo danh mục (không để model đoán ID), rồi ghi lại tên chuẩn
+    /// và tên bệnh để thẻ đề xuất hiện đúng điều sẽ lưu. Tên lạ → 422 kèm danh mục để Lavi sửa hoặc hỏi lại.
+    /// </summary>
+    private async Task ResolvePlantAndDiseaseAsync(List<CarePlanOperationDto> operations, CancellationToken ct)
+    {
+        var planOps = operations
+            .Where(o => !string.IsNullOrWhiteSpace(o.PlantName) || o.PlantId.HasValue || !string.IsNullOrWhiteSpace(o.DiseaseCode))
+            .ToList();
+        if (planOps.Count == 0) return;
+
+        var plants = await _dbContext.PlantCategories
+            .AsNoTracking()
+            .Where(p => !p.IsDeleted)
+            .OrderBy(p => p.Name)
+            .ToDictionaryAsync(p => p.Id, p => p.Name, ct);
+        var diseases = await _dbContext.Diseases
+            .AsNoTracking()
+            .Where(d => !d.IsDeleted)
+            .OrderBy(d => d.ClassCode)
+            .Select(d => new { d.ClassCode, d.CommonNameVi, d.PlantId })
+            .ToListAsync(ct);
+
+        foreach (var op in planOps)
+        {
+            if (!string.IsNullOrWhiteSpace(op.PlantName))
+            {
+                op.PlantId = PlantNameMatcher.FindId(op.PlantName, plants)
+                    ?? throw new CarePlanValidationException(
+                        $"Không có loài cây \"{op.PlantName.Trim()}\" trong danh mục: {string.Join(", ", plants.Values)}. " +
+                        "Dùng đúng một tên trong danh mục nếu cùng loài; nếu không có thì hỏi lại người dùng " +
+                        "hoặc điền plant_name = KHONG_RO và nói rõ kế hoạch chưa gắn loài cây.",
+                        statusCode: 422,
+                        field: "plant_name",
+                        errorCode: "PLANT_NOT_FOUND");
+            }
+
+            var isCreate = string.Equals(op.Op?.Trim(), "create_plan", StringComparison.OrdinalIgnoreCase);
+            var diseaseCode = TrimToNull(op.DiseaseCode, 100);
+            op.DiseaseNameVi = null;
+            if (diseaseCode != null)
+            {
+                var disease = diseases.FirstOrDefault(d => d.ClassCode == diseaseCode);
+                // Thiếu cây thì lấy theo bệnh (giống lúc lưu), ghi sẵn để người dùng thấy trước khi bấm Áp dụng
+                if (isCreate) op.PlantId ??= disease?.PlantId;
+                if (disease == null || (isCreate && disease.PlantId != op.PlantId))
+                {
+                    var options = diseases
+                        .Where(d => !op.PlantId.HasValue || d.PlantId == op.PlantId)
+                        .Select(d => $"{d.ClassCode} = {d.CommonNameVi}");
+                    throw new CarePlanValidationException(
+                        $"Mã bệnh \"{diseaseCode}\" không có trong danh mục của loài cây này. " +
+                        $"Các mã dùng được: {string.Join("; ", options)}. " +
+                        "Nếu bệnh người dùng nói không có ở đây thì điền disease_code = KHONG_CO và nói rõ kế hoạch chưa gắn bệnh.",
+                        statusCode: 422,
+                        field: "disease_code",
+                        errorCode: "DISEASE_NOT_FOUND");
+                }
+                op.DiseaseNameVi = disease.CommonNameVi;
+            }
+
+            op.PlantName = op.PlantId.HasValue ? plants.GetValueOrDefault(op.PlantId.Value) : null;
+        }
+    }
+
     private async Task<(CarePlan Plan, CarePlanRevision Revision)> ExecuteCreatePlanOpAsync(
         Guid userId,
         CarePlanOperationDto op,
@@ -1114,6 +1186,8 @@ public partial class CarePlanService
 
                 var beforeJson = SerializeStepSnapshot(step);
 
+                var previousDate = step.ScheduledDate;
+                var previousStatus = step.Status;
                 var nextTitle = op.Title != null ? op.Title.Trim() : step.Title;
                 if (string.IsNullOrWhiteSpace(nextTitle) || nextTitle.Length > 200)
                     throw new CarePlanValidationException("Tên bước không được để trống và tối đa 200 ký tự.", 422, "title");
@@ -1152,7 +1226,7 @@ public partial class CarePlanService
                 }
                 step.UpdatedAt = DateTime.UtcNow;
 
-                var summaryText = $"Cập nhật bước \"{step.Title}\" ({step.Status})";
+                var summaryText = DescribeStepUpdate(step, previousDate, previousStatus);
                 var rev = new CarePlanRevision
                 {
                     CarePlanId = plan.Id,
@@ -1206,6 +1280,21 @@ public partial class CarePlanService
             default:
                 throw new CarePlanValidationException($"Loại thao tác '{op.Op}' không được hỗ trợ.", 422, "op");
         }
+    }
+
+    /// <summary>Câu tóm tắt cho nông dân đọc: nói rõ dời sang ngày nào, không lộ mã trạng thái.</summary>
+    private static string DescribeStepUpdate(CarePlanStep step, DateOnly? previousDate, string previousStatus)
+    {
+        var changes = new List<string>();
+        if (step.ScheduledDate != previousDate)
+        {
+            changes.Add(step.ScheduledDate.HasValue ? $"ngày {step.ScheduledDate.Value:dd/MM/yyyy}" : "bỏ ngày làm");
+        }
+        if (!string.Equals(step.Status, previousStatus, StringComparison.OrdinalIgnoreCase))
+        {
+            changes.Add(step.Status switch { "DONE" => "đã làm xong", "SKIPPED" => "bỏ qua", _ => "chưa làm" });
+        }
+        return $"Cập nhật bước \"{step.Title}\"" + (changes.Count > 0 ? $": {string.Join(", ", changes)}" : string.Empty);
     }
 
     /// <summary>

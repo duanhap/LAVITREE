@@ -100,8 +100,8 @@ public class WeatherService : IWeatherService
         {
             try
             {
-                var queryCity = MapLocationToOpenWeatherQuery(displayLocation);
-                var url = $"https://api.openweathermap.org/data/2.5/forecast?q={queryCity}&appid={apiKey}&units=metric&lang=vi";
+                var locationQuery = MapLocationToOpenWeatherQuery(displayLocation);
+                var url = $"https://api.openweathermap.org/data/2.5/forecast?{locationQuery}&appid={apiKey}&units=metric&lang=vi";
                 using var response = await _httpClient.GetAsync(url, cancellationToken);
                 response.EnsureSuccessStatusCode();
                 using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
@@ -206,28 +206,30 @@ public class WeatherService : IWeatherService
 
     private static string MapLocationToOpenWeatherQuery(string location)
     {
+        if (WeatherLocationMap.Find(location) is { } place) return place;
+
         var norm = location.Trim().ToLowerInvariant();
-        if (norm.Contains("hà nam") || norm.Contains("ha nam")) return "Phu Ly,VN";
-        if (norm.Contains("hà nội") || norm.Contains("ha noi")) return "Hanoi,VN";
-        if (norm.Contains("đà lạt") || norm.Contains("lâm đồng") || norm.Contains("da lat") || norm.Contains("lam dong")) return "Da Lat,VN";
-        if (norm.Contains("cần thơ") || norm.Contains("can tho")) return "Can Tho,VN";
-        if (norm.Contains("hồ chí minh") || norm.Contains("sài gòn") || norm.Contains("ho chi minh") || norm.Contains("sai gon") || norm.Contains("tp.hcm")) return "Ho Chi Minh City,VN";
-        if (norm.Contains("hải phòng") || norm.Contains("hai phong")) return "Hai Phong,VN";
-        if (norm.Contains("đà nẵng") || norm.Contains("da nang")) return "Da Nang,VN";
-        if (norm.Contains("bắc giang") || norm.Contains("bac giang")) return "Bac Giang,VN";
-        if (norm.Contains("sơn la") || norm.Contains("son la")) return "Son La,VN";
-        if (norm.Contains("pleiku") || norm.Contains("gia lai")) return "Pleiku,VN";
-        if (norm.Contains("buôn ma thuột") || norm.Contains("đắk lắk") || norm.Contains("dak lak")) return "Buon Ma Thuot,VN";
-        return $"{Uri.EscapeDataString(location.Trim())},VN";
+        if (norm.Contains("hà nam") || norm.Contains("ha nam")) return "q=Phu Ly,VN";
+        if (norm.Contains("hà nội") || norm.Contains("ha noi")) return "q=Hanoi,VN";
+        if (norm.Contains("đà lạt") || norm.Contains("lâm đồng") || norm.Contains("da lat") || norm.Contains("lam dong")) return "q=Da Lat,VN";
+        if (norm.Contains("cần thơ") || norm.Contains("can tho")) return "q=Can Tho,VN";
+        if (norm.Contains("hồ chí minh") || norm.Contains("sài gòn") || norm.Contains("ho chi minh") || norm.Contains("sai gon") || norm.Contains("tp.hcm")) return "q=Ho Chi Minh City,VN";
+        if (norm.Contains("hải phòng") || norm.Contains("hai phong")) return "q=Haiphong,VN";
+        if (norm.Contains("đà nẵng") || norm.Contains("da nang")) return "q=Da Nang,VN";
+        if (norm.Contains("bắc giang") || norm.Contains("bac giang")) return "q=Bac Giang,VN";
+        if (norm.Contains("sơn la") || norm.Contains("son la")) return "q=Son La,VN";
+        if (norm.Contains("pleiku") || norm.Contains("gia lai")) return "q=Pleiku,VN";
+        if (norm.Contains("buôn ma thuột") || norm.Contains("đắk lắk") || norm.Contains("dak lak")) return "q=Buon Ma Thuot,VN";
+        return $"q={Uri.EscapeDataString(location.Trim())},VN";
     }
 
     private async Task<WeatherForecastDto> FetchFromOpenWeatherMapAsync(string location, int forecastHours, string apiKey, CancellationToken cancellationToken)
     {
-        var queryCity = MapLocationToOpenWeatherQuery(location);
+        var locationQuery = MapLocationToOpenWeatherQuery(location);
 
         // 5-day / 3-hour Forecast API: mỗi mục cách nhau 3 giờ, tối đa 40 mục.
         // Không dùng Current Weather làm dự phòng: "đang khô" không có nghĩa là khô trong các giờ tới.
-        var forecastUrl = $"https://api.openweathermap.org/data/2.5/forecast?q={queryCity}&appid={apiKey}&units=metric&lang=vi";
+        var forecastUrl = $"https://api.openweathermap.org/data/2.5/forecast?{locationQuery}&appid={apiKey}&units=metric&lang=vi";
         using var response = await _httpClient.GetAsync(forecastUrl, cancellationToken);
         response.EnsureSuccessStatusCode();
 

@@ -484,7 +484,7 @@ def run_agent(replies, tool=store_result, **kwargs):
     tool_mock = MagicMock(side_effect=tool)
     queue = list(replies)
 
-    def fake_llm(contents, tools_declarations=None, system_instruction=None):
+    def fake_llm(contents, tools_declarations=None, system_instruction=None, tool_choice=None):
         sent.append(list(contents))
         reply = queue.pop(0) if len(queue) > 1 else queue[0]
         if isinstance(reply, Exception):

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
+  ChevronDown,
   Scan,
   BookOpen,
   MessageSquare,
@@ -59,7 +60,7 @@ export const AppShell: React.FC = () => {
     <div
       className={cn(
         'flex flex-col bg-background text-foreground antialiased selection:bg-brand-mint/40 selection:text-primary relative isolate',
-        isChatRoute ? 'h-dvh overflow-hidden' : 'min-h-screen'
+        isChatRoute ? 'h-dvh overflow-clip' : 'min-h-screen'
       )}
     >
       {/* ================= BACKGROUND TECH PATTERN & AMBIENT DECOR: NẰM DƯỚI ĐÁY TẤT CẢ PHẦN TỬ UI (-z-10) ================= */}
@@ -78,7 +79,14 @@ export const AppShell: React.FC = () => {
       </div>
 
       {/* ================= DESKTOP HEADER (>= 768px) ================= */}
-      <header className="sticky top-0 z-40 w-full shrink-0 border-b border-border bg-card/90 backdrop-blur-md">
+      {/* Trang chat trên máy tính: tự ẩn để nhường chỗ, đưa chuột lên mép trên (hoặc bấm Tab) thì hiện (xem .auto-hide-header) */}
+      {isChatRoute && <div className="auto-hide-header-edge" aria-hidden="true"><ChevronDown className="h-3 w-3" /></div>}
+      <header
+        className={cn(
+          'sticky top-0 z-40 w-full shrink-0 border-b border-border bg-card/90 backdrop-blur-md',
+          isChatRoute && 'auto-hide-header'
+        )}
+      >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
           {/* Logo & Brand */}
           <Link

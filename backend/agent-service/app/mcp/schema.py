@@ -305,6 +305,8 @@ class CarePlanOperationInput(BaseModel):
     op: Literal["create_plan", "update_plan", "delete_plan", "add_step", "update_step", "delete_step"]
     step_id: Optional[str] = Field(None, max_length=100)
     title: Optional[str] = Field(None, max_length=200)
+    # LLM chỉ điền tên cây; Core tra ra plant_id theo danh mục (tránh model đoán số)
+    plant_name: Optional[str] = Field(None, max_length=100)
     plant_id: Optional[int] = Field(None, ge=1)
     clear_plant_id: bool = False
     disease_code: Optional[str] = Field(None, max_length=100)

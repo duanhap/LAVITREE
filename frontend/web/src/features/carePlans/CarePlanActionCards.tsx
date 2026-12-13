@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   AlertTriangle,
   Calendar,
@@ -36,6 +36,20 @@ const STEP_TYPE_LABEL: Record<CarePlanStepType, string> = {
   NOTE: 'Ghi chú',
 };
 
+const STATUS_LABEL: Record<string, string> = {
+  TODO: 'chưa làm',
+  DONE: 'đã xong',
+  SKIPPED: 'bỏ qua',
+  ACTIVE: 'đang theo dõi',
+  ARCHIVED: 'lưu trữ',
+};
+
+/** "ngày cũ → ngày mới"; không biết ngày cũ (hoặc đã áp dụng rồi) thì chỉ ghi ngày mới. */
+function dateChange(before: string | null | undefined, after: string): string {
+  const from = before && before.slice(0, 10) !== after.slice(0, 10) ? `${formatDateDdMm(before.slice(0, 10))} ` : '';
+  return `${from}→ ${formatDateDdMm(after)}`;
+}
+
 function formatDateDdMm(isoDate: string | null | undefined): string {
   if (!isoDate) return '';
   const parts = isoDate.split('-');
@@ -50,22 +64,31 @@ export function describeCarePlanOperation(
   switch (op.op) {
     case 'create_plan': {
       const parts = [`Tạo kế hoạch mới: "${op.title || 'Chưa đặt tên'}"`];
+      parts.push(op.plant_name ? `cây ${op.plant_name}` : 'chưa chọn loài cây');
+      if (op.disease_name_vi) parts.push(op.disease_name_vi);
       if (op.location) parts.push(`địa điểm ${op.location}`);
       if (op.harvest_date) parts.push(`thu hoạch ${formatDateDdMm(op.harvest_date)}`);
-      if (op.steps && op.steps.length > 0) parts.push(`${op.steps.length} bước`);
+      if (op.steps && op.steps.length > 0) {
+        const dates = op.steps
+          .map((s) => formatDateDdMm(s.scheduled_date))
+          .filter(Boolean)
+          .join(', ');
+        parts.push(`${op.steps.length} bước${dates ? ` (${dates})` : ''}`);
+      }
       return parts.join(' · ');
     }
     case 'update_plan': {
       const changes: string[] = [];
       if (op.harvest_date) {
-        const before = currentPlan?.harvest_date ? formatDateDdMm(currentPlan.harvest_date) : 'chưa đặt';
-        changes.push(`Ngày thu hoạch: ${before} → ${formatDateDdMm(op.harvest_date)}`);
+        changes.push(`Ngày thu hoạch: ${dateChange(currentPlan?.harvest_date, op.harvest_date)}`);
       } else if (op.clear_harvest_date) {
         changes.push('Xóa ngày thu hoạch');
       }
       if (op.title) changes.push(`Tên kế hoạch → "${op.title}"`);
+      if (op.plant_name) changes.push(`Loài cây → ${op.plant_name}`);
+      if (op.disease_name_vi) changes.push(`Bệnh theo dõi → ${op.disease_name_vi}`);
       if (op.location) changes.push(`Địa điểm → ${op.location}`);
-      if (op.status) changes.push(`Trạng thái → ${op.status}`);
+      if (op.status) changes.push(`Trạng thái → ${STATUS_LABEL[op.status] || op.status}`);
       if (op.notes) changes.push(`Ghi chú: "${op.notes}"`);
       return changes.length > 0 ? changes.join(' · ') : 'Cập nhật thông tin kế hoạch';
     }
@@ -82,15 +105,17 @@ export function describeCarePlanOperation(
       const existing = currentPlan?.steps.find((s) => s.id === op.step_id);
       const name = op.title || existing?.title || 'bước trong kế hoạch';
       const changes: string[] = [];
-      if (op.scheduled_date) changes.push(`ngày → ${formatDateDdMm(op.scheduled_date)}`);
+      const sameDate = existing?.scheduled_date?.slice(0, 10) === op.scheduled_date?.slice(0, 10);
+      if (op.scheduled_date && !(op.product_id && sameDate)) changes.push(`ngày ${dateChange(existing?.scheduled_date, op.scheduled_date)}`);
       if (op.dosage_text) changes.push(`liều → ${op.dosage_text}`);
-      if (op.status) changes.push(`trạng thái → ${op.status}`);
-      if (op.product_id) changes.push(`đổi thuốc (#${op.product_id})`);
+      if (op.status) changes.push(`trạng thái → ${STATUS_LABEL[op.status] || op.status}`);
+      if (op.product_id) changes.push(existing?.product_name ? `thay ${existing.product_name}` : 'đổi thuốc');
       return `Sửa bước "${name}"${changes.length ? `: ${changes.join(', ')}` : ''}`;
     }
     case 'delete_step': {
       const existing = currentPlan?.steps.find((s) => s.id === op.step_id);
-      return `Xóa bước "${existing?.title || op.step_id || 'đã chọn'}"`;
+      const when = existing?.scheduled_date ? ` ngày ${formatDateDdMm(existing.scheduled_date.slice(0, 10))}` : '';
+      return `Bỏ bước "${existing?.title || op.title || 'đã chọn'}"${when}`;
     }
     default:
       return 'Thay đổi kế hoạch chăm vườn';
@@ -133,6 +158,9 @@ export const CarePlanProposalCard: React.FC<CarePlanProposalCardProps> = ({
 
   const effectiveStatus: CarePlanProposalStatus =
     localStatus || liveProposal?.status || 'PENDING';
+  // Áp dụng xong thì kế hoạch đã đổi: giữ bản trước đó để thẻ vẫn ghi đúng "cũ → mới"
+  const planBeforeRef = useRef(currentPlan);
+  if (effectiveStatus === 'PENDING' && busyAction === null) planBeforeRef.current = currentPlan;
   const effectiveFailure = errorDetail || liveProposal?.failure_reason || null;
   const resolvedTitle =
     carePlanTitle || liveProposal?.care_plan_title || currentPlan?.title || null;
@@ -210,7 +238,7 @@ export const CarePlanProposalCard: React.FC<CarePlanProposalCardProps> = ({
             <div className="font-semibold text-foreground leading-snug">
               {resolvedTitle ? `Đề xuất cho "${resolvedTitle}"` : 'Đề xuất tạo kế hoạch mới'}
             </div>
-            <p className="text-[11px] text-muted-foreground leading-relaxed mt-0.5">
+            <p className={cn('text-[11px] text-muted-foreground leading-relaxed mt-0.5', compact && 'line-clamp-2')} title={compact ? summary : undefined}>
               {summary}
             </p>
           </div>
@@ -243,18 +271,24 @@ export const CarePlanProposalCard: React.FC<CarePlanProposalCardProps> = ({
 
       {/* Chi tiết các thay đổi (diff) */}
       {operations && operations.length > 0 && (
-        <ul className="space-y-1 rounded-lg bg-background/80 border border-border/70 px-2.5 py-2 text-[11px] text-foreground">
-          {operations.map((op, idx) => (
-            <li key={`${proposalId}-op-${idx}`} className="flex items-start gap-1.5 leading-snug">
-              <span className="text-primary font-bold shrink-0">•</span>
-              <span>{describeCarePlanOperation(op, currentPlan)}</span>
-            </li>
-          ))}
-        </ul>
+        // Khung bên thì gấp lại: các thay đổi đã hiện sẵn trên lịch tuần và trong khung chat
+        <details open={!compact} className="relative rounded-lg bg-background/80 border border-border/70 px-2.5 py-1.5 text-[11px] text-foreground">
+          <summary className={cn('cursor-pointer font-medium focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring rounded', !compact && 'sr-only')}>
+            Xem {operations.length} thay đổi
+          </summary>
+          <ul className="space-y-1 py-1">
+            {operations.map((op, idx) => (
+              <li key={`${proposalId}-op-${idx}`} className="flex items-start gap-1.5 leading-snug">
+                <span className="text-primary font-bold shrink-0">•</span>
+                <span>{describeCarePlanOperation(op, planBeforeRef.current)}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
 
       {/* Xem trước ngày cuối được phun an toàn (PHI) */}
-      {effectivePreview && (
+      {effectivePreview && !compact && (
         <div className="flex items-center gap-1.5 rounded-lg border border-amber-300/70 dark:border-amber-800/70 bg-background/80 px-2.5 py-1.5 text-[11px] text-amber-900 dark:text-amber-200">
           <Calendar className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
           <span>
