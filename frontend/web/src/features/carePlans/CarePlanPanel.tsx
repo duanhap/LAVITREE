@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CalendarCheck2,
+  CalendarDays,
   GripVertical,
+  LayoutGrid,
   LogIn,
   Plus,
   RefreshCw,
@@ -10,6 +12,8 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
+import { CarePlanCalendar } from './CarePlanCalendar';
 import { CarePlanCard } from './CarePlanCard';
 import { CarePlanEditor } from './CarePlanEditor';
 import { CarePlanHistoryDialog } from './CarePlanHistoryDialog';
@@ -33,6 +37,7 @@ interface CarePlanPanelProps {
   plans: CarePlan[];
   proposals: CarePlanProposal[];
   loading: boolean;
+  loaded: boolean;
   activePlanId: string | null;
   activeStepId?: string | null;
   plants: CarePlanPlantOption[];
@@ -46,6 +51,7 @@ interface CarePlanPanelProps {
   onDeletePlan: (id: string) => Promise<void>;
   onAddStep: (planId: string, payload: CreateCarePlanStepPayload) => Promise<CarePlan>;
   onToggleStep: (planId: string, step: CarePlanStep) => Promise<void>;
+  onMoveStep: (planId: string, stepId: string, date: string) => Promise<unknown>;
   onDeleteStep: (planId: string, stepId: string) => Promise<CarePlan>;
   onApplyProposal: (proposalId: string) => Promise<ApplyCarePlanProposalResponse>;
   onDismissProposal: (proposalId: string) => Promise<unknown>;
@@ -53,11 +59,27 @@ interface CarePlanPanelProps {
   onAskRepropose?: (planId: string | null, summary: string, errorDetail: string) => void;
 }
 
+type PanelView = 'calendar' | 'cards';
+const VIEW_STORAGE_KEY = 'lavitree_care_plan_view';
+const VIEWS: Array<{ value: PanelView; label: string; icon: React.ElementType }> = [
+  { value: 'calendar', label: 'Lịch tuần', icon: CalendarDays },
+  { value: 'cards', label: 'Từng kế hoạch', icon: LayoutGrid },
+];
+
+function readSavedView(): PanelView {
+  try {
+    return localStorage.getItem(VIEW_STORAGE_KEY) === 'cards' ? 'cards' : 'calendar';
+  } catch {
+    return 'calendar';
+  }
+}
+
 export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
   isAuthenticated,
   plans,
   proposals,
   loading,
+  loaded,
   activePlanId,
   activeStepId,
   plants,
@@ -71,12 +93,22 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
   onDeletePlan,
   onAddStep,
   onToggleStep,
+  onMoveStep,
   onDeleteStep,
   onApplyProposal,
   onDismissProposal,
   onUndoRevision,
   onAskRepropose,
 }) => {
+  const [view, setView] = useState<PanelView>(readSavedView);
+  const changeView = (next: PanelView) => {
+    setView(next);
+    try {
+      localStorage.setItem(VIEW_STORAGE_KEY, next);
+    } catch {
+      // Trình duyệt chặn lưu trữ: lần sau mở lại ở chế độ lịch
+    }
+  };
   const [showAllProposals, setShowAllProposals] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingPlan, setEditingPlan] = useState<CarePlan | null>(null);
@@ -186,8 +218,38 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
           </div>
         )}
 
+        {(plans.length > 0 || proposals.length > 0) && (
+          <div role="group" aria-label="Cách xem kế hoạch" className="grid grid-cols-2 gap-1 rounded-xl bg-muted/60 p-1">
+            {VIEWS.map(({ value, label, icon: Icon }) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={view === value}
+                onClick={() => changeView(value)}
+                className={cn(
+                  'flex items-center justify-center gap-1.5 rounded-lg py-1 text-[11px] font-medium transition-colors focus:outline-hidden focus:ring-2 focus:ring-ring',
+                  view === value ? 'bg-card text-foreground shadow-2xs' : 'text-muted-foreground hover:text-foreground'
+                )}
+              >
+                <Icon className="h-3.5 w-3.5" /> {label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {view === 'calendar' && (plans.length > 0 || proposals.length > 0) && (
+          <CarePlanCalendar
+            plans={plans}
+            proposals={proposals}
+            loaded={loaded}
+            onAskStep={onSelectStepForChat}
+            onToggleStep={onToggleStep}
+            onMoveStep={onMoveStep}
+          />
+        )}
+
         {/* Mẹo kéo thả tinh gọn */}
-        {plans.length > 0 && (
+        {view === 'cards' && plans.length > 0 && (
           <div className="flex items-center gap-1.5 rounded-xl bg-muted/45 border border-border/60 px-2.5 py-1.5 text-[10.5px] text-muted-foreground">
             <GripVertical className="w-3.5 h-3.5 shrink-0 text-primary/70" />
             <span>Bấm thẻ để xem các bước. Kéo thẻ vào chat để hỏi Lavi.</span>
@@ -225,7 +287,7 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
             </Button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-2.5 items-stretch">
+          view === 'cards' && <div className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2.5 items-stretch">
           {plans.map((plan) => (
             <CarePlanCard
               key={plan.id}

@@ -115,6 +115,15 @@ def compute_backoff_seconds(attempt: int, base: float, max_delay: float) -> floa
     return round(min(max_delay, exp_delay + jitter), 4)
 
 
+def _tool_config(tool_choice: Optional[Any]) -> Optional[Dict[str, Any]]:
+    """None: model tự chọn. "none": phải trả lời bằng chữ. Danh sách tên: bắt buộc gọi một trong các công cụ đó."""
+    if tool_choice is None:
+        return None
+    if tool_choice == "none":
+        return {"function_calling_config": {"mode": "NONE"}}
+    return {"function_calling_config": {"mode": "ANY", "allowed_function_names": sorted(tool_choice)}}
+
+
 class GeminiAgentClient:
     """
     Client tương tác với Google Gemini sử dụng SDK chuẩn google-genai.
@@ -163,7 +172,8 @@ class GeminiAgentClient:
         contents: List[Any],
         tools_declarations: Optional[List[Dict[str, Any]]] = None,
         system_instruction: Optional[str] = None,
-        temperature: Optional[float] = None
+        temperature: Optional[float] = None,
+        tool_choice: Optional[Any] = None
     ) -> Any:
         """
         Thực hiện một lượt sinh lời giải hoặc gọi function calling từ Gemini.
@@ -181,7 +191,8 @@ class GeminiAgentClient:
         config = types.GenerateContentConfig(
             temperature=effective_temp,
             system_instruction=system_instruction,
-            tools=genai_tools if genai_tools else None
+            tools=genai_tools if genai_tools else None,
+            tool_config=_tool_config(tool_choice) if genai_tools else None
         )
 
         max_retries = _max_retries()
@@ -229,7 +240,8 @@ class GeminiAgentClient:
         contents: List[Any],
         tools_declarations: Optional[List[Dict[str, Any]]] = None,
         system_instruction: Optional[str] = None,
-        temperature: Optional[float] = None
+        temperature: Optional[float] = None,
+        tool_choice: Optional[Any] = None
     ) -> Iterator[Any]:
         """
         Thực hiện một lượt gọi Gemini dạng streaming (`generate_content_stream`, TASK-41 mục 2.2a/e).
@@ -247,7 +259,8 @@ class GeminiAgentClient:
         config = types.GenerateContentConfig(
             temperature=effective_temp,
             system_instruction=system_instruction,
-            tools=genai_tools if genai_tools else None
+            tools=genai_tools if genai_tools else None,
+            tool_config=_tool_config(tool_choice) if genai_tools else None
         )
 
         max_retries = _max_retries()
