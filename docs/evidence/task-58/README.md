@@ -230,6 +230,16 @@ Test tự động phát hiện ảnh màu trơn lọt qua bộ lọc mới (5/21
 - ai-service: 69 test qua, 2 bỏ qua. Web chỉ đổi chữ, **chưa build lại**.
 - Bản đồ nhiệt xem bằng mắt trên 6 ảnh: thường khoanh hẹp hơn quanh vết bệnh, một ảnh lá ngô khoanh lệch ra mép. Chưa có đánh giá định lượng.
 
+**Kiểm tra trên Docker local (13/12/2026, sau khi merge `origin/main`):** web build lại không lỗi, 92/92 test web, 61/61 test Core, 117/117 test giám sát nhận diện (TASK-44) trên Postgres tạm, ai-service 69 qua, 2 bỏ qua. Thử trên trình duyệt với ba ảnh:
+
+| Ảnh | Kết quả | Ảnh màn hình |
+|---|---|---|
+| Lá cà chua mốc sương rõ (`tests/samples/leaf.jpg`) | Mốc sương 99,7%, có bản đồ nhiệt | `web_convnext_1_la_ro.jpg` |
+| Lá đậu nành khỏe (PlantVillage test) | Đúng lớp nhưng 77,6% nên hiện "Chưa chắc chắn – nên chụp lại" | `web_convnext_2_la_kho_chua_chac_chan.jpg` |
+| Bàn tay (`tests/samples/hand.jpg`) | Bị từ chối: "Không nhận diện được lá cây" | `web_convnext_3_khong_phai_la.jpg` |
+
+Core ghi đủ ba lượt (CONFIDENT, UNCERTAIN, OOD) với `sha256:a90316a44bfb`. Container ai-service dùng khoảng 780 MB RAM sau vài lượt. Ảnh thứ hai cho thấy lỗi giao diện có từ trước: vẫn hiện khung "cây hoàn toàn khỏe mạnh" khi chưa chắc chắn (`loi-code/18`).
+
 Chạy lại: `scripts/train/evaluate_arch.py` (`select`, `final`), rồi các lệnh Pha 5 ở mục 7, thêm `--manifest` cho `extract_scores.py` với ảnh PlantVillage.
 
 ## 6. Giới hạn
