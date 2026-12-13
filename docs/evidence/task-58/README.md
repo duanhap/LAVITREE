@@ -139,4 +139,4 @@ python scripts/train/evaluate.py select --runs <runs>
 python scripts/train/evaluate.py final --runs <runs> --manifest <data>/manifest.csv.gz
 python scripts/train/plot_results.py --runs <runs> --out ../../docs/evidence/task-58
 ```
-Trọng số 15 lượt chạy (624 MB) không commit, lưu ở máy chủ dự án và kernel Kaggle riêng tư `lavitree-task58-train`.
+Trọng số 15 lượt chạy (624 MB) không commit, lưu ở máy của chủ dự án và kernel Kaggle riêng tư `lavitree-task58-train`.
