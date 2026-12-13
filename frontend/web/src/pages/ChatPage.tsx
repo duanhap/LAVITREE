@@ -66,6 +66,9 @@ import {
   readStoredSessions,
   removeFromGuestStorage,
   sessionsStorageKey,
+  TEMP_SESSION_ID,
+  adoptConversationId,
+  mergeServerSessions,
 } from '@/features/chat/chatStorage';
 import {
   fetchMyPlanApprovals,
@@ -267,10 +270,20 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     const title = firstUserMsg ? firstUserMsg.content.slice(0, 48) : 'Cuộc trò chuyện mới';
     const now = new Date().toISOString();
 
-    setSessions(prevSessions => {
+    // Lỗi 12: máy chủ vừa trả mã thật cho hội thoại đang lưu tạm `conv-…` thì đổi sang mã thật,
+    // nếu không tải lại trang sẽ thấy hội thoại này hai lần.
+    const adoptTempId =
+      conversationId && activeSessionId && activeSessionId !== conversationId && TEMP_SESSION_ID.test(activeSessionId)
+        ? activeSessionId
+        : null;
+    if (adoptTempId && conversationId) setActiveSessionId(conversationId);
+
+    setSessions(currentSessions => {
+      const prevSessions =
+        adoptTempId && conversationId ? adoptConversationId(currentSessions, adoptTempId, conversationId) : currentSessions;
       // Nếu đã có activeSessionId, cập nhật session đó
       const existingIdx = prevSessions.findIndex(
-        s => s.id === activeSessionId || (conversationId && s.id === conversationId)
+        s => (conversationId && s.id === conversationId) || s.id === activeSessionId
       );
 
       if (existingIdx >= 0) {
@@ -383,24 +396,8 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
         if (cancelled) return;
         removeFromGuestStorage(serverList.map(s => s.id));
         if (serverList.length === 0) return;
-        setSessions(prev => {
-          const byId = new Map<string, ChatSession>();
-          for (const srv of serverList) {
-            const localMatch = prev.find(p => p.id === srv.id);
-            byId.set(srv.id, {
-              ...srv,
-              messages: localMatch?.messages?.length ? localMatch.messages : srv.messages,
-            });
-          }
-          for (const local of prev) {
-            if (!byId.has(local.id)) {
-              byId.set(local.id, local);
-            }
-          }
-          return Array.from(byId.values()).sort(
-            (a, b) => new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime()
-          );
-        });
+        // Máy chủ là chuẩn; bỏ mục tạm `conv-…` còn sót lại trùng với hội thoại trên máy chủ (lỗi 12)
+        setSessions(prev => mergeServerSessions(prev, serverList));
       })
       .catch(err => {
         console.warn('[ChatPage] Không thể nạp danh sách phiên chat từ server (dùng bộ nhớ cục bộ):', err);
