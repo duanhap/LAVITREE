@@ -2,7 +2,7 @@
 
 * **Sprint**: Sprint 4
 * **Phân hệ**: backend/ai-service (train trên Kaggle GPU)
-* **Trạng thái**: `[/] ACTIVE`. Pha 1 và 2 xong, chờ chạy Kaggle
+* **Trạng thái**: `[/] ACTIVE`. Pha 1 đến 4 và 6 xong, Pha 5 chờ chủ dự án duyệt
 * **Người phụ trách**: AI Agent. Chủ dự án duyệt trước khi thay model.
 * **Độ ưu tiên**: P1. Không chặn việc nộp báo cáo: nếu không kịp, dùng số thử nghiệm ở TASK-13 và viết phần còn lại vào hướng phát triển.
 * **Nhánh Git**: `feat/task-58-retrain-field-images`
@@ -73,28 +73,28 @@ Mỗi dòng chỉ thêm một thay đổi so với dòng trước. Khởi tạo 
 - [x] **Pha 1 – Dữ liệu:** script tải, khử trùng, chia tập; bổ sung 5 lớp vào bảng ánh xạ (nêu rõ ở báo cáo); bảng số ảnh theo lớp.
 - [x] **Pha 2 – Train:** một script trong `backend/ai-service/scripts/train/`, chạy được trên Kaggle và chạy thử vài trăm ảnh trên CPU. Ghi phiên bản thư viện, seed, log từng epoch. Có test khẳng định tập train thực sự dùng augmentation.
 - [x] **Pha 3 – Chọn:** chọn một mã bằng tập val và ghi lại quyết định **trước khi** chấm PD-test.
-- [ ] **Pha 4 – Chấm cuối:** chấm model đang chạy, V0, V1 và model được chọn. Kết quả từng ảnh lưu CSV.
+- [x] **Pha 4 – Chấm cuối:** chấm model đang chạy, V0, V1 và model được chọn. Kết quả từng ảnh lưu CSV.
 - [ ] **Pha 5 – Đưa vào dịch vụ, chỉ khi đạt mục 6 và chủ dự án duyệt:**
   - Học lại bộ lọc lá trên đặc trưng của model mới bằng `scripts/ood/`, rồi đo lại toàn bộ bảng TASK-13. Nếu quên, dịch vụ tự quay về Energy Score.
   - Kiểm lại ngưỡng `UNCERTAINTY_THRESHOLD = 0.70` và các nhóm bệnh dễ nhầm.
   - Kiểm Grad-CAM trên cùng bộ ảnh mẫu, trước và sau.
   - Giữ thứ tự lớp trong `class_indices.json`. Cập nhật `docs/spec/classes.md`, model card và test.
   - File trọng số khoảng 45 MB: chỉ commit **một** bản cuối.
-- [ ] **Pha 6 – Tài liệu:** bảng, biểu đồ, giới hạn, cách chạy lại.
+- [x] **Pha 6 – Tài liệu:** bảng, biểu đồ, giới hạn, cách chạy lại.
 
 ## 6. TIÊU CHÍ NGHIỆM THU
 
 **Thí nghiệm hợp lệ** (bắt buộc, kể cả khi model mới không tốt hơn):
-- [ ] Không có ảnh trùng hệt giữa các tập; ảnh gần giống đã được xử lý.
-- [ ] Lựa chọn cấu hình chỉ dựa trên PV-val và PD-val.
-- [ ] Báo riêng PlantVillage và PlantDoc, **không gộp điểm**. Mỗi bên có accuracy, macro F1, F1 từng lớp và khoảng tin cậy 95% (bootstrap).
-- [ ] Báo PlantDoc theo cả 22 lớp (212 ảnh, so được với 19,8% ở TASK-13) và 27 lớp.
-- [ ] So sánh model cũ và mới trên cùng ảnh bằng kiểm định McNemar.
+- [x] Không có ảnh trùng hệt giữa các tập; ảnh gần giống đã được xử lý.
+- [x] Lựa chọn cấu hình chỉ dựa trên PV-val và PD-val.
+- [x] Báo riêng PlantVillage và PlantDoc, **không gộp điểm**. Mỗi bên có accuracy, macro F1, F1 từng lớp và khoảng tin cậy 95% (bootstrap).
+- [x] Báo PlantDoc theo cả 22 lớp (212 ảnh, so được với 19,8% ở TASK-13) và 27 lớp.
+- [x] So sánh model cũ và mới trên cùng ảnh bằng kiểm định McNemar.
 
 **Đủ điều kiện thay model:**
-- [ ] Accuracy PD-test (212 ảnh) ≥ 40%, cận dưới khoảng tin cậy cao hơn model đang chạy.
-- [ ] PV-test giảm không quá 2 điểm so với V1.
-- [ ] Với ảnh ngoài vườn có độ tin cậy ≥ 0,70: tỷ lệ đúng cao hơn model cũ, và báo kèm còn bao nhiêu ảnh đạt mức đó.
+- [x] Accuracy PD-test (212 ảnh) ≥ 40%, cận dưới khoảng tin cậy cao hơn model đang chạy.
+- [x] PV-test giảm không quá 2 điểm so với V1.
+- [x] Với ảnh ngoài vườn có độ tin cậy ≥ 0,70: tỷ lệ đúng cao hơn model cũ, và báo kèm còn bao nhiêu ảnh đạt mức đó.
 - [ ] Bộ lọc lá học lại: chặn ≥ 95% ảnh không phải lá, từ chối nhầm lá ngoài vườn không cao hơn 11,5%.
 - [ ] Toàn bộ test ai-service xanh; thời gian suy luận tăng không quá 10%.
 
@@ -121,3 +121,8 @@ Không đạt thì giữ model cũ và vẫn viết kết quả vào báo cáo.
 **13/12/2026, Pha 3:**
 - Notebook đã chạy xong trên Kaggle GPU T4: 5 cấu hình × 3 seed, đủ số epoch. Chỉ dùng lượt chạy GPU; các lượt CPU dự phòng (1 seed) không dùng.
 - Chọn **V3**, ứng viên `V3_s2`, theo quy tắc đã đặt trước và chỉ bằng tập val: `docs/evidence/task-58/selection.json`. Ghi lại **trước khi** chấm tập test.
+
+**13/12/2026, Pha 4 và 6:**
+- Đã chấm tập test một lần: ngoài vườn (212 ảnh) 19,8% → **53,3%** (trung bình 3 seed của V3: 50,9%); phòng thí nghiệm 96,9% → 97,5%. Bảng, biểu đồ, giới hạn: `docs/evidence/task-58/README.md`.
+- Đạt các tiêu chí về độ chính xác. Bộ lọc lá, test ai-service và thời gian suy luận với model mới **chưa đo**, thuộc Pha 5.
+- Chưa đổi model trong ai-service. V4 (ghép nền) bỏ qua.
