@@ -27,3 +27,17 @@ export function describeObservation(observation: unknown): string {
   }
   return 'Đã có kết quả.';
 }
+
+/**
+ * UAT Gemini 14/12 (P1-5): trong lúc chờ, dòng trạng thái nói Lavi đang làm bước nào (đổi theo từng sự kiện
+ * "action"), và "Đang soạn câu trả lời…" khi chữ đã bắt đầu về.
+ */
+export function describeWaitingStatus(
+  steps: ReadonlyArray<{ type?: string; tool?: string | null }> | null | undefined,
+  hasAnswerText: boolean,
+): string {
+  if (hasAnswerText) return 'Đang soạn câu trả lời…';
+  const lastAction = [...(steps ?? [])].reverse().find((s) => s.type === 'action');
+  if (lastAction) return `${describeToolStep(lastAction.tool)}…`;
+  return 'Lavi đang đọc câu hỏi…';
+}

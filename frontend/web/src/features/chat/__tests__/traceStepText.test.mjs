@@ -16,3 +16,21 @@ test('kết quả là dữ liệu máy thì không hiện thô', () => {
   assert.equal(describeObservation('x'.repeat(200)), 'Đã có kết quả.');
   assert.equal(describeObservation('Tìm thấy 2 bài về mốc sương.'), 'Tìm thấy 2 bài về mốc sương.');
 });
+
+test('trạng thái chờ đổi theo bước đang làm (UAT Gemini P1-5)', async () => {
+  const { describeWaitingStatus } = await import('../traceStepText.ts');
+  assert.equal(describeWaitingStatus([], false), 'Lavi đang đọc câu hỏi…');
+  assert.equal(
+    describeWaitingStatus([{ type: 'action', tool: 'lookup_disease_knowledge' }, { type: 'observation' }], false),
+    'Tra sổ tay về bệnh và cách chữa…',
+  );
+  assert.equal(
+    describeWaitingStatus(
+      [{ type: 'action', tool: 'lookup_disease_knowledge' }, { type: 'action', tool: 'query_pesticide_store' }],
+      false,
+    ),
+    'Tìm thuốc phù hợp trong cửa hàng…',
+  );
+  assert.equal(describeWaitingStatus([{ type: 'action', tool: 'query_pesticide_store' }], true), 'Đang soạn câu trả lời…');
+  assert.ok(!describeWaitingStatus([{ type: 'action', tool: 'verify_phi_safety' }], false).includes('verify'));
+});
