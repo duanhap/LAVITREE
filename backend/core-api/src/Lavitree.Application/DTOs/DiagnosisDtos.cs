@@ -131,6 +131,13 @@ public class DiagnoseResponseDto
     [JsonPropertyName("expert_reviewed_at")]
     public DateTime? ExpertReviewedAt { get; set; }
 
+    /// <summary>loi-code 13.3: bệnh đúng chuyên gia chọn khi kết luận model đoán sai; null nếu không có.</summary>
+    [JsonPropertyName("expert_disease_name")]
+    public string? ExpertDiseaseName { get; set; }
+
+    [JsonPropertyName("expert_class_code")]
+    public string? ExpertClassCode { get; set; }
+
     [JsonPropertyName("result")]
     public DiagnoseResultDataDto? Result { get; set; }
 
@@ -302,6 +309,13 @@ public class DiagnosisHistoryItemDto
 
     [JsonPropertyName("expert_reviewed_at")]
     public DateTime? ExpertReviewedAt { get; set; }
+
+    /// <summary>loi-code 13.3: bệnh đúng chuyên gia chọn khi kết luận model đoán sai; null nếu không có.</summary>
+    [JsonPropertyName("expert_disease_name")]
+    public string? ExpertDiseaseName { get; set; }
+
+    [JsonPropertyName("expert_class_code")]
+    public string? ExpertClassCode { get; set; }
 
     [JsonPropertyName("recovery_status")]
     public string RecoveryStatus { get; set; } = "Đang theo dõi";

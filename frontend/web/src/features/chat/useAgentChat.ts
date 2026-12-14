@@ -9,6 +9,7 @@ import {
 } from './types';
 import { stripPartialDraftTag } from './draftTag';
 import { applySseEvent, createInitialSseStreamState } from './sseReducer';
+import { ChatQuotaError, describeQuotaError, describeTooManyRequests, quotaKindFrom } from './chatErrors';
 import type { PlanProposalEvent, PlanUpdateEvent } from '../carePlans/types';
 import apiClient from '@/lib/api-client';
 
@@ -209,9 +210,8 @@ export function useAgentChat(options: UseAgentChatOptions = {}) {
           }
 
           if (response.status === 429) {
-            throw new Error(
-              'Đã vượt hạn mức câu hỏi cho phép (5 lượt/ngày đối với khách vãng lai hoặc 10 lượt/phút). Vui lòng thử lại sau.'
-            );
+            // loi-code 15/08: agent ghi loại hạn mức ở header; nginx (quá 10 lượt/phút) thì không có header
+            throw new ChatQuotaError(describeTooManyRequests(response.headers.get('X-Lavi-Quota')));
           }
 
           if (response.status === 410) {
@@ -324,6 +324,14 @@ export function useAgentChat(options: UseAgentChatOptions = {}) {
           }
         }
 
+        // Máy chủ gửi sự kiện "error" có mã hạn mức: báo đúng câu thay vì "mất kết nối"
+        const sseQuota = quotaKindFrom(streamState.errorCode);
+        if (!streamState.receivedFinal && (sseQuota || streamState.errorMessage)) {
+          throw sseQuota
+            ? new ChatQuotaError(describeQuotaError(sseQuota))
+            : new Error(streamState.errorMessage || 'Trợ lý Lavi gặp lỗi khi trả lời.');
+        }
+
         // Stream đóng mà chưa có final_answer = mất kết nối giữa chừng: giữ phần đã nhận và báo rõ
         if (!streamState.receivedFinal) {
           const msg = 'Kết nối tới Trợ lý bị ngắt trước khi có câu trả lời hoàn chỉnh.';
@@ -352,8 +360,11 @@ export function useAgentChat(options: UseAgentChatOptions = {}) {
           return;
         }
         const errorMsg = err.message || 'Mất kết nối với máy chủ AI Agent.';
+        const quotaView = err instanceof ChatQuotaError ? err.view : null;
+        // fetch hỏng thật (mất mạng) mới là lỗi kết nối; lỗi có câu báo của máy chủ thì ghi đúng câu đó
+        const isNetworkError = err instanceof TypeError;
         setError(errorMsg);
-        toast.error(errorMsg);
+        if (!quotaView) toast.error(errorMsg);
 
         setMessages(prev => {
           const updated = [...prev];
@@ -363,7 +374,14 @@ export function useAgentChat(options: UseAgentChatOptions = {}) {
               ...updated[lastIdx],
               content:
                 accumulatedContentOr(updated[lastIdx].content) ||
-                '⚠️ *Không thể nhận câu trả lời do sự cố kết nối. Vui lòng kiểm tra mạng và thử lại.*',
+                (quotaView
+                  ? quotaView.text
+                  : isNetworkError
+                    ? '⚠️ *Không thể nhận câu trả lời do sự cố kết nối. Vui lòng kiểm tra mạng và thử lại.*'
+                    : `⚠️ ${errorMsg}`),
+              quota_notice: quotaView?.quota
+                ? { kind: quotaView.quota, needsLogin: quotaView.needsLogin }
+                : undefined,
               isStreaming: false,
             };
           }

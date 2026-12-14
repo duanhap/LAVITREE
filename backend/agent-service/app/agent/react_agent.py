@@ -31,6 +31,8 @@ from app.agent.guardrails import (
     HARVEST_BEFORE_PHI_VIOLATION,
     PHI_WARNING_TITLE,
     apply_hitl_tag,
+    banned_question_warning,
+    find_banned_substances,
     build_stream_filter_context,
     filter_stream_segment,
     pre_filter_medicines,
@@ -719,6 +721,16 @@ class ReActAgent:
             harvest_days_left=context["harvest_days"],
             user_query=context["message"]
         )
+        # loi-code 13.6: hỏi về chất cấm lúc Gemini hỏng thì vẫn trả lời đúng câu hỏi: nói rõ chất đó bị cấm trước
+        asked_banned = find_banned_substances(context["message"] or "")
+        if asked_banned:
+            body = offline_result["final_answer"]
+            tag = f"{DRAFT_RECOMMENDATION_TAG} "
+            head = tag if body.startswith(tag) else ""
+            offline_result = {
+                **offline_result,
+                "final_answer": f"{head}{banned_question_warning(asked_banned)}\n\n{body[len(head):]}",
+            }
         # Nhờ tạo kế hoạch mà rơi vào ngoại tuyến: nói rõ là chưa tạo, đừng để phác đồ chung bị hiểu là đã xong
         plan_note = PLAN_OFFLINE_NOTE if context.get("wants_new_plan") else PLAN_LOGIN_NOTE if context.get("plan_needs_login") else None
         if plan_note:

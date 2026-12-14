@@ -457,6 +457,25 @@ def filter_stream_segment(segment: str, ctx: StreamFilterContext) -> Tuple[str, 
     return "emit", cleaned
 
 
+# loi-code 13.5: câu đứng sau câu vừa bị gỡ không được mở đầu bằng từ nối trỏ về câu đã mất ("Vì vậy, ...")
+_DANGLING_CONNECTOR = re.compile(
+    r"^(\*\*)?(?:vì vậy|vì thế|do đó|do vậy|bởi vậy|bởi thế|thế nên|cho nên|tuy nhiên|ngoài ra|thay vào đó|"
+    r"hơn nữa|mặt khác|như vậy|vậy nên)(\*\*)?\s*,?\s+",
+    re.IGNORECASE,
+)
+
+
+def _drop_dangling_connector(segment: str) -> str:
+    """Bỏ từ nối ở đầu câu và viết hoa chữ đầu ("Vì vậy, bạn nên..." -> "Bạn nên...")."""
+    m = _DANGLING_CONNECTOR.match(segment)
+    if not m:
+        return segment
+    rest = segment[m.end():]
+    if not _has_letters(rest):
+        return segment
+    return rest[:1].upper() + rest[1:]
+
+
 def _remove_flagged_segments(text: str, should_remove: Callable[[str], bool]) -> str:
     """
     Gỡ các câu bị đánh dấu. UAT Gemini P0-3:
@@ -466,6 +485,7 @@ def _remove_flagged_segments(text: str, should_remove: Callable[[str], bool]) ->
     """
     kept_lines: List[str] = []
     drop_children_deeper_than: Optional[int] = None
+    previous_removed = False
     for line in text.splitlines():
         stripped = line.strip()
         indent = len(line) - len(line.lstrip(" \t"))
@@ -481,8 +501,18 @@ def _remove_flagged_segments(text: str, should_remove: Callable[[str], bool]) ->
         flags = [should_remove(seg) for seg in segments]
         if _LIST_ITEM_START.match(line) and flags[0]:
             drop_children_deeper_than = indent
+            previous_removed = True
             continue
-        kept = [seg.strip() for seg, flagged in zip(segments, flags) if not flagged]
+        kept = []
+        for seg, flagged in zip(segments, flags):
+            if flagged:
+                previous_removed = True
+                continue
+            piece = seg.strip()
+            if previous_removed and not _LIST_ITEM_START.match(piece):
+                piece = _drop_dangling_connector(piece)
+            previous_removed = False
+            kept.append(piece)
         kept_line = (line[:indent] + " ".join(kept)).rstrip()
         if _has_letters(kept_line):
             kept_lines.append(kept_line)

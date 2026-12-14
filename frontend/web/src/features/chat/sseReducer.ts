@@ -22,6 +22,9 @@ export interface SseStreamState {
   draftOrder: DraftOrder | null;
   totalLatencyMs?: number;
   traceId?: string;
+  /** Sự kiện SSE "error" (ví dụ hết hạn mức giữa chừng): mã và câu báo của máy chủ */
+  errorCode?: string | null;
+  errorMessage?: string | null;
 }
 
 export function createInitialSseStreamState(): SseStreamState {
@@ -184,6 +187,18 @@ export function applySseEvent(
         draftOrder: (data.draft_order as DraftOrder | null | undefined) || null,
         totalLatencyMs: typeof data.total_latency_ms === 'number' ? data.total_latency_ms : state.totalLatencyMs,
         traceId: data.trace_id ? String(data.trace_id) : state.traceId,
+      };
+
+    case 'error':
+      return {
+        ...state,
+        errorCode: typeof data.code === 'string' ? data.code : state.errorCode ?? null,
+        errorMessage:
+          typeof data.message === 'string'
+            ? data.message
+            : typeof data.detail === 'string'
+              ? data.detail
+              : state.errorMessage ?? null,
       };
 
     default:

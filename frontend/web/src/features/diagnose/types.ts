@@ -65,6 +65,9 @@ export interface DiagnoseResponse {
   requires_expert?: boolean;
   expert_notes?: string | null;
   expert_reviewed_at?: string | null;
+  /** loi-code 13.3: bệnh đúng chuyên gia chọn khi kết luận Lavi đoán sai */
+  expert_disease_name?: string | null;
+  expert_class_code?: string | null;
   result?: DiagnoseResultData | null;
   visual_evidence?: VisualEvidence | null;
   treatment_guidelines: TreatmentStep[];

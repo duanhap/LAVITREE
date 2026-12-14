@@ -387,9 +387,9 @@ public static class LavitreeDbContextSeeder
                     {
                         DiseaseId = lateBlight.Id,
                         StepOrder = 3,
-                        ActionTitle = "3. Bón phân phục hồi và cách ly an toàn (Phục hồi sinh trưởng)",
-                        Instructions = "Giảm bón đạm (N), tăng cường Kali và Canxi-Bo để làm dày vách tế bào lá, giúp cây tăng đề kháng tự nhiên. Tuân thủ nghiêm ngặt thời gian cách ly an toàn (PHI) trước khi hái quả.",
-                        IsolationDays = "7-14 ngày",
+                        ActionTitle = "3. Bón phân phục hồi sinh trưởng (Biện pháp canh tác)",
+                        Instructions = "Giảm bón đạm (N), tăng cường Kali và Canxi-Bo để làm dày vách tế bào lá, giúp cây tăng đề kháng tự nhiên. Bón phân không phải chờ trước khi hái; nếu đã phun thuốc ở bước 2 thì chỉ hái khi đã qua đủ số ngày phải chờ ghi trên nhãn thuốc đó.",
+                        IsolationDays = "Không áp dụng",
                         CreatedAt = DateTime.UtcNow
                     }
                 });

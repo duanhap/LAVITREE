@@ -526,6 +526,7 @@ public class DiagnoseController : ControllerBase
             .Where(r => r.UserId == userId && !r.IsDeleted)
             .Include(r => r.Disease)
                 .ThenInclude(d => d.Plant)
+            .Include(r => r.ExpertDisease)
             .AsNoTracking();
 
         var totalRecords = await query.CountAsync(cancellationToken);
@@ -549,6 +550,8 @@ public class DiagnoseController : ControllerBase
             RequiresExpert = r.RequiresExpert,
             ExpertNotes = r.ExpertNotes,
             ExpertReviewedAt = r.ExpertReviewedAt,
+            ExpertDiseaseName = ExpertDiseaseLabel(r),
+            ExpertClassCode = ExpertDiseaseLabel(r) is null ? null : r.ExpertDisease!.ClassCode,
             RecoveryStatus = r.RecoveryStatus ?? "Đang theo dõi",
             Notes = r.Notes,
             OriginalImageUrl = r.OriginalImageUrl,
@@ -589,6 +592,7 @@ public class DiagnoseController : ControllerBase
         }
 
         var record = await _dbContext.DiagnosisRecords
+            .Include(r => r.ExpertDisease)
             .Include(r => r.Disease)
                 .ThenInclude(d => d.Plant)
             .Include(r => r.Disease)
@@ -722,6 +726,8 @@ public class DiagnoseController : ControllerBase
             RequiresExpert = record.RequiresExpert,
             ExpertNotes = record.ExpertNotes,
             ExpertReviewedAt = record.ExpertReviewedAt,
+            ExpertDiseaseName = ExpertDiseaseLabel(record),
+            ExpertClassCode = ExpertDiseaseLabel(record) is null ? null : record.ExpertDisease!.ClassCode,
             Result = new DiagnoseResultDataDto
             {
                 PlantName = disease?.Plant?.Name ?? "Cây trồng",
@@ -832,6 +838,18 @@ public class DiagnoseController : ControllerBase
     }
 
     /// <summary>Ca đã gửi chuyên gia và mô tả lần này trống hoặc đã được nối ở lần trước.</summary>
+    /// <summary>
+    /// loi-code 13.3: tên bệnh đúng chuyên gia chọn, để trang của nông dân lấy làm tiêu đề thay cho bệnh model đoán sai.
+    /// Chỉ khi kết luận "Model sai" (INCORRECT) và có bệnh khác bệnh model đoán; còn lại null.
+    /// </summary>
+    public static string? ExpertDiseaseLabel(Lavitree.Domain.Entities.DiagnosisRecord record)
+    {
+        if (record.ExpertDisease is null || record.ExpertVerdict != ExpertVerdicts.Incorrect) return null;
+        if (record.ExpertDiseaseId == record.DiseaseId) return null;
+        var name = record.ExpertDisease.CommonNameVi;
+        return string.IsNullOrWhiteSpace(name) ? record.ExpertDisease.ClassCode : name;
+    }
+
     public static bool IsRepeatExpertRequest(bool alreadyRequested, string? currentNotes, string? farmerNotes)
     {
         if (!alreadyRequested)

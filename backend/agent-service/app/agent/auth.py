@@ -13,6 +13,11 @@ logger = logging.getLogger("agent.auth")
 
 GUEST_DAILY_LIMIT = int(os.getenv("GUEST_DAILY_LIMIT", "5"))
 GUEST_WINDOW_SECONDS = 86400  # 24 giờ
+# loi-code 08: hạn mức ngày cho tài khoản đã đăng nhập (chống script dùng cạn quota Gemini).
+# Mặc định rộng rãi; đặt 0 để tắt. Admin và chuyên gia không bị tính.
+USER_DAILY_LIMIT = int(os.getenv("USER_DAILY_LIMIT", "150"))
+QUOTA_EXEMPT_ROLES = {"ADMIN", "EXPERT"}
+QUOTA_HEADER = "X-Lavi-Quota"
 
 
 @dataclass
@@ -36,9 +41,16 @@ class GuestRateLimiter:
     Bộ đếm giới hạn lượt hỏi của Khách vãng lai theo IP (roles-usecases.md Mục 1.1).
     Khách vãng lai chỉ được hỏi tối đa 5 lượt / 24 giờ để chống cạn kiệt ngân sách Gemini.
     """
-    def __init__(self, limit: int = GUEST_DAILY_LIMIT, window_seconds: int = GUEST_WINDOW_SECONDS):
+    def __init__(
+        self,
+        limit: int = GUEST_DAILY_LIMIT,
+        window_seconds: int = GUEST_WINDOW_SECONDS,
+        quota_kind: str = "guest-daily",
+    ):
         self.limit = limit
         self.window_seconds = window_seconds
+        # loi-code 15: web đọc header này để hiện "hết lượt, đăng nhập để hỏi tiếp" thay vì lỗi mạng
+        self.quota_kind = quota_kind
         self._history: Dict[str, List[float]] = {}
         self._lock = threading.Lock()
 
@@ -49,10 +61,17 @@ class GuestRateLimiter:
             records = self._history.get(client_ip, [])
             valid_records = [t for t in records if (now - t) < self.window_seconds]
             if len(valid_records) >= self.limit:
-                logger.warning(f"[RateLimit] Guest IP {client_ip} exceeded daily limit ({len(valid_records)}/{self.limit}).")
+                logger.warning(f"[RateLimit] {self.quota_kind} {client_ip} exceeded daily limit ({len(valid_records)}/{self.limit}).")
+                if self.quota_kind == "user-daily":
+                    detail = (f"Tài khoản đã dùng hết {self.limit} lượt hỏi Lavi hôm nay. "
+                              "Ngày mai bạn hỏi tiếp được nhé.")
+                else:
+                    detail = (f"Khách vãng lai đã dùng hết {self.limit} lượt hỏi/ngày theo quy định bảo vệ ngân sách API. "
+                              "Vui lòng đăng nhập tài khoản Lavitree để tiếp tục sử dụng.")
                 raise HTTPException(
                     status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail=f"Khách vãng lai đã dùng hết {self.limit} lượt hỏi/ngày theo quy định bảo vệ ngân sách API. Vui lòng đăng nhập tài khoản Lavitree để tiếp tục sử dụng."
+                    detail=detail,
+                    headers={QUOTA_HEADER: self.quota_kind},
                 )
             valid_records.append(now)
             self._history[client_ip] = valid_records
@@ -69,6 +88,7 @@ class GuestRateLimiter:
 
 
 guest_limiter = GuestRateLimiter()
+user_limiter = GuestRateLimiter(limit=USER_DAILY_LIMIT, quota_kind="user-daily")
 
 
 def get_client_ip(request: Request) -> str:
@@ -186,9 +206,19 @@ def get_user_context(request: Request) -> UserContext:
 
 
 def enforce_guest_quota(user_ctx: UserContext) -> None:
-    """Trừ một lượt hỏi của Khách vãng lai; hết lượt thì trả 429."""
+    """
+    Trừ một lượt hỏi; hết lượt thì trả 429 kèm header X-Lavi-Quota.
+    Khách: theo IP (GUEST_DAILY_LIMIT). Tài khoản: theo user_id (USER_DAILY_LIMIT, 0 = tắt), trừ admin/chuyên gia.
+    Bộ đếm nằm trong bộ nhớ của tiến trình (agent chạy 1 worker); khởi động lại thì đếm lại từ đầu.
+    """
     if user_ctx.is_guest:
         guest_limiter.check_and_increment(user_ctx.client_ip)
+        return
+    if user_limiter.limit <= 0 or not user_ctx.user_id:
+        return
+    if (user_ctx.role or "").upper() in QUOTA_EXEMPT_ROLES:
+        return
+    user_limiter.check_and_increment(f"user:{user_ctx.user_id}")
 
 
 def validate_conversation_owner(conversation_id: str, user_ctx: UserContext) -> None:

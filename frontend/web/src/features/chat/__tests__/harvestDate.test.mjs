@@ -17,3 +17,12 @@ test('đổi qua lại giữa ngày và số ngày theo giờ Việt Nam', () =>
 test('ngày trống, sai hoặc đã qua là chưa rõ', () => {
   for (const bad of ['', 'abc', '2026-12-12', '2060-01-01']) assert.equal(daysUntil(bad, late), null);
 });
+
+test('nút chọn nhanh ngày thu hoạch và ngày kiểu Việt Nam (P2)', async () => {
+  const { HARVEST_QUICK_PICKS, vnDateAfter, daysUntil, isoDateAfter } = await import('../harvestDate.ts');
+  assert.deepEqual(HARVEST_QUICK_PICKS.map((p) => p.days), [7, 14, 30, 60, 90]);
+  const now = Date.parse('2026-12-14T16:30:00Z'); // 23:30 giờ Việt Nam ngày 14/12
+  assert.equal(vnDateAfter(0, now), '14/12/2026');
+  assert.equal(vnDateAfter(30, now), '13/01/2027');
+  for (const p of HARVEST_QUICK_PICKS) assert.equal(daysUntil(isoDateAfter(p.days, now), now), p.days);
+});

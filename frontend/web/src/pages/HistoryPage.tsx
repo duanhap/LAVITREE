@@ -33,6 +33,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import laviWavingImg from '@/assets/brand/lavi-waving-3d.webp';
+import { getExpertRepliesLastSeen, markExpertRepliesSeen } from '@/features/diagnose/useExpertReplyBadge';
+import { isNewExpertReply } from '@/features/diagnose/expertReplies';
 
 export interface HistoryItem {
   id: string;
@@ -46,6 +48,8 @@ export interface HistoryItem {
   requires_expert?: boolean;
   expert_notes?: string | null;
   expert_reviewed_at?: string | null;
+  expert_disease_name?: string | null;
+  expert_class_code?: string | null;
   recovery_status: string;
   notes?: string | null;
   original_image_url: string;
@@ -65,6 +69,8 @@ export const HistoryPage: React.FC = () => {
   const { user } = useAuth();
 
   const [items, setItems] = useState<HistoryItem[]>([]);
+  // loi-code 06: mốc "đã xem" trước khi mở trang, để đánh dấu "Phản hồi mới" trên các thẻ
+  const [seenBefore] = useState<string | null>(() => getExpertRepliesLastSeen(user?.id));
   const [totalRecords, setTotalRecords] = useState<number>(0);
   const [page, setPage] = useState<number>(1);
   const [pageSize] = useState<number>(9);
@@ -90,6 +96,7 @@ export const HistoryPage: React.FC = () => {
       );
       setItems(res.data.items);
       setTotalRecords(res.data.total_records);
+      markExpertRepliesSeen(user?.id);
       setPage(res.data.page);
     } catch (err: unknown) {
       const msg = getErrorMessage(err);
@@ -295,8 +302,18 @@ export const HistoryPage: React.FC = () => {
                       <span>{formatDate(item.created_at)}</span>
                     </div>
                     <CardTitle className="text-base font-bold text-foreground line-clamp-1">
-                      {item.disease_name}
+                      {item.expert_disease_name || item.disease_name}
                     </CardTitle>
+                    {isNewExpertReply(item, seenBefore) && (
+                      <span className="inline-flex w-fit items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                        <UserCheck className="h-3 w-3" /> Chuyên gia vừa trả lời
+                      </span>
+                    )}
+                    {item.expert_disease_name && (
+                      <p className="text-[11px] text-muted-foreground line-clamp-1">
+                        Chuyên gia đã sửa · Lavi đoán ban đầu: {item.disease_name}
+                      </p>
+                    )}
                     {item.confusion_group && (
                       <p className="text-[10px] text-amber-800 bg-amber-50 px-2 py-0.5 rounded w-fit border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300">
                         Nhóm nghi vấn: {item.confusion_group}
@@ -408,8 +425,16 @@ export const HistoryPage: React.FC = () => {
                   )}
                 </div>
                 <DialogTitle className="text-xl md:text-2xl font-extrabold text-foreground tracking-tight break-words">
-                  {detailData.result?.disease_name}
+                  {detailData.expert_disease_name || detailData.result?.disease_name}
                 </DialogTitle>
+                {detailData.expert_disease_name && (
+                  <p className="text-xs text-foreground/80 bg-sky-50 border border-sky-200 rounded-md px-2 py-1 dark:bg-sky-950/40 dark:border-sky-800">
+                    <UserCheck className="inline h-3.5 w-3.5 mr-1 -mt-0.5" />
+                    Chuyên gia kết luận là <strong>{detailData.expert_disease_name}</strong>. Lavi đoán ban đầu là{' '}
+                    {detailData.result?.disease_name}, nên hướng dẫn bên dưới là của bệnh Lavi đoán; hãy làm theo ghi chú
+                    của chuyên gia.
+                  </p>
+                )}
                 <DialogDescription className="text-xs font-mono text-muted-foreground break-all">
                   Mã ca chẩn đoán: {detailData.diagnosis_id}
                 </DialogDescription>

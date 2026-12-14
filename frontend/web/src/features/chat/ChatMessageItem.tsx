@@ -706,6 +706,16 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
           >
             {answerBody}
           </ReactMarkdown>
+          {message.quota_notice?.needsLogin && (
+            <div data-testid="quota-login" className="mt-3 flex flex-wrap gap-2">
+              <Button asChild size="sm" className="h-8">
+                <Link to="/login?next=%2Fchat">Đăng nhập để hỏi tiếp</Link>
+              </Button>
+              <Button asChild size="sm" variant="outline" className="h-8">
+                <Link to="/register">Tạo tài khoản miễn phí</Link>
+              </Button>
+            </div>
+          )}
           {safetyWarning && (
             <div
               role="alert"

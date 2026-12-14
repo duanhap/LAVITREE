@@ -9,7 +9,7 @@ import { formatDateDdMm } from '@/features/carePlans/scheduleText';
 import { plantEmoji } from '@/features/carePlans/plantEmoji';
 import { cn } from '@/lib/utils';
 import type { ChatContextParams, FarmerProfile } from './types';
-import { daysUntil, isoDateAfter } from './harvestDate';
+import { daysUntil, isoDateAfter, HARVEST_QUICK_PICKS, vnDateAfter } from './harvestDate';
 
 interface GardenProfilePanelProps {
   isAuthenticated: boolean;
@@ -150,10 +150,27 @@ export const GardenProfilePanel: React.FC<GardenProfilePanelProps> = ({
             </Button>
           )}
         </div>
+        {!locked && (
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Chọn nhanh ngày thu hoạch">
+            {HARVEST_QUICK_PICKS.map((p) => (
+              <Button
+                key={p.days}
+                type="button"
+                size="sm"
+                variant={contextParams.harvest_days_left === p.days ? 'default' : 'outline'}
+                aria-pressed={contextParams.harvest_days_left === p.days}
+                onClick={() => onChangeContext({ harvest_days_left: p.days })}
+                className="h-7 px-2 text-[11px]"
+              >
+                {p.label} nữa
+              </Button>
+            ))}
+          </div>
+        )}
         <p className="text-[11px] text-muted-foreground">
           {contextParams.harvest_days_left === null
             ? 'Chưa chọn thì Lavi coi như sắp thu hoạch và không gợi ý thuốc hóa học.'
-            : `Còn ${contextParams.harvest_days_left} ngày. Lavi bỏ các thuốc không kịp hết thời gian cách ly.`}
+            : `Hái ngày ${vnDateAfter(contextParams.harvest_days_left)} (còn ${contextParams.harvest_days_left} ngày). Lavi bỏ các thuốc không kịp hết thời gian cách ly.`}
         </p>
       </div>
 
