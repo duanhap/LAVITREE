@@ -1,6 +1,7 @@
 import os
 import re
 import logging
+import time
 from typing import Any, Dict, List, Optional, Tuple
 import httpx
 from pydantic import ValidationError
@@ -47,6 +48,11 @@ def _path_segment(value: str) -> str:
         raise ValueError("Unsafe identifier for internal Core API path.")
     return value
 
+
+
+# B2: hạn chờ sau lần đọc danh sách kế hoạch thất bại (đọc / ghi trong list_active_care_plans_quick)
+_PLAN_LIST_BACKOFF_SECONDS = 60.0
+_plan_list_retry_at = 0.0
 
 class CoreApiClient:
     """
@@ -340,6 +346,37 @@ class CoreApiClient:
             f"/api/v1/internal/farmers/{safe_user}/care-plans",
             {"status": status},
         )
+
+    def list_active_care_plans_quick(self, user_id: str) -> Optional[List[Dict[str, Any]]]:
+        """
+        B2: danh sách kế hoạch ACTIVE để tự gắn kế hoạch khi chat chưa chọn. Chờ tối đa 1,5 giây;
+        lỗi thì trả None (lượt chat vẫn chạy như chưa có kế hoạch).
+        """
+        global _plan_list_retry_at
+        if time.monotonic() < _plan_list_retry_at:
+            return None
+        try:
+            safe_user = _path_segment(user_id)
+            resp = _shared_client.get(
+                f"{self.base_url}/api/v1/internal/farmers/{safe_user}/care-plans",
+                params={"status": "ACTIVE"},
+                headers=self._internal_headers(),
+                timeout=min(self.timeout, 1.5),
+            )
+            if resp.status_code != 200:
+                logger.warning(f"[CoreApiClient] Care plan list returned HTTP {resp.status_code}; skip auto-attach.")
+                return None
+            data = resp.json()
+        except httpx.RequestError as e:
+            # Core không tới được: tạm không hỏi lại trong 60 giây để mỗi lượt chat không phải chờ
+            _plan_list_retry_at = time.monotonic() + _PLAN_LIST_BACKOFF_SECONDS
+            logger.warning(f"[CoreApiClient] Care plan list failed ({type(e).__name__}); skip auto-attach.")
+            return None
+        except ValueError as e:
+            logger.warning(f"[CoreApiClient] Care plan list failed ({type(e).__name__}); skip auto-attach.")
+            return None
+        items = data.get("items") if isinstance(data, dict) else None
+        return items if isinstance(items, list) else None
 
     def apply_agent_care_plan_edits(
         self,

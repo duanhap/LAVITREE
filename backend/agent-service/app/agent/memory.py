@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-from app.agent.harvest_text import HARVEST_WORDS
+from app.agent.harvest_text import HARVEST_WORDS, extract_harvest_days_from_text
 from app.errors import ConversationDeletedError
 
 logger = logging.getLogger("agent.memory")
@@ -540,7 +540,8 @@ class ShortTermMemory:
                 session.owner_id = owner_id
 
             # Cập nhật ngữ cảnh bảo thủ (luôn giữ ngày thu hoạch nhỏ nhất để không mất ràng buộc PHI)
-            text_days = _extract_min_harvest_days_from_text(user_message)
+            # B2: dùng cùng bộ đọc với lượt chat (hiểu cả "1 tháng nữa", câu không dấu, "đầu tháng sau")
+            text_days = extract_harvest_days_from_text(user_message)
             for candidate in (harvest_days_left, text_days):
                 if candidate is not None:
                     if session.harvest_days_left is None or candidate < session.harvest_days_left:

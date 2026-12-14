@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
-from typing import Optional
+import re
+from typing import List, Optional, Tuple
 
 VN_TZ = timezone(timedelta(hours=7))
 _WEEKDAYS = ("Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ nhật")
@@ -13,16 +14,120 @@ def today_vn() -> date:
     return datetime.now(VN_TZ).date()
 
 
+def _dm(d: date) -> str:
+    return d.strftime("%d/%m")
+
+
+def _dmy(d: date) -> str:
+    return d.strftime("%d/%m/%Y")
+
+
 def build_date_context(today: Optional[date] = None) -> str:
-    """Hôm nay kèm 14 ngày tới (có thứ), đủ để tra "thứ hai tuần sau" mà không phải tự tính."""
+    """
+    Hôm nay, tuần này / tuần sau và 14 ngày tới (có thứ), đủ để tra "thứ hai tuần sau" mà không phải tự tính.
+    B1 (UAT 13/12): hôm nay là Chủ nhật, Lavi từng hiểu "tuần này" là 14 → 20/12 rồi gọi 20/12 là "hôm nay",
+    nên ghi rõ tuần tính từ Thứ Hai đến Chủ nhật và luật khi hôm nay là Chủ nhật.
+    """
     base = today or today_vn()
     upcoming = [base + timedelta(days=i) for i in range(1, 15)]
-    table = "; ".join(f"{_WEEKDAYS[d.weekday()]} {d.isoformat()}" for d in upcoming)
-    return (
-        f"- Hôm nay (giờ Việt Nam): {_WEEKDAYS[base.weekday()]}, {base.isoformat()}. "
-        "Mọi ngày tương đối (ngày mai, tuần sau, còn N ngày) phải tính từ ngày này; không đặt lịch vào ngày đã qua.\n"
-        f"- 14 ngày tới: {table}."
-    )
+    table = "; ".join(f"{_WEEKDAYS[d.weekday()]} {d.isoformat()} ({_dm(d)})" for d in upcoming)
+    monday = base - timedelta(days=base.weekday())
+    sunday = monday + timedelta(days=6)
+    next_monday = monday + timedelta(days=7)
+    next_sunday = monday + timedelta(days=13)
+    lines = [
+        f"- Hôm nay (giờ Việt Nam): {_WEEKDAYS[base.weekday()]}, {base.isoformat()} (viết cho nông dân: {_dmy(base)}). "
+        "Mọi ngày tương đối (ngày mai, tuần sau, còn N ngày) phải tính từ ngày này; không đặt lịch vào ngày đã qua. "
+        f"Chỉ ngày {_dmy(base)} mới được gọi là \"hôm nay\"; ngày mai là {_WEEKDAYS[upcoming[0].weekday()]} {_dm(upcoming[0])}.",
+        f"- Tuần này (Thứ Hai → Chủ nhật): Thứ Hai {_dm(monday)} → Chủ nhật {_dm(sunday)}. "
+        f"Tuần sau: Thứ Hai {_dm(next_monday)} → Chủ nhật {_dm(next_sunday)}.",
+    ]
+    if base.weekday() == 6:
+        lines.append(
+            f"- Hôm nay là Chủ nhật, ngày CUỐI của tuần này. Người dùng hỏi \"tuần này\" thì hiểu là hôm nay "
+            f"({_dm(base)}) cùng 7 ngày tới đến hết Chủ nhật {_dm(next_sunday)}; khi liệt kê, ghi \"Hôm nay ({_dm(base)})\" "
+            f"cho việc hôm nay và ghi đúng thứ, ngày cho các ngày sau (Chủ nhật {_dm(next_sunday)} là Chủ nhật TUẦN SAU, không phải hôm nay)."
+        )
+    lines.append(f"- 14 ngày tới: {table}.")
+    return "\n".join(lines)
+
+
+def relative_day_label(target: Optional[date], today: Optional[date] = None) -> str:
+    """Nhãn tương đối do server tính, để Lavi không tự trừ ngày: hôm nay, ngày mai, còn N ngày, hôm qua, đã qua N ngày."""
+    if target is None:
+        return ""
+    base = today or today_vn()
+    diff = (target - base).days
+    if diff == 0:
+        return "hôm nay"
+    if diff == 1:
+        return "ngày mai"
+    if diff > 1:
+        return f"còn {diff} ngày"
+    if diff == -1:
+        return "hôm qua, đã qua 1 ngày"
+    return f"đã qua {-diff} ngày"
+
+
+def parse_iso_date(value: object) -> Optional[date]:
+    if isinstance(value, date):
+        return value
+    try:
+        return date.fromisoformat(str(value or "").strip()[:10])
+    except ValueError:
+        return None
+
+
+def describe_date(value: object, today: Optional[date] = None) -> str:
+    """"2026-12-20" -> "Chủ nhật 20/12/2026 (2026-12-20, còn 7 ngày)"; giá trị lạ thì trả nguyên văn."""
+    found = parse_iso_date(value)
+    if found is None:
+        return str(value or "")
+    return f"{_WEEKDAYS[found.weekday()]} {_dmy(found)} ({found.isoformat()}, {relative_day_label(found, today)})"
+
+
+# "Hôm nay (20/12/2026)", "Hôm nay, Chủ nhật 20/12", "hôm nay là ngày 20/12"
+_TODAY_FILLER = (
+    r"(?:\s|[(:,\-–]|(?<!\w)(?:là|ngày|thứ hai|thứ ba|thứ tư|thứ năm|thứ sáu|thứ bảy|chủ nhật)(?!\w))*"
+)
+_TODAY_MENTION = re.compile(
+    rf"(?P<word>(?<!\w)hôm nay(?!\w)){_TODAY_FILLER}"
+    r"(?<![\d/])(?P<d>\d{1,2})\s*/\s*(?P<m>\d{1,2})(?:\s*/\s*(?P<y>\d{4}))?(?![\d/])",
+    re.IGNORECASE,
+)
+
+
+def fix_today_mentions(text: str, today: Optional[date] = None) -> Tuple[str, List[str]]:
+    """
+    Hậu kiểm B1: câu trả lời ghi "Hôm nay (dd/mm)" mà dd/mm không phải hôm nay thì đổi chữ "Hôm nay" thành
+    nhãn đúng của ngày đó (ngày mai / còn N ngày / đã qua N ngày). Giữ ngày vì nội dung đi kèm thường là việc
+    của ngày đó. Trả về (văn bản mới, danh sách ngày đã sửa) để ghi vào trace.
+    """
+    base = today or today_vn()
+    fixed: List[str] = []
+
+    def _replace(m: "re.Match[str]") -> str:
+        day, month = int(m.group("d")), int(m.group("m"))
+        year = int(m.group("y")) if m.group("y") else base.year
+        try:
+            said = date(year, month, day)
+        except ValueError:
+            return m.group(0)
+        if not m.group("y") and said != base and abs((said - base).days) > 180:
+            # "hôm nay 02/01" nói vào 31/12 là ngày của năm sau
+            try:
+                said = date(year + (1 if said < base else -1), month, day)
+            except ValueError:
+                return m.group(0)
+        if said == base:
+            return m.group(0)
+        diff = (said - base).days
+        label = {1: "ngày mai", -1: "hôm qua"}.get(diff) or (f"còn {diff} ngày nữa" if diff > 0 else f"{-diff} ngày trước")
+        label = label[0].upper() + label[1:] if m.group("word")[0].isupper() else label
+        fixed.append(said.isoformat())
+        return label + m.group(0)[len(m.group("word")):]
+
+    return _TODAY_MENTION.sub(_replace, text or ""), fixed
 
 
 def _fold(text: str) -> str:
