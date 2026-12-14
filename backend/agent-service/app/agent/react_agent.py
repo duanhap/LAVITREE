@@ -11,7 +11,7 @@ from typing import Any, AsyncGenerator, Dict, Generator, List, Optional, Tuple
 from dataclasses import dataclass, field
 
 from app.observability.prompt_registry import prompt_registry
-from app.agent.harvest_text import extract_harvest_days_from_text
+from app.agent.harvest_text import extract_harvest_days_from_text, mentions_other_lot
 from app.agent.plan_intent import (
     CREATE_PLAN_INSTRUCTION,
     CREATE_PLAN_REMINDER,
@@ -25,6 +25,7 @@ from app.agent.plan_intent import (
 from app.agent.vn_dates import build_date_context, describe_date, fix_today_mentions
 from app.agent.plan_autoattach import MANY, PLANT_MATCH, SINGLE, fold_text, pick_plan_for_message
 from app.agent.memory import extract_user_id_from_owner, stm_memory
+from app.agent.disease_mentions import disease_from_text, final_disease_code, pick_reference_images
 from app.agent.guardrails import (
     DRAFT_RECOMMENDATION_TAG,
     HARVEST_BEFORE_PHI_VIOLATION,
@@ -481,6 +482,7 @@ class ReActAgent:
         # B2: chưa chọn kế hoạch -> tự gắn nếu chỉ có một cách hiểu (1 kế hoạch, hoặc 1 kế hoạch khớp loại cây)
         auto_plan_reason: Optional[str] = None
         unselected_plan_count = 0
+        active_plans: Optional[List[Dict[str, Any]]] = None
         if care_plan is None and not plan_id and auth_user_id and not wants_plan:
             active_plans = core_api_client.list_active_care_plans_quick(auth_user_id)
             picked, reason = pick_plan_for_message(active_plans, message)
@@ -528,6 +530,21 @@ class ReActAgent:
             if effective_harvest_days is None or plan_harvest_days < effective_harvest_days:
                 effective_harvest_days = plan_harvest_days
 
+        # UAT Gemini P0-4: người dùng nói rõ đang hỏi lô / vườn / kế hoạch KHÁC ("lô cà chua mới còn hơn 2 tuần")
+        # thì không mang số ngày nhỏ nhất của lô cũ (phiên, thanh ngữ cảnh, kế hoạch tự gắn) sang lượt này.
+        # Chỉ dùng số ngày nói trong câu; câu không nói thì coi như chưa rõ (vẫn bảo thủ: không thuốc hóa học).
+        # Đang chọn hẳn một kế hoạch thì kế hoạch đó vẫn là nguồn duy nhất như cũ.
+        other_lot = mentions_other_lot(
+            message,
+            plan_titles=[str(p.get("title") or "") for p in (active_plans or [])],
+            current_title=str(care_plan.get("title") or "") if care_plan else None,
+        )
+        if other_lot and not (care_plan is not None and not auto_attached):
+            logger.info(
+                f"[ReActAgent] Message refers to another lot; harvest window {effective_harvest_days} -> {text_harvest_days} for this turn."
+            )
+            effective_harvest_days = text_harvest_days
+
         plan_location = (care_plan.get("location") or "").strip() if care_plan else ""
         plan_disease = (care_plan.get("disease_code") or "").strip() if care_plan else ""
         if care_plan is not None and not auto_attached:
@@ -539,6 +556,15 @@ class ReActAgent:
             effective_disease = disease_code or plan_disease or session_ctx.get("disease_code")
         else:
             effective_disease = plan_disease or disease_code or session_ctx.get("disease_code")
+        # UAT Gemini P0-2: người dùng nêu rõ tên bệnh trong câu ("bị mốc sương thì dùng thuốc gì") thì bệnh đó
+        # thắng bệnh đang theo dõi (phiên, kế hoạch, ảnh cũ). Nêu mơ hồ (hai bệnh, phủ định) thì giữ nguyên.
+        text_disease = disease_from_text(message, current_code=effective_disease)
+        if text_disease and text_disease != effective_disease:
+            logger.info(f"[ReActAgent] User named disease {text_disease}; overriding tracked {effective_disease}.")
+            effective_disease = text_disease
+        # Mã chính của lượt: người dùng nêu, ảnh / request, hoặc kế hoạch đang chọn. Bệnh nhớ từ phiên chỉ là gợi ý,
+        # không được khóa ảnh mẫu khi lượt này tra và kết luận bệnh khác.
+        main_disease = text_disease or disease_code or (plan_disease if care_plan is not None and not auto_attached else None) or None
 
         farming_preferences = _farming_preference_lines(is_organic, is_vietgap)
 
@@ -553,6 +579,9 @@ class ReActAgent:
         )
         context = dict(
             message=message, conv_id=conv_id, trace_id=trace_id, disease_code=effective_disease,
+            text_disease_code=text_disease,
+            other_lot=other_lot,
+            main_disease_code=main_disease,
             location=effective_location, harvest_days=effective_harvest_days, owner_id=owner_id, start_time=start_time,
             auth_user_id=auth_user_id,
             image_context=image_context,
@@ -633,6 +662,7 @@ class ReActAgent:
             disease_code=context["disease_code"],
             location=context["location"],
             harvest_days_left=context["harvest_days"],
+            separate_lot=bool(context.get("other_lot")),
             assistant_metadata={
                 "trace_id": context["trace_id"],
                 "disease_code": context["disease_code"],
@@ -701,6 +731,7 @@ class ReActAgent:
             disease_code=context["disease_code"],
             location=context["location"],
             harvest_days_left=context["harvest_days"],
+            separate_lot=bool(context.get("other_lot")),
             assistant_metadata={
                 "trace_id": context["trace_id"],
                 "plan_id": context.get("plan_id"),
@@ -958,8 +989,9 @@ class ReActAgent:
         collected_reference_images: List[Dict[str, Any]] = []
         collected_plan_updates: List[Dict[str, Any]] = []
         collected_plan_proposals: List[Dict[str, Any]] = []
-        seen_image_urls = set()
-        image_disease_code: Optional[str] = context.get("disease_code") or None
+        # UAT Gemini P0-1: gom ảnh mẫu theo từng bệnh đã tra, chọn sau vòng lặp theo bệnh của kết luận cuối
+        images_by_code: Dict[str, List[Dict[str, Any]]] = {}
+        looked_up_codes: List[str] = []
         image_uncertain = bool((context.get("image_context") or {}).get("is_uncertain", False))
         real_streaming = _is_real_streaming_enabled()
         streamed_deltas: List[str] = []
@@ -1227,6 +1259,13 @@ class ReActAgent:
                     tools_called_in_turn.append(fn_name)
                     call_seq = total_tool_calls_count
 
+                    # UAT Gemini P0-2: người dùng nêu rõ bệnh thì kho thuốc phải tra đúng bệnh đó,
+                    # không theo bệnh cũ mô hình còn nhớ (Score 250EC chỉ trị đốm vòng, không trị mốc sương)
+                    pinned_disease = context.get("text_disease_code")
+                    if fn_name == "query_pesticide_store" and pinned_disease and fn_args.get("disease_code") != pinned_disease:
+                        logger.info(f"[ReActAgent] Pin store query disease {fn_args.get('disease_code')} -> {pinned_disease}")
+                        fn_args = {**fn_args, "disease_code": pinned_disease}
+
                     # Ghi bước action trước để giữ đúng thứ tự và phát SSE ngay; duration_ms sẽ cập nhật
                     # bằng thời gian chạy tool thật (tool_duration), KHÔNG dùng nhầm call_duration của LLM.
                     action_step = AgentStep(
@@ -1431,16 +1470,13 @@ class ReActAgent:
                                 "query_focus": fn_args.get("query_focus"),
                                 "excerpt": citation.get("excerpt"),
                             })
-                        # TASK-25 mục 6.2: chỉ lấy ảnh của bệnh được tư vấn chính (mã của lượt hoặc của ảnh);
-                        # chưa có mã chính thì lấy theo bệnh được tra đầu tiên.
-                        if image_disease_code is None and looked_up_code:
-                            image_disease_code = looked_up_code
-                        if looked_up_code and looked_up_code == image_disease_code:
-                            for img in tool_data.get("reference_images", []):
-                                u = (img.get("image_url") or "").strip()
-                                if u and u not in seen_image_urls and len(collected_reference_images) < 3:
-                                    seen_image_urls.add(u)
-                                    collected_reference_images.append(img)
+                        # TASK-25 mục 6.2 + UAT Gemini P0-1: chỉ hiện ảnh của bệnh được tư vấn chính.
+                        # Bệnh chính chỉ biết sau khi có kết luận, nên ở đây chỉ gom theo từng bệnh.
+                        if looked_up_code:
+                            if looked_up_code in looked_up_codes:
+                                looked_up_codes.remove(looked_up_code)
+                            looked_up_codes.append(looked_up_code)
+                            images_by_code.setdefault(looked_up_code, []).extend(tool_data.get("reference_images", []))
 
                     # Ghi nhận bước Observation; thời gian chạy tool đã tính ở action_step (tránh đếm đúp trên Waterfall).
                     steps.append(AgentStep(
@@ -1582,6 +1618,13 @@ class ReActAgent:
 
         final_answer_text = humanize_disease_codes(final_answer_text, disease_names)
 
+        # UAT Gemini P0-1/P0-2: bệnh của kết luận cuối quyết định ảnh mẫu và bộ nhớ phiên
+        concluded_disease = (
+            final_disease_code(context.get("main_disease_code"), looked_up_codes, disease_names, final_answer_text)
+            or disease_code
+        )
+        collected_reference_images = pick_reference_images(images_by_code, concluded_disease)
+
         # Gắn nhãn HITL bắt buộc [DRAFT_RECOMMENDATION]
         final_answer_text = apply_hitl_tag(final_answer_text)
 
@@ -1627,13 +1670,14 @@ class ReActAgent:
             message,
             final_answer_text,
             owner_id=context["owner_id"],
-            disease_code=disease_code or image_disease_code,
+            disease_code=concluded_disease,
             location=location,
             harvest_days_left=effective_harvest_days,
+            separate_lot=bool(context.get("other_lot")),
             assistant_metadata={
                 "trace_id": context["trace_id"],
                 "plan_id": context.get("plan_id"),
-                "disease_code": disease_code or image_disease_code,
+                "disease_code": concluded_disease,
                 "location": location,
                 "harvest_days_left": effective_harvest_days,
                 "is_draft_recommendation": final_answer_text.startswith(DRAFT_RECOMMENDATION_TAG),
@@ -1704,7 +1748,7 @@ class ReActAgent:
             llm_turns=llm_turns,
             ttft_ms=measured_ttft_ms,
             stream_final_mismatch=stream_final_mismatch,
-            disease_code=disease_code or image_disease_code,
+            disease_code=concluded_disease,
             rag_diagnostics=rag_diagnostics,
         )
         return response

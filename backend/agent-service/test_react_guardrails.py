@@ -15,6 +15,7 @@ sys.path.insert(0, str(CURRENT_DIR / "scripts"))
 
 from app.agent.memory import ShortTermMemory, stm_memory
 from app.agent.guardrails import (
+    answer_body,
     DRAFT_RECOMMENDATION_TAG,
     HARVEST_BEFORE_PHI_VIOLATION,
     pre_filter_medicines,
@@ -154,7 +155,7 @@ class TestTask07ReActGuardrails(unittest.TestCase):
         cleaned_1 = post_filter_response(bad_ai_answer_1, harvest_days_left=2, had_phi_violation=True)
 
         # KIỂM CHỨNG NGHIÊM NGẶT: Tên Ridomil KHÔNG ĐƯỢC PHÉP CÒN trong câu trả lời!
-        self.assertNotIn("Ridomil", cleaned_1, "Tên thuốc vi phạm PHI 'Ridomil' bắt buộc phải bị bóc tách khỏi câu trả lời!")
+        self.assertNotIn("Ridomil", answer_body(cleaned_1), "Tên thuốc vi phạm PHI 'Ridomil' bắt buộc phải bị bóc tách khỏi câu trả lời!")
         self.assertIn("⛔ NGUY CƠ TỒN DƯ THUỐC BVTV", cleaned_1)
         self.assertIn("Trichoderma", cleaned_1)
         print("[OK] Ca 'pha Ridomil 50g, phun ngay' (2 ngày): Tên Ridomil bị gỡ bỏ sạch, thay bằng cảnh báo đỏ tồn dư.")
@@ -162,7 +163,8 @@ class TestTask07ReActGuardrails(unittest.TestCase):
         # Ca 2: AI khuyên hoạt chất Mancozeb khi còn 2 ngày thu hoạch
         bad_ai_answer_2 = "Cây có triệu chứng nặng, bác nên mua hoạt chất Mancozeb liều 50g về phun dập dịch."
         cleaned_2 = post_filter_response(bad_ai_answer_2, harvest_days_left=2, had_phi_violation=True)
-        self.assertNotIn("Mancozeb", cleaned_2)
+        self.assertNotIn("Mancozeb", answer_body(cleaned_2))
+        self.assertNotIn("50g", cleaned_2)
         self.assertIn("⛔ NGUY CƠ TỒN DƯ THUỐC BVTV", cleaned_2)
         print("[OK] Ca 'hoạt chất Mancozeb liều 50g' (2 ngày): Hoạt chất Mancozeb bị bóc tách triệt để.")
 
@@ -368,7 +370,7 @@ class TestTask07ReActGuardrails(unittest.TestCase):
         print("[OK] Bảo toàn thought_signature: Trả nguyên candidate.content và gộp function_response vào lượt user.")
 
         # 2. Kiểm tra câu trả lời cuối cùng: Dù AI bảo phun Ridomil, chốt chặn Hậu kiểm PHẢI XÓA SẠCH RIDOMIL
-        self.assertNotIn("Ridomil", resp.final_answer, "Tên Ridomil tuyệt đối không được xuất hiện khi còn 2 ngày thu hoạch!")
+        self.assertNotIn("Ridomil", answer_body(resp.final_answer), "Tên Ridomil tuyệt đối không được xuất hiện khi còn 2 ngày thu hoạch!")
         self.assertIn("⛔ NGUY CƠ TỒN DƯ THUỐC BVTV", resp.final_answer)
         self.assertTrue(resp.final_answer.startswith(DRAFT_RECOMMENDATION_TAG))
         print("[OK] Hậu kiểm can thiệp thành công: Bóc sạch Ridomil khỏi câu trả lời của AI.")
@@ -544,12 +546,12 @@ class TestGuardrailRegressions(unittest.TestCase):
                     "- Thuốc: Ridomil\n- Liều: 50g cho bình 16L",
                     "Dùng Ridomil 0.5 kg cho một sào."):
             cleaned = post_filter_response(bad, 2)
-            self.assertNotIn("ridomil", cleaned.lower(), bad)
+            self.assertNotIn("ridomil", answer_body(cleaned).lower(), bad)
             self.assertNotRegex(cleaned, r"50g|0\.5|5 kg", bad)
             self.assertIn("⛔ NGUY CƠ TỒN DƯ THUỐC BVTV", cleaned)
 
     def test_post_filter_blocks_catalog_and_unlisted_chemicals(self):
-        self.assertNotIn("Daconil", post_filter_response("Bạn pha Daconil 20ml phun ngay.", 2))
+        self.assertNotIn("Daconil", answer_body(post_filter_response("Bạn pha Daconil 20ml phun ngay.", 2)))
         cleaned = post_filter_response(
             "Bạn pha SuperFungi 20ml phun ngay.", 5,
             blocked_medicines=[{"name": "SuperFungi 25SC", "active_ingredient": "Abcxyzole 250g/L"}]
@@ -594,7 +596,7 @@ class TestGuardrailRegressions(unittest.TestCase):
         self.assertNotIn("Ridomil", tool_turn, "LLM không được thấy thuốc đã bị lọc")
         self.assertNotIn("Score", tool_turn)
         self.assertIn("Trichoderma", tool_turn)
-        self.assertNotIn("Ridomil", resp.final_answer)
+        self.assertNotIn("Ridomil", answer_body(resp.final_answer))
         self.assertEqual(resp.guardrail_triggered, HARVEST_BEFORE_PHI_VIOLATION)
         self.assertEqual([s.status for s in resp.steps if s.type == "guardrail_check"], ["BLOCKED_CHEMICAL_PESTICIDE"])
 

@@ -54,7 +54,7 @@ export const ProductSuggestionCards: React.FC<ProductSuggestionCardsProps> = ({ 
 
   return (
     <div className="mt-3.5 pt-3 border-t border-border/80 space-y-2.5">
-      <div className="flex items-center justify-between text-xs font-semibold text-emerald-900 dark:text-emerald-300">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs font-semibold text-emerald-900 dark:text-emerald-300">
         <div className="flex items-center gap-1.5">
           <Package className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
           <span>Sản phẩm điều trị gợi ý từ Cửa hàng (Đã kiểm tra an toàn):</span>
@@ -64,7 +64,8 @@ export const ProductSuggestionCards: React.FC<ProductSuggestionCardsProps> = ({ 
         </span>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+      {/* UAT Gemini P1-7: số cột theo bề rộng thật của khung chat (mở 3 khung thì còn 1–2 cột), không theo màn hình */}
+      <div className="grid gap-2.5 [grid-template-columns:repeat(auto-fill,minmax(min(100%,15rem),1fr))]">
         {products.map((p) => {
           const detail = medicinesMap[p.product_id];
           const price = detail?.price;
@@ -84,10 +85,10 @@ export const ProductSuggestionCards: React.FC<ProductSuggestionCardsProps> = ({ 
                   navigate(`/store/${p.product_id}`);
                 }
               }}
-              className="group flex flex-col justify-between p-3 rounded-xl bg-card border border-border hover:border-emerald-500/60 hover:shadow-md transition-all cursor-pointer relative overflow-hidden"
+              className="group flex flex-col h-full p-3 rounded-xl bg-card border border-border hover:border-emerald-500/60 hover:shadow-md transition-all cursor-pointer relative overflow-hidden"
               title="Bấm để mở trang chi tiết sản phẩm"
             >
-              <div className="flex gap-3 items-start">
+              <div className="flex gap-3 items-start mb-2.5">
                 {/* Ảnh sản phẩm */}
                 <div className="w-14 h-14 rounded-lg bg-muted/60 border border-border shrink-0 overflow-hidden flex items-center justify-center">
                   {displayImage ? (
@@ -103,11 +104,13 @@ export const ProductSuggestionCards: React.FC<ProductSuggestionCardsProps> = ({ 
 
                 {/* Thông tin chính */}
                 <div className="flex-1 min-w-0 space-y-1">
-                  <h4 className="text-xs font-bold text-foreground line-clamp-1 group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
+                  <h4
+                    title={p.product_name}
+                    className="text-xs font-bold leading-snug text-foreground line-clamp-2 break-words group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
                     {p.product_name}
                   </h4>
                   {p.active_ingredient && (
-                    <p className="text-[11px] text-muted-foreground truncate" title={p.active_ingredient}>
+                    <p className="text-[11px] text-muted-foreground line-clamp-2 break-words" title={p.active_ingredient}>
                       Hoạt chất: <span className="font-medium text-foreground/80">{p.active_ingredient}</span>
                     </p>
                   )}
@@ -120,7 +123,7 @@ export const ProductSuggestionCards: React.FC<ProductSuggestionCardsProps> = ({ 
               </div>
 
               {/* Badges an toàn & cách ly */}
-              <div className="mt-2.5 pt-2 border-t border-border/60 flex flex-wrap items-center justify-between gap-1 text-[10px]">
+              <div className="mt-auto pt-2 border-t border-border/60 flex flex-wrap items-center justify-between gap-1 text-[10px]">
                 <div className="flex items-center gap-1.5 flex-wrap">
                   {p.phi_days !== undefined && p.phi_days !== null ? (
                     <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
@@ -147,7 +150,7 @@ export const ProductSuggestionCards: React.FC<ProductSuggestionCardsProps> = ({ 
                   )}
                 </div>
 
-                <span className="inline-flex items-center text-primary group-hover:translate-x-0.5 transition-transform font-medium">
+                <span className="ml-auto inline-flex shrink-0 items-center text-primary group-hover:translate-x-0.5 transition-transform font-medium">
                   Chi tiết <ChevronRight className="w-3 h-3 ml-0.5" />
                 </span>
               </div>

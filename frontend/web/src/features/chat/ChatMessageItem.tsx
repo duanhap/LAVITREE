@@ -24,7 +24,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { DRAFT_TAG, stripDraftTag } from './draftTag';
-import { describeObservation, describeToolStep } from './traceStepText';
+import { describeObservation, describeToolStep, describeWaitingStatus } from './traceStepText';
+import { splitSafetyBlock } from './safetyBlock';
 import { ChatMessage, Citation, PlanApprovalItem } from './types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -330,6 +331,8 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   const displayContent = stripDraftTag(message.content)
     .replace(/(?:\r?\n)*\s*Đây là gợi ý tham khảo, không thay thế tư vấn của chuyên gia\.?/gi, '')
     .trim();
+  // UAT Gemini P1-6: khối ⛔ do hệ thống chèn hiện thành khung cảnh báo riêng
+  const { body: answerBody, warning: safetyWarning } = splitSafetyBlock(displayContent);
 
   return (
     <div className="flex gap-2.5 mb-5 items-start">
@@ -352,9 +355,13 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               </Badge>
             )}
             {message.isStreaming && (
-              <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 animate-pulse font-medium">
+              <span
+                role="status"
+                aria-live="polite"
+                className="inline-flex items-center gap-1 text-[11px] text-emerald-600 font-medium"
+              >
                 <Loader2 className="w-3 h-3 animate-spin" />
-                Đang phản hồi...
+                {describeWaitingStatus(message.traceSteps, displayContent.length > 0)}
               </span>
             )}
           </div>
@@ -697,8 +704,36 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               },
             }}
           >
-            {displayContent}
+            {answerBody}
           </ReactMarkdown>
+          {safetyWarning && (
+            <div
+              role="alert"
+              data-testid="safety-callout"
+              className="mt-3 flex gap-2.5 rounded-xl border-2 border-red-500/80 bg-red-50 p-3 text-red-900 dark:border-red-500/70 dark:bg-red-950/40 dark:text-red-100"
+            >
+              <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-red-600 dark:text-red-400" aria-hidden="true" />
+              <div className="min-w-0 space-y-1 text-[length:var(--chat-text,14px)] leading-relaxed">
+                {safetyWarning.split('\n').map((line, i) => {
+                  const t = line.trim();
+                  if (!t) return null;
+                  if (i === 0 || /^[🌿⛔]/u.test(t))
+                    return (
+                      <p key={i} className={cn('font-bold', i > 0 && 'pt-1')}>
+                        {t.replace(/^⛔\s*/u, '')}
+                      </p>
+                    );
+                  if (/^[-*•]\s+/.test(t))
+                    return (
+                      <p key={i} className="pl-4 -indent-3">
+                        • {t.replace(/^[-*•]\s+/, '')}
+                      </p>
+                    );
+                  return <p key={i}>{t}</p>;
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Thẻ cập nhật / đề xuất Kế hoạch chăm vườn (TASK-39) */}

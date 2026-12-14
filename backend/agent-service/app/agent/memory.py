@@ -496,6 +496,7 @@ class ShortTermMemory:
         location: Optional[str] = None,
         harvest_days_left: Optional[int] = None,
         assistant_metadata: Optional[Dict[str, Any]] = None,
+        separate_lot: bool = False,
     ) -> Dict[str, Any]:
         """
         Ghi nhận 1 lượt hội thoại đầy đủ (TASK-14):
@@ -541,8 +542,10 @@ class ShortTermMemory:
 
             # Cập nhật ngữ cảnh bảo thủ (luôn giữ ngày thu hoạch nhỏ nhất để không mất ràng buộc PHI)
             # B2: dùng cùng bộ đọc với lượt chat (hiểu cả "1 tháng nữa", câu không dấu, "đầu tháng sau")
-            text_days = extract_harvest_days_from_text(user_message)
-            for candidate in (harvest_days_left, text_days):
+            # UAT Gemini P0-4: lượt hỏi về lô khác không được kéo ngày thu hoạch của cả cuộc trò chuyện xuống
+            # (cũng không đẩy lên): giữ nguyên số ngày của lô đang theo dõi
+            text_days = None if separate_lot else extract_harvest_days_from_text(user_message)
+            for candidate in (() if separate_lot else (harvest_days_left, text_days)):
                 if candidate is not None:
                     if session.harvest_days_left is None or candidate < session.harvest_days_left:
                         session.harvest_days_left = candidate

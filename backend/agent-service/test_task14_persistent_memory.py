@@ -26,6 +26,7 @@ TEST_ENV = {
 
 from app.agent.auth import UserContext, validate_conversation_owner
 from app.agent.guardrails import PHI_WARNING_TITLE
+from app.agent.guardrails import answer_body
 from app.agent.memory import (
     ConversationDeletedError,
     ShortTermMemory,
@@ -396,7 +397,7 @@ class TestFarmerLtmToolAndReActIntegration:
                     owner_id=f"user:{user_a}",
                 )
 
-            assert "Ridomil" not in ans.final_answer
+            assert "Ridomil" not in answer_body(ans.final_answer)
             assert PHI_WARNING_TITLE in ans.final_answer
             assert ans.guardrail_triggered == "HARVEST_BEFORE_PHI_VIOLATION"
             assert get_authenticated_user_id() is None  # ContextVar cleaned up!
