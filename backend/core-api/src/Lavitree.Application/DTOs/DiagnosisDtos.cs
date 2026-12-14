@@ -214,6 +214,10 @@ public class TreatmentStepDto
 
     [JsonPropertyName("isolation_days")]
     public string? IsolationDays { get; set; }
+
+    /// <summary>B3: always | usable | blocked | needs_date theo số ngày tới lúc hái (HarvestPhiRule)</summary>
+    [JsonPropertyName("harvest_status")]
+    public string HarvestStatus { get; set; } = "always";
 }
 
 public class ProductDto
@@ -238,6 +242,18 @@ public class ProductDto
 
     [JsonPropertyName("dosage_instruction")]
     public string? DosageInstruction { get; set; }
+
+    /// <summary>Thời gian cách ly trước khi hái (ngày), lấy từ Products.PhiDays</summary>
+    [JsonPropertyName("phi_days")]
+    public int? PhiDays { get; set; }
+
+    /// <summary>"Hóa học", "Sinh học" hoặc "Vật tư canh tác" (Products.MedicineType)</summary>
+    [JsonPropertyName("medicine_type")]
+    public string MedicineType { get; set; } = "Hóa học";
+
+    /// <summary>B3: always | usable | blocked | needs_date theo số ngày tới lúc hái (HarvestPhiRule)</summary>
+    [JsonPropertyName("harvest_status")]
+    public string HarvestStatus { get; set; } = "needs_date";
 }
 
 public class VerifiedSourceDto
