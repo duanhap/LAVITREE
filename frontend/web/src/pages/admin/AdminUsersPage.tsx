@@ -1,0 +1,580 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Users,
+  Search,
+  RefreshCw,
+  Shield,
+  Lock,
+  Unlock,
+  KeyRound,
+  Eye,
+  ChevronLeft,
+  ChevronRight,
+  Stethoscope,
+  ShoppingBag,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import apiClient, { getErrorMessage } from '@/lib/api-client';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { Card } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog';
+import { useAuth } from '@/context/AuthContext';
+
+interface AdminUserItem {
+  id: string;
+  full_name: string;
+  email: string;
+  phone?: string | null;
+  role: 'FARMER' | 'ADMIN' | string;
+  is_active: boolean;
+  created_at: string;
+  diagnosis_count: number;
+  order_count: number;
+}
+
+interface UserActivityResponse {
+  user: {
+    id: string;
+    full_name: string;
+    email: string;
+    phone?: string | null;
+    role: string;
+    is_active: boolean;
+    created_at: string;
+  };
+  diagnoses: Array<{
+    id: number;
+    predicted_class: string;
+    confidence: number;
+    requires_expert: boolean;
+    created_at: string;
+  }>;
+  orders: Array<{
+    id: number;
+    total_amount: number;
+    status: string;
+    created_at: string;
+  }>;
+}
+
+export const AdminUsersPage: React.FC = () => {
+  const { user: currentUser } = useAuth();
+  const [users, setUsers] = useState<AdminUserItem[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  const [search, setSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  // Chi tiết hoạt động
+  const [activityModalOpen, setActivityModalOpen] = useState(false);
+  const [activityLoading, setActivityLoading] = useState(false);
+  const [activityData, setActivityData] = useState<UserActivityResponse | null>(null);
+
+  // Đặt lại mật khẩu
+  const [resetTarget, setResetTarget] = useState<AdminUserItem | null>(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [resetting, setResetting] = useState(false);
+
+  const fetchUsers = async () => {
+    try {
+      setLoading(true);
+      const res = await apiClient.get<AdminUserItem[]>('/admin/users');
+      setUsers(Array.isArray(res.data) ? res.data : []);
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchUsers();
+  }, []);
+
+  const filteredUsers = useMemo(() => {
+    return users.filter((u) => {
+      if (roleFilter !== 'ALL' && u.role !== roleFilter) return false;
+      if (statusFilter === 'ACTIVE' && !u.is_active) return false;
+      if (statusFilter === 'LOCKED' && u.is_active) return false;
+      if (search.trim()) {
+        const q = search.trim().toLowerCase();
+        const hit =
+          u.full_name?.toLowerCase().includes(q) ||
+          u.email?.toLowerCase().includes(q) ||
+          (u.phone && u.phone.toLowerCase().includes(q));
+        if (!hit) return false;
+      }
+      return true;
+    });
+  }, [users, roleFilter, statusFilter, search]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, roleFilter, statusFilter]);
+
+  const totalItems = filteredUsers.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedUsers = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredUsers.slice(start, start + pageSize);
+  }, [filteredUsers, safePage, pageSize]);
+
+  const kpi = useMemo(() => {
+    const total = users.length;
+    const farmers = users.filter((u) => u.role === 'FARMER').length;
+    const admins = users.filter((u) => u.role === 'ADMIN').length;
+    const locked = users.filter((u) => !u.is_active).length;
+    return { total, farmers, admins, locked };
+  }, [users]);
+
+  const handleToggleStatus = async (u: AdminUserItem) => {
+    try {
+      const nextActive = !u.is_active;
+      await apiClient.patch(`/admin/users/${u.id}/status`, { is_active: nextActive });
+      setUsers((prev) => prev.map((it) => (it.id === u.id ? { ...it, is_active: nextActive } : it)));
+      toast.success(nextActive ? `Đã mở khóa tài khoản ${u.email}.` : `Đã khóa tài khoản ${u.email}.`);
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    }
+  };
+
+  const handleToggleRole = async (u: AdminUserItem) => {
+    const nextRole = u.role === 'ADMIN' ? 'FARMER' : 'ADMIN';
+    try {
+      await apiClient.patch(`/admin/users/${u.id}/role`, { role: nextRole });
+      setUsers((prev) => prev.map((it) => (it.id === u.id ? { ...it, role: nextRole } : it)));
+      toast.success(`Đã chuyển vai trò của ${u.email} sang ${nextRole}.`);
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    }
+  };
+
+  const handleOpenActivity = async (u: AdminUserItem) => {
+    setActivityModalOpen(true);
+    setActivityLoading(true);
+    setActivityData(null);
+    try {
+      const res = await apiClient.get<UserActivityResponse>(`/admin/users/${u.id}/activity`);
+      setActivityData(res.data);
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setActivityLoading(false);
+    }
+  };
+
+  const handleResetPassword = async () => {
+    if (!resetTarget) return;
+    if (newPassword.trim().length < 6) {
+      toast.error('Mật khẩu mới phải có ít nhất 6 ký tự.');
+      return;
+    }
+    try {
+      setResetting(true);
+      await apiClient.post(`/admin/users/${resetTarget.id}/reset-password`, {
+        new_password: newPassword.trim(),
+      });
+      toast.success(`Đã đặt lại mật khẩu cho ${resetTarget.email}.`);
+      setResetTarget(null);
+      setNewPassword('');
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setResetting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-border">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl flex items-center gap-2">
+            <Users className="w-6 h-6 text-primary" />
+            <span>Quản lý tài khoản người dùng</span>
+          </h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            Quản lý danh sách nông dân &amp; quản trị viên, phân quyền, khóa/mở khóa và xem lịch sử hoạt động.
+          </p>
+        </div>
+      </div>
+
+      {/* KPI */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <Card className="p-4 border-border bg-card">
+          <div className="text-xs text-muted-foreground">Tổng tài khoản</div>
+          <div className="text-2xl font-bold text-foreground mt-1">{kpi.total}</div>
+        </Card>
+        <Card className="p-4 border-border bg-card">
+          <div className="text-xs text-muted-foreground">Nông dân (FARMER)</div>
+          <div className="text-2xl font-bold text-emerald-700 dark:text-emerald-400 mt-1">{kpi.farmers}</div>
+        </Card>
+        <Card className="p-4 border-border bg-card">
+          <div className="text-xs text-muted-foreground">Quản trị viên (ADMIN)</div>
+          <div className="text-2xl font-bold text-blue-700 dark:text-blue-400 mt-1">{kpi.admins}</div>
+        </Card>
+        <Card className="p-4 border-border bg-card">
+          <div className="text-xs text-muted-foreground">Đang bị khóa</div>
+          <div className="text-2xl font-bold text-rose-700 dark:text-rose-400 mt-1">{kpi.locked}</div>
+        </Card>
+      </div>
+
+      {/* Bộ lọc */}
+      <div className="bg-card p-4 rounded-xl border border-border shadow-xs flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between text-xs">
+        <div className="flex flex-wrap items-center gap-2 flex-1">
+          <div className="relative min-w-[240px] flex-1 max-w-sm">
+            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              placeholder="Tìm theo tên, email, số điện thoại..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="pl-8 h-9 text-xs bg-background"
+            />
+          </div>
+          <select
+            value={roleFilter}
+            onChange={(e) => setRoleFilter(e.target.value)}
+            className="h-9 px-2.5 bg-background border border-border rounded-lg text-xs"
+          >
+            <option value="ALL">Tất cả vai trò</option>
+            <option value="FARMER">Nông dân (FARMER)</option>
+            <option value="ADMIN">Quản trị (ADMIN)</option>
+          </select>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="h-9 px-2.5 bg-background border border-border rounded-lg text-xs"
+          >
+            <option value="ALL">Tất cả trạng thái</option>
+            <option value="ACTIVE">Đang hoạt động</option>
+            <option value="LOCKED">Đã khóa</option>
+          </select>
+        </div>
+
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={fetchUsers}
+          disabled={loading}
+          className="h-9 text-xs gap-1.5"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+          <span>Làm mới</span>
+        </Button>
+      </div>
+
+      {/* Bảng danh sách */}
+      <Card className="border-border bg-card shadow-xs overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-left">
+            <thead className="bg-muted/50 border-b border-border text-muted-foreground font-semibold">
+              <tr>
+                <th className="p-3">Người dùng</th>
+                <th className="p-3">Vai trò</th>
+                <th className="p-3">Trạng thái</th>
+                <th className="p-3 text-center">Lượt khám</th>
+                <th className="p-3 text-center">Đơn hàng</th>
+                <th className="p-3">Ngày tạo</th>
+                <th className="p-3 text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/60">
+              {loading ? (
+                <tr>
+                  <td colSpan={7} className="p-8 text-center text-muted-foreground">
+                    Đang tải danh sách tài khoản...
+                  </td>
+                </tr>
+              ) : pagedUsers.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="p-8 text-center text-muted-foreground">
+                    Không tìm thấy tài khoản nào.
+                  </td>
+                </tr>
+              ) : (
+                pagedUsers.map((u) => {
+                  const isSelf = currentUser?.id === u.id;
+                  return (
+                    <tr key={u.id} className="hover:bg-muted/30 transition-colors">
+                      <td className="p-3">
+                        <div className="font-bold text-foreground flex items-center gap-1.5">
+                          <span>{u.full_name || 'Chưa đặt tên'}</span>
+                          {isSelf && (
+                            <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                              Bạn
+                            </Badge>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-muted-foreground">{u.email}</div>
+                        {u.phone && <div className="text-[11px] text-muted-foreground">{u.phone}</div>}
+                      </td>
+                      <td className="p-3">
+                        <Badge
+                          variant="outline"
+                          className={
+                            u.role === 'ADMIN'
+                              ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300'
+                              : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300'
+                          }
+                        >
+                          {u.role}
+                        </Badge>
+                      </td>
+                      <td className="p-3">
+                        <Badge
+                          variant="outline"
+                          className={
+                            u.is_active
+                              ? 'bg-emerald-500/10 text-emerald-700 border-emerald-500/30 dark:text-emerald-400'
+                              : 'bg-rose-500/10 text-rose-700 border-rose-500/30 dark:text-rose-400'
+                          }
+                        >
+                          {u.is_active ? 'Hoạt động' : 'Đã khóa'}
+                        </Badge>
+                      </td>
+                      <td className="p-3 text-center font-medium">{u.diagnosis_count}</td>
+                      <td className="p-3 text-center font-medium">{u.order_count}</td>
+                      <td className="p-3 text-muted-foreground whitespace-nowrap">
+                        {new Date(u.created_at).toLocaleDateString('vi-VN')}
+                      </td>
+                      <td className="p-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 px-2 text-xs gap-1"
+                            onClick={() => handleOpenActivity(u)}
+                            title="Xem hoạt động"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Chi tiết</span>
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={isSelf}
+                            className="h-7 px-2 text-xs gap-1"
+                            onClick={() => handleToggleRole(u)}
+                            title={u.role === 'ADMIN' ? 'Hạ xuống FARMER' : 'Nâng lên ADMIN'}
+                          >
+                            <Shield className="w-3.5 h-3.5" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 px-2 text-xs gap-1"
+                            onClick={() => {
+                              setResetTarget(u);
+                              setNewPassword('');
+                            }}
+                            title="Đặt lại mật khẩu"
+                          >
+                            <KeyRound className="w-3.5 h-3.5" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={isSelf}
+                            className={`h-7 px-2 text-xs ${
+                              u.is_active
+                                ? 'text-rose-600 hover:bg-rose-500/10'
+                                : 'text-emerald-600 hover:bg-emerald-500/10'
+                            }`}
+                            onClick={() => handleToggleStatus(u)}
+                            title={u.is_active ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}
+                          >
+                            {u.is_active ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Pagination */}
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-3 border-t border-border bg-card/60 text-xs">
+          <div className="flex items-center gap-2 text-muted-foreground">
+            <span>
+              Hiển thị {totalItems === 0 ? 0 : (safePage - 1) * pageSize + 1}–
+              {Math.min(safePage * pageSize, totalItems)} trong tổng số{' '}
+              <strong className="text-foreground">{totalItems}</strong> tài khoản
+            </span>
+            <span className="text-border">|</span>
+            <div className="flex items-center gap-1.5">
+              <span>Mỗi trang:</span>
+              <select
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setPage(1);
+                }}
+                className="h-7 px-2 bg-background border border-border rounded text-xs"
+              >
+                <option value={10}>10</option>
+                <option value={20}>20</option>
+                <option value={50}>50</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={safePage <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="h-7 px-2.5 text-xs gap-1"
+            >
+              <ChevronLeft className="w-3 h-3" />
+              <span>Trước</span>
+            </Button>
+            <span className="px-2 text-xs font-medium text-foreground">
+              Trang {safePage} / {totalPages}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={safePage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="h-7 px-2.5 text-xs gap-1"
+            >
+              <span>Sau</span>
+              <ChevronRight className="w-3 h-3" />
+            </Button>
+          </div>
+        </div>
+      </Card>
+
+      {/* Dialog Chi tiết hoạt động */}
+      <Dialog open={activityModalOpen} onOpenChange={setActivityModalOpen}>
+        <DialogContent className="sm:max-w-2xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold">
+              Hồ sơ hoạt động: {activityData?.user.full_name || '...'}
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              {activityData?.user.email} {activityData?.user.phone ? `• ${activityData.user.phone}` : ''}
+            </DialogDescription>
+          </DialogHeader>
+
+          {activityLoading ? (
+            <div className="py-8 text-center text-xs text-muted-foreground">Đang tải dữ liệu...</div>
+          ) : activityData ? (
+            <div className="space-y-4 text-xs">
+              <div className="space-y-2">
+                <div className="font-bold flex items-center gap-1.5 text-foreground">
+                  <Stethoscope className="w-4 h-4 text-emerald-600" />
+                  <span>Lượt khám lá gần đây ({activityData.diagnoses.length})</span>
+                </div>
+                {activityData.diagnoses.length === 0 ? (
+                  <p className="text-muted-foreground italic">Chưa có lượt khám nào.</p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {activityData.diagnoses.map((d) => (
+                      <div key={d.id} className="p-2.5 rounded-lg border border-border flex items-center justify-between">
+                        <div>
+                          <span className="font-semibold">{d.predicted_class}</span>
+                          <span className="text-muted-foreground ml-2">
+                            ({(d.confidence * 100).toFixed(1)}%)
+                          </span>
+                        </div>
+                        <span className="text-muted-foreground">
+                          {new Date(d.created_at).toLocaleDateString('vi-VN')}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <div className="font-bold flex items-center gap-1.5 text-foreground">
+                  <ShoppingBag className="w-4 h-4 text-blue-600" />
+                  <span>Đơn hàng gần đây ({activityData.orders.length})</span>
+                </div>
+                {activityData.orders.length === 0 ? (
+                  <p className="text-muted-foreground italic">Chưa có đơn hàng nào.</p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {activityData.orders.map((o) => (
+                      <div key={o.id} className="p-2.5 rounded-lg border border-border flex items-center justify-between">
+                        <div>
+                          <span className="font-semibold">Đơn #{o.id}</span>
+                          <span className="ml-2 text-emerald-700 font-semibold">
+                            {o.total_amount.toLocaleString('vi-VN')} đ
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Badge variant="outline" className="text-[10px]">
+                            {o.status}
+                          </Badge>
+                          <span className="text-muted-foreground">
+                            {new Date(o.created_at).toLocaleDateString('vi-VN')}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : null}
+
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setActivityModalOpen(false)} className="text-xs">
+              Đóng
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog Đặt lại mật khẩu */}
+      <Dialog open={!!resetTarget} onOpenChange={(open) => !open && !resetting && setResetTarget(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold">Đặt lại mật khẩu</DialogTitle>
+            <DialogDescription className="text-xs">
+              Cấp mật khẩu mới cho tài khoản <strong>{resetTarget?.email}</strong>.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-2 space-y-2 text-xs">
+            <label className="font-semibold">Mật khẩu mới (tối thiểu 6 ký tự) *</label>
+            <Input
+              type="text"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Nhập mật khẩu mới..."
+              className="h-9 text-xs"
+            />
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" size="sm" onClick={() => setResetTarget(null)} disabled={resetting} className="text-xs">
+              Hủy
+            </Button>
+            <Button size="sm" onClick={handleResetPassword} disabled={resetting} className="text-xs bg-emerald-700 hover:bg-emerald-800 text-white">
+              {resetting ? 'Đang lưu...' : 'Xác nhận đổi'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+};
+
+export default AdminUsersPage;
