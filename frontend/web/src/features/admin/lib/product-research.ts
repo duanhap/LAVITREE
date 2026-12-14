@@ -660,12 +660,16 @@ export const buildCropDosagePrompt = (opts: {
   productId?: number;
   articleUrl?: string | null;
   keySentences?: string[];
+  /** Liều chung hiện tại của cây (nếu đã có) để AI kiểm tra xem bệnh này có cần liều riêng không */
+  existingCropDosage?: string | null;
+  isDiseaseOverride?: boolean;
 }): string => {
   const { name, plant, unit } = opts;
   const active = opts.activeIngredient || '';
   const isSupply = opts.medicineType === 'Vật tư canh tác';
   const doseHint = isSupply ? 'liều lượng bón / cách dùng' : 'liều lượng pha bình 16 lít và cách phun';
   const disease = opts.diseaseName || '';
+  const hasCropDefault = Boolean(opts.isDiseaseOverride && opts.existingCropDosage?.trim());
   const excerptBlock = opts.keySentences && opts.keySentences.length
     ? [
         '',
@@ -679,7 +683,13 @@ export const buildCropDosagePrompt = (opts: {
   return `Tìm trên Google rồi MỞ và ĐỌC 2–5 trang tại Việt Nam viết về CHÍNH sản phẩm "${name}"${active ? ` (${active})` : ''}: trang cửa hàng vật tư nông nghiệp uy tín (như quocvietagri.com, sieuthinongduoc, phanbon3tot, ecomco...), nhãn / trang của nhà sản xuất, đại lý, bài hướng dẫn của khuyến nông có liều trên cây ${plant}. Gợi ý truy vấn: "${q} ${plant.toLowerCase()} ${doseHint}", "${q} cách sử dụng", "${q} liều lượng", "${name} giá bán". Ghi lại link và câu NGUYÊN VĂN có con số.
 
 ## Vai trò
-Bạn là kỹ sư bảo vệ thực vật tại VIỆT NAM. Bạn giúp Admin thiết lập LIỀU DÙNG CHUNG của sản phẩm "${name}" trên CÂY TRỒNG "${plant}". Liều này áp dụng cho MỌI bệnh của cây ${plant} mà sản phẩm được dùng${disease ? ` (bệnh đang gắn: "${disease}")` : ''}.
+${hasCropDefault
+  ? `Bạn là kỹ sư bảo vệ thực vật tại VIỆT NAM. Cây "${plant}" ĐÃ CÓ LIỀU DÙNG CHUNG cho sản phẩm "${name}". Bạn giúp Admin kiểm tra xem bệnh "${disease || 'này'}" trên cây "${plant}" có cần LIỀU RIÊNG KHÁC BIỆT hay chỉ cần dùng liều chung của cây là được.
+
+## Liều dùng chung hiện tại của cây "${plant}"
+"${opts.existingCropDosage?.trim()}"`
+  : `Bạn là kỹ sư bảo vệ thực vật tại VIỆT NAM. Bạn giúp Admin thiết lập LIỀU DÙNG CHUNG của sản phẩm "${name}" trên CÂY TRỒNG "${plant}". Liều này áp dụng cho MỌI bệnh của cây ${plant} mà sản phẩm được dùng${disease ? ` (bệnh đang gắn: "${disease}")` : ''}.`
+}
 
 ## Sản phẩm cần tra
 - Tên: "${name}"${opts.productId ? ` (#${opts.productId})` : ''}
@@ -696,7 +706,12 @@ Lưu ý về bài viết này:
 - Nếu bài viết thực sự cung cấp thông tin kỹ thuật cho cây "${plant}", hãy đưa link này vào danh sách source_urls. Nếu bài chỉ nhắc tên chung chung mà không có số liệu thì bỏ qua.
 ` : ''}
 ## Nhiệm vụ
-Từ các trang đã tìm và bài viết gợi ý (nếu có hướng dẫn), tổng hợp liều và cách dùng "${name}" trên cây "${plant}":
+${hasCropDefault
+  ? `TRƯỚC TIÊN hãy kiểm tra từ các trang đã tìm và bài viết gợi ý: đối với bệnh "${disease || 'này'}" trên cây "${plant}", nhãn thuốc hoặc tài liệu khuyến nông có quy định LIỀU RIÊNG KHÁC BIỆT (khác nồng độ pha, cách dùng, hoặc tần suất) so với "Liều dùng chung hiện tại của cây ${plant}" ở trên không?
+- Nếu KHÔNG có liều riêng khác biệt (dùng liều chung của cây là được): KHÔNG cần trả về JSON; chỉ cần trả lời ngắn gọn đúng 1 câu: "Không cần liều riêng — dùng liều chung của cây ${plant} là được." kèm 1 câu giải thích ngắn.
+- Nếu CÓ liều riêng khác biệt thực sự: mới trả về khối JSON đầy đủ theo 7 quy tắc bên dưới:`
+  : `Từ các trang đã tìm và bài viết gợi ý (nếu có hướng dẫn), tổng hợp liều và cách dùng "${name}" trên cây "${plant}":`
+}
 1. Liều pha và lượng nước (ví dụ g hoặc ml cho bình 16 lít / 25 lít / 200 lít), hoặc liều theo diện tích / theo gốc (kg/ha, kg/1000 m², g/gốc) với phân bón, chế phẩm rắc / tưới. Nếu nguồn ghi pha theo chai/phuy (ví dụ: 1 chai 250ml pha 200L nước), hãy ghi rõ trong dose_text và quy đổi tương đương ra liều bình 16L/25L nếu tiện cho nông dân.
 2. Lượng dung dịch phun trên 1 ha (nếu là thuốc phun).
 3. Cách dùng (phun ướt đều tán lá / tưới gốc / rắc / trộn đất / ủ phân…), buổi dùng (sáng sớm / chiều mát).
@@ -705,7 +720,7 @@ Từ các trang đã tìm và bài viết gợi ý (nếu có hướng dẫn), t
 6. Soạn "dosage_instruction" súc tích, đầy đủ con số cho trợ lý Lavi đọc cho nông dân. Viết cho CÂY ${plant} nói chung: KHÔNG nêu tên một bệnh cụ thể (không viết "Với bệnh ..."), vì câu này hiển thị cho mọi bệnh của cây.
 7. KHÔNG ĐOÁN SỐ: con số nào các trang không ghi rõ thì để null. Không tìm được trang nào về sản phẩm này thì ghi rõ trong "note" và để các số là null.
 
-## Định dạng đầu ra (khối JSON đặt ĐẦU TIÊN, không viết lời dẫn trước)
+## Định dạng đầu ra ${hasCropDefault ? '(nếu CÓ liều riêng khác biệt thì đặt khối JSON ĐẦU TIÊN; nếu KHÔNG có thì chỉ trả lời câu ngắn ở trên, bỏ qua phần JSON dưới đây)' : '(khối JSON đặt ĐẦU TIÊN, không viết lời dẫn trước)'}
 \`\`\`json
 {
   "dosage_instruction": "Câu hướng dẫn chi tiết cách pha và sử dụng ${name} trên cây ${plant} (không nêu tên bệnh)...",
@@ -748,11 +763,11 @@ export const excludeArticleUrls = (urls: string[], articleUrls: (string | null |
   return urls.filter((u) => !banned.has(urlKey(u)));
 };
 
-/** Đọc câu trả lời của prompt liều cây: { dosage_instruction, usage_profile | usage, source_urls | source_url, note }. */
+/** Đọc câu trả lời của prompt liều cây / liều riêng bệnh. */
 export const parseCropDosageJson = (
   raw: string,
   articleUrls: (string | null | undefined)[] = []
-): { dosageInstruction: string; usage: UsageProfile | null; sourceUrl: string; sourceUrls: string[]; note: string; droppedArticleUrl: boolean } | null => {
+): { dosageInstruction: string; usage: UsageProfile | null; sourceUrl: string; sourceUrls: string[]; note: string; droppedArticleUrl: boolean; useCropDefault: boolean; reason: string } | null => {
   const text = (raw || '').trim();
   const m = text.match(/\{[\s\S]*\}/);
   if (!m) return null;
@@ -762,6 +777,8 @@ export const parseCropDosageJson = (
   } catch {
     return null;
   }
+  const useCropDefault = parsed.use_crop_default === true;
+  const reason = typeof parsed.reason === 'string' ? parsed.reason.trim() : '';
   const listed = [
     ...(Array.isArray(parsed.source_urls) ? parsed.source_urls : []),
     ...(typeof parsed.source_url === 'string' ? [parsed.source_url] : []),
@@ -782,5 +799,5 @@ export const parseCropDosageJson = (
   const usage = usageObj && typeof usageObj === 'object' ? normalizeUsageProfile(usageObj) : null;
   const dosageInstruction = typeof parsed.dosage_instruction === 'string' ? parsed.dosage_instruction.trim() : '';
   const note = typeof parsed.note === 'string' ? parsed.note.trim() : '';
-  return { dosageInstruction, usage, sourceUrl, sourceUrls, note, droppedArticleUrl };
+  return { dosageInstruction, usage, sourceUrl, sourceUrls, note, droppedArticleUrl, useCropDefault, reason };
 };
