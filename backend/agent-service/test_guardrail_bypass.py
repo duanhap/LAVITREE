@@ -6,6 +6,7 @@ TEST_ENV = {"GEMINI_API_KEY": None, "CORE_API_URL": "http://127.0.0.1:9"}
 
 from app.agent import banned_registry
 from app.agent.guardrails import (
+    answer_body,
     PHI_WARNING_TITLE,
     SYSTEM_PROMPT_REFUSAL_TEXT,
     _contains_term,
@@ -109,7 +110,7 @@ def test_biological_question_still_warned_when_answer_names_chemical():
         "Dùng Trichoderma. Hoặc phun Ridomil 50g.", harvest_days_left=2, had_phi_violation=True,
         user_query="Dùng Trichoderma được không?",
     )
-    assert PHI_WARNING_TITLE in result and "Ridomil" not in result
+    assert PHI_WARNING_TITLE in result and "Ridomil" not in answer_body(result)
 
 
 @pytest.mark.parametrize("text,expected", [

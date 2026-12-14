@@ -137,3 +137,38 @@ def extract_harvest_days_from_text(text: str, today: Optional[date] = None) -> O
     for pattern in _RELATIVE_PATTERNS:
         candidates.extend(_RELATIVE_DAYS[word.lower()] for word in pattern.findall(text))
     return min(candidates) if candidates else None
+
+
+# UAT Gemini 14/12 (loi-code/20, P0-4): câu hỏi nói rõ về một lô / vườn / kế hoạch KHÁC thì ngày thu hoạch nhỏ nhất
+# đã nhớ (của lô cũ) không áp cho lượt này. Chỉ nhận các cách nói rõ ràng; mơ hồ thì giữ cách bảo thủ cũ.
+_OTHER_LOT_RE = re.compile(
+    r"(?<![\wÀ-ỹ])(?:lô|luống|ruộng|vườn|đám|khu|thửa|liếp|nhà\s+lưới|vụ)"
+    r"(?:\s+(?:cà\s+chua|khoai\s+tây|ớt|dưa\s+leo|rau|cây|trồng|đất)){0,2}"
+    r"\s+(?:mới|khác|thứ\s+(?:hai|2|ba|3)|bên\s+cạnh|sau\s+nhà|kia|số\s+\d+)(?![\wÀ-ỹ])",
+    re.IGNORECASE,
+)
+
+
+def _fold_vi(text: str) -> str:
+    import unicodedata
+    t = unicodedata.normalize("NFD", text or "")
+    t = "".join(ch for ch in t if unicodedata.category(ch) != "Mn")
+    return " ".join(t.replace("đ", "d").replace("Đ", "D").lower().split())
+
+
+def mentions_other_lot(message: str, plan_titles: Optional[List[str]] = None, current_title: Optional[str] = None) -> bool:
+    """
+    True khi người dùng nói rõ là đang hỏi về lô khác: "lô mới", "lô cà chua mới", "vườn khác", "ruộng thứ hai",
+    hoặc nêu đúng tên một kế hoạch khác kế hoạch đang xét.
+    """
+    if not message:
+        return False
+    if _OTHER_LOT_RE.search(message):
+        return True
+    folded = _fold_vi(message)
+    current = _fold_vi(current_title or "")
+    for title in plan_titles or []:
+        t = _fold_vi(title or "")
+        if len(t) >= 6 and t != current and t in folded:
+            return True
+    return False

@@ -107,6 +107,7 @@ class MockGenAIResponse:
     def __init__(self, parts):
         self.candidates = [MockCandidate(parts)]
 from app.agent.guardrails import HARVEST_BEFORE_PHI_VIOLATION, apply_hitl_tag
+from app.agent.guardrails import answer_body
 
 
 class Task08StreamingTraceTests(unittest.TestCase):
@@ -258,7 +259,7 @@ class Task08StreamingTraceTests(unittest.TestCase):
         accumulated_text = "".join(delta_tokens)
 
         # Hậu kiểm phải thay thế hoặc loại bỏ triệt để tên thuốc hóa học
-        self.assertNotIn("Ridomil", accumulated_text)
+        self.assertNotIn("Ridomil", answer_body(accumulated_text))
         self.assertIn("[DRAFT_RECOMMENDATION]", accumulated_text)
         # Phải có cảnh báo vi phạm thời gian cách ly
         self.assertIn("NGUY CƠ TỒN DƯ THUỐC BVTV", accumulated_text)

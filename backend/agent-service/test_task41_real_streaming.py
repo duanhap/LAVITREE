@@ -57,6 +57,7 @@ TEST_ENV = {
 
 from app.agent.gemini_client import GeminiAgentClient, gemini_client
 from app.agent.guardrails import (
+    answer_body,
     DRAFT_RECOMMENDATION_TAG,
     PHI_WARNING_TITLE,
     split_stream_ready_segments,
@@ -172,16 +173,17 @@ class Task41RealStreamingTests(unittest.TestCase):
         deltas = _deltas_after_last_reset(events)
         joined_deltas = "".join(deltas)
 
+        # Tên thuốc chỉ được xuất hiện trong khối ⛔ hệ thống tự viết (UAT Gemini P0-3), không bao giờ kèm liều
+        self.assertNotIn("ridomil", answer_body(joined_deltas).lower())
         for tok in deltas:
-            self.assertNotIn("ridomil", tok.lower())
             self.assertNotIn("50g", tok.lower())
             self.assertNotIn("16 lít", tok.lower())
-        self.assertNotIn("ridomil", joined_deltas.lower())
+        self.assertNotIn("ridomil", answer_body(joined_deltas).lower())
         self.assertNotIn("50g", joined_deltas.lower())
 
         final_ev = [p for name, p in events if name == "final_answer"][-1]
         self.assertIn(PHI_WARNING_TITLE, final_ev["answer"])
-        self.assertNotIn("ridomil", final_ev["answer"].lower())
+        self.assertNotIn("ridomil", answer_body(final_ev["answer"]).lower())
 
         trace = trace_logger.get_trace(final_ev["trace_id"])
         self.assertTrue(trace["stream_final_mismatch"])
@@ -209,7 +211,7 @@ class Task41RealStreamingTests(unittest.TestCase):
         joined_deltas = "".join(_deltas_after_last_reset(events))
         self.assertNotIn("50g", joined_deltas)
         self.assertNotIn("16 lít", joined_deltas)
-        self.assertNotIn("ridomil", joined_deltas.lower())
+        self.assertNotIn("ridomil", answer_body(joined_deltas).lower())
 
         final_ev = [p for name, p in events if name == "final_answer"][-1]
         self.assertIn(PHI_WARNING_TITLE, final_ev["answer"])

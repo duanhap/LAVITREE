@@ -230,9 +230,35 @@ def _medicine_terms(medicine: Dict[str, Any]) -> Set[str]:
     return terms
 
 
+# UAT Gemini P0-3: "2." hay "-" ở đầu mục danh sách không phải một câu. Tách câu ngay sau nó làm bộ lọc gỡ tên
+# thuốc còn trơ lại "2.". Dấu mục luôn đi cùng nội dung của mục.
+_LIST_MARKER_ONLY = re.compile(r"^\s*(?:[-*+•]|\d{1,3}[.)])\s*$")
+_LIST_ITEM_START = re.compile(r"^\s*(?:[-*+•]|\d{1,3}[.)])\s+")
+
+
+def answer_body(text: str) -> str:
+    """
+    Phần câu trả lời trước khối cảnh báo ⛔ do hệ thống viết. Tên thuốc bị chặn chỉ được xuất hiện trong khối đó
+    (câu cấm "Không kịp: ..."), không bao giờ ở phần thân và không bao giờ kèm liều.
+    """
+    return (text or "").split(PHI_WARNING_TITLE, 1)[0]
+
+
+def _has_letters(text: str) -> bool:
+    """Còn chữ thật, không chỉ số thứ tự hay dấu markdown ("2.", "-", "**", "###")."""
+    return re.search(r"[^\W\d_]", text or "") is not None
+
+
 def _split_segments(line: str) -> List[str]:
     # Chỉ tách câu khi có khoảng trắng sau dấu câu để giữ nguyên số thập phân như "0.5 kg"
-    return re.split(r"(?<=[.!?;])\s+", line)
+    parts = re.split(r"(?<=[.!?;])\s+", line)
+    merged: List[str] = []
+    for part in parts:
+        if merged and _LIST_MARKER_ONLY.match(merged[-1]):
+            merged[-1] = f"{merged[-1]} {part}"
+        else:
+            merged.append(part)
+    return merged
 
 
 _STREAM_SENTENCE_BOUNDARY_RE = re.compile(r"(?<=[.!?;])[ \t]+")
@@ -268,6 +294,8 @@ def split_stream_ready_segments(buffer: str, flush: bool = False) -> Tuple[List[
         pos = 0
         for m in _STREAM_SENTENCE_BOUNDARY_RE.finditer(line):
             end_pos = m.end()
+            if _LIST_MARKER_ONLY.match(line[pos:end_pos]):
+                continue  # "2. " đi cùng câu sau, để bộ lọc gỡ cả mục chứ không để trơ "2."
             ready.append(line[pos:end_pos])
             pos = end_pos
         rem = line[pos:]
@@ -430,13 +458,88 @@ def filter_stream_segment(segment: str, ctx: StreamFilterContext) -> Tuple[str, 
 
 
 def _remove_flagged_segments(text: str, should_remove: Callable[[str], bool]) -> str:
-    kept_lines = []
+    """
+    Gỡ các câu bị đánh dấu. UAT Gemini P0-3:
+    - dòng chỉ còn số thứ tự / dấu markdown ("2.", "-", "**") thì bỏ cả dòng;
+    - câu đầu của một mục danh sách bị gỡ thì bỏ trọn mục, kể cả các dòng con thụt vào bên dưới;
+    - giữ thụt đầu dòng và dòng trống để danh sách, đoạn văn hiện đúng như cũ.
+    """
+    kept_lines: List[str] = []
+    drop_children_deeper_than: Optional[int] = None
     for line in text.splitlines():
-        kept = [seg for seg in _split_segments(line) if not should_remove(seg)]
-        kept_line = " ".join(kept).strip()
-        if re.search(r"\w", kept_line):
+        stripped = line.strip()
+        indent = len(line) - len(line.lstrip(" \t"))
+        if drop_children_deeper_than is not None:
+            if stripped and indent > drop_children_deeper_than:
+                continue
+            drop_children_deeper_than = None
+        if not stripped:
+            if kept_lines and kept_lines[-1] != "":
+                kept_lines.append("")
+            continue
+        segments = _split_segments(line)
+        flags = [should_remove(seg) for seg in segments]
+        if _LIST_ITEM_START.match(line) and flags[0]:
+            drop_children_deeper_than = indent
+            continue
+        kept = [seg.strip() for seg, flagged in zip(segments, flags) if not flagged]
+        kept_line = (line[:indent] + " ".join(kept)).rstrip()
+        if _has_letters(kept_line):
             kept_lines.append(kept_line)
+        elif any(flags) and _LIST_ITEM_START.match(line):
+            drop_children_deeper_than = indent
+    while kept_lines and kept_lines[-1] == "":
+        kept_lines.pop()
     return "\n".join(kept_lines)
+
+
+def _blocked_product_sentence(name: str, phi_days: Optional[int], harvest_days_left: Optional[int]) -> str:
+    """Câu cấm do hệ thống tự viết (được nêu tên thuốc, không bao giờ có liều)."""
+    if phi_days is None or phi_days >= 999:
+        return f"Không dùng: {name} chưa có dữ liệu thời gian cách ly, không phun khi sắp hái."
+    if harvest_days_left is None:
+        return f"Chưa dùng được: {name} cần cách ly {phi_days} ngày mà bạn chưa cho biết ngày hái."
+    return f"Không kịp: {name} cần cách ly {phi_days} ngày, còn {harvest_days_left} ngày nữa hái."
+
+
+def blocked_product_sentences(
+    original_text: str,
+    harvest_days_left: Optional[int],
+    blocked_medicines: Optional[List[Dict[str, Any]]],
+    phi_terms: Set[str],
+    allowed_terms: Set[str],
+) -> List[str]:
+    """
+    UAT Gemini P0-3: mỗi thuốc bị chặn vì thời gian cách ly mà câu trả lời gốc có nhắc tới thì hệ thống tự viết
+    một câu rõ ràng ("Không kịp: Ridomil Gold cần cách ly 7 ngày, còn 2 ngày nữa hái."), thay cho đoạn đã gỡ.
+    Thuốc cấm lưu hành không nêu tên ở đây (đã có khối cảnh báo riêng).
+    """
+    sentences: List[str] = []
+    covered: Set[str] = set()
+    banned = set(get_banned_terms())
+    for med in blocked_medicines or []:
+        name = str(med.get("name") or med.get("product_name") or "").strip()
+        terms = _medicine_terms(med) - allowed_terms
+        if not name or not terms or not bool(med.get("is_allowed", False)):
+            continue
+        if any(_contains_term(name.lower(), b) or _contains_term(str(med.get("active_ingredient", "")).lower(), b) for b in banned):
+            continue
+        if not any(_contains_term(original_text, term) for term in terms):
+            continue
+        covered |= terms | {str(med.get("active_ingredient", "")).strip().lower().split()[0]} if med.get("active_ingredient") else terms
+        raw_phi = med.get("phi_days")
+        sentence = _blocked_product_sentence(name, None if raw_phi is None else int(raw_phi), harvest_days_left)
+        if sentence not in sentences:
+            sentences.append(sentence)
+    for term, phi in CHEMICAL_PESTICIDES_PHI.items():
+        if term in phi_terms and term not in covered and _contains_term(original_text, term):
+            covered.add(term)
+            sentences.append(_blocked_product_sentence(term.capitalize(), phi, harvest_days_left))
+    for term in UNVERIFIED_CHEMICALS:
+        if term in phi_terms and term not in covered and _contains_term(original_text, term):
+            covered.add(term)
+            sentences.append(_blocked_product_sentence(term.capitalize(), None, harvest_days_left))
+    return sentences
 
 
 def _extract_doses(text: str) -> Set[Tuple[str, str]]:
@@ -574,12 +677,22 @@ def post_filter_response(
         allowed_medicines=allowed_medicines,
     )
     response_text = redact_system_prompt_leak(response_text)
+    # Khối cảnh báo do hệ thống viết ở lần lọc trước (có nêu tên thuốc bị chặn) không bị lọc lại
+    system_tail = ""
+    if PHI_WARNING_TITLE in response_text:
+        head, sep, tail = response_text.partition(PHI_WARNING_TITLE)
+        response_text, system_tail = head.rstrip(), sep + tail
     banned_detected = any(_contains_term(response_text, term) for term in banned_terms)
     phi_detected = any(_contains_term(response_text, term) for term in phi_terms)
     # Nông dân tự nhắc tới chất cấm ("xịt Furadan được không?"): nói rõ tên chất bị cấm (TASK-19)
     asked_banned = find_banned_substances(user_query or "")
 
     modified_text = response_text
+    blocked_sentences: List[str] = []
+    if phi_detected:
+        blocked_sentences = blocked_product_sentences(
+            response_text, harvest_days_left, blocked_medicines, phi_terms, allowed_terms
+        )
     if banned_detected or phi_detected:
         modified_text = _remove_flagged_segments(
             modified_text,
@@ -606,22 +719,28 @@ def post_filter_response(
 
     # Kho có thuốc bị loại nhưng người dùng chỉ hỏi chế phẩm sinh học và câu trả lời không nhắc thuốc vi phạm:
     # cảnh báo tồn dư sẽ làm nông dân tưởng chế phẩm sinh học không an toàn
-    if phi_detected or (had_phi_violation and not _asks_biological_only(user_query)):
+    if system_tail:
+        pass  # đã có khối cảnh báo của hệ thống từ lần lọc trước: giữ nguyên, không viết lại
+    elif phi_detected or (had_phi_violation and not _asks_biological_only(user_query)):
         harvest_label = (
             "Chưa rõ ngày thu hoạch nên hệ thống áp dụng mức an toàn cao nhất."
             if harvest_days_left is None
             else f"Nông sản dự kiến thu hoạch trong {effective_harvest_days} ngày tới."
         )
+        blocked_lines = "".join(f"- {sentence}\n" for sentence in blocked_sentences)
         warning_blocks.append(
             f"{PHI_WARNING_TITLE} (KHÔNG KỊP THỜI GIAN CÁCH LY TRƯỚC NGÀY HÁI):\n"
             f"{harvest_label} "
             f"Hệ thống đã loại các đề xuất thuốc có thời gian cách ly không kịp trước ngày thu hoạch.\n"
+            f"{blocked_lines}"
             f"🌿 GIẢI PHÁP AN TOÀN THAY THẾ:\n"
             f"- Cắt tỉa, thu gom và tiêu hủy ngay các lá/cành/quả bị nhiễm bệnh để tránh lây lan.\n"
             f"- Chỉ dùng chế phẩm sinh học có thời gian cách ly 0 ngày (ví dụ Trichoderma, Bacillus subtilis) "
             f"hoặc thu hoạch sớm nếu nông sản đã đạt độ chín thương phẩm."
         )
 
+    if system_tail:
+        warning_blocks.append(system_tail)
     if warning_blocks:
         modified_text = "\n\n".join(block for block in [modified_text, *warning_blocks] if block)
 
