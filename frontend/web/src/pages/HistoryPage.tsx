@@ -46,6 +46,8 @@ export interface HistoryItem {
   requires_expert?: boolean;
   expert_notes?: string | null;
   expert_reviewed_at?: string | null;
+  expert_disease_name?: string | null;
+  expert_class_code?: string | null;
   recovery_status: string;
   notes?: string | null;
   original_image_url: string;
@@ -295,8 +297,13 @@ export const HistoryPage: React.FC = () => {
                       <span>{formatDate(item.created_at)}</span>
                     </div>
                     <CardTitle className="text-base font-bold text-foreground line-clamp-1">
-                      {item.disease_name}
+                      {item.expert_disease_name || item.disease_name}
                     </CardTitle>
+                    {item.expert_disease_name && (
+                      <p className="text-[11px] text-muted-foreground line-clamp-1">
+                        Chuyên gia đã sửa · Lavi đoán ban đầu: {item.disease_name}
+                      </p>
+                    )}
                     {item.confusion_group && (
                       <p className="text-[10px] text-amber-800 bg-amber-50 px-2 py-0.5 rounded w-fit border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300">
                         Nhóm nghi vấn: {item.confusion_group}
@@ -408,8 +415,16 @@ export const HistoryPage: React.FC = () => {
                   )}
                 </div>
                 <DialogTitle className="text-xl md:text-2xl font-extrabold text-foreground tracking-tight break-words">
-                  {detailData.result?.disease_name}
+                  {detailData.expert_disease_name || detailData.result?.disease_name}
                 </DialogTitle>
+                {detailData.expert_disease_name && (
+                  <p className="text-xs text-foreground/80 bg-sky-50 border border-sky-200 rounded-md px-2 py-1 dark:bg-sky-950/40 dark:border-sky-800">
+                    <UserCheck className="inline h-3.5 w-3.5 mr-1 -mt-0.5" />
+                    Chuyên gia kết luận là <strong>{detailData.expert_disease_name}</strong>. Lavi đoán ban đầu là{' '}
+                    {detailData.result?.disease_name}, nên hướng dẫn bên dưới là của bệnh Lavi đoán; hãy làm theo ghi chú
+                    của chuyên gia.
+                  </p>
+                )}
                 <DialogDescription className="text-xs font-mono text-muted-foreground break-all">
                   Mã ca chẩn đoán: {detailData.diagnosis_id}
                 </DialogDescription>
