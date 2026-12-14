@@ -6,30 +6,54 @@ nên khi có nhiều cách hiểu thì lấy số nhỏ nhất, và ngày không
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, timedelta
 from typing import List, Optional
 
 from app.agent.vn_dates import today_vn
 
 # "cắt tỉa lá", "cắt cành"... là việc chăm sóc, không phải thu hoạch
 _PRUNING = r"(?!\s+(?:tỉa|bỏ|lá|cành|ngọn|chồi|nhánh|cỏ|giảm|nước)(?!\w))"
-HARVEST_WORDS = rf"thu hoạch|thu hoach|thu trái|(?:hái|cắt){_PRUNING}"
+HARVEST_WORDS = rf"thu hoạch|thu hoach|thu trái|thu trai|(?:hái|cắt){_PRUNING}"
+# B2: "hai" không dấu vừa là "hái" vừa là số 2, nên chỉ coi là "hái" khi đứng ngay sau "mới / nữa / thì / sẽ / được"
+_HAI_UNACCENTED = r"(?:(?<=moi )|(?<=mới )|(?<=nua )|(?<=nữa )|(?<=thi )|(?<=thì )|(?<=se )|(?<=sẽ )|(?<=duoc )|(?<=được ))hai"
 
 _NUMBER_WORDS = {
     "một": 1, "hai": 2, "ba": 3, "bốn": 4, "năm": 5,
-    "sáu": 6, "bảy": 7, "tám": 8, "chín": 9, "mười": 10
+    "sáu": 6, "bảy": 7, "tám": 8, "chín": 9, "mười": 10,
+    "mười lăm": 15, "hai mươi": 20, "ba mươi": 30,
+    # không dấu (B2). Không có "mot" đơn lẻ trong _RELATIVE_DAYS để "mot thang" không bị hiểu là "mốt"
+    "mot": 1, "bon": 4, "nam": 5, "sau": 6, "bay": 7, "tam": 8, "chin": 9, "muoi": 10,
+    "muoi lam": 15, "hai muoi": 20, "ba muoi": 30,
 }
 _RELATIVE_DAYS = {
     "hôm nay": 0, "bữa nay": 0, "ngày mai": 1, "mai": 1, "ngày kia": 2,
-    "ngày mốt": 2, "mốt": 2, "tuần sau": 7, "tuần tới": 7
+    "ngày mốt": 2, "mốt": 2, "tuần sau": 7, "tuần tới": 7,
+    "nửa tháng": 15, "tháng rưỡi": 45, "nửa tuần": 3,
+    "hom nay": 0, "ngay mai": 1, "ngay kia": 2, "ngay mot": 2, "tuan sau": 7, "tuan toi": 7,
+    "nua thang": 15, "thang ruoi": 45, "nua tuan": 3,
 }
-_NUMBER = r"\d+|" + "|".join(_NUMBER_WORDS)
+_UNIT_DAYS = {"ngày": 1, "ngay": 1, "tuần": 7, "tuan": 7, "tháng": 30, "thang": 30}
+_NUMBER = r"\d+|" + "|".join(sorted(_NUMBER_WORDS, key=len, reverse=True))
+_UNIT = "|".join(_UNIT_DAYS)
+_HALF = r"(?:\s+(rưỡi|ruoi))?"
 _GAP = r"[^.,;!?\n]{0,20}?"
 _RELATIVE = "|".join(sorted(_RELATIVE_DAYS, key=len, reverse=True))
-_HARVEST = rf"(?<!\w)(?:{HARVEST_WORDS})(?!\w)"
+_HARVEST = rf"(?<!\w)(?:{HARVEST_WORDS}|{_HAI_UNACCENTED})(?!\w)"
 _COUNT_PATTERNS = [
-    re.compile(rf"(?<!\w)({_NUMBER})\s*(ngày|ngay|tuần|tuan)(?!\w){_GAP}{_HARVEST}", re.IGNORECASE),
-    re.compile(rf"{_HARVEST}{_GAP}(?<!\w)({_NUMBER})\s*(ngày|ngay|tuần|tuan)(?!\w)", re.IGNORECASE),
+    re.compile(rf"(?<!\w)({_NUMBER})\s*({_UNIT})(?!\w){_HALF}{_GAP}{_HARVEST}", re.IGNORECASE),
+    re.compile(rf"{_HARVEST}{_GAP}(?<!\w)({_NUMBER})\s*({_UNIT})(?!\w){_HALF}", re.IGNORECASE),
+]
+# "cuối tháng", "đầu tháng sau"...: tính theo lịch từ hôm nay, lấy ngày sớm nhất của khoảng (bảo thủ)
+_MONTH_PHRASES = {
+    "cuối tháng sau": "end_next", "cuối tháng tới": "end_next", "cuoi thang sau": "end_next", "cuoi thang toi": "end_next",
+    "cuối tháng này": "end_this", "cuối tháng": "end_this", "cuoi thang nay": "end_this", "cuoi thang": "end_this",
+    "đầu tháng sau": "start_next", "đầu tháng tới": "start_next", "dau thang sau": "start_next", "dau thang toi": "start_next",
+    "giữa tháng sau": "mid_next", "giữa tháng tới": "mid_next", "giua thang sau": "mid_next", "giua thang toi": "mid_next",
+}
+_MONTH = "|".join(sorted(_MONTH_PHRASES, key=len, reverse=True))
+_MONTH_PATTERNS = [
+    re.compile(rf"(?<!\w)({_MONTH})(?!\w){_GAP}{_HARVEST}", re.IGNORECASE),
+    re.compile(rf"{_HARVEST}{_GAP}(?<!\w)({_MONTH})(?!\w)", re.IGNORECASE),
 ]
 _RELATIVE_PATTERNS = [
     re.compile(rf"(?<!\w)({_RELATIVE})(?!\w){_GAP}{_HARVEST}", re.IGNORECASE),
@@ -38,10 +62,13 @@ _RELATIVE_PATTERNS = [
 
 _DATE = (
     r"(?<![\w/.-])(?:(?P<iso_y>\d{4})-(?P<iso_m>\d{1,2})-(?P<iso_d>\d{1,2})"
-    r"|(?P<d>\d{1,2})(?:\s*[/-]\s*|\s+tháng\s+)(?P<m>\d{1,2})(?:(?:\s*[/-]\s*|\s+năm\s+)(?P<y>\d{4}))?)(?![\w/-])"
+    r"|(?P<d>\d{1,2})(?:\s*[/-]\s*|\s+(?:tháng|thang)\s+)(?P<m>\d{1,2})(?:(?:\s*[/-]\s*|\s+(?:năm|nam)\s+)(?P<y>\d{4}))?)(?![\w/-])"
 )
 # Chỉ cho phép từ đệm giữa "thu hoạch" và ngày: "thu hoạch xong phun ngày 20/01" không phải ngày thu hoạch
-_FILLER = r"(?:\s|:|(?<!\w)(?:dự kiến|vào|ngày|hôm|khoảng|tầm|là|sẽ|thứ hai|thứ ba|thứ tư|thứ năm|thứ sáu|thứ bảy|chủ nhật)(?!\w))*"
+_FILLER = (
+    r"(?:\s|:|(?<!\w)(?:dự kiến|vào|ngày|hôm|khoảng|tầm|là|sẽ|thứ hai|thứ ba|thứ tư|thứ năm|thứ sáu|thứ bảy|chủ nhật"
+    r"|mới|thì|moi|thi|du kien|vao|ngay|khoang|tam|la|se)(?!\w))*"
+)
 _DATE_AFTER = re.compile(rf"(?P<harvest>{_HARVEST}){_FILLER}{_DATE}", re.IGNORECASE)
 _DATE_BEFORE = re.compile(rf"{_DATE}{_FILLER}(?P<harvest>{_HARVEST})", re.IGNORECASE)
 # Ngày không ghi năm mà rơi quá xa thì nhiều khả năng là ngày đã qua, không phải năm sau
@@ -66,12 +93,29 @@ def _days_until(match: "re.Match[str]", today: date) -> Optional[int]:
     return (target - today).days if target >= today else None
 
 
+def _month_phrase_days(kind: str, today: date) -> int:
+    first_next = date(today.year + (today.month == 12), today.month % 12 + 1, 1)
+    if kind == "end_this":
+        # "cuối tháng": 10 ngày cuối của tháng; lấy ngày đầu của khoảng đó, đã vào khoảng thì coi như ngay bây giờ
+        target = first_next - timedelta(days=10)
+    elif kind == "start_next":
+        target = first_next
+    elif kind == "mid_next":
+        target = first_next + timedelta(days=10)
+    else:
+        first_after = date(first_next.year + (first_next.month == 12), first_next.month % 12 + 1, 1)
+        target = first_after - timedelta(days=10)
+    return max(0, (target - today).days)
+
+
 def extract_harvest_days_from_text(text: str, today: Optional[date] = None) -> Optional[int]:
     """
-    Hiểu "2 ngày nữa thu hoạch", "thu hoạch sau hai ngày", "ngày mai hái" và "thu hoạch ngày 20/01/2027".
-    Có nhiều giá trị thì lấy giá trị nhỏ nhất (bảo thủ).
+    Hiểu "2 ngày nữa thu hoạch", "thu hoạch sau hai ngày", "ngày mai hái", "thu hoạch ngày 20/01/2027",
+    và (B2) "1 tháng nữa mới hái", "nửa tháng", "tháng rưỡi", "1 tuần rưỡi", câu không dấu ("mot thang nua moi hai"),
+    "cuối tháng", "đầu tháng sau". Có nhiều giá trị thì lấy giá trị nhỏ nhất (bảo thủ).
     """
     base = today or today_vn()
+    text = text or ""
     candidates: List[int] = []
 
     pattern = _DATE_AFTER if _DATE_AFTER.search(text) else _DATE_BEFORE
@@ -83,9 +127,13 @@ def extract_harvest_days_from_text(text: str, today: Optional[date] = None) -> O
     text = pattern.sub(lambda m: f"{m.group('harvest')}.", text)
 
     for pattern in _COUNT_PATTERNS:
-        for number, unit in pattern.findall(text):
-            value = int(number) if number.isdigit() else _NUMBER_WORDS[number.lower()]
-            candidates.append(value * 7 if unit.lower() in ("tuần", "tuan") else value)
+        for number, unit, half in pattern.findall(text):
+            value = int(number) if number.isdigit() else _NUMBER_WORDS[" ".join(number.lower().split())]
+            unit_days = _UNIT_DAYS[unit.lower()]
+            candidates.append(value * unit_days + (unit_days // 2 if half else 0))
+    for pattern in _MONTH_PATTERNS:
+        candidates.extend(_month_phrase_days(_MONTH_PHRASES[p.lower()], base) for p in pattern.findall(text))
+        text = pattern.sub(".", text)
     for pattern in _RELATIVE_PATTERNS:
         candidates.extend(_RELATIVE_DAYS[word.lower()] for word in pattern.findall(text))
     return min(candidates) if candidates else None

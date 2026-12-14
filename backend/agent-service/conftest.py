@@ -123,3 +123,16 @@ def _install_stream_test_adapter() -> None:
 def _stream_test_adapter():
     _install_stream_test_adapter()
     yield
+
+
+@pytest.fixture(autouse=True)
+def _no_real_care_plan_list(monkeypatch):
+    """
+    B2: lượt chat của người đã đăng nhập mà chưa chọn kế hoạch sẽ hỏi Core danh sách kế hoạch để tự gắn.
+    Ngoài Docker, tên máy core-api mất vài giây mới báo lỗi DNS, nên test không gọi mạng thật:
+    mặc định coi như không đọc được danh sách. Test cần danh sách thì tự patch lại.
+    """
+    from app.mcp.client import CoreApiClient
+
+    monkeypatch.setattr(CoreApiClient, "list_active_care_plans_quick", lambda self, user_id: None)
+    yield

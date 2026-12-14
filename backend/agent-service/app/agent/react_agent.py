@@ -22,7 +22,8 @@ from app.agent.plan_intent import (
     PLAN_TOOLS,
     wants_new_plan,
 )
-from app.agent.vn_dates import build_date_context
+from app.agent.vn_dates import build_date_context, describe_date, fix_today_mentions
+from app.agent.plan_autoattach import MANY, PLANT_MATCH, SINGLE, pick_plan_for_message
 from app.agent.memory import extract_user_id_from_owner, stm_memory
 from app.agent.guardrails import (
     DRAFT_RECOMMENDATION_TAG,
@@ -270,6 +271,24 @@ def _extract_usage_tokens(response: Any) -> Tuple[Optional[int], Optional[int], 
     return details["input_tokens"], details["output_tokens"], details["total_tokens"]
 
 
+
+def plan_days_from_tool(fn_name: str, tool_data: Dict[str, Any]) -> Optional[int]:
+    """
+    Số ngày tới thu hoạch đọc từ kết quả get_care_plan, hoặc list_my_care_plans khi chỉ có đúng 1 kế hoạch.
+    Nhiều kế hoạch thì không đoán (chưa biết người dùng hỏi lô nào).
+    """
+    plan = tool_data.get("plan") if isinstance(tool_data.get("plan"), dict) else tool_data
+    if fn_name == "list_my_care_plans":
+        items = tool_data.get("items") if isinstance(tool_data.get("items"), list) else []
+        if len(items) != 1 or not isinstance(items[0], dict):
+            return None
+        plan = items[0]
+    value = plan.get("days_to_harvest")
+    try:
+        return max(0, int(value)) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
 class ReActAgent:
     """
     Bộ não suy luận trung tâm của Lavitree AI Agent.
@@ -388,6 +407,22 @@ class ReActAgent:
             if care_plan is not None:
                 resolved_plan_id = str(care_plan.get("id") or plan_id)
 
+        wants_plan = wants_new_plan(message)
+        # B2: chưa chọn kế hoạch -> tự gắn nếu chỉ có một cách hiểu (1 kế hoạch, hoặc 1 kế hoạch khớp loại cây)
+        auto_plan_reason: Optional[str] = None
+        unselected_plan_count = 0
+        if care_plan is None and not plan_id and auth_user_id and not wants_plan:
+            active_plans = core_api_client.list_active_care_plans_quick(auth_user_id)
+            picked, reason = pick_plan_for_message(active_plans, message)
+            if picked is not None:
+                care_plan = core_api_client.fetch_farmer_care_plan(auth_user_id, str(picked["id"]))
+                if care_plan is not None:
+                    auto_plan_reason = reason
+                    resolved_plan_id = str(care_plan.get("id") or picked["id"])
+            elif reason == MANY:
+                unselected_plan_count = len(active_plans or [])
+        auto_attached = auto_plan_reason is not None
+
         plan_harvest_days: Optional[int] = None
         if care_plan is not None and care_plan.get("days_to_harvest") is not None:
             try:
@@ -401,12 +436,11 @@ class ReActAgent:
         # (coi như sắp thu hoạch), KHÔNG lấy số ngày của thanh ngữ cảnh chung / phiên vốn có thể thuộc lô khác.
         # Vẫn giữ nguyên tắc bảo thủ nếu câu chat hiện tại nêu số ngày thu hoạch ngắn hơn.
         text_harvest_days = extract_harvest_days_from_text(message)
-        wants_plan = wants_new_plan(message)
         if wants_plan and care_plan is None and text_harvest_days is not None:
             # Nhờ tạo kế hoạch cho lô mới và nói rõ ngày thu hoạch của lô đó: số ngày ở thanh ngữ cảnh / phiên
             # là của vườn khác hoặc đã cũ, không dùng để chặn thuốc cho lô này.
             harvest_days_left = text_harvest_days
-        if care_plan is not None:
+        if care_plan is not None and not auto_attached:
             effective_harvest_days: Optional[int] = plan_harvest_days
         elif harvest_days_left is not None:
             effective_harvest_days = harvest_days_left
@@ -419,15 +453,22 @@ class ReActAgent:
             if effective_harvest_days is None or text_harvest_days < effective_harvest_days:
                 logger.info(f"[ReActAgent] Detected shorter harvest window in text ({text_harvest_days}d vs {effective_harvest_days}d). Using conservative window.")
                 effective_harvest_days = text_harvest_days
+        if auto_attached and plan_harvest_days is not None:
+            # Kế hoạch tự gắn chỉ là một nguồn nữa: vẫn lấy số ngày nhỏ nhất
+            if effective_harvest_days is None or plan_harvest_days < effective_harvest_days:
+                effective_harvest_days = plan_harvest_days
 
         plan_location = (care_plan.get("location") or "").strip() if care_plan else ""
         plan_disease = (care_plan.get("disease_code") or "").strip() if care_plan else ""
-        if care_plan is not None:
+        if care_plan is not None and not auto_attached:
             # Kế hoạch thiếu địa điểm thì để trống để Lavi hỏi lại (tránh tra thời tiết nhầm vùng của lô khác)
             effective_location = plan_location or None
         else:
-            effective_location = location or session_ctx.get("location")
-        effective_disease = plan_disease or disease_code or session_ctx.get("disease_code")
+            effective_location = location or plan_location or session_ctx.get("location")
+        if auto_attached:
+            effective_disease = disease_code or plan_disease or session_ctx.get("disease_code")
+        else:
+            effective_disease = plan_disease or disease_code or session_ctx.get("disease_code")
 
         farming_preferences = _farming_preference_lines(is_organic, is_vietgap)
 
@@ -447,6 +488,8 @@ class ReActAgent:
             image_context=image_context,
             session_ctx=session_ctx,
             care_plan=care_plan,
+            care_plan_auto_reason=auto_plan_reason,
+            unselected_plan_count=unselected_plan_count,
             plan_id=resolved_plan_id,
             requested_plan_id=plan_id,
             step_id=step_id,
@@ -679,6 +722,12 @@ class ReActAgent:
             context_lines.append(f"- Số ngày dự kiến đến kỳ thu hoạch: {effective_harvest_days} ngày")
         else:
             context_lines.append(f"- Số ngày thu hoạch: Không rõ (BẮT BUỘC COI NHƯ SẮP THU HOẠCH - KHÔNG DÙNG THUỐC HÓA HỌC)")
+            if context.get("unselected_plan_count"):
+                context_lines.append(
+                    f"- Người dùng có {context['unselected_plan_count']} kế hoạch chăm vườn đang theo dõi nhưng chưa chọn kế hoạch nào. "
+                    "TRƯỚC KHI nói chưa rõ ngày thu hoạch, gọi list_my_care_plans để xem kế hoạch nào khớp cây/bệnh đang hỏi "
+                    "và dùng ngày thu hoạch của kế hoạch đó; vẫn không rõ thì mới hỏi lại người dùng."
+                )
 
         context_lines.extend(context.get("farming_preferences") or [])
 
@@ -686,6 +735,16 @@ class ReActAgent:
         if care_plan and isinstance(care_plan, dict):
             context_lines.append("")
             context_lines.append("[KẾ HOẠCH CHĂM VƯỜN ĐANG CHỌN]")
+            auto_reason = context.get("care_plan_auto_reason")
+            if auto_reason:
+                why = (
+                    "người dùng chỉ có kế hoạch này" if auto_reason == SINGLE
+                    else "đây là kế hoạch duy nhất có loại cây được nhắc trong câu hỏi"
+                )
+                context_lines.append(
+                    f"- (Hệ thống tự gắn kế hoạch này vì {why}; người dùng chưa chọn trong khung chat. "
+                    "Nói ngắn là đang dựa theo kế hoạch này; nếu người dùng đang hỏi lô khác thì hỏi lại.)"
+                )
             if care_plan.get("id"):
                 context_lines.append(f"- ID kế hoạch (dùng khi gọi tool): {care_plan.get('id')}")
             context_lines.append(f"- Tên kế hoạch: {care_plan.get('title') or '(Chưa đặt tên)'}")
@@ -699,13 +758,13 @@ class ReActAgent:
             if care_plan.get("harvest_date"):
                 dth = care_plan.get("days_to_harvest")
                 dth_str = f" (còn {dth} ngày)" if dth is not None else ""
-                context_lines.append(f"- Ngày thu hoạch dự kiến: {care_plan.get('harvest_date')}{dth_str}")
+                context_lines.append(f"- Ngày thu hoạch dự kiến: {describe_date(care_plan.get('harvest_date'))}{dth_str}")
             else:
                 context_lines.append("- Ngày thu hoạch dự kiến: Chưa có (áp dụng an toàn tối đa — không gợi ý thuốc hóa học)")
             if care_plan.get("last_safe_spray_date"):
                 context_lines.append(
                     f"- Ngày cuối được phun thuốc an toàn (theo PHI lớn nhất {care_plan.get('max_phi_days')} ngày): "
-                    f"{care_plan.get('last_safe_spray_date')}"
+                    f"{describe_date(care_plan.get('last_safe_spray_date'))}"
                 )
 
             pending_steps = [
@@ -713,9 +772,12 @@ class ReActAgent:
                 if isinstance(st, dict) and str(st.get("status", "TODO")).upper() not in ("DONE", "SKIPPED")
             ][:15]
             if pending_steps:
-                context_lines.append("- Các bước chưa hoàn thành:")
+                context_lines.append(
+                    "- Các bước chưa hoàn thành (nhãn hôm nay / ngày mai / còn N ngày / đã qua N ngày do hệ thống tính sẵn, "
+                    "dùng đúng nhãn này, không tự tính lại):"
+                )
                 for st in pending_steps:
-                    dt = st.get("scheduled_date") or "chưa đặt ngày"
+                    dt = describe_date(st.get("scheduled_date")) if st.get("scheduled_date") else "chưa đặt ngày"
                     st_type = st.get("step_type") or "CULTURAL"
                     prod_part = ""
                     if st.get("product_name"):
@@ -741,7 +803,9 @@ class ReActAgent:
                     context_lines.append(f"- step_id: {focused_step.get('id')}")
                     context_lines.append(f"- Tên bước: {focused_step.get('title')}")
                     context_lines.append(f"- Loại bước: {focused_step.get('step_type')} | Trạng thái: {focused_step.get('status')}")
-                    context_lines.append(f"- Ngày thực hiện: {focused_step.get('scheduled_date') or 'chưa đặt ngày'}")
+                    context_lines.append(
+                        f"- Ngày thực hiện: {describe_date(focused_step.get('scheduled_date')) if focused_step.get('scheduled_date') else 'chưa đặt ngày'}"
+                    )
                     if focused_step.get("product_name"):
                         context_lines.append(
                             f"- Thuốc: {focused_step.get('product_name')} "
@@ -1253,6 +1317,18 @@ class ReActAgent:
                     elif fn_name == "check_weather_risk" and not tool_resp.is_error and isinstance(tool_data, dict):
                         observed_weather_info = tool_data
 
+                    elif (
+                        fn_name in ("get_care_plan", "list_my_care_plans")
+                        and effective_harvest_days is None
+                        and not tool_resp.is_error
+                        and isinstance(tool_data, dict)
+                    ):
+                        # B2: Lavi tự tra kế hoạch và thấy ngày thu hoạch -> không còn là "chưa rõ"
+                        found_days = plan_days_from_tool(fn_name, tool_data)
+                        if found_days is not None:
+                            effective_harvest_days = found_days
+                            context["harvest_days"] = found_days
+
                     elif fn_name == "lookup_disease_knowledge" and not tool_resp.is_error and isinstance(tool_data, dict):
                         looked_up_code = str(fn_args.get("disease_code") or tool_data.get("disease_code") or "")
                         if looked_up_code and tool_data.get("disease_name"):
@@ -1407,6 +1483,11 @@ class ReActAgent:
             allowed_medicines=allowed_medicines,
             user_query=message
         )
+
+        # B1: "Hôm nay (20/12)" trong khi hôm nay là 13/12 -> đổi thành nhãn đúng của ngày đó, ghi vào log
+        final_answer_text, wrong_today_dates = fix_today_mentions(final_answer_text)
+        if wrong_today_dates:
+            logger.warning(f"[ReActAgent] Corrected 'hôm nay' pointing at other dates: {wrong_today_dates}")
 
         # Liều lượng phải có trong tài liệu đã tra, kho thuốc đã lọc (gồm resolved_usage theo cây/bệnh) hoặc lượt trước
         evidence_texts = _collect_evidence_texts(collected_citations, allowed_medicines, history)
