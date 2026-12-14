@@ -22,11 +22,10 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { toast } from 'sonner';
 import { DRAFT_TAG, stripDraftTag } from './draftTag';
 import { describeObservation, describeToolStep, describeWaitingStatus } from './traceStepText';
 import { splitSafetyBlock } from './safetyBlock';
-import { prepareSpeechText, ttsFailureMessage } from './ttsText';
+import { prepareSpeechText, TTS_CLIENT_TIMEOUT_MS, TTS_PLAYBACK_ERROR, ttsFailureMessage } from './ttsText';
 import { ChatMessage, Citation, PlanApprovalItem } from './types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -131,6 +130,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   const [showExcerpts, setShowExcerpts] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isLoadingAudio, setIsLoadingAudio] = useState(false);
+  const [ttsError, setTtsError] = useState<string | null>(null);
   const [isSubmittingApproval, setIsSubmittingApproval] = useState(false);
   const [selectedVoice, setSelectedVoice] = useState<'vi-VN-HoaiMyNeural' | 'vi-VN-NamMinhNeural'>('vi-VN-HoaiMyNeural');
 
@@ -146,135 +146,92 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
       ? new URLSearchParams(window.location.search).get('class_code')
       : null);
 
-  // Đọc câu trả lời bằng giọng nói AI Neural chất lượng cao (Microsoft Edge Neural TTS: Hoài My / Nam Minh)
-  const handleToggleSpeak = async () => {
-    // 1. Nếu đang phát -> Dừng phát ngay lập tức
-    if (isSpeaking) {
-      if (globalPlayingAudio) {
-        globalPlayingAudio.pause();
-        globalPlayingAudio.currentTime = 0;
-        globalPlayingAudio = null;
-      }
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
-      setIsSpeaking(false);
-      return;
-    }
-
-    // Dừng bất kỳ âm thanh nào đang phát trước đó
+  // Đọc câu trả lời bằng giọng AI (Microsoft Edge Neural TTS: Hoài My / Nam Minh) qua agent-service.
+  // fix/tts-long: không còn đọc tạm bằng giọng của trình duyệt. Lỗi thì báo một dòng nhỏ, bấm lại là thử lại.
+  const stopPlaying = () => {
     if (globalPlayingAudio) {
       globalPlayingAudio.pause();
       globalPlayingAudio.currentTime = 0;
       globalPlayingAudio = null;
     }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
+  };
+
+  const playAudioUrl = async (url: string, cacheKey: string) => {
+    const audio = new Audio(url);
+    globalPlayingAudio = audio;
+    audio.onplay = () => setIsSpeaking(true);
+    audio.onended = () => {
+      setIsSpeaking(false);
+      if (globalPlayingAudio === audio) globalPlayingAudio = null;
+    };
+    audio.onerror = () => {
+      setIsSpeaking(false);
+      if (globalPlayingAudio === audio) globalPlayingAudio = null;
+      ttsAudioCache.delete(cacheKey);
+      setTtsError(TTS_PLAYBACK_ERROR);
+    };
+    await audio.play();
+  };
+
+  const handleToggleSpeak = async () => {
+    // 1. Đang phát -> dừng
+    if (isSpeaking) {
+      stopPlaying();
+      setIsSpeaking(false);
+      return;
     }
+    if (isLoadingAudio) return;
+
+    // Dừng âm thanh của tin nhắn khác (nếu có)
+    stopPlaying();
+    setTtsError(null);
 
     // 2. Làm sạch Markdown để giọng đọc mạch lạc, không đọc ký tự thô
     const cleanSpeech = prepareSpeechText(displayContent);
-
     if (!cleanSpeech) return;
 
-    // Hàm dự phòng (Fallback): Dùng Web Speech Synthesis của trình duyệt nếu API backend offline
-    const fallbackSpeak = () => {
-      if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-        toast.error('Trình duyệt không hỗ trợ phát âm thanh.');
-        setIsSpeaking(false);
-        setIsLoadingAudio(false);
-        return;
-      }
-      const utterance = new SpeechSynthesisUtterance(cleanSpeech);
-      utterance.lang = 'vi-VN';
-      utterance.rate = 1.0;
-      const voices = window.speechSynthesis.getVoices();
-      const viVoice = voices.find(
-        (v) =>
-          v.name.includes('HoaiMy') ||
-          v.name.includes('Natural') ||
-          v.lang.startsWith('vi') ||
-          v.lang.includes('VIE')
-      );
-      if (viVoice) utterance.voice = viVoice;
-      utterance.onend = () => setIsSpeaking(false);
-      utterance.onerror = () => setIsSpeaking(false);
-      window.speechSynthesis.speak(utterance);
-      setIsSpeaking(true);
-      setIsLoadingAudio(false);
-    };
-
-    // 3. Ưu tiên gọi Microsoft Edge Neural TTS qua Backend API (giọng đọc truyền cảm, có ngữ điệu nhấn nhá, phát âm song ngữ Anh-Việt chuẩn)
     const cacheKey = `${selectedVoice}:${cleanSpeech.slice(0, 160)}:${cleanSpeech.length}`;
     const cachedUrl = ttsAudioCache.get(cacheKey);
-
     if (cachedUrl) {
-      const audio = new Audio(cachedUrl);
-      globalPlayingAudio = audio;
-      audio.onplay = () => setIsSpeaking(true);
-      audio.onended = () => {
-        setIsSpeaking(false);
-        globalPlayingAudio = null;
-      };
-      audio.onerror = () => {
-        setIsSpeaking(false);
-        globalPlayingAudio = null;
-        fallbackSpeak();
-      };
       try {
-        await audio.play();
+        await playAudioUrl(cachedUrl, cacheKey);
         return;
-      } catch (err) {
-        console.warn('Cached audio playback failed, falling back:', err);
+      } catch {
+        ttsAudioCache.delete(cacheKey);
       }
     }
 
+    // 3. Gọi agent-service; máy chủ đọc theo từng đoạn và trả một file MP3, lỗi thì 503
     setIsLoadingAudio(true);
-    let ttsStatus: number | null = null;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), TTS_CLIENT_TIMEOUT_MS);
     try {
       const token = localStorage.getItem('lavitree_token');
       const res = await fetch('/api/v1/agent/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({
-          text: cleanSpeech,
-          voice: selectedVoice,
-        }),
+        body: JSON.stringify({ text: cleanSpeech, voice: selectedVoice }),
+        signal: controller.signal,
       });
-
       if (!res.ok) {
-        ttsStatus = res.status;
-        throw new Error(`TTS API status ${res.status}`);
+        setTtsError(ttsFailureMessage(res.status));
+        return;
       }
-
       const blob = await res.blob();
+      if (!blob.size) {
+        setTtsError(ttsFailureMessage(null));
+        return;
+      }
       const audioUrl = URL.createObjectURL(blob);
       ttsAudioCache.set(cacheKey, audioUrl);
-
-      const audio = new Audio(audioUrl);
-      globalPlayingAudio = audio;
-      audio.onplay = () => {
-        setIsSpeaking(true);
-        setIsLoadingAudio(false);
-      };
-      audio.onended = () => {
-        setIsSpeaking(false);
-        globalPlayingAudio = null;
-      };
-      audio.onerror = (e) => {
-        console.error('Neural Audio playback error:', e);
-        setIsSpeaking(false);
-        setIsLoadingAudio(false);
-        globalPlayingAudio = null;
-        toast.warning('Không phát được âm thanh AI Neural, đang dùng giọng tạm của máy.');
-        fallbackSpeak();
-      };
-      await audio.play();
-    } catch (err: any) {
-      console.warn('Neural TTS failed, using fallback speech synthesis:', err);
-      toast.warning(ttsFailureMessage(ttsStatus), { duration: 4000 });
-      fallbackSpeak();
+      setIsLoadingAudio(false);
+      await playAudioUrl(audioUrl, cacheKey);
+    } catch (err) {
+      console.warn('Neural TTS failed:', err);
+      setIsSpeaking(false);
+      setTtsError(ttsFailureMessage(null));
     } finally {
+      window.clearTimeout(timer);
       setIsLoadingAudio(false);
     }
   };
@@ -378,12 +335,13 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                     isSpeaking && "text-emerald-600 bg-emerald-100/70 dark:bg-emerald-950/50 font-medium",
                     isLoadingAudio && "cursor-wait opacity-80"
                   )}
+                  aria-busy={isLoadingAudio}
                   title={isSpeaking ? "Dừng đọc" : `Nghe đọc câu trả lời bằng giọng AI (${selectedVoice === 'vi-VN-HoaiMyNeural' ? 'Nữ - Hoài My' : 'Nam - Nam Minh'})`}
                 >
                   {isLoadingAudio ? (
                     <>
                       <Loader2 className="w-3 h-3 animate-spin text-emerald-600" />
-                      <span className="hidden sm:inline text-[11px]">Đang tải...</span>
+                      <span className="text-[11px]">Đang tạo giọng đọc…</span>
                     </>
                   ) : isSpeaking ? (
                     <>
@@ -416,6 +374,11 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                   {selectedVoice === 'vi-VN-HoaiMyNeural' ? 'Nữ' : 'Nam'}
                 </button>
               </div>
+            )}
+            {ttsError && !message.isStreaming && (
+              <span role="status" aria-live="polite" className="text-[11px] text-amber-700 dark:text-amber-400">
+                {ttsError}
+              </span>
             )}
 
             {typeof message.total_latency_ms === 'number' && message.total_latency_ms > 0 && (
