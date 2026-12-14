@@ -21,6 +21,8 @@ export interface CalendarItem {
   skipped: boolean;
   productName: string | null;
   pending?: PendingKind;
+  /** TASK-69: có thẻ "dời vì dự báo mưa" đang chờ cho bước này */
+  rainMove?: boolean;
 }
 
 export interface DayMarks {
@@ -72,6 +74,7 @@ export function buildCalendarItems(plans: CarePlan[], proposals: CarePlanProposa
 
   for (const proposal of proposals) {
     const plan = plans.find((p) => p.id === proposal.care_plan_id) || null;
+    const rainMove = Boolean(proposal.trace_id && proposal.trace_id.startsWith('rain-recheck:'));
     proposal.operations.forEach((op, opIndex) => {
       const base = {
         planId: plan?.id ?? null,
@@ -118,8 +121,10 @@ export function buildCalendarItems(plans: CarePlan[], proposals: CarePlanProposa
             date: day(op.scheduled_date) ?? current.date,
             slot: op.time_of_day ?? current.slot,
             pending: 'move',
+            ...(rainMove ? { rainMove: true } : {}),
           });
           current.pending = 'remove';
+          if (rainMove) current.rainMove = true;
         }
       }
     });

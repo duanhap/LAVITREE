@@ -1,0 +1,14 @@
+{
+ "results": [
+  {
+   "id": 1584071,
+   "name": "Đà Lạt",
+   "latitude": 11.94646,
+   "longitude": 108.44193,
+   "country_code": "VN",
+   "timezone": "Asia/Ho_Chi_Minh",
+   "country": "Việt Nam"
+  }
+ ],
+ "generationtime_ms": 0.5
+}

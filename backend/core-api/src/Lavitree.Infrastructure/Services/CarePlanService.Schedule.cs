@@ -336,6 +336,7 @@ public partial class CarePlanService
                 };
                 weatherInfo.Available = weather.Slots.Count > 0;
                 weatherInfo.IsSimulated = slots.IsSimulated;
+                weatherInfo.Provider = slots.Provider;
                 weatherInfo.ForecastUntil = weather.Slots.Count > 0 ? weather.Slots.Max(s => s.LocalStart).AddHours(3) : null;
             }
             catch (WeatherUnavailableException)
@@ -688,6 +689,7 @@ public partial class CarePlanService
             var slots = await _weatherService.GetForecastSlotsAsync(plan.Location!, ct);
             var mapped = slots.Slots.Select(s => new WeatherSlot(s.LocalStart, s.RainProbabilityPercent, s.RainMm)).ToList();
             result.IsSimulated = slots.IsSimulated;
+            result.Provider = slots.Provider;
             result.Available = mapped.Count > 0;
             result.ForecastUntil = mapped.Count > 0 ? mapped.Max(s => s.LocalStart).AddHours(3) : null;
             result.Days = PartOfDayWeather.Summarize(mapped);

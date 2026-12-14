@@ -1,5 +1,5 @@
 /**
- * Thời tiết theo buổi trên lịch tuần: dữ liệu từ GET /care-plans/{id}/weather-slots (Core gộp dự báo 3 giờ của OpenWeather).
+ * Thời tiết theo buổi trên lịch tuần: dữ liệu từ GET /care-plans/{id}/weather-slots (Core gộp dự báo 3 giờ của OpenWeather hoặc Open-Meteo).
  * File thuần, không import alias, để test bằng node --test.
  */
 
@@ -20,8 +20,23 @@ export interface PlanWeatherSlots {
   missing_location: boolean;
   available: boolean;
   is_simulated: boolean;
+  /** TASK-69: openweather | openmeteo | simulated */
+  provider?: string | null;
   forecast_until: string | null;
   days: DayWeather[];
+}
+
+export const OPEN_METEO_URL = 'https://open-meteo.com/';
+
+/** Open-Meteo (CC BY 4.0) bắt buộc ghi nguồn cạnh chỗ hiện dữ liệu, chỉ khi đang dùng nguồn này. */
+export function needsOpenMeteoCredit(data: { provider?: string | null; available?: boolean } | null | undefined): boolean {
+  return Boolean(data && data.available !== false && data.provider === 'openmeteo');
+}
+
+/** Số ngày có dự báo (OpenWeather 5 ngày, Open-Meteo 7 ngày). */
+export function forecastDayCount(data: PlanWeatherSlots | null | undefined): number {
+  if (!data || !data.available) return 0;
+  return data.days.length;
 }
 
 export type RainLevel = 'dry' | 'maybe' | 'rain';

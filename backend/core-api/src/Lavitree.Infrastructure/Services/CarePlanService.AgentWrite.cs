@@ -594,6 +594,9 @@ public partial class CarePlanService
             }
         }
 
+        // TASK-69: thẻ dời vì mưa chỉ đúng khi bước còn ở ngày cũ
+        await EnsureRainRecheckStillValidAsync(proposal, plan, ct);
+
         await using var tx = await _dbContext.Database.BeginTransactionAsync(ct);
         var revisionIds = new List<Guid>();
         var scheduleTargets = new List<Guid>();

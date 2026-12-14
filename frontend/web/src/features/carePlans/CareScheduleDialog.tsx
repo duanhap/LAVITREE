@@ -408,6 +408,16 @@ export const CareScheduleDialog: React.FC<CareScheduleDialogProps> = ({
                       <CloudRain className="w-3 h-3" /> Có dự báo mưa đến {formatDateDdMm(preview.weather.forecast_until)}
                     </span>
                   )}
+                  {preview.weather.available && preview.weather.provider === 'openmeteo' && (
+                    <a
+                      href="https://open-meteo.com/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="self-center text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                    >
+                      Weather data by Open-Meteo.com
+                    </a>
+                  )}
                   {preview.last_safe_spray_date && (
                     <span className="rounded-full border border-amber-300 bg-amber-50 dark:bg-amber-950/30 px-2 py-0.5 text-amber-900 dark:text-amber-200">
                       Hạn cuối phun: {formatDateDdMm(preview.last_safe_spray_date)}

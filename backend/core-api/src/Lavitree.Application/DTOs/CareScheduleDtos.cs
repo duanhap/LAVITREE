@@ -130,6 +130,10 @@ public class ScheduleWeatherInfoDto
     [JsonPropertyName("missing_location")]
     public bool MissingLocation { get; set; }
 
+    /// <summary>TASK-69: openweather | openmeteo | simulated. Open-Meteo thì web phải ghi nguồn.</summary>
+    [JsonPropertyName("provider")]
+    public string? Provider { get; set; }
+
     [JsonPropertyName("forecast_until")]
     public DateTime? ForecastUntil { get; set; }
 }
@@ -265,9 +269,101 @@ public class PlanWeatherSlotsResponse
     public bool IsSimulated { get; set; }
 
     /// <summary>Hết khung dự báo cuối cùng (giờ Việt Nam).</summary>
+    /// <summary>TASK-69: openweather | openmeteo | simulated.</summary>
+    [JsonPropertyName("provider")]
+    public string? Provider { get; set; }
+
     [JsonPropertyName("forecast_until")]
     public DateTime? ForecastUntil { get; set; }
 
     [JsonPropertyName("days")]
     public List<DayWeatherDto> Days { get; set; } = new();
+}
+
+/// <summary>TASK-69: kết quả kiểm tra lại mưa cho một bước phun.</summary>
+public class RainRecheckItemDto
+{
+    [JsonPropertyName("plan_id")]
+    public Guid PlanId { get; set; }
+
+    [JsonPropertyName("plan_title")]
+    public string PlanTitle { get; set; } = string.Empty;
+
+    [JsonPropertyName("step_id")]
+    public Guid StepId { get; set; }
+
+    [JsonPropertyName("step_title")]
+    public string StepTitle { get; set; } = string.Empty;
+
+    [JsonPropertyName("scheduled_date")]
+    public DateOnly ScheduledDate { get; set; }
+
+    [JsonPropertyName("time_of_day")]
+    public string TimeOfDay { get; set; } = string.Empty;
+
+    /// <summary>MOVE | NO_SAFE_DATE | DRY | UNKNOWN | SIMULATED | NOT_NEEDED | INVALID</summary>
+    [JsonPropertyName("outcome")]
+    public string Outcome { get; set; } = string.Empty;
+
+    [JsonPropertyName("new_date")]
+    public DateOnly? NewDate { get; set; }
+
+    [JsonPropertyName("proposal_id")]
+    public Guid? ProposalId { get; set; }
+}
+
+public class RainRecheckRunResponse
+{
+    [JsonPropertyName("checked_steps")]
+    public int CheckedSteps { get; set; }
+
+    [JsonPropertyName("created")]
+    public int Created { get; set; }
+
+    [JsonPropertyName("kept")]
+    public int Kept { get; set; }
+
+    [JsonPropertyName("expired")]
+    public int Expired { get; set; }
+
+    [JsonPropertyName("items")]
+    public List<RainRecheckItemDto> Items { get; set; } = new();
+
+    /// <summary>Thẻ dời vì mưa đang chờ của MỌI kế hoạch của người dùng (chỉ có ở GET).</summary>
+    [JsonPropertyName("pending")]
+    public List<RainRecheckPendingDto> Pending { get; set; } = new();
+}
+
+/// <summary>TASK-69: một thẻ "dời vì dự báo mưa" đang chờ người dùng bấm Dời / Giữ ngày cũ.</summary>
+public class RainRecheckPendingDto
+{
+    [JsonPropertyName("proposal_id")]
+    public Guid ProposalId { get; set; }
+
+    [JsonPropertyName("plan_id")]
+    public Guid PlanId { get; set; }
+
+    [JsonPropertyName("plan_title")]
+    public string PlanTitle { get; set; } = string.Empty;
+
+    [JsonPropertyName("step_id")]
+    public Guid StepId { get; set; }
+
+    [JsonPropertyName("step_title")]
+    public string StepTitle { get; set; } = string.Empty;
+
+    [JsonPropertyName("time_of_day")]
+    public string? TimeOfDay { get; set; }
+
+    [JsonPropertyName("from_date")]
+    public DateOnly FromDate { get; set; }
+
+    [JsonPropertyName("to_date")]
+    public DateOnly ToDate { get; set; }
+
+    [JsonPropertyName("summary")]
+    public string Summary { get; set; } = string.Empty;
+
+    [JsonPropertyName("expires_at")]
+    public DateTime ExpiresAt { get; set; }
 }

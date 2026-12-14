@@ -1,5 +1,6 @@
 import apiClient from '@/lib/api-client';
 import type { PlanWeatherSlots } from './weather';
+import type { RainRecheckRun } from './rainRecheck';
 import type {
   ApplyCarePlanProposalResponse,
   CarePlan,
@@ -60,6 +61,12 @@ export async function fetchCarePlans(status: string = 'ACTIVE'): Promise<CarePla
 /** Dự báo mưa buổi sáng / chiều từng ngày theo địa điểm của kế hoạch (lịch tuần). */
 export async function fetchPlanWeather(planId: string): Promise<PlanWeatherSlots> {
   const res = await apiClient.get<PlanWeatherSlots>(`/care-plans/${encodeURIComponent(planId)}/weather-slots`);
+  return res.data;
+}
+
+/** TASK-69: kiểm tra lại mưa cho bước phun 3 ngày tới (chỉ tính, không ghi): cảnh báo bước không có ngày khô. */
+export async function fetchRainRecheck(): Promise<RainRecheckRun> {
+  const res = await apiClient.get<RainRecheckRun>('/care-plans/rain-recheck');
   return res.data;
 }
 
