@@ -291,7 +291,7 @@ export const ProductDetailPage: React.FC = () => {
     if (g3.length > 0) {
       groups.push({
         id: 'g3',
-        title: 'Quy chuẩn an toàn, Cách ly (PHI) & Bảo quản',
+        title: 'An toàn, thời gian cách ly và bảo quản',
         icon: ShieldCheck,
         items: g3,
       });
@@ -622,9 +622,9 @@ export const ProductDetailPage: React.FC = () => {
             <div className="p-2.5 rounded-xl border border-border bg-card flex items-center gap-2">
               <Clock className="w-4 h-4 text-emerald-600 shrink-0" />
               <div>
-                <p className="text-[10px] text-muted-foreground">Thời gian cách ly (PHI)</p>
+                <p className="text-[10px] text-muted-foreground">Thời gian cách ly</p>
                 <p className="font-semibold text-foreground">
-                  {isFarmingSupply ? 'Không cần PHI' : product.phi_days != null ? `${product.phi_days} ngày` : 'Theo nhãn bao bì'}
+                  {isFarmingSupply ? 'Không cần cách ly' : product.phi_days != null ? `${product.phi_days} ngày` : 'Theo nhãn bao bì'}
                 </p>
               </div>
             </div>
@@ -810,7 +810,7 @@ export const ProductDetailPage: React.FC = () => {
             className="data-[state=active]:border-b-2 data-[state=active]:border-primary data-[state=active]:text-primary rounded-none px-3 py-2.5 font-bold text-xs sm:text-sm bg-transparent shadow-none"
           >
             <ShieldCheck className="w-4 h-4 mr-1.5" />
-            Quy chuẩn an toàn & PHI
+            An toàn & thời gian cách ly
           </TabsTrigger>
         </TabsList>
 
@@ -1349,14 +1349,14 @@ export const ProductDetailPage: React.FC = () => {
             <Card className="rounded-2xl border-border bg-card p-4 space-y-2.5">
               <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-300 font-bold text-sm">
                 <Clock className="w-4 h-4" />
-                <span>Thời gian cách ly (PHI - Pre-Harvest Interval)</span>
+                <span>Thời gian cách ly</span>
               </div>
               <p className="text-muted-foreground">
                 Thời gian cách ly của sản phẩm là{' '}
                 <strong className="text-foreground">
                   {isFarmingSupply ? 'Không cần thời gian cách ly' : `${product.phi_days ?? '—'} ngày`}
                 </strong>
-                . Đây là khoảng thời gian tối thiểu kể từ lần phun thuốc cuối cùng cho tới khi thu hoạch nông sản. Tuân thủ đúng PHI giúp nông sản không còn dư lượng độc hại, bảo vệ an toàn cho người tiêu dùng.
+                . Đây là khoảng thời gian tối thiểu kể từ lần phun thuốc cuối cùng cho tới khi thu hoạch nông sản. Chờ đủ thời gian cách ly giúp nông sản không còn dư lượng độc hại, bảo vệ an toàn cho người tiêu dùng.
               </p>
             </Card>
 

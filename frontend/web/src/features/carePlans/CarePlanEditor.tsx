@@ -13,6 +13,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { LocationSelect } from '@/components/common/LocationSelect';
+import { diseasesForPlant, harvestDateWarning, keepDiseaseForPlant } from './editorOptions';
+import { todayIso } from './scheduleText';
 import { extractCarePlanError } from './carePlanApi';
 import type {
   CarePlan,
@@ -41,7 +43,7 @@ interface CarePlanEditorProps {
 }
 
 const STEP_TYPE_OPTIONS: Array<{ value: CarePlanStepType; label: string }> = [
-  { value: 'SPRAY', label: 'Phun thuốc (kiểm tra PHI)' },
+  { value: 'SPRAY', label: 'Phun thuốc (kiểm tra thời gian cách ly)' },
   { value: 'FERTILIZE', label: 'Bón phân / vật tư canh tác' },
   { value: 'CULTURAL', label: 'Biện pháp canh tác' },
   { value: 'RECHECK', label: 'Kiểm tra lại vườn' },
@@ -66,6 +68,10 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
   const [diseaseCode, setDiseaseCode] = useState<string>('');
   const [location, setLocation] = useState('');
   const [harvestDate, setHarvestDate] = useState('');
+  // TASK-68 đợt 2: chọn cây thì chỉ hiện bệnh của cây đó; ngày thu hoạch đã qua thì nhắc
+  const selectedPlantName = plants.find((p) => String(p.id) === plantId)?.name ?? '';
+  const plantDiseases = diseasesForPlant(diseases, selectedPlantName);
+  const harvestWarning = harvestDateWarning(harvestDate, todayIso());
   const [notes, setNotes] = useState('');
   const [planError, setPlanError] = useState<CarePlanApiError | null>(null);
   const [savingPlan, setSavingPlan] = useState(false);
@@ -231,7 +237,7 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
             {livePlan ? 'Chỉnh sửa kế hoạch chăm vườn' : 'Tạo kế hoạch chăm vườn mới'}
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
-            Lưu ngày thu hoạch cụ thể để Lavitree tự tính ngày cuối được phun thuốc an toàn (PHI).
+            Lưu ngày thu hoạch cụ thể để Lavitree tự tính ngày cuối được phun thuốc an toàn.
           </DialogDescription>
         </DialogHeader>
 
@@ -264,7 +270,12 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
               <select
                 id="cp-plant"
                 value={plantId}
-                onChange={(e) => setPlantId(e.target.value)}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setPlantId(nextId);
+                  const nextName = plants.find((p) => String(p.id) === nextId)?.name;
+                  setDiseaseCode((prev) => keepDiseaseForPlant(prev, diseases, nextName));
+                }}
                 aria-label="Chọn loài cây trồng"
                 className="w-full h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground focus:outline-hidden focus:ring-2 focus:ring-ring"
               >
@@ -289,9 +300,9 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
                 className="w-full h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground focus:outline-hidden focus:ring-2 focus:ring-ring"
               >
                 <option value="">-- Chưa chọn --</option>
-                {diseases.map((d) => (
+                {plantDiseases.map((d) => (
                   <option key={d.classCode} value={d.classCode}>
-                    {d.plantName ? `${d.plantName} – ${d.commonNameVi}` : d.commonNameVi}
+                    {selectedPlantName || !d.plantName ? d.commonNameVi : `${d.plantName} – ${d.commonNameVi}`}
                   </option>
                 ))}
               </select>
@@ -315,8 +326,14 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
                 type="date"
                 value={harvestDate}
                 onChange={(e) => setHarvestDate(e.target.value)}
+                aria-describedby={harvestWarning ? 'cp-harvest-warning' : undefined}
                 className="h-8 text-xs"
               />
+              {harvestWarning && (
+                <p id="cp-harvest-warning" role="status" className="flex items-start gap-1 text-[11px] text-amber-700 dark:text-amber-300">
+                  <AlertCircle className="mt-0.5 h-3 w-3 shrink-0" /> {harvestWarning}
+                </p>
+              )}
             </div>
           </div>
 
@@ -334,7 +351,7 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
                 <ul className="list-disc pl-5 space-y-0.5">
                   {planError.conflicting_steps.map((c) => (
                     <li key={c.step_id}>
-                      {c.title} ({c.product_name}, PHI {c.phi_days} ngày, hạn cuối {c.last_safe_spray_date})
+                      {c.title} ({c.product_name}, cách ly {c.phi_days} ngày, hạn cuối {c.last_safe_spray_date})
                     </li>
                   ))}
                 </ul>
@@ -490,13 +507,13 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
                     <option value="">-- Chọn thuốc BVTV (tùy chọn) --</option>
                     {filteredMedicines.map((m) => (
                       <option key={m.id} value={String(m.id)}>
-                        {m.name} {m.phi_days !== null ? `(PHI ${m.phi_days} ngày)` : ''} · {m.medicine_type}
+                        {m.name} {m.phi_days !== null ? `(cách ly ${m.phi_days} ngày)` : ''} · {m.medicine_type}
                       </option>
                     ))}
                   </select>
                   {selectedMedicine && (
                     <p className="text-[10px] text-muted-foreground">
-                      Hoạt chất: {selectedMedicine.active_ingredient || 'Không rõ'} · PHI:{' '}
+                      Hoạt chất: {selectedMedicine.active_ingredient || 'Không rõ'} · Thời gian cách ly:{' '}
                       {selectedMedicine.phi_days ?? 0} ngày
                     </p>
                   )}
@@ -529,7 +546,7 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
                 className="w-full h-8 text-xs gap-1.5"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>{savingStep ? 'Đang kiểm tra PHI & thêm...' : 'Thêm bước vào kế hoạch'}</span>
+                <span>{savingStep ? 'Đang kiểm tra thời gian cách ly và thêm...' : 'Thêm bước vào kế hoạch'}</span>
               </Button>
             </div>
           </div>

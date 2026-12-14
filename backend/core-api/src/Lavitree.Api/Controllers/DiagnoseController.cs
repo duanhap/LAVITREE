@@ -347,20 +347,10 @@ public class DiagnoseController : ControllerBase
         var plantName = disease?.Plant?.Name ?? aiResult.Top1?.EffectivePlantName ?? "Cây trồng";
         var diseaseName = disease?.CommonNameVi ?? aiResult.Top1?.EffectiveDiseaseName ?? predictedClass;
 
-        string severityLevel;
-        if (aiResult.Top1?.IsHealthy == true || predictedClass.EndsWith("___healthy", StringComparison.OrdinalIgnoreCase))
-        {
-            severityLevel = "Cây khỏe mạnh (Không phát hiện bệnh)";
-        }
-        else
-        {
-            severityLevel = (disease?.SeverityLevel ?? 2) switch
-            {
-                1 => "Nhẹ (Theo dõi định kỳ)",
-                3 => "Khẩn cấp (Cần xử lý ngay lập tức)",
-                _ => "Nghiêm trọng (Cần xử lý trong 24-48h)"
-            };
-        }
+        var severityLevel = SeverityText(
+            aiResult.Top1?.IsHealthy == true || predictedClass.EndsWith("___healthy", StringComparison.OrdinalIgnoreCase),
+            disease?.SeverityLevel,
+            aiResult.IsUncertain);
 
         // Lấy tên tiếng Việt cho Top3 dự đoán
         var top3Codes = aiResult.Top3.Select(t => t.ClassCode).ToList();
@@ -650,20 +640,10 @@ public class DiagnoseController : ControllerBase
             .AsNoTracking()
             .ToListAsync(cancellationToken);
 
-        string severityLevel;
-        if (predictedClass.EndsWith("___healthy", StringComparison.OrdinalIgnoreCase))
-        {
-            severityLevel = "Cây khỏe mạnh (Không phát hiện bệnh)";
-        }
-        else
-        {
-            severityLevel = (disease?.SeverityLevel ?? 2) switch
-            {
-                1 => "Nhẹ (Theo dõi định kỳ)",
-                3 => "Khẩn cấp (Cần xử lý ngay lập tức)",
-                _ => "Nghiêm trọng (Cần xử lý trong 24-48h)"
-            };
-        }
+        var severityLevel = SeverityText(
+            predictedClass.EndsWith("___healthy", StringComparison.OrdinalIgnoreCase),
+            disease?.SeverityLevel,
+            record.IsUncertain);
 
         // SSOT: docs/spec/classes.md. Nhóm dễ nhầm suy từ class_code vì DB chưa lưu trường này.
         var confusionAltClass = predictedClass switch
@@ -982,5 +962,22 @@ public class DiagnoseController : ControllerBase
             expert_verdict = record.ExpertVerdict,
             expert_disease_id = record.ExpertDiseaseId
         });
+    }
+
+    /// <summary>
+    /// Dòng mức độ trên trang kết quả. TASK-68 đợt 2: kết quả chưa chắc chắn (độ tin cậy dưới 0,90, TASK-58)
+    /// thì không dọa "Nghiêm trọng, cần xử lý trong 24-48h", chỉ nhắc chụp lại.
+    /// </summary>
+    internal static string SeverityText(bool healthy, int? diseaseSeverity, bool isUncertain)
+    {
+        if (isUncertain)
+            return healthy ? "Có thể khỏe mạnh (chưa chắc chắn)" : "Chưa chắc chắn (nên chụp lại để kiểm tra)";
+        if (healthy) return "Cây khỏe mạnh (Không phát hiện bệnh)";
+        return (diseaseSeverity ?? 2) switch
+        {
+            1 => "Nhẹ (Theo dõi định kỳ)",
+            3 => "Khẩn cấp (Cần xử lý ngay lập tức)",
+            _ => "Nghiêm trọng (Cần xử lý trong 24-48h)"
+        };
     }
 }

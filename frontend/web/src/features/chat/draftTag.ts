@@ -14,5 +14,17 @@ export function stripPartialDraftTag(content: string): string {
 
 /** Nội dung hiện cho nông dân: không còn nhãn, kể cả khi đang stream hoặc bị ngắt. */
 export function stripDraftTag(content: string): string {
-  return stripPartialDraftTag(content.replace(/\[DRAFT_RECOMMENDATION\]\s*/g, ''));
+  return stripPartialDraftTag(friendlyOfflineHeader(content.replace(/\[DRAFT_RECOMMENDATION\]\s*/g, '')));
+}
+
+/**
+ * TASK-68 đợt 2: tin nhắn cũ đã lưu còn nhãn kỹ thuật "[CHẾ ĐỘ NGOẠI TUYẾN - …]" và câu "đang hoạt động ở chế độ ngoại tuyến".
+ * agent-service đã đổi ở gốc; đây chỉ đổi lúc hiện cho tin cũ trong lịch sử.
+ */
+export const OFFLINE_FRIENDLY_LINE = 'Lavi đang bận, bạn thử hỏi lại sau ít phút nhé.';
+
+export function friendlyOfflineHeader(content: string): string {
+  return content
+    .replace(/\[CHẾ ĐỘ NGOẠI TUYẾN[^\]\n]*\]\s*\n?/g, `${OFFLINE_FRIENDLY_LINE}\n`)
+    .replace(/Hệ thống hiện đang hoạt động ở chế độ ngoại tuyến[^\n]*\n?/g, '');
 }

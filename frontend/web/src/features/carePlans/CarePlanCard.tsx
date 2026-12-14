@@ -283,7 +283,7 @@ export const CarePlanCard: React.FC<CarePlanCardProps> = ({
               {plan.max_phi_days !== null && (
                 <span className="text-amber-800/90 dark:text-amber-300/90">
                   {' '}
-                  (PHI {plan.max_phi_days} ngày)
+                  (cách ly {plan.max_phi_days} ngày)
                 </span>
               )}
             </div>
@@ -449,7 +449,7 @@ export const CarePlanCard: React.FC<CarePlanCardProps> = ({
                           )}
                         >
                           {step.step_type === 'FERTILIZE' ? 'Vật tư' : 'Thuốc'}: {step.product_name}
-                          {step.product_phi_days !== null ? ` (PHI ${step.product_phi_days}n)` : ''}
+                          {step.product_phi_days !== null ? ` (cách ly ${step.product_phi_days} ngày)` : ''}
                         </div>
                       )}
                     </div>

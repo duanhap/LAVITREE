@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { getHealthyBanner, severityLabel } from '@/features/diagnose/status';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
 import { useAuth } from '@/context/AuthContext';
 import { formatDate, formatPercent } from '@/lib/format';
@@ -183,7 +184,7 @@ export const HistoryPage: React.FC = () => {
           Lịch Sử Khám Bệnh Cây Trồng
         </h1>
         <p className="text-sm md:text-base text-muted-foreground max-w-2xl mx-auto">
-          Theo dõi các ca chẩn đoán của bạn ({user?.fullName}), đối chiếu ảnh gốc với bản đồ nhiệt Grad-CAM và theo dõi tiến trình hồi phục của cây.
+          Theo dõi các ca chẩn đoán của bạn ({user?.fullName}), đối chiếu ảnh gốc với ảnh tô màu chỗ nghi bệnh và theo dõi tiến trình hồi phục của cây.
         </p>
       </div>
 
@@ -397,10 +398,14 @@ export const HistoryPage: React.FC = () => {
                   <Badge variant="outline" className="text-xs font-bold text-primary border-primary/30">
                     {detailData.result?.plant_name}
                   </Badge>
-                  <span className="text-xs text-muted-foreground">•</span>
-                  <span className="text-xs text-muted-foreground font-medium">
-                    {detailData.result?.severity_level}
-                  </span>
+                  {severityLabel(detailData.result?.severity_level, detailData.is_ood, detailData.is_uncertain, getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, detailData.is_uncertain)) && (
+                    <>
+                      <span className="text-xs text-muted-foreground">•</span>
+                      <span className="text-xs text-muted-foreground font-medium">
+                        {severityLabel(detailData.result?.severity_level, detailData.is_ood, detailData.is_uncertain, getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, detailData.is_uncertain))}
+                      </span>
+                    </>
+                  )}
                 </div>
                 <DialogTitle className="text-xl md:text-2xl font-extrabold text-foreground tracking-tight break-words">
                   {detailData.result?.disease_name}

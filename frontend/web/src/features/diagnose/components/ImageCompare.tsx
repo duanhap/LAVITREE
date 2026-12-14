@@ -70,7 +70,7 @@ export const ImageCompare: React.FC<ImageCompareProps> = ({
       <div
         ref={containerRef}
         role="slider"
-        aria-label="Thanh trượt so sánh ảnh gốc và bản đồ nhiệt Grad-CAM"
+        aria-label="Thanh trượt so sánh ảnh gốc và ảnh tô màu chỗ nghi bệnh"
         aria-valuenow={Math.round(sliderPosition)}
         aria-valuemin={0}
         aria-valuemax={100}
@@ -94,14 +94,14 @@ export const ImageCompare: React.FC<ImageCompareProps> = ({
         {/* Layer 1: Ảnh Grad-CAM Heatmap (Dưới cùng) */}
         <img
           src={gradcamUrl}
-          alt={`Bản đồ nhiệt Grad-CAM: ${altText}`}
+          alt={`Ảnh tô màu chỗ máy nghi bị bệnh: ${altText}`}
           className="absolute inset-0 h-full w-full object-cover"
         />
 
         {/* Nhãn chú thích Grad-CAM góc phải */}
         <div className="absolute right-3 top-3 z-10 flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-sm">
           <Sparkles className="h-3 w-3 text-brand-glow" />
-          <span>Grad-CAM</span>
+          <span>Chỗ nghi bệnh</span>
         </div>
 
         {/* Layer 2: Ảnh gốc (Được cắt bằng clip-path hoàn hảo 1:1, không lệch ở lần render đầu) */}

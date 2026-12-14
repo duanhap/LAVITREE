@@ -54,7 +54,7 @@ export const TreatmentSection: React.FC<TreatmentSectionProps> = ({
             <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 sm:p-3.5 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5 shadow-2xs">
               <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
               <p className="leading-relaxed">
-                <strong>Lưu ý an toàn:</strong> Tuân thủ nghiêm ngặt nguyên tắc 4 đúng (Đúng thuốc, Đúng lúc, Đúng liều lượng, Đúng cách) và thời gian cách ly (PHI) ghi trên nhãn thuốc. Luôn ưu tiên biện pháp canh tác và chế phẩm sinh học trước khi can thiệp hóa học.
+                <strong>Lưu ý an toàn:</strong> Tuân thủ nghiêm ngặt nguyên tắc 4 đúng (Đúng thuốc, Đúng lúc, Đúng liều lượng, Đúng cách) và thời gian cách ly ghi trên nhãn thuốc (số ngày phải chờ sau lần phun cuối mới được hái). Luôn ưu tiên biện pháp canh tác và chế phẩm sinh học trước khi can thiệp hóa học.
               </p>
             </div>
           )}

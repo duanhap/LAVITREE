@@ -3,7 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
 import { useAuth } from '@/context/AuthContext';
 import { DIAGNOSIS_DISCLAIMER } from '@/features/diagnose/constants';
-import { getHealthyBanner, getResultStatus } from '@/features/diagnose/status';
+import { getHealthyBanner, getResultStatus, severityLabel } from '@/features/diagnose/status';
 import { prepareImageForUpload } from '@/features/diagnose/prepare-image';
 import type { DiagnoseResponse } from '@/features/diagnose/types';
 import ResultStatusBadge from '@/features/diagnose/components/ResultStatusBadge';
@@ -212,7 +212,7 @@ export const DiagnosePage: React.FC = () => {
       });
       setDiagnoseData(res.data);
       if (res.data.is_ood) {
-        toast.warning('Ảnh nằm ngoài 38 lớp sâu bệnh được hỗ trợ (OOD).');
+        toast.warning('Ảnh này không giống lá cây Lavi nhận ra được. Bạn chụp lại giúp nhé.');
       } else {
         toast.success('Chẩn đoán thành công!');
       }
@@ -343,14 +343,14 @@ export const DiagnosePage: React.FC = () => {
                     type="button"
                     onClick={() => setIsGradcamInfoOpen(true)}
                     className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600 hover:bg-amber-500/25 border border-amber-500/30 transition-all hover:scale-105 shadow-2xs cursor-pointer shrink-0"
-                    title="Bấm để xem giải thích công nghệ Grad-CAM"
-                    aria-label="Xem giải thích bản đồ nhiệt Grad-CAM"
+                    title="Bấm để xem màu đỏ, xanh nghĩa là gì"
+                    aria-label="Xem giải thích ảnh tô màu chỗ nghi bệnh"
                   >
                     <Lightbulb className="h-4.5 w-4.5 fill-amber-500/20" />
                   </button>
                   <div>
                     <CardTitle className="text-base sm:text-lg font-bold text-foreground leading-snug">
-                      Bản đồ nhiệt Grad-CAM
+                      Ảnh tô màu chỗ nghi bệnh
                     </CardTitle>
                     <CardDescription className="text-xs text-muted-foreground line-clamp-1">
                       Kéo thanh trượt để so sánh ảnh gốc & vùng AI khoanh bệnh
@@ -372,7 +372,7 @@ export const DiagnosePage: React.FC = () => {
               <ImageCompare
                 originalUrl="/samples/leaf_original.jpg"
                 gradcamUrl="/samples/leaf_gradcam.jpg"
-                altText="Mẫu lá cà chua bị bệnh mốc sương và bản đồ nhiệt Grad-CAM"
+                altText="Mẫu lá cà chua bị bệnh mốc sương và ảnh tô màu chỗ nghi bệnh"
                 showDescription={false}
               />
             </CardContent>
@@ -636,7 +636,7 @@ export const DiagnosePage: React.FC = () => {
                   AI Vision khoanh vùng tổn thương
                 </h3>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  Mạng nơ-ron ConvNeXt-Tiny đối chiếu với 38 lớp bệnh, bản đồ nhiệt Grad-CAM chỉ rõ vùng lá nghi bệnh sau ≤ 1.5 giây.
+                  Máy đối chiếu ảnh lá với 38 loại bệnh và lá khỏe, rồi tô màu chỗ nghi bị bệnh, chỉ mất khoảng 1–2 giây.
                 </p>
               </div>
             </div>
@@ -758,7 +758,7 @@ export const DiagnosePage: React.FC = () => {
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="h-4 w-4 text-status-ok shrink-0 mt-0.5" />
                 <span>
-                  <strong className="font-semibold text-foreground">Thời gian cách ly (PHI)</strong> minh bạch, bắt buộc cho mọi thuốc sinh học & hóa học để bảo đảm vệ sinh an toàn thực phẩm.
+                  <strong className="font-semibold text-foreground">Thời gian cách ly</strong> (số ngày phải chờ sau khi phun mới được hái) minh bạch, bắt buộc cho mọi thuốc sinh học & hóa học để bảo đảm vệ sinh an toàn thực phẩm.
                 </span>
               </div>
               <div className="flex items-start gap-2.5">
@@ -1024,10 +1024,14 @@ export const DiagnosePage: React.FC = () => {
                                 <span className="text-xs font-bold uppercase tracking-wider text-primary">
                                   {diagnoseData.result.plant_name}
                                 </span>
-                                <span className="text-xs text-muted-foreground">•</span>
-                                <span className="text-xs font-medium text-muted-foreground">
-                                  {diagnoseData.result.severity_level}
-                                </span>
+                                {severityLabel(diagnoseData.result.severity_level, diagnoseData.is_ood, diagnoseData.is_uncertain, healthyBanner) && (
+                                  <>
+                                    <span className="text-xs text-muted-foreground">•</span>
+                                    <span className="text-xs font-medium text-muted-foreground">
+                                      {severityLabel(diagnoseData.result.severity_level, diagnoseData.is_ood, diagnoseData.is_uncertain, healthyBanner)}
+                                    </span>
+                                  </>
+                                )}
                               </div>
                               <h2 className="text-xl md:text-2xl font-extrabold text-foreground tracking-tight">
                                 {diagnoseData.result.disease_name}
@@ -1115,7 +1119,7 @@ export const DiagnosePage: React.FC = () => {
                               Phác đồ can thiệp IPM {diagnoseData.result ? `cho ${diagnoseData.result.plant_name} bị ${diagnoseData.result.disease_name}` : ''}
                             </h3>
                             <p className="text-xs text-muted-foreground leading-relaxed">
-                              Ưu tiên các biện pháp canh tác và chế phẩm sinh học trước khi dùng thuốc hóa học. Luôn đảm bảo thời gian cách ly (PHI) an toàn.
+                              Ưu tiên các biện pháp canh tác và chế phẩm sinh học trước khi dùng thuốc hóa học. Luôn chờ đủ thời gian cách ly trước khi hái.
                             </p>
                           </div>
                         </div>

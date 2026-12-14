@@ -38,6 +38,13 @@ def _contains_word(text: str, word: str) -> bool:
     return re.search(rf"(?<!\w){re.escape(word)}(?!\w)", text) is not None
 
 
+# TASK-68 đợt 2: câu báo thân thiện khi AI bận / mất kết nối (thay "[CHẾ ĐỘ NGOẠI TUYẾN - OFFLINE FALLBACK]")
+OFFLINE_BUSY_LINE = "Lavi đang bận, bạn thử hỏi lại sau ít phút nhé."
+OFFLINE_BUSY_MATCHED_LINE = (
+    "Lavi đang bận nên gửi trước hướng dẫn soạn sẵn cho bệnh này. "
+    "Bạn hỏi lại sau ít phút để Lavi xem kỹ vườn của bạn nhé."
+)
+
 class CircuitState(str, Enum):
     CLOSED = "CLOSED"       # Bình thường, cho phép mọi request đi qua
     OPEN = "OPEN"           # Đang ngắt mạch, chặn request LLM và chuyển hướng offline
@@ -200,15 +207,15 @@ class OfflineRouter:
 
         if not matched_disease:
             # Fallback chung khi cây trồng hoặc bệnh hại ngoài danh mục 5 bệnh demo
+            # TASK-68 đợt 2: không đổ cho mạng của người dùng, không hiện nhãn kỹ thuật "OFFLINE FALLBACK"
             answer = (
-                f"{DRAFT_RECOMMENDATION_TAG} [CHẾ ĐỘ NGOẠI TUYẾN - OFFLINE FALLBACK]\n"
-                f"Hệ thống hiện đang hoạt động ở chế độ ngoại tuyến không có kết nối máy chủ.\n\n"
-                f"👉 **Khuyến cáo quản lý dịch hại tổng hợp (IPM)**:\n"
-                f"1. Vệ sinh đồng ruộng, cắt tỉa và gom các lá bị đốm nấm hoặc úng nước tiêu hủy xa vườn.\n"
-                f"2. Tuyệt đối không tưới nước lên tán lá vào chiều tối để hạn chế độ ẩm phát tán nấm.\n"
-                f"3. Ưu tiên sử dụng các chế phẩm sinh học đối kháng (Trichoderma, Bacillus) an toàn PHI = 0 ngày.\n"
-                f"4. Nếu chưa rõ ngày thu hoạch hoặc sắp thu hoạch, tuyệt đối KHÔNG PHUN thuốc bảo vệ thực vật hóa học để tránh tồn dư độc hại.\n\n"
-                f"⚠️ *Lưu ý: Để tra cứu phác đồ đặc trị chi tiết cho loại cây trồng này, vui lòng kết nối mạng để trợ lý AI tra cứu thư viện hoặc liên hệ Kỹ sư nông nghiệp.*"
+                f"{DRAFT_RECOMMENDATION_TAG} {OFFLINE_BUSY_LINE}\n\n"
+                f"Trong lúc chờ, đây là mấy việc an toàn bạn có thể làm ngay:\n"
+                f"1. Cắt bỏ lá bị đốm hoặc úng nước, gom lại đem xa vườn để hủy.\n"
+                f"2. Không tưới lên lá vào chiều tối, để lá khô qua đêm cho nấm khó lan.\n"
+                f"3. Nếu muốn phun, ưu tiên chế phẩm sinh học (như nấm đối kháng Trichoderma), loại không phải chờ ngày mới được hái.\n"
+                f"4. Nếu sắp hái hoặc chưa biết ngày hái, đừng phun thuốc hóa học để rau quả không còn thuốc khi ăn.\n\n"
+                f"⚠️ *Muốn biết thuốc trị riêng cho cây của bạn, hãy hỏi lại Lavi sau ít phút hoặc hỏi cán bộ khuyến nông gần nhà.*"
             )
             elapsed_ms = (time.perf_counter() - start_time) * 1000.0
             return {
@@ -226,7 +233,7 @@ class OfflineRouter:
 
         # 2. Xây dựng nội dung phác đồ IPM
         lines = [
-            f"{DRAFT_RECOMMENDATION_TAG} [CHẾ ĐỘ NGOẠI TUYẾN - PHÁC ĐỒ IPM ĐÃ KIỂM ĐỊNH]",
+            f"{DRAFT_RECOMMENDATION_TAG} {OFFLINE_BUSY_MATCHED_LINE}",
             f"**Cây trồng & Bệnh hại**: {matched_disease.get('plant_name', '')} - {disease_name}",
             f"**Tác nhân gây hại**: {matched_disease.get('pathogen', 'Nấm bệnh')}",
             "",
@@ -264,11 +271,11 @@ class OfflineRouter:
                 else f"Thời gian thu hoạch dự kiến còn {effective_harvest_days} ngày"
             )
             lines.append(
-                f"⛔ **KHÔNG SỬ DỤNG THUỐC HÓA HỌC**: {harvest_label}, không đủ thời gian cách ly PHI của các loại thuốc hóa học. "
+                f"⛔ **KHÔNG SỬ DỤNG THUỐC HÓA HỌC**: {harvest_label}, không đủ thời gian cách ly (số ngày phải chờ sau khi phun mới được hái) của các loại thuốc hóa học. "
                 f"Để đảm bảo an toàn vệ sinh thực phẩm và không tồn dư hóa chất, chỉ áp dụng biện pháp canh tác và chế phẩm sinh học."
             )
         else:
-            lines.append("Kho Lavitree chưa có thuốc hóa học cho bệnh này. Vui lòng hỏi Kỹ sư nông nghiệp khi có kết nối mạng.")
+            lines.append("Kho Lavitree chưa có thuốc hóa học cho bệnh này. Bạn hỏi lại Lavi sau ít phút hoặc hỏi cán bộ khuyến nông nhé.")
 
         final_text = "\n".join(lines)
         # Hậu kiểm an toàn bằng post_filter_response

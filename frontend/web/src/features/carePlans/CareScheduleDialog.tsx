@@ -354,8 +354,8 @@ export const CareScheduleDialog: React.FC<CareScheduleDialogProps> = ({
                       {m.medicine_type === SUPPLY_MEDICINE_TYPE
                         ? 'Vật tư'
                         : m.phi_days !== null
-                          ? `PHI ${m.phi_days}n`
-                          : 'Chưa rõ PHI'}
+                          ? `cách ly ${m.phi_days} ngày`
+                          : 'Chưa rõ thời gian cách ly'}
                     </span>
                   </label>
                 </li>
