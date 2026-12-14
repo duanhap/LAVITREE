@@ -43,6 +43,8 @@ const navItems: NavItem[] = [
 ];
 
 import { useAuth } from '@/context/AuthContext';
+import { useExpertReplyBadge } from '@/features/diagnose/useExpertReplyBadge';
+import { badgeText } from '@/features/diagnose/expertReplies';
 
 export const AppShell: React.FC = () => {
   const { user, isAuthenticated, logout } = useAuth();
@@ -55,6 +57,9 @@ export const AppShell: React.FC = () => {
   };
 
   const isChatRoute = location.pathname.startsWith('/chat');
+  // loi-code 06: báo trong ứng dụng khi chuyên gia đã trả lời ca khám
+  const expertReplies = useExpertReplyBadge();
+  const expertBadge = badgeText(expertReplies);
 
   return (
     <div
@@ -141,11 +146,21 @@ export const AppShell: React.FC = () => {
                     variant="ghost"
                     className="relative flex items-center gap-2.5 h-10 px-2 rounded-full hover:bg-muted"
                   >
-                    <Avatar className="h-8 w-8 border border-border">
-                      <AvatarFallback className="bg-secondary text-primary font-bold text-xs">
-                        {user.fullName ? user.fullName[0].toUpperCase() : user.email[0].toUpperCase()}
-                      </AvatarFallback>
-                    </Avatar>
+                    <span className="relative">
+                      <Avatar className="h-8 w-8 border border-border">
+                        <AvatarFallback className="bg-secondary text-primary font-bold text-xs">
+                          {user.fullName ? user.fullName[0].toUpperCase() : user.email[0].toUpperCase()}
+                        </AvatarFallback>
+                      </Avatar>
+                      {expertBadge && (
+                      <span
+                        aria-label={`${expertReplies} phản hồi mới của chuyên gia`}
+                        className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold leading-4 text-center"
+                      >
+                        {expertBadge}
+                      </span>
+                    )}
+                    </span>
                     <span className="text-sm font-medium max-w-[120px] truncate text-foreground">
                       {user.fullName || user.email.split('@')[0]}
                     </span>
@@ -169,6 +184,11 @@ export const AppShell: React.FC = () => {
                   <DropdownMenuItem onClick={() => navigate('/history')}>
                     <History className="mr-2 h-4 w-4" />
                     <span>Lịch sử khám</span>
+                    {expertBadge && (
+                      <span className="ml-auto rounded-full bg-red-600 px-1.5 text-[10px] font-bold text-white">
+                        {expertBadge} phản hồi mới
+                      </span>
+                    )}
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => navigate('/orders')}>
                     <Package className="mr-2 h-4 w-4" />
@@ -207,11 +227,21 @@ export const AppShell: React.FC = () => {
                 className="rounded-full h-9 w-9"
                 onClick={() => navigate('/account')}
               >
-                <Avatar className="h-7 w-7 border border-border">
-                  <AvatarFallback className="bg-secondary text-primary font-bold text-xs">
-                    {(user?.fullName || user?.email || 'U')[0].toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
+                <span className="relative">
+                  <Avatar className="h-7 w-7 border border-border">
+                    <AvatarFallback className="bg-secondary text-primary font-bold text-xs">
+                      {(user?.fullName || user?.email || 'U')[0].toUpperCase()}
+                    </AvatarFallback>
+                  </Avatar>
+                  {expertBadge && (
+                      <span
+                        aria-label={`${expertReplies} phản hồi mới của chuyên gia`}
+                        className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold leading-4 text-center"
+                      >
+                        {expertBadge}
+                      </span>
+                    )}
+                </span>
               </Button>
             ) : (
               <Button asChild variant="outline" size="sm" className="h-8 text-xs px-3">
@@ -271,7 +301,12 @@ export const AppShell: React.FC = () => {
                   >
                     <Icon className="w-5 h-5" />
                   </div>
-                  <span className="mt-0.5 tracking-tight">{item.name}</span>
+                  <span className="mt-0.5 tracking-tight">
+                    {item.name}
+                    {item.to === '/account' && expertBadge && (
+                      <span className="ml-1 inline-block h-2 w-2 rounded-full bg-red-600 align-middle" aria-label="Có phản hồi mới của chuyên gia" />
+                    )}
+                  </span>
                 </>
               )}
             </NavLink>

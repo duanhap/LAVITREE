@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import laviHappyImg from '@/assets/brand/lavi-3d-happy-720.webp';
 import { CarePlanHub } from '@/features/carePlans/CarePlanHub';
+import { useExpertReplyBadge } from '@/features/diagnose/useExpertReplyBadge';
 
 interface MeResponse {
   id: string;
@@ -38,6 +39,7 @@ interface MenuItem {
   label: string;
   description: string;
   icon: React.ElementType;
+  highlight?: boolean;
 }
 
 const GUEST_BENEFITS = [
@@ -53,6 +55,7 @@ const GUEST_BENEFITS = [
  */
 export const AccountPage: React.FC = () => {
   const { user, isAuthenticated, logout } = useAuth();
+  const expertReplies = useExpertReplyBadge();
   const navigate = useNavigate();
 
   // Thông tin trong JWT không có số điện thoại / ngày tạo; lấy bản đầy đủ từ Core
@@ -108,7 +111,13 @@ export const AccountPage: React.FC = () => {
   const createdAt = me?.created_at ?? user.createdAt;
 
   const menu: MenuItem[] = [
-    { to: '/history', label: 'Lịch sử khám', description: 'Các lần khám lá đã lưu', icon: History },
+    {
+      to: '/history',
+      label: 'Lịch sử khám',
+      description: expertReplies > 0 ? `${expertReplies} ca có phản hồi mới của chuyên gia` : 'Các lần khám lá đã lưu',
+      icon: History,
+      highlight: expertReplies > 0,
+    },
     { to: '/orders', label: 'Đơn hàng của tôi', description: 'Theo dõi đơn vật tư', icon: Package },
     { to: '/chat', label: 'Trò chuyện với Lavi', description: 'Hỏi thêm về vườn của bạn', icon: MessageSquare },
     { to: '/store', label: 'Cửa hàng vật tư', description: 'Thuốc và vật tư theo bệnh', icon: ShoppingBag },
@@ -167,7 +176,7 @@ export const AccountPage: React.FC = () => {
             </div>
           </CardContent>
           <nav aria-label="Lối tắt tài khoản" className="grid grid-cols-1 border-t border-border sm:grid-cols-2">
-            {menu.map(({ to, label, description, icon: Icon }) => (
+            {menu.map(({ to, label, description, icon: Icon, highlight }) => (
               <Link
                 key={to}
                 to={to}
@@ -178,7 +187,9 @@ export const AccountPage: React.FC = () => {
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-semibold text-foreground">{label}</span>
-                  <span className="block text-xs text-muted-foreground">{description}</span>
+                  <span className={highlight ? 'block text-xs font-semibold text-red-600 dark:text-red-400' : 'block text-xs text-muted-foreground'}>
+                    {description}
+                  </span>
                 </span>
                 <ChevronRight className="h-4 w-4 text-muted-foreground" />
               </Link>

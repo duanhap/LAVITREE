@@ -33,6 +33,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import laviWavingImg from '@/assets/brand/lavi-waving-3d.webp';
+import { getExpertRepliesLastSeen, markExpertRepliesSeen } from '@/features/diagnose/useExpertReplyBadge';
+import { isNewExpertReply } from '@/features/diagnose/expertReplies';
 
 export interface HistoryItem {
   id: string;
@@ -67,6 +69,8 @@ export const HistoryPage: React.FC = () => {
   const { user } = useAuth();
 
   const [items, setItems] = useState<HistoryItem[]>([]);
+  // loi-code 06: mốc "đã xem" trước khi mở trang, để đánh dấu "Phản hồi mới" trên các thẻ
+  const [seenBefore] = useState<string | null>(() => getExpertRepliesLastSeen(user?.id));
   const [totalRecords, setTotalRecords] = useState<number>(0);
   const [page, setPage] = useState<number>(1);
   const [pageSize] = useState<number>(9);
@@ -92,6 +96,7 @@ export const HistoryPage: React.FC = () => {
       );
       setItems(res.data.items);
       setTotalRecords(res.data.total_records);
+      markExpertRepliesSeen(user?.id);
       setPage(res.data.page);
     } catch (err: unknown) {
       const msg = getErrorMessage(err);
@@ -299,6 +304,11 @@ export const HistoryPage: React.FC = () => {
                     <CardTitle className="text-base font-bold text-foreground line-clamp-1">
                       {item.expert_disease_name || item.disease_name}
                     </CardTitle>
+                    {isNewExpertReply(item, seenBefore) && (
+                      <span className="inline-flex w-fit items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                        <UserCheck className="h-3 w-3" /> Chuyên gia vừa trả lời
+                      </span>
+                    )}
                     {item.expert_disease_name && (
                       <p className="text-[11px] text-muted-foreground line-clamp-1">
                         Chuyên gia đã sửa · Lavi đoán ban đầu: {item.disease_name}
