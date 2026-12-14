@@ -10,6 +10,7 @@ import ResultStatusBadge from '@/features/diagnose/components/ResultStatusBadge'
 import ImageCompare from '@/features/diagnose/components/ImageCompare';
 import TreatmentSteps from '@/features/diagnose/components/TreatmentSteps';
 import RecommendedProducts from '@/features/diagnose/components/RecommendedProducts';
+import HarvestQuestion, { readSavedHarvestChoice, type HarvestChoice } from '@/features/diagnose/components/HarvestQuestion';
 import VerifiedSourcesList from '@/features/diagnose/components/VerifiedSourcesList';
 import Top3List from '@/features/diagnose/components/Top3List';
 import LeafCropper from '@/features/diagnose/components/LeafCropper';
@@ -117,6 +118,8 @@ export const DiagnosePage: React.FC = () => {
   const [notes, setNotes] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [diagnoseData, setDiagnoseData] = useState<DiagnoseResponse | null>(null);
+  // B3: câu trả lời "bao lâu nữa hái" của lần khám này (kế hoạch / lựa chọn nhanh / ngày cụ thể)
+  const [harvestChoice, setHarvestChoice] = useState<HarvestChoice | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isGradcamInfoOpen, setIsGradcamInfoOpen] = useState<boolean>(false);
 
@@ -186,8 +189,16 @@ export const DiagnosePage: React.FC = () => {
     if (file) selectFile(file);
   };
 
+  // B3: sang Lavi kèm ngày hái đã biết (kế hoạch thì chọn luôn kế hoạch, không thì gửi số ngày) để Lavi không hỏi lại
+  const laviChatPath = () => {
+    const params = new URLSearchParams({ class_code: diagnoseData?.result?.class_code || '' });
+    if (harvestChoice?.source === 'plan' && harvestChoice.planId) params.set('plan', harvestChoice.planId);
+    else if (harvestChoice && harvestChoice.days !== null) params.set('harvest_days', String(harvestChoice.days));
+    return `/chat?${params.toString()}`;
+  };
+
   const handleExpertReview = () => {
-    const chatPath = `/chat?class_code=${encodeURIComponent(diagnoseData?.result?.class_code || '')}`;
+    const chatPath = laviChatPath();
     navigate(isAuthenticated ? chatPath : `/login?next=${encodeURIComponent(chatPath)}`);
   };
 
@@ -211,6 +222,7 @@ export const DiagnosePage: React.FC = () => {
         timeout: DIAGNOSE_TIMEOUT_MS,
       });
       setDiagnoseData(res.data);
+      setHarvestChoice(readSavedHarvestChoice(res.data.diagnosis_id || 'khach'));
       if (res.data.is_ood) {
         toast.warning('Ảnh này không giống lá cây Lavi nhận ra được. Bạn chụp lại giúp nhé.');
       } else {
@@ -232,6 +244,7 @@ export const DiagnosePage: React.FC = () => {
     setPreviewUrl(null);
     setNotes('');
     setDiagnoseData(null);
+    setHarvestChoice(null);
     setErrorMessage(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
@@ -1102,6 +1115,19 @@ export const DiagnosePage: React.FC = () => {
                       </Card>
                     )}
 
+                    {/* B3: hỏi ngày hái trước phác đồ để thuốc hóa học theo đúng thời gian cách ly */}
+                    {!diagnoseData.is_ood &&
+                      ((diagnoseData.recommended_products?.length ?? 0) > 0 ||
+                        (diagnoseData.treatment_guidelines ?? []).some(st => !!st.isolation_days)) && (
+                        <HarvestQuestion
+                          storageKey={diagnoseData.diagnosis_id || 'khach'}
+                          plantName={diagnoseData.result?.plant_name || ''}
+                          isAuthenticated={isAuthenticated}
+                          value={harvestChoice}
+                          onChange={setHarvestChoice}
+                        />
+                      )}
+
                     {/* 5. PHÁC ĐỒ XỬ LÝ CHUẨN IPM CÙNG BÁC SĨ LAVI */}
                     {diagnoseData.treatment_guidelines && diagnoseData.treatment_guidelines.length > 0 && (
                       <Card className="border-border bg-card shadow-xs overflow-hidden">
@@ -1124,7 +1150,10 @@ export const DiagnosePage: React.FC = () => {
                           </div>
                         </div>
                         <div className="p-5 md:p-6">
-                          <TreatmentSteps steps={diagnoseData.treatment_guidelines} />
+                          <TreatmentSteps
+                            steps={diagnoseData.treatment_guidelines}
+                            harvestDays={harvestChoice ? harvestChoice.days : undefined}
+                          />
                         </div>
                       </Card>
                     )}
@@ -1134,6 +1163,7 @@ export const DiagnosePage: React.FC = () => {
                       <RecommendedProducts
                         products={diagnoseData.recommended_products}
                         isUncertain={diagnoseData.is_uncertain}
+                        harvestDays={harvestChoice ? harvestChoice.days : undefined}
                       />
                     </Card>
 
@@ -1178,13 +1208,7 @@ export const DiagnosePage: React.FC = () => {
 
                         <Button
                           type="button"
-                          onClick={() =>
-                            navigate(
-                              `/chat?class_code=${encodeURIComponent(
-                                diagnoseData.result?.class_code || ''
-                              )}`
-                            )
-                          }
+                          onClick={() => navigate(laviChatPath())}
                           className="bg-primary hover:bg-primary-hover text-white text-xs font-semibold h-10 px-5 shadow-xs"
                         >
                           <MessageSquare className="h-3.5 w-3.5 mr-1.5" />

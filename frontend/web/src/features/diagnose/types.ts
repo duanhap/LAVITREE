@@ -30,6 +30,8 @@ export interface TreatmentStep {
   action_title: string;
   instructions: string;
   isolation_days?: string | null;
+  /** B3: Core tính theo số ngày tới lúc hái (always | usable | blocked | needs_date) */
+  harvest_status?: string;
 }
 
 export interface ProductItem {
@@ -40,6 +42,11 @@ export interface ProductItem {
   unit: string;
   image_url?: string | null;
   dosage_instruction?: string | null;
+  /** Thời gian cách ly trước khi hái (ngày), từ Products.PhiDays */
+  phi_days?: number | null;
+  /** "Hóa học", "Sinh học" hoặc "Vật tư canh tác" */
+  medicine_type?: string | null;
+  harvest_status?: string;
 }
 
 export interface VerifiedSource {

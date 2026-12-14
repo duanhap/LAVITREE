@@ -1,15 +1,23 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type { TreatmentStep } from '../types';
-import { ShieldCheck, Clock, CheckCircle } from 'lucide-react';
+import { ShieldCheck, Clock, Ban } from 'lucide-react';
+import { classifyStep, parseIsolationDays, smallestPhi, splitByHarvest } from '../harvestRule';
 
 interface TreatmentStepsProps {
   steps: TreatmentStep[];
+  /** B3: số ngày tới lúc hái; null = chưa biết, undefined = chưa trả lời */
+  harvestDays?: number | null;
 }
 
-export const TreatmentSteps: React.FC<TreatmentStepsProps> = ({ steps }) => {
+export const TreatmentSteps: React.FC<TreatmentStepsProps> = ({ steps, harvestDays }) => {
+  const [showPending, setShowPending] = useState(false);
   if (!steps || steps.length === 0) {
     return null;
   }
+  // Canh tác / sinh học trước, bước dùng thuốc hóa học theo số ngày tới lúc hái (cùng luật với Lavi)
+  const split = splitByHarvest(steps, st => classifyStep(st.isolation_days, harvestDays));
+  const shown = [...split.always, ...split.usable];
+  const pendingMinPhi = smallestPhi(split.needsDate.map(st => parseIsolationDays(st.isolation_days)));
 
   return (
     <div className="space-y-4">
@@ -24,7 +32,7 @@ export const TreatmentSteps: React.FC<TreatmentStepsProps> = ({ steps }) => {
       </div>
 
       <div className="space-y-3">
-        {steps.map((step, index) => {
+        {shown.map((step, index) => {
           const hasIsolation = !!step.isolation_days && step.isolation_days.trim() !== '' && !step.isolation_days.toLowerCase().includes('không');
           return (
             <div
@@ -47,7 +55,7 @@ export const TreatmentSteps: React.FC<TreatmentStepsProps> = ({ steps }) => {
                     {hasIsolation && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-status-confusion-bg px-2.5 py-0.5 text-xs font-medium text-status-confusion border border-status-confusion/30">
                         <Clock className="h-3 w-3" />
-                        Cách ly: {step.isolation_days}
+                        Thời gian cách ly: {step.isolation_days}
                       </span>
                     )}
                   </div>
@@ -61,6 +69,58 @@ export const TreatmentSteps: React.FC<TreatmentStepsProps> = ({ steps }) => {
           );
         })}
       </div>
+
+      {split.needsDate.length > 0 && (
+        <div className="rounded-xl border border-status-confusion/30 bg-status-confusion-bg/40 p-3.5 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-semibold text-foreground flex items-center gap-1.5">
+              <Clock className="h-4 w-4 text-status-confusion shrink-0" />
+              {pendingMinPhi !== null && pendingMinPhi < 999
+                ? `Bước dùng thuốc hóa học: chỉ làm nếu còn hơn ${pendingMinPhi} ngày mới hái`
+                : 'Bước dùng thuốc hóa học: chỉ làm khi biết ngày hái'}
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowPending(v => !v)}
+              aria-expanded={showPending}
+              className="text-xs font-semibold text-primary underline underline-offset-2"
+            >
+              {showPending ? 'Thu gọn' : `Xem ${split.needsDate.length} bước`}
+            </button>
+          </div>
+          {showPending && (
+            <ul className="space-y-2">
+              {split.needsDate.map((st, i) => (
+                <li key={i} className="rounded-lg border border-border bg-card p-3 text-xs space-y-1">
+                  <p className="font-semibold text-sm text-foreground">
+                    {st.action_title}
+                    {st.isolation_days && (
+                      <span className="ml-1.5 font-medium text-status-confusion">(thời gian cách ly: {st.isolation_days})</span>
+                    )}
+                  </p>
+                  <p className="text-muted-foreground whitespace-pre-line">{st.instructions}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {split.blocked.length > 0 && (
+        <div className="rounded-xl border border-border bg-muted/40 p-3.5 space-y-1.5">
+          <p className="text-sm font-semibold text-muted-foreground flex items-center gap-1.5">
+            <Ban className="h-4 w-4 shrink-0" /> Không làm được vì sắp hái
+          </p>
+          <ul className="space-y-1">
+            {split.blocked.map((st, i) => (
+              <li key={i} className="text-xs text-muted-foreground">
+                <span className="font-medium line-through decoration-muted-foreground/60">{st.action_title}</span>
+                {st.isolation_days ? ` (cần thời gian cách ly ${st.isolation_days})` : ''}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 };

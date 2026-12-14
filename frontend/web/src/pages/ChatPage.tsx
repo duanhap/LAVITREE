@@ -490,6 +490,26 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefillMessage]);
 
+  // B3: trang kết quả khám mở /chat?harvest_days=N khi người dùng đã trả lời "bao lâu nữa hái":
+  // đưa vào ngữ cảnh để Lavi không hỏi lại, rồi bỏ tham số
+  const harvestDaysParam = searchParams.get('harvest_days');
+  useEffect(() => {
+    if (harvestDaysParam === null) return;
+    const days = Number(harvestDaysParam);
+    if (/^\d{1,3}$/.test(harvestDaysParam) && days <= 365) {
+      setContextParams(prev => ({ ...prev, harvest_days_left: days }));
+    }
+    setSearchParams(
+      prev => {
+        const next = new URLSearchParams(prev);
+        next.delete('harvest_days');
+        return next;
+      },
+      { replace: true }
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [harvestDaysParam]);
+
   // TASK-70: trang Tài khoản mở /chat?plan=<id>: chọn kế hoạch đó và mở khung kế hoạch, rồi bỏ tham số
   const planParam = searchParams.get('plan');
   useEffect(() => {

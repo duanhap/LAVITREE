@@ -16,6 +16,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Lavitree.Api.Security;
 using Lavitree.Application.DTOs;
+using Lavitree.Application.Services;
 using Lavitree.Application.Interfaces;
 using Lavitree.Domain.Entities;
 using Lavitree.Infrastructure.Persistence;
@@ -77,7 +78,8 @@ public class DiagnoseController : ControllerBase
     public async Task<IActionResult> DiagnoseLeaf(
         [FromForm] IFormFile? image,
         [FromForm] string? notes,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        [FromForm(Name = "harvest_days_left")] int? harvestDaysLeft = null)
     {
         var stopwatch = Stopwatch.StartNew();
         var receivedAtUtc = DateTime.UtcNow;
@@ -114,7 +116,7 @@ public class DiagnoseController : ControllerBase
         };
         try
         {
-            return await DiagnoseLeafCoreAsync(image, notes, authenticatedUserId, visionLog, cancellationToken);
+            return await DiagnoseLeafCoreAsync(image, notes, authenticatedUserId, visionLog, cancellationToken, harvestDaysLeft);
         }
         catch (Exception ex)
         {
@@ -151,7 +153,8 @@ public class DiagnoseController : ControllerBase
         string? notes,
         Guid? authenticatedUserId,
         VisionInferenceLog visionLog,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int? harvestDaysLeft = null)
     {
         // 1. Kiểm tra sự tồn tại của tệp
         if (image == null || image.Length == 0)
@@ -364,7 +367,8 @@ public class DiagnoseController : ControllerBase
             StepOrder = tp.StepOrder,
             ActionTitle = tp.ActionTitle,
             Instructions = tp.Instructions,
-            IsolationDays = tp.IsolationDays
+            IsolationDays = tp.IsolationDays,
+            HarvestStatus = HarvestPhiRule.ClassifyStep(tp.IsolationDays, harvestDaysLeft)
         }).ToList() ?? new List<TreatmentStepDto>();
 
         // Trích xuất danh mục thuốc BVTV đặc trị (BUG-02: Bắt buộc lọc IsAllowed và !IsDeleted)
@@ -378,7 +382,10 @@ public class DiagnoseController : ControllerBase
             Price = dp.Product.Price,
             Unit = dp.Product.Unit ?? "Chai",
             ImageUrl = dp.Product.ImageUrl,
-            DosageInstruction = dp.Product.DosageInstruction
+            DosageInstruction = dp.Product.DosageInstruction,
+            PhiDays = dp.Product.PhiDays,
+            MedicineType = dp.Product.MedicineType,
+            HarvestStatus = HarvestPhiRule.ClassifyProduct(dp.Product.MedicineType, dp.Product.PhiDays, harvestDaysLeft)
         }).ToList() ?? new List<ProductDto>();
 
         // Trích xuất 1-3 tài liệu khuyến nông đối chứng từ KnowledgeSources (BUG-25)
@@ -567,7 +574,10 @@ public class DiagnoseController : ControllerBase
     [ProducesResponseType(typeof(DiagnoseResponseDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetHistoryDetail(Guid id, CancellationToken cancellationToken)
+    public async Task<IActionResult> GetHistoryDetail(
+        Guid id,
+        CancellationToken cancellationToken,
+        [FromQuery(Name = "harvest_days_left")] int? harvestDaysLeft = null)
     {
         var subClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
             ?? User.FindFirst("sub")?.Value;
@@ -609,7 +619,8 @@ public class DiagnoseController : ControllerBase
             StepOrder = tp.StepOrder,
             ActionTitle = tp.ActionTitle,
             Instructions = tp.Instructions,
-            IsolationDays = tp.IsolationDays
+            IsolationDays = tp.IsolationDays,
+            HarvestStatus = HarvestPhiRule.ClassifyStep(tp.IsolationDays, harvestDaysLeft)
         }).ToList() ?? new List<TreatmentStepDto>();
 
         // Trích xuất danh mục thuốc gợi ý
@@ -623,7 +634,10 @@ public class DiagnoseController : ControllerBase
                 Price = dp.Product.Price,
                 Unit = dp.Product.Unit ?? "Chai",
                 ImageUrl = dp.Product.ImageUrl,
-                DosageInstruction = dp.Product.DosageInstruction
+                DosageInstruction = dp.Product.DosageInstruction,
+                PhiDays = dp.Product.PhiDays,
+                MedicineType = dp.Product.MedicineType,
+                HarvestStatus = HarvestPhiRule.ClassifyProduct(dp.Product.MedicineType, dp.Product.PhiDays, harvestDaysLeft)
             }).ToList() ?? new List<ProductDto>();
 
         // Trích xuất tài liệu khuyến nông đối chứng
