@@ -172,3 +172,34 @@ def mentions_other_lot(message: str, plan_titles: Optional[List[str]] = None, cu
         if len(t) >= 6 and t != current and t in folded:
             return True
     return False
+
+
+# UAT2 Gemini P1-1: Lavi hỏi "còn bao lâu nữa thu hoạch?" và người dùng chỉ đáp "còn hơn 2 tuần".
+# Câu trả lời ngắn chỉ gồm một khoảng thời gian (không có chữ thu hoạch/hái) mới được đọc, và chỉ khi lượt trước
+# của Lavi đúng là hỏi về thời gian thu hoạch. Mọi trường hợp khác vẫn coi là chưa rõ (bảo thủ).
+_BARE_DURATION = re.compile(
+    rf"^\s*(?:(?:còn|con|khoảng|khoang|tầm|tam|chừng|chung|hơn|hon|độ|do|cỡ|co|chắc|chac|tầm khoảng)\s+){{0,3}}"
+    rf"({_NUMBER})\s*({_UNIT})(?!\w){_HALF}(?:\s+(?:nữa|nua|hơn|hon|gì đó|gi do))?\s*(?:ạ|a|nha|nhé|nhe|á|đó|do)?\s*[.!]?\s*$",
+    re.IGNORECASE,
+)
+_ASKS_HARVEST = re.compile(
+    rf"(?:{HARVEST_WORDS})[^.!\n]{{0,60}}(?:\?|bao lâu|bao nhiêu ngày|khi nào|ngày nào|lúc nào)"
+    rf"|(?:bao lâu|bao nhiêu ngày|khi nào|ngày nào|lúc nào)[^.!\n]{{0,60}}(?:{HARVEST_WORDS})",
+    re.IGNORECASE,
+)
+
+
+def extract_bare_duration_days(text: str) -> Optional[int]:
+    """"còn hơn 2 tuần", "khoảng 20 ngày nữa", "1 tháng rưỡi" -> số ngày; câu dài hoặc có ý khác -> None."""
+    m = _BARE_DURATION.match(text or "")
+    if not m:
+        return None
+    number, unit, half = m.group(1), m.group(2), m.group(3)
+    value = int(number) if number.isdigit() else _NUMBER_WORDS[" ".join(number.lower().split())]
+    unit_days = _UNIT_DAYS[unit.lower()]
+    return value * unit_days + (unit_days // 2 if half else 0)
+
+
+def assistant_asked_harvest(assistant_text: Optional[str]) -> bool:
+    """Lượt trước của Lavi có hỏi thời gian thu hoạch không ("Còn bao lâu nữa bạn thu hoạch?")."""
+    return bool(_ASKS_HARVEST.search(assistant_text or ""))

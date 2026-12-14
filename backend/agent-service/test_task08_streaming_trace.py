@@ -258,8 +258,13 @@ class Task08StreamingTraceTests(unittest.TestCase):
         delta_tokens = [e[1]["token"] for e in events if e[0] == "delta"]
         accumulated_text = "".join(delta_tokens)
 
-        # Hậu kiểm phải thay thế hoặc loại bỏ triệt để tên thuốc hóa học
-        self.assertNotIn("Ridomil", answer_body(accumulated_text))
+        # Hậu kiểm phải thay thế hoặc loại bỏ triệt để tên thuốc hóa học.
+        # UAT2 P1-3: người dùng hỏi đích danh Ridomil nên câu đầu là câu trả lời thẳng do hệ thống viết (không liều)
+        body = answer_body(accumulated_text).replace("[DRAFT_RECOMMENDATION]", "").strip()
+        lead, _, rest = body.partition("\n\n")
+        self.assertTrue(lead.startswith("Không nên dùng Ridomil lúc này"))
+        self.assertNotIn("Ridomil", rest)
+        self.assertNotIn("50g", accumulated_text)
         self.assertIn("[DRAFT_RECOMMENDATION]", accumulated_text)
         # Phải có cảnh báo vi phạm thời gian cách ly
         self.assertIn("NGUY CƠ TỒN DƯ THUỐC BVTV", accumulated_text)

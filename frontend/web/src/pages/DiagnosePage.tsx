@@ -651,7 +651,7 @@ export const DiagnosePage: React.FC = () => {
                   AI Vision khoanh vùng tổn thương
                 </h3>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  Máy đối chiếu ảnh lá với 38 loại bệnh và lá khỏe, rồi tô màu chỗ nghi bị bệnh, chỉ mất khoảng 1–2 giây.
+                  Máy đối chiếu ảnh lá với 38 nhóm ảnh (26 bệnh và lá khỏe của 14 cây trồng), rồi tô màu chỗ nghi bị bệnh, chỉ mất khoảng 1–2 giây.
                 </p>
               </div>
             </div>

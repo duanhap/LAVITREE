@@ -132,7 +132,7 @@ export const AppFooter: React.FC = () => {
               </li>
               <li className="flex items-start gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                <span>Bộ dữ liệu 14 cây trồng & 40 bệnh hại nông nghiệp phổ biến</span>
+                <span>Nhận diện 26 bệnh và lá khỏe trên 14 cây trồng (38 nhóm ảnh)</span>
               </li>
               <li className="flex items-start gap-2">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />

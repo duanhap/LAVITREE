@@ -26,6 +26,7 @@ import { toast } from 'sonner';
 import { DRAFT_TAG, stripDraftTag } from './draftTag';
 import { describeObservation, describeToolStep, describeWaitingStatus } from './traceStepText';
 import { splitSafetyBlock } from './safetyBlock';
+import { prepareSpeechText, ttsFailureMessage } from './ttsText';
 import { ChatMessage, Citation, PlanApprovalItem } from './types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -172,12 +173,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
     }
 
     // 2. Làm sạch Markdown để giọng đọc mạch lạc, không đọc ký tự thô
-    const cleanSpeech = displayContent
-      .replace(/!\[.*?\]\(.*?\)/g, '')
-      .replace(/\[(.*?)\]\(.*?\)/g, '$1')
-      .replace(/[#*`_~>|\-]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
+    const cleanSpeech = prepareSpeechText(displayContent);
 
     if (!cleanSpeech) return;
 
@@ -234,10 +230,12 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
     }
 
     setIsLoadingAudio(true);
+    let ttsStatus: number | null = null;
     try {
+      const token = localStorage.getItem('lavitree_token');
       const res = await fetch('/api/v1/agent/tts', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({
           text: cleanSpeech,
           voice: selectedVoice,
@@ -245,7 +243,8 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
       });
 
       if (!res.ok) {
-        throw new Error(`TTS API status ${res.status}: ${res.statusText}`);
+        ttsStatus = res.status;
+        throw new Error(`TTS API status ${res.status}`);
       }
 
       const blob = await res.blob();
@@ -273,9 +272,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
       await audio.play();
     } catch (err: any) {
       console.warn('Neural TTS failed, using fallback speech synthesis:', err);
-      toast.warning('Máy chủ giọng đọc AI chưa phản hồi (Port 8001). Đang dùng giọng tạm của máy tính.', {
-        duration: 4000,
-      });
+      toast.warning(ttsFailureMessage(ttsStatus), { duration: 4000 });
       fallbackSpeak();
     } finally {
       setIsLoadingAudio(false);

@@ -20,7 +20,8 @@ from app.rag.sync_index import sync_knowledge_index
 from app.mcp import mcp_router
 from app.agent.prompts import AGRI_AGENT_SYSTEM_PROMPT
 from app.agent.react_agent import react_agent
-from app.agent.auth import enforce_guest_quota, get_user_context, validate_conversation_owner
+from app.agent.auth import enforce_guest_quota, enforce_tts_quota, get_user_context, validate_conversation_owner
+from app.agent.tts import TTS_MAX_INPUT_CHARS, TtsUnavailable, synthesize_speech
 from app.agent.gemini_client import gemini_client
 from app.agent.trace_logger import trace_logger
 from app.observability import monitoring
@@ -458,48 +459,39 @@ def list_observability_prompts(_: bool = Depends(require_admin_or_internal)):
 
 
 class TtsRequest(BaseModel):
-    text: str = Field(..., min_length=1, max_length=5000)
+    # UAT2 P1-2: trần nhận vào giảm từ 5000 xuống 3000 ký tự; chỉ đọc tối đa 2000 ký tự đã làm sạch
+    text: str = Field(..., min_length=1, max_length=TTS_MAX_INPUT_CHARS)
     voice: Optional[str] = Field("vi-VN-HoaiMyNeural", max_length=64)
     rate: Optional[str] = Field("+0%", max_length=16)
 
 
+TTS_UNAVAILABLE_HEADER = "X-Lavi-Tts"
+
+
 @app.post("/api/v1/agent/tts")
-async def text_to_speech(payload: TtsRequest):
+async def text_to_speech(payload: TtsRequest, request: Request):
     """
-    POST /api/v1/agent/tts
-    Tạo âm thanh giọng đọc AI tự nhiên chất lượng cao sử dụng Microsoft Edge Neural TTS (edge-tts).
-    Hỗ trợ phát âm chuẩn xác, có ngữ điệu nhấn nhá truyền cảm và chuyển ngữ mượt mà giữa tiếng Việt và tiếng Anh.
-    Giọng mặc định: vi-VN-HoaiMyNeural (Nữ) hoặc vi-VN-NamMinhNeural (Nam).
+    POST /api/v1/agent/tts: đọc câu trả lời bằng giọng AI (edge-tts), giọng vi-VN-HoaiMyNeural / vi-VN-NamMinhNeural.
+    Không bắt buộc đăng nhập (khách cũng nghe được), giới hạn theo tài khoản hoặc IP (TTS_LIMIT / TTS_WINDOW_SECONDS).
+    Dịch vụ giọng đọc từ chối hoặc không trả âm thanh sau mọi cách thử -> 503 để web báo "chưa đọc được".
     """
-    clean_text = payload.text.strip()
-    if not clean_text:
-        raise HTTPException(status_code=400, detail="Văn bản không được để trống")
-
-    if len(clean_text) > 4000:
-        clean_text = clean_text[:4000]
-
-    voice = payload.voice or "vi-VN-HoaiMyNeural"
-    rate = payload.rate or "+0%"
-
+    enforce_tts_quota(get_user_context(request))
     try:
-        import edge_tts
-        communicate = edge_tts.Communicate(clean_text, voice=voice, rate=rate)
-        audio_bytes = bytearray()
-        async for chunk in communicate.stream():
-            if chunk["type"] == "audio":
-                audio_bytes.extend(chunk["data"])
-
-        if not audio_bytes:
-            raise HTTPException(status_code=500, detail="Không tạo được dữ liệu âm thanh từ Edge TTS")
-
-        return Response(
-            content=bytes(audio_bytes),
-            media_type="audio/mpeg",
-            headers={
-                "Cache-Control": "public, max-age=86400",
-                "Content-Disposition": "inline; filename=speech.mp3"
-            }
+        audio, used_voice = await synthesize_speech(payload.text, payload.voice, payload.rate)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Không có nội dung đọc được")
+    except TtsUnavailable:
+        raise HTTPException(
+            status_code=503,
+            detail="Chưa đọc được câu trả lời này bằng giọng AI. Bạn thử lại sau nhé.",
+            headers={TTS_UNAVAILABLE_HEADER: "unavailable"},
         )
-    except Exception as e:
-        logger.error(f"[TTS] Lỗi sinh giọng nói Neural: {e}")
-        raise HTTPException(status_code=500, detail=f"Lỗi sinh giọng nói Neural: {str(e)}")
+    return Response(
+        content=audio,
+        media_type="audio/mpeg",
+        headers={
+            "Cache-Control": "private, max-age=86400",
+            "Content-Disposition": "inline; filename=speech.mp3",
+            "X-Lavi-Tts-Voice": used_voice,
+        },
+    )

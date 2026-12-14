@@ -167,6 +167,7 @@ Hệ thống trong phạm vi Sprint 2 được tối ưu hóa cho mô hình **Si
   - Bộ nhớ ngữ cảnh hội thoại ngắn hạn (`stm_memory` trong `app/agent/memory.py`: 3 lượt gần nhất, hết hạn sau 1 giờ, tối đa 1000 phiên).
   - Hạn ngạch hỏi của khách vãng lai (`guest_limiter` trong `app/agent/auth.py`: mặc định 5 lượt/24 giờ theo IP, đổi bằng `GUEST_DAILY_LIMIT`).
   - Hạn ngạch ngày của tài khoản đã đăng nhập (`user_limiter`: mặc định 150 lượt/24 giờ theo tài khoản, đổi bằng `USER_DAILY_LIMIT`, đặt 0 để tắt; admin và chuyên gia không bị tính). Hết lượt thì agent trả 429 kèm header `X-Lavi-Quota` (`guest-daily` / `user-daily`) để web ghi đúng câu trong khung chat. Bộ đếm nằm trong bộ nhớ tiến trình (1 worker).
+  - Đọc giọng AI (`POST /api/v1/agent/tts`, edge-tts): không bắt buộc đăng nhập để khách cũng nghe được câu trả lời, nhưng giới hạn theo tài khoản hoặc IP (`tts_limiter`: `TTS_LIMIT` lượt / `TTS_WINDOW_SECONDS`, mặc định 30 / 10 phút; nginx thêm vùng `tts_limit` 12 lượt/phút). Nhận tối đa 3000 ký tự, chỉ đọc 2000 ký tự đã làm sạch. Dịch vụ giọng đọc không trả âm thanh sau vài cách thử thì trả 503 (header `X-Lavi-Tts`), web đọc tạm bằng giọng của máy.
   - Vết suy luận 100 lượt gần nhất (`trace_logger` trong `app/agent/trace_logger.py`) phục vụ màn hình Waterfall.
   - Trạng thái đóng/mở của Circuit Breaker (`circuit_breaker` trong `app/agent/resilience.py`: mở sau 3 lỗi liên tiếp, thử lại sau 60 giây).
   Tất cả các trạng thái trên hiện được lưu trực tiếp trong RAM của tiến trình Python (`agent-service:8001`).

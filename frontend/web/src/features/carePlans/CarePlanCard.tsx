@@ -443,8 +443,10 @@ export const CarePlanCard: React.FC<CarePlanCardProps> = ({
                       </div>
                       {step.product_name && (
                         <div
+                          title={step.product_name}
                           className={cn(
-                            'text-[10px] text-muted-foreground mt-0.5 truncate',
+                            // UAT2 P2: khung "Vườn của tôi" hẹp khi mở 3 cột: xuống dòng thay vì cắt tên thuốc
+                            'text-[10px] text-muted-foreground mt-0.5 break-words',
                             step.product_is_allowed === false && 'text-destructive font-semibold'
                           )}
                         >

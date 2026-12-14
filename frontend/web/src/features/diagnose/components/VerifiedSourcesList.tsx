@@ -2,13 +2,15 @@ import React from 'react';
 import type { VerifiedSource } from '../types';
 import { BookOpen, ExternalLink } from 'lucide-react';
 import { safeHref } from '@/lib/utils';
+import { uniqueSources } from '../sources';
 
 interface VerifiedSourcesListProps {
   sources: VerifiedSource[];
 }
 
 export const VerifiedSourcesList: React.FC<VerifiedSourcesListProps> = ({ sources }) => {
-  if (!sources || sources.length === 0) {
+  const items = uniqueSources(sources || []);
+  if (items.length === 0) {
     return null;
   }
 
@@ -22,7 +24,7 @@ export const VerifiedSourcesList: React.FC<VerifiedSourcesListProps> = ({ source
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-        {sources.map((source, idx) => (
+        {items.map((source, idx) => (
           <a
             key={idx}
             href={safeHref(source.url)}
