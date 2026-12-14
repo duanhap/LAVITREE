@@ -16,7 +16,7 @@ MANY = "many"
 NONE = "none"
 
 
-def _fold(text: str) -> str:
+def fold_text(text: str) -> str:
     t = unicodedata.normalize("NFD", text or "")
     t = "".join(ch for ch in t if unicodedata.category(ch) != "Mn")
     return " ".join(t.replace("đ", "d").replace("Đ", "D").lower().split())
@@ -25,7 +25,7 @@ def _fold(text: str) -> str:
 def _plant_in_message(plant_name: str, folded_message: str) -> bool:
     # "Cà chua" khớp "ca chua nha toi"; tên dạng "Bí đỏ / Bí ngô" thì khớp một trong các tên
     for name in re.split(r"[/,()]", plant_name or ""):
-        folded = _fold(name)
+        folded = fold_text(name)
         if folded and re.search(rf"(?<!\w){re.escape(folded)}(?!\w)", folded_message):
             return True
     return False
@@ -40,7 +40,7 @@ def pick_plan_for_message(
         return None, NONE
     if len(items) == 1:
         return items[0], SINGLE
-    folded = _fold(message)
+    folded = fold_text(message)
     matched = [p for p in items if _plant_in_message(str(p.get("plant_name") or ""), folded)]
     if len(matched) == 1:
         return matched[0], PLANT_MATCH

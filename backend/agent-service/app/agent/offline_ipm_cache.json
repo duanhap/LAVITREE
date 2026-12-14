@@ -9,7 +9,16 @@
       "Tạo rãnh thoát nước sâu giữa các luống, tránh ngập úng gốc khi trời mưa ẩm kéo dài.",
       "Tuyệt đối không tưới phun mưa lên tán lá vào chiều tối để giảm thời gian ẩm ướt bề mặt lá."
     ],
-    "biological_measures": [],
+    "biological_measures": [
+      {
+        "product_name": "Chế phẩm sinh học Trichoderma Bacillus",
+        "active_ingredient": "Trichoderma spp. (10^9 CFU/g) + Bacillus subtilis",
+        "medicine_type": "Sinh học",
+        "dosage": "Pha 30g cho bình 16L nước hoặc tưới gốc đối kháng nấm bệnh",
+        "phi_days": 0,
+        "is_allowed": true
+      }
+    ],
     "chemical_measures": [
       {
         "product_name": "Ridomil Gold 68WG",
@@ -26,14 +35,6 @@
         "dosage": "Pha 40-50g cho bình 16L nước, phun phòng trừ mốc sương và thán thư",
         "phi_days": 7,
         "is_allowed": true
-      },
-      {
-        "product_name": "Chế phẩm sinh học Trichoderma Bacillus",
-        "active_ingredient": "Trichoderma spp. (10^9 CFU/g) + Bacillus subtilis",
-        "medicine_type": "Hóa học",
-        "dosage": "Pha 30g cho bình 16L nước hoặc tưới gốc đối kháng nấm bệnh",
-        "phi_days": 7,
-        "is_allowed": true
       }
     ],
     "citations": []
@@ -48,21 +49,22 @@
       "Tăng cường bón phân hữu cơ hoai mục, cân đối NPK, tránh bón thừa đạm gây vóng cây.",
       "Luân canh với cây trồng khác họ cà (như ngô, lúa, hành tỏi) ít nhất 2 vụ."
     ],
-    "biological_measures": [],
+    "biological_measures": [
+      {
+        "product_name": "Chế phẩm sinh học Trichoderma Bacillus",
+        "active_ingredient": "Trichoderma spp. (10^9 CFU/g) + Bacillus subtilis",
+        "medicine_type": "Sinh học",
+        "dosage": "Pha 30g cho bình 16L nước hoặc tưới gốc đối kháng nấm bệnh",
+        "phi_days": 0,
+        "is_allowed": true
+      }
+    ],
     "chemical_measures": [
       {
         "product_name": "Antracol 70WP",
         "active_ingredient": "Propineb 700g/kg + Kẽm (Zn++)",
         "medicine_type": "Hóa học",
         "dosage": "Pha 40-50g cho bình 16L nước, phun phòng trừ mốc sương và thán thư",
-        "phi_days": 7,
-        "is_allowed": true
-      },
-      {
-        "product_name": "Chế phẩm sinh học Trichoderma Bacillus",
-        "active_ingredient": "Trichoderma spp. (10^9 CFU/g) + Bacillus subtilis",
-        "medicine_type": "Hóa học",
-        "dosage": "Pha 30g cho bình 16L nước hoặc tưới gốc đối kháng nấm bệnh",
         "phi_days": 7,
         "is_allowed": true
       },
@@ -97,17 +99,17 @@
       "Tỉa cành thông thoáng, giữ mật độ trồng vừa phải để ánh nắng xuyên đều vào tán cây.",
       "Thu dọn và tiêu hủy triệt để tàn dư cây trồng sau mỗi vụ thu hoạch."
     ],
-    "biological_measures": [],
-    "chemical_measures": [
+    "biological_measures": [
       {
         "product_name": "Chế phẩm sinh học Trichoderma Bacillus",
         "active_ingredient": "Trichoderma spp. (10^9 CFU/g) + Bacillus subtilis",
-        "medicine_type": "Hóa học",
+        "medicine_type": "Sinh học",
         "dosage": "Pha 30g cho bình 16L nước hoặc tưới gốc đối kháng nấm bệnh",
-        "phi_days": 7,
+        "phi_days": 0,
         "is_allowed": true
       }
     ],
+    "chemical_measures": [],
     "citations": []
   },
   "Pepper,_bell___Bacterial_spot": {

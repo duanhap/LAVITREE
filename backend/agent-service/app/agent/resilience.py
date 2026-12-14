@@ -12,7 +12,8 @@ from app.agent.guardrails import (
     HARVEST_BEFORE_PHI_VIOLATION,
     apply_hitl_tag,
     pre_filter_medicines,
-    post_filter_response
+    post_filter_response,
+    rewrite_phi_jargon,
 )
 
 logger = logging.getLogger("agent.resilience")
@@ -133,6 +134,20 @@ class CircuitBreaker:
             self.last_state_change = time.time()
 
 
+
+def _is_biological(medicine: Dict[str, Any]) -> bool:
+    kind = str(medicine.get("medicine_type") or "").strip().lower()
+    return kind == "sinh học" or (not kind and "sinh học" in str(medicine.get("product_name") or "").lower())
+
+
+def _phi_suffix(medicine: Dict[str, Any]) -> str:
+    """Thời gian cách ly lấy đúng từ dữ liệu sản phẩm; trống hoặc 0 ngày thì không ghi (không tự điền số)."""
+    try:
+        days = int(medicine.get("phi_days"))
+    except (TypeError, ValueError):
+        return ""
+    return f" (thời gian cách ly: {days} ngày)" if days > 0 else ""
+
 class OfflineRouter:
     """
     Router hạ cấp ngoại tuyến (Graceful Degradation):
@@ -242,37 +257,42 @@ class OfflineRouter:
         for m in matched_disease.get("cultural_measures", []):
             lines.append(f"- {m}")
 
-        bio_measures = matched_disease.get("biological_measures", [])
-        if bio_measures:
-            lines.append("\n### 2. Biện pháp sinh học (Ưu tiên hàng đầu - An toàn tuyệt đối):")
-            for bio in bio_measures:
-                lines.append(
-                    f"- **{bio['product_name']}** ({bio['active_ingredient']}): {bio['dosage']} "
-                    f"(Thời gian cách ly: {bio['phi_days']} ngày)."
-                )
+        # Dữ liệu cũ từng ghi chế phẩm sinh học là "Hóa học", cách ly 7 ngày: xếp theo loại thuốc thật, không theo vị trí trong tệp
+        all_medicines = list(matched_disease.get("biological_measures", [])) + list(matched_disease.get("chemical_measures", []))
+        bio_measures = [m for m in all_medicines if _is_biological(m)]
+        chem_medicines = [m for m in all_medicines if not _is_biological(m)]
 
-        # 3. Biện pháp hóa học có kiểm soát PHI
-        chem_medicines = matched_disease.get("chemical_measures", [])
+        section = 2
+        if bio_measures:
+            lines.append(f"\n### {section}. Biện pháp sinh học (ưu tiên):")
+            for bio in bio_measures:
+                lines.append(f"- **{bio['product_name']}** ({bio['active_ingredient']}): {bio['dosage']}{_phi_suffix(bio)}.")
+            section += 1
+
+        # 3. Biện pháp hóa học có kiểm soát thời gian cách ly. Chưa rõ ngày hái thì không liệt kê thuốc hóa học
+        # (cùng luật với Lavi lúc bình thường).
         filtered_chem, had_phi_violation, blocked_reasons = pre_filter_medicines(
             chem_medicines, harvest_days_left
         )
+        if harvest_days_left is None:
+            filtered_chem = []
+            had_phi_violation = had_phi_violation or bool(chem_medicines)
 
-        lines.append("\n### 3. Biện pháp hóa học đặc trị:")
+        lines.append(f"\n### {section}. Thuốc hóa học:")
         if filtered_chem:
             for chem in filtered_chem:
-                lines.append(
-                    f"- **{chem['product_name']}** ({chem['active_ingredient']}): {chem['dosage']} "
-                    f"(Thời gian cách ly: {chem['phi_days']} ngày)."
-                )
-        elif chem_medicines:
-            harvest_label = (
-                "Chưa rõ ngày thu hoạch"
-                if harvest_days_left is None
-                else f"Thời gian thu hoạch dự kiến còn {effective_harvest_days} ngày"
-            )
+                lines.append(f"- **{chem['product_name']}** ({chem['active_ingredient']}): {chem['dosage']}{_phi_suffix(chem)}.")
+        elif chem_medicines and harvest_days_left is None:
             lines.append(
-                f"⛔ **KHÔNG SỬ DỤNG THUỐC HÓA HỌC**: {harvest_label}, không đủ thời gian cách ly (số ngày phải chờ sau khi phun mới được hái) của các loại thuốc hóa học. "
-                f"Để đảm bảo an toàn vệ sinh thực phẩm và không tồn dư hóa chất, chỉ áp dụng biện pháp canh tác và chế phẩm sinh học."
+                "⛔ **CHƯA NÊN DÙNG THUỐC HÓA HỌC**: Chưa rõ ngày thu hoạch nên chưa biết có kịp thời gian cách ly "
+                "(số ngày phải chờ sau khi phun mới được hái) hay không. Trong lúc này chỉ áp dụng biện pháp canh tác "
+                "và chế phẩm sinh học; cho Lavi biết bao lâu nữa bạn hái để được tư vấn thuốc phù hợp."
+            )
+        elif chem_medicines:
+            lines.append(
+                f"⛔ **KHÔNG SỬ DỤNG THUỐC HÓA HỌC**: Còn {effective_harvest_days} ngày nữa là thu hoạch, không đủ thời gian cách ly "
+                f"(số ngày phải chờ sau khi phun mới được hái) của các thuốc hóa học trong kho. "
+                f"Để rau quả không còn tồn dư thuốc, chỉ áp dụng biện pháp canh tác và chế phẩm sinh học."
             )
         else:
             lines.append("Kho Lavitree chưa có thuốc hóa học cho bệnh này. Bạn hỏi lại Lavi sau ít phút hoặc hỏi cán bộ khuyến nông nhé.")
@@ -288,7 +308,7 @@ class OfflineRouter:
             allowed_medicines=filtered_chem + bio_measures,
             user_query=user_query
         )
-        final_text = apply_hitl_tag(final_text)
+        final_text = apply_hitl_tag(rewrite_phi_jargon(final_text))
 
         elapsed_ms = (time.perf_counter() - start_time) * 1000.0
         return {

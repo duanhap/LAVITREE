@@ -355,6 +355,33 @@ def build_stream_filter_context(
     )
 
 
+
+# Nông dân không hiểu "PHI" (Pre-Harvest Interval). Chỉ đổi chữ hoa đứng riêng, giữ nguyên "phí", "phi công"...
+_PHI_EN = r"(?:\s*[-–:]\s*|\s+)?(?:Pre[- ]?Harvest Interval)"
+_PHI_RULES = [
+    # "thời gian cách ly (PHI)", "thời gian cách ly PHI", "cách ly (PHI - Pre-Harvest Interval)" -> bỏ phần thừa
+    (re.compile(rf"(cách ly)\s*\(\s*PHI(?:{_PHI_EN})?\s*\)", re.IGNORECASE), r"\1"),
+    (re.compile(r"(cách ly)\s+PHI(?![\wÀ-ỹ])"), r"\1"),
+    # "(PHI)" hoặc "(PHI - Pre-Harvest Interval)" đứng sau từ khác -> "(thời gian cách ly)"
+    (re.compile(rf"\(\s*PHI(?:{_PHI_EN})?\s*\)"), "(thời gian cách ly)"),
+    # "PHI 7 ngày", "PHI: 7 ngày", "PHI ngắn", "có PHI" -> "thời gian cách ly ..."
+    (re.compile(r"(?<![\wÀ-ỹ])PHI(?![\wÀ-ỹ])"), "thời gian cách ly"),
+    (re.compile(r"\(\s*Pre[- ]?Harvest Interval\s*\)", re.IGNORECASE), ""),
+]
+
+
+def rewrite_phi_jargon(text: str) -> str:
+    """Đổi "PHI" trong câu trả lời cho nông dân thành "thời gian cách ly" (giữ nghĩa). Trace và trang quản trị không qua hàm này."""
+    if not text or ("PHI" not in text and "Harvest Interval" not in text.title()):
+        return text
+    for pattern, repl in _PHI_RULES:
+        text = pattern.sub(repl, text)
+    # "thời gian thời gian cách ly", "thời gian cách ly thời gian cách ly" sinh ra từ câu gốc
+    text = re.sub(r"thời gian (thời gian cách ly)", r"\1", text)
+    text = re.sub(r"(thời gian cách ly)(\s*\(\s*thời gian cách ly\s*\))", r"\1", text)
+    text = re.sub(r"(thời gian cách ly)\s+thời gian cách ly", r"\1", text)
+    return re.sub(r"[ \t]{2,}", " ", text)
+
 def filter_stream_segment(segment: str, ctx: StreamFilterContext) -> Tuple[str, str]:
     """
     Lọc an toàn một đoạn câu hoàn chỉnh trước khi phát SSE `delta` (TASK-41 mục 2.2c).
@@ -397,8 +424,8 @@ def filter_stream_segment(segment: str, ctx: StreamFilterContext) -> Tuple[str, 
     if seg_doses and not (seg_doses <= ctx.sourced_doses):
         return "drop_unsourced_dose", ""
 
-    # 5. Đổi mã kỹ thuật (Tomato___Late_blight) sang tên bệnh tiếng Việt
-    cleaned = humanize_disease_codes(segment, ctx.disease_names)
+    # 5. Đổi mã kỹ thuật (Tomato___Late_blight) sang tên bệnh tiếng Việt, bỏ từ viết tắt "PHI"
+    cleaned = rewrite_phi_jargon(humanize_disease_codes(segment, ctx.disease_names))
     return "emit", cleaned
 
 

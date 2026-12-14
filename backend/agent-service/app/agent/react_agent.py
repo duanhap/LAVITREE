@@ -23,7 +23,7 @@ from app.agent.plan_intent import (
     wants_new_plan,
 )
 from app.agent.vn_dates import build_date_context, describe_date, fix_today_mentions
-from app.agent.plan_autoattach import MANY, PLANT_MATCH, SINGLE, pick_plan_for_message
+from app.agent.plan_autoattach import MANY, PLANT_MATCH, SINGLE, fold_text, pick_plan_for_message
 from app.agent.memory import extract_user_id_from_owner, stm_memory
 from app.agent.guardrails import (
     DRAFT_RECOMMENDATION_TAG,
@@ -34,6 +34,7 @@ from app.agent.guardrails import (
     filter_stream_segment,
     pre_filter_medicines,
     post_filter_response,
+    rewrite_phi_jargon,
     split_stream_ready_segments,
     strip_unsourced_dosage,
     keep_resolved_dosage_only,
@@ -271,6 +272,75 @@ def _extract_usage_tokens(response: Any) -> Tuple[Optional[int], Optional[int], 
     return details["input_tokens"], details["output_tokens"], details["total_tokens"]
 
 
+
+
+# Công cụ không trả lời được vì Core / dịch vụ ngoài lỗi (khác INVALID_INPUT là lỗi tham số của mô hình)
+TOOL_OUTAGE_CODES = {"UPSTREAM_UNAVAILABLE", "INTERNAL", "NOT_FOUND"}
+
+_TOOL_UNAVAILABLE_HINTS = {
+    "check_weather_risk": (
+        "Chưa lấy được dự báo thời tiết lúc này. Vẫn trả lời phần còn lại; không đoán thời tiết, "
+        "nếu cần thì dặn người dùng xem trời trước khi phun."
+    ),
+    "query_pesticide_store": (
+        "Chưa tra được kho thuốc lúc này. Không nêu tên hay liều thuốc nào; chỉ nêu biện pháp canh tác và "
+        "mời người dùng hỏi lại sau để được gợi ý thuốc."
+    ),
+    "lookup_disease_knowledge": (
+        "Chưa tra được sổ tay bệnh lúc này. Chỉ nêu biện pháp canh tác chung, an toàn; không nêu liều thuốc."
+    ),
+}
+# Dòng ngắn thêm vào cuối câu trả lời, theo thứ tự ưu tiên (chỉ thêm một dòng)
+_TOOL_OUTAGE_NOTES = (
+    ("query_pesticide_store", "Chưa tra được kho thuốc lúc này, bạn hỏi lại sau ít phút để Lavi gợi ý thuốc cụ thể nhé."),
+    ("lookup_disease_knowledge", "Chưa tra được sổ tay bệnh lúc này nên Lavi chỉ nêu cách xử lý chung."),
+    ("check_weather_risk", "Chưa lấy được dự báo thời tiết lúc này."),
+)
+
+
+
+# Tên cả nước / cả miền: dự báo thời tiết không có nghĩa cho một vườn cụ thể (UAT 14/12: Lavi tra "Việt Nam" rồi lỗi 404)
+_VAGUE_LOCATIONS = {
+    "", "viet nam", "vietnam", "vn", "nuoc ta", "ca nuoc", "toan quoc", "trong nuoc",
+    "mien bac", "mien trung", "mien nam", "mien tay", "tay nguyen", "dong bang song cuu long",
+    "dong bang song hong", "bac bo", "trung bo", "nam bo", "khong ro", "chua ro", "unknown",
+}
+
+
+def is_vague_location(location: Optional[str]) -> bool:
+    folded = re.sub(r"[^a-z0-9 ]", " ", fold_text(location or ""))
+    return " ".join(folded.split()) in _VAGUE_LOCATIONS
+
+
+def resolve_weather_location(requested: Optional[str], known: Optional[str]) -> Optional[str]:
+    """Địa điểm để tra thời tiết: địa điểm cụ thể mô hình đưa ra, nếu mơ hồ thì địa điểm đã biết (kế hoạch/hồ sơ), không có thì None."""
+    if requested and not is_vague_location(requested):
+        return requested.strip()
+    if known and not is_vague_location(known):
+        return known.strip()
+    return None
+
+def tool_unavailable_hint(fn_name: str) -> str:
+    return _TOOL_UNAVAILABLE_HINTS.get(
+        fn_name, "Công cụ này tạm thời không dùng được. Vẫn trả lời phần còn lại, không đoán phần thiếu."
+    )
+
+
+def append_tool_outage_note(answer: str, failed_tools: List[str]) -> str:
+    """Thêm tối đa một dòng báo phần chưa tra được, trừ khi câu trả lời đã tự nói tới."""
+    if not failed_tools:
+        return answer
+    for tool, note in _TOOL_OUTAGE_NOTES:
+        if tool in failed_tools:
+            keyword = note.split(" lúc này")[0].lower()
+            lowered = (answer or "").lower()
+            if keyword in lowered or (
+                tool == "check_weather_risk"
+                and re.search(r"(chưa|không) (có|lấy được|xem được|tra được)[^.\n]{0,30}thời tiết", lowered)
+            ):
+                return answer
+            return f"{answer.rstrip()}\n\n_{note}_" if answer and answer.strip() else note
+    return answer
 
 def plan_days_from_tool(fn_name: str, tool_data: Dict[str, Any]) -> Optional[int]:
     """
@@ -689,6 +759,7 @@ class ReActAgent:
         collected_citations: Dict[str, Dict[str, Any]] = {}
         rag_diagnostics: List[Dict[str, Any]] = []
         tools_called_in_turn: List[str] = []
+        failed_tools: List[str] = []
         had_phi_violation = False
         disease_names: Dict[str, str] = {}
         total_tool_calls_count = 0
@@ -1200,6 +1271,21 @@ class ReActAgent:
                             },
                         )
                         return resp_obj, (time.perf_counter() - tool_start) * 1000.0
+                    if fn_name == "check_weather_risk":
+                        # Không tra thời tiết cho cả nước / cả miền: dùng địa điểm của kế hoạch hoặc hồ sơ, không có thì bỏ qua
+                        weather_location = resolve_weather_location(fn_args.get("location"), context.get("location"))
+                        if weather_location is None:
+                            resp_obj = MCPCallResponse(
+                                tool=fn_name,
+                                is_error=False,
+                                result={
+                                    "skipped": True,
+                                    "note": "Chưa biết vườn ở tỉnh/thành nào nên hệ thống không xem thời tiết. "
+                                            "Không đoán thời tiết; nếu cần thì hỏi người dùng vườn ở đâu.",
+                                },
+                            )
+                            return resp_obj, (time.perf_counter() - tool_start) * 1000.0
+                        fn_args = {**fn_args, "location": weather_location}
 
                     def _call_with_user_ctx() -> MCPCallResponse:
                         user_ctx_token = set_authenticated_user_id(auth_user_id_for_tools)
@@ -1271,19 +1357,16 @@ class ReActAgent:
                     item["action_step"].duration_ms = round(tool_duration, 2)
 
                     # KIỂM SOÁT SỰ CỐ CORE API / MCP UPSTREAM
+                    # Một công cụ lỗi không xóa cả câu trả lời: Lavi trả lời phần còn lại, bỏ phần của công cụ lỗi
+                    # và thêm tối đa một dòng ngắn. Chỉ khi chính mô hình AI lỗi mới chuyển sang câu "Lavi đang bận".
+                    # Không đếm vào Circuit Breaker (dành cho lỗi của mô hình AI).
                     if tool_resp.is_error:
                         logger.error(f"[ReActAgent] Tool '{fn_name}' returned error: {tool_resp.error_code} - {tool_resp.error_message}")
-                        if tool_resp.error_code in ["UPSTREAM_UNAVAILABLE", "INTERNAL"]:
-                            circuit_breaker.record_failure(ConnectionError(f"Tool {fn_name} failed: {tool_resp.error_message}"))
-                            # Với các công cụ thiết yếu, chuyển ngay sang offline phác đồ IPM kiểm định
-                            if fn_name in ["query_pesticide_store", "check_weather_risk", "lookup_disease_knowledge"]:
-                                logger.warning(f"[ReActAgent] Critical tool '{fn_name}' failed upstream. Diverting to offline IPM cache.")
-                                return (yield from self._offline_events(
-                                    context, steps, f"Công cụ '{fn_name}' không khả dụng. Hạ cấp phác đồ IPM.",
-                                    error_code=f"MCP_{fn_name.upper()}_FAILED"
-                                ))
-
-                    tool_data = tool_resp.result if not tool_resp.is_error else {"error": tool_resp.error_message}
+                    if tool_resp.is_error and tool_resp.error_code in TOOL_OUTAGE_CODES:
+                        failed_tools.append(fn_name)
+                        tool_data = {"error": tool_unavailable_hint(fn_name)}
+                    else:
+                        tool_data = tool_resp.result if not tool_resp.is_error else {"error": tool_resp.error_message}
 
                     # CHỐT CHẶN TIỀN LỌC (HARD PRE-FILTER GUARDRAIL)
                     if fn_name == "query_pesticide_store" and not tool_resp.is_error and isinstance(tool_data, dict):
@@ -1488,6 +1571,10 @@ class ReActAgent:
         final_answer_text, wrong_today_dates = fix_today_mentions(final_answer_text)
         if wrong_today_dates:
             logger.warning(f"[ReActAgent] Corrected 'hôm nay' pointing at other dates: {wrong_today_dates}")
+        # Công cụ lỗi: thêm tối đa một dòng ngắn (nếu câu trả lời chưa tự nói)
+        final_answer_text = append_tool_outage_note(final_answer_text, failed_tools)
+        # Câu trả lời cho nông dân không dùng chữ viết tắt "PHI" (trace vẫn giữ)
+        final_answer_text = rewrite_phi_jargon(final_answer_text)
 
         # Liều lượng phải có trong tài liệu đã tra, kho thuốc đã lọc (gồm resolved_usage theo cây/bệnh) hoặc lượt trước
         evidence_texts = _collect_evidence_texts(collected_citations, allowed_medicines, history)
