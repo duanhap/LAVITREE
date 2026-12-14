@@ -483,7 +483,7 @@ export const StorePage: React.FC = () => {
               }`}
           >
             <Clock className="w-2.5 h-2.5 mr-1" />
-            PHI ≤ 3 ngày (An toàn cận thu hoạch)
+            Cách ly ≤ 3 ngày (dùng được khi sắp hái)
           </Button>
 
           <Button
@@ -557,7 +557,7 @@ export const StorePage: React.FC = () => {
           <ShoppingBag className="w-12 h-12 mx-auto text-muted-foreground/60 mb-3" />
           <h3 className="text-lg font-bold text-foreground">Không tìm thấy sản phẩm phù hợp</h3>
           <p className="text-sm text-muted-foreground mt-1 max-w-md mx-auto">
-            Không có thuốc BVTV nào khớp với bộ lọc hiện tại. Thử bỏ chọn bộ lọc PHI hoặc tìm kiếm với từ khóa khác.
+            Không có thuốc BVTV nào khớp với bộ lọc hiện tại. Thử bỏ chọn bộ lọc cách ly hoặc tìm kiếm với từ khóa khác.
           </p>
           <Button
             variant="outline"
@@ -617,15 +617,15 @@ export const StorePage: React.FC = () => {
                       </Badge>
                     ) : isFarmingSupply ? (
                       <Badge variant="outline" className="text-[10px] text-muted-foreground border-border">
-                        Không cần PHI
+                        Không cần cách ly
                       </Badge>
                     ) : isSafePhi ? (
                       <Badge className="bg-emerald-700 text-white hover:bg-emerald-700 text-[11px] font-semibold">
-                        PHI {p.phi_days} ngày (Cận hái)
+                        Cách ly {p.phi_days} ngày (sắp hái dùng được)
                       </Badge>
                     ) : (
                       <Badge variant="outline" className="text-xs text-muted-foreground border-border">
-                        PHI {p.phi_days ?? '—'} ngày
+                        Cách ly {p.phi_days ?? '—'} ngày
                       </Badge>
                     )}
                   </div>

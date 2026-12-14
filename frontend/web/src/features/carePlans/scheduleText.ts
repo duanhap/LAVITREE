@@ -56,7 +56,7 @@ export function describeScheduleWarning(w: ScheduleWarning): string {
     case 'NOT_ALLOWED':
       return `${name} không còn được phép sử dụng nên bị loại khỏi lịch.`;
     case 'PHI_UNKNOWN':
-      return `${name} chưa rõ thời gian cách ly (PHI) nên không xếp lịch phun.`;
+      return `${name} chưa rõ thời gian cách ly nên không xếp lịch phun.`;
     case 'MISSING_HARVEST_DATE':
       return 'Kế hoạch chưa có ngày thu hoạch nên chưa xếp lịch phun thuốc.';
     case 'DROPPED_PHI':

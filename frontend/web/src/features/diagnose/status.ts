@@ -44,3 +44,18 @@ export function getHealthyBanner(
   if (!healthy || isOod) return null;
   return isUncertain ? 'maybe_healthy' : 'healthy';
 }
+
+/**
+ * TASK-68 đợt 2: dòng mức độ cạnh tên cây. Kết quả chưa chắc chắn hoặc ảnh không phải lá thì không dọa
+ * "Nghiêm trọng / Khẩn cấp / 24-48h" (Core đã đổi ở gốc; đây giữ an toàn cho bản ghi cũ trong lịch sử).
+ */
+export function severityLabel(
+  severityLevel?: string | null,
+  isOod?: boolean | null,
+  isUncertain?: boolean | null,
+  healthyBanner?: HealthyBannerType
+): string | null {
+  if (isOod) return null;
+  if (isUncertain) return healthyBanner === 'maybe_healthy' ? 'Có thể khỏe mạnh (chưa chắc chắn)' : 'Chưa chắc chắn (nên chụp lại để kiểm tra)';
+  return severityLevel?.trim() || null;
+}

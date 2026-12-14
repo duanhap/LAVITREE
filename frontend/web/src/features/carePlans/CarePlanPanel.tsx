@@ -133,7 +133,7 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
         <div className="space-y-1.5 max-w-xs">
           <h3 className="text-sm font-bold text-foreground">Kế hoạch chăm vườn</h3>
           <p className="text-xs text-muted-foreground leading-relaxed">
-            Đăng nhập để lập kế hoạch theo từng lô cây, tự động tính ngày cuối được phun thuốc an toàn (PHI), và kéo thả kế hoạch vào chat để hỏi Lavi.
+            Đăng nhập để lập kế hoạch theo từng lô cây, tự động tính ngày cuối được phun thuốc an toàn, và kéo thả kế hoạch vào chat để hỏi Lavi.
           </p>
         </div>
         <Button asChild size="sm" className="gap-1.5 text-xs rounded-xl">
@@ -282,7 +282,7 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
             <div className="space-y-1">
               <p className="text-xs font-semibold text-foreground">Chưa có kế hoạch chăm vườn</p>
               <p className="text-[11px] text-muted-foreground leading-relaxed">
-                Tạo kế hoạch cho từng lô cây để theo dõi ngày thu hoạch và hạn cuối phun thuốc an toàn (PHI), hoặc nhờ Lavi lập giúp ngay trong khung chat.
+                Tạo kế hoạch cho từng lô cây để theo dõi ngày thu hoạch và hạn cuối phun thuốc an toàn, hoặc nhờ Lavi lập giúp ngay trong khung chat.
               </p>
             </div>
             <Button

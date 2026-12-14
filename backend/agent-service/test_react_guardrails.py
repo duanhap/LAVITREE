@@ -409,7 +409,9 @@ class TestTask07ReActGuardrails(unittest.TestCase):
 
         # Phải tự động chuyển sang offline fallback thay vì tiếp tục cho AI đoán mò
         self.assertTrue(resp.is_offline_fallback)
-        self.assertIn("CHẾ ĐỘ NGOẠI TUYẾN", resp.final_answer)
+        self.assertIn("Lavi đang bận", resp.final_answer)
+        self.assertNotIn("OFFLINE", resp.final_answer)
+        self.assertNotIn("NGOẠI TUYẾN", resp.final_answer)
         self.assertGreaterEqual(circuit_breaker.consecutive_failures, 1)
         print("[OK] Core API sập: Tự động ghi nhận lỗi Circuit Breaker và chuyển ngay sang Offline phác đồ IPM kiểm định.")
 

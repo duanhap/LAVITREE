@@ -1301,7 +1301,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
               Thả vào đây để hỏi Lavi về kế hoạch / bước này
             </p>
             <p className="text-xs text-muted-foreground">
-              Lavi sẽ tự đọc đúng lịch trình, ngày thu hoạch và hạn cuối phun thuốc an toàn (PHI).
+              Lavi sẽ tự đọc đúng lịch trình, ngày thu hoạch và hạn cuối phun thuốc an toàn.
             </p>
           </div>
         )}

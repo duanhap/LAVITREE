@@ -586,7 +586,7 @@ def post_filter_response(
             else f"Nông sản dự kiến thu hoạch trong {effective_harvest_days} ngày tới."
         )
         warning_blocks.append(
-            f"{PHI_WARNING_TITLE} (VI PHẠM THỜI GIAN CÁCH LY PHI):\n"
+            f"{PHI_WARNING_TITLE} (KHÔNG KỊP THỜI GIAN CÁCH LY TRƯỚC NGÀY HÁI):\n"
             f"{harvest_label} "
             f"Hệ thống đã loại các đề xuất thuốc có thời gian cách ly không kịp trước ngày thu hoạch.\n"
             f"🌿 GIẢI PHÁP AN TOÀN THAY THẾ:\n"

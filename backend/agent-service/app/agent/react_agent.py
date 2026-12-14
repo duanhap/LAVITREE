@@ -38,7 +38,7 @@ from app.agent.guardrails import (
     keep_resolved_dosage_only,
     humanize_disease_codes
 )
-from app.agent.resilience import circuit_breaker, offline_router
+from app.agent.resilience import OFFLINE_BUSY_MATCHED_LINE, circuit_breaker, offline_router
 from app.agent.response_cache import (
     build_phi_safe_cache_key,
     is_eligible_for_cache,
@@ -493,7 +493,7 @@ class ReActAgent:
         cached: Any,
     ) -> Generator[AgentEvent, None, AgentResponse]:
         """Trả kết quả tức thì từ PHI-Safe Response Cache (0 token Gemini, vẫn lưu STM & trace TASK-11)."""
-        thought_msg = "Truy xuất nhanh câu trả lời đã kiểm định từ bộ nhớ đệm an toàn PHI."
+        thought_msg = "Lavi dùng lại câu trả lời đã kiểm tra cho đúng câu hỏi này."
         yield ("thought", {"step": 1, "thought": thought_msg})
 
         elapsed_ms = (time.perf_counter() - context["start_time"]) * 1000.0
@@ -568,8 +568,9 @@ class ReActAgent:
         reason: str,
         error_code: Optional[str] = None
     ) -> Generator[AgentEvent, None, AgentResponse]:
-        # Chi tiết lỗi chỉ ghi log, không đưa vào reason vì steps được trả về client
-        yield ("thought", {"step": len(steps) + 1, "thought": reason})
+        # Chi tiết lỗi chỉ ghi log, không đưa vào reason vì steps được trả về client.
+        # TASK-68 đợt 2: bước hiện cho nông dân là câu thường; lý do kỹ thuật chỉ nằm ở bước guardrail (trang quản trị).
+        yield ("thought", {"step": len(steps) + 1, "thought": OFFLINE_BUSY_MATCHED_LINE})
         offline_result = offline_router.get_offline_solution(
             disease_code=context["disease_code"],
             harvest_days_left=context["harvest_days"],
@@ -1059,7 +1060,7 @@ class ReActAgent:
                 # BẢO TOÀN THOUGHT SIGNATURE: Thêm nguyên vẹn candidate_content vào contents
                 contents.append(candidate_content)
 
-                thought_text = "".join(text_parts).strip() if text_parts else "Cần gọi công cụ để tra cứu thông tin chính xác."
+                thought_text = "".join(text_parts).strip() if text_parts else "Lavi cần tra thêm thông tin cho chắc."
                 steps.append(AgentStep(
                     step_order=len(steps) + 1,
                     type="thought",
