@@ -558,6 +558,18 @@ export const AdminInventoryPage: React.FC = () => {
     const plant = currentPlantName;
     // Câu trong đoạn trích có nhắc tên vật tư (gợi ý cùng tên, cùng cây), để AI tìm đúng loại như bài mô tả
     const group = suggestions.filter((s) => sameSuggestionGroup(s, linkingSuggestion));
+    const cropDefaultText = existingCropRuleEntry
+      ? existingCropRuleEntry.rule.dosage_instruction ||
+        (existingCropRuleEntry.rule.usage_profile
+          ? formatUsageText(
+              existingCropRuleEntry.rule.usage_profile,
+              selectedLinkMed.medicine_type === 'Vật tư canh tác' || selectedLinkMed.phi_days === null
+                ? null
+                : Number(selectedLinkMed.phi_days),
+              selectedLinkMed.medicine_type === 'Vật tư canh tác'
+            )
+          : '')
+      : '';
     const prompt = buildCropDosagePrompt({
       name: selectedLinkMed.name,
       activeIngredient: selectedLinkMed.active_ingredient || '',
@@ -570,6 +582,8 @@ export const AdminInventoryPage: React.FC = () => {
         toResearchEvidences(group.length ? group : [linkingSuggestion]),
         linkingSuggestion.mention_text
       ),
+      existingCropDosage: cropDefaultText,
+      isDiseaseOverride: Boolean(existingCropRuleEntry && dosageChoice === 'custom'),
     });
     navigator.clipboard.writeText(prompt);
     toast.success(`Đã sao chép Prompt AI tra cứu liều dùng cho Cây ${plant} vào Clipboard!`);
@@ -599,6 +613,16 @@ export const AdminInventoryPage: React.FC = () => {
     const parsed = parseCropDosageJson(linkDevAiInput, articleUrls);
     if (!parsed) {
       toast.error('JSON không hợp lệ: hãy copy đúng khối ```json mà AI trả về.');
+      return;
+    }
+    if (parsed.useCropDefault) {
+      if (existingCropRuleEntry) {
+        setDosageChoice('crop_inherited');
+        setShowLinkDevMode(false);
+      }
+      toast.info(
+        parsed.reason || `AI xác nhận không cần liều riêng: dùng liều chung của Cây ${currentPlantName} là được.`
+      );
       return;
     }
     setLinkSourceUrl(parsed.sourceUrl);
