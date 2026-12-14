@@ -123,3 +123,22 @@ export function pruneUnticked(unticked: Iterable<string>, planIds: string[]): st
   const alive = new Set(planIds);
   return Array.from(unticked).filter((id) => alive.has(id));
 }
+
+/** Bật / tắt "Hiện trên lịch" của một kế hoạch (thẻ trong danh sách). */
+export function toggleHidden(hidden: ReadonlySet<string>, planId: string): Set<string> {
+  return setTicked(hidden, [planId], hidden.has(planId));
+}
+
+/** Đếm kế hoạch đang hiện trên lịch trong danh sách đang xem. */
+export function shownCount(plans: HubPlanLike[], hidden: ReadonlySet<string>): number {
+  return plans.filter((p) => !hidden.has(p.id)).length;
+}
+
+/** Hạn cuối phun còn trong 7 ngày tới (kể cả hôm nay, hoặc đã qua) thì tô đỏ. Ngày dạng yyyy-MM-dd. */
+export function sprayDeadlineSoon(lastSafeSprayDate: string | null | undefined, today: string, days = 7): boolean {
+  if (!lastSafeSprayDate) return false;
+  const d = Date.parse(`${lastSafeSprayDate.slice(0, 10)}T00:00:00Z`);
+  const t = Date.parse(`${today}T00:00:00Z`);
+  if (Number.isNaN(d) || Number.isNaN(t)) return false;
+  return (d - t) / 86_400_000 <= days;
+}

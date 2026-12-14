@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, ClipboardCheck, MessageSquarePlus, Plus, Sprout } from 'lucide-react';
+import { CalendarDays, ClipboardCheck, Eye, EyeOff, MapPin, MessageSquarePlus, Plus, Sprout } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -36,6 +36,9 @@ import {
   setTicked,
   visiblePlans,
   NO_LOCATION,
+  shownCount,
+  sprayDeadlineSoon,
+  toggleHidden,
 } from './hubFilter';
 import type { CarePlan, CarePlanStep } from './types';
 
@@ -53,7 +56,7 @@ const safeStorage = (): Storage | null => {
 
 /**
  * TASK-70: phần kế hoạch của trang Tài khoản. Từ trên xuống: "Cần bạn xem" (dời vì mưa + đề xuất chờ),
- * lịch tuần chung (lọc theo địa điểm rồi tích từng kế hoạch, mỗi kế hoạch một màu), danh sách kế hoạch đang chạy.
+ * một bộ lọc địa điểm, lịch tuần chung (mỗi kế hoạch một màu), danh sách kế hoạch đang chạy (nút Hiện trên lịch trên từng thẻ).
  * Dùng lại CarePlanCalendar, RainRecheckList và CarePlanProposalCard, không viết bản thứ hai.
  */
 export const CarePlanHub: React.FC = () => {
@@ -91,6 +94,8 @@ export const CarePlanHub: React.FC = () => {
   const listPlans = plansAtLocation(plans, location);
   const shownPlans = visiblePlans(plans, location, unticked);
   const [showAllPlans, setShowAllPlans] = useState(false);
+  // Thẻ bị ẩn nằm sau nút "Xem thêm" vẫn được đếm và báo ra
+  const hiddenBelow = listPlans.slice(PLAN_LIST_PREVIEW).filter((p) => unticked.has(p.id)).length;
   const [rainCount, setRainCount] = useState(0);
 
   useEffect(() => {
@@ -229,77 +234,50 @@ export const CarePlanHub: React.FC = () => {
         )}
       </section>
 
-      {/* 2. Lịch tuần chung */}
+      {/* 2. Một bộ lọc địa điểm ở trên, lịch và danh sách kế hoạch đi theo */}
       <section aria-labelledby="hub-calendar" className="space-y-2">
         <h2 id="hub-calendar" className="flex items-center gap-2 text-base font-bold text-foreground">
           <CalendarDays className="h-5 w-5 text-primary" /> Lịch tuần chung
         </h2>
-        {/* Cấp 1: địa điểm */}
-        <div role="radiogroup" aria-label="Lọc theo địa điểm" className="flex flex-wrap gap-1.5">
-          {[{ key: ALL_LOCATIONS, label: 'Tất cả', count: plans.length }, ...groups.map((g) => ({ key: g.key, label: g.label, count: g.planIds.length }))].map((g) => {
-            const on = location === g.key;
-            return (
-              <button
-                key={g.key}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                onClick={() => {
-                  setLocationChoice(g.key);
-                  setShowAllPlans(false);
-                }}
-                className={cn(
-                  'inline-flex max-w-full items-center gap-1 rounded-full border px-3 py-1 text-xs focus:outline-hidden focus:ring-2 focus:ring-ring',
-                  on ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-foreground hover:bg-muted'
-                )}
-              >
-                <span className="truncate">{g.label}</span>
-                <span className={cn('tabular-nums', on ? 'opacity-90' : 'text-muted-foreground')}>({g.count})</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Cấp 2: tích từng kế hoạch ở địa điểm đang chọn */}
-        <fieldset className="rounded-xl border border-border bg-card/60 px-3 py-2">
-          <legend className="sr-only">Kế hoạch hiện trên lịch</legend>
-          <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
-            <span className="text-muted-foreground">
-              Hiện {listPlans.length - listPlans.filter((p) => unticked.has(p.id)).length}/{listPlans.length} kế hoạch
-            </span>
-            <button type="button" className="font-medium text-primary underline-offset-2 hover:underline focus:outline-hidden focus:ring-2 focus:ring-ring" onClick={() => setUnticked((prev) => setTicked(prev, listPlans.map((p) => p.id), true))}>
-              Chọn hết
-            </button>
-            <button type="button" className="font-medium text-primary underline-offset-2 hover:underline focus:outline-hidden focus:ring-2 focus:ring-ring" onClick={() => setUnticked((prev) => setTicked(prev, listPlans.map((p) => p.id), false))}>
-              Bỏ hết
-            </button>
-          </div>
-          <ul className="grid gap-x-3 gap-y-0.5 sm:grid-cols-2">
-            {listPlans.map((p) => (
-              <li key={p.id} className="min-w-0">
-                <label className="flex min-h-8 cursor-pointer items-center gap-2 rounded px-1 text-xs hover:bg-muted/60">
-                  <input
-                    type="checkbox"
-                    className="h-4 w-4 shrink-0 accent-primary"
-                    checked={!unticked.has(p.id)}
-                    onChange={(e) => setUnticked((prev) => setTicked(prev, [p.id], e.target.checked))}
-                  />
-                  <span aria-hidden="true" className={cn('h-2.5 w-2.5 shrink-0 rounded-full', colors[p.id]?.swatch)} />
-                  <span className="min-w-0 truncate text-foreground">
-                    {plantEmoji(p.plant_name)} {p.title}
-                  </span>
-                  {location === ALL_LOCATIONS && p.location && (
-                    <span className="ml-auto hidden shrink-0 text-[10px] text-muted-foreground sm:inline">{p.location}</span>
+        <div className="relative -mx-1">
+          <div
+            role="radiogroup"
+            aria-label="Lọc theo địa điểm"
+            className="flex gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible [&::-webkit-scrollbar]:hidden"
+          >
+            {[{ key: ALL_LOCATIONS, label: 'Tất cả', count: plans.length }, ...groups.map((g) => ({ key: g.key, label: g.label, count: g.planIds.length }))].map((g) => {
+              const on = location === g.key;
+              return (
+                <button
+                  key={g.key}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => {
+                    setLocationChoice(g.key);
+                    setShowAllPlans(false);
+                  }}
+                  className={cn(
+                    'inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-medium transition-colors focus:outline-hidden focus:ring-2 focus:ring-ring',
+                    on ? 'border-primary bg-primary text-primary-foreground shadow-sm' : 'border-border bg-card text-foreground hover:bg-muted'
                   )}
-                </label>
-              </li>
-            ))}
-          </ul>
-        </fieldset>
+                >
+                  {g.key !== ALL_LOCATIONS && <MapPin aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />}
+                  <span>{g.label}</span>
+                  <span className={cn('rounded-full px-1.5 text-[10px] tabular-nums', on ? 'bg-primary-foreground/20' : 'bg-muted text-muted-foreground')}>{g.count}</span>
+                </button>
+              );
+            })}
+          </div>
+          {/* Mép mờ báo còn chip để vuốt (chỉ màn hẹp, nơi chip nằm một hàng) */}
+          <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-background to-transparent sm:hidden" />
+        </div>
         <Card className="border-border">
           <CardContent className="p-2.5 sm:p-3">
             {shownPlans.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">Tích ít nhất một kế hoạch ở trên để xem lịch.</p>
+              <p className="py-6 text-center text-sm text-muted-foreground">
+                Đang ẩn mọi kế hoạch ở đây. Bấm "Hiện tất cả" ở danh sách bên dưới để xem lịch.
+              </p>
             ) : (
               <CarePlanCalendar
                 plans={shownPlans}
@@ -316,53 +294,80 @@ export const CarePlanHub: React.FC = () => {
         </Card>
       </section>
 
-      {/* 3. Kế hoạch đang chạy */}
+      {/* 3. Kế hoạch đang chạy: nơi duy nhất bật / tắt từng kế hoạch trên lịch */}
       <section aria-labelledby="hub-plans" className="space-y-2">
-        <h2 id="hub-plans" className="flex items-center gap-2 text-base font-bold text-foreground">
-          <Sprout className="h-5 w-5 text-primary" /> Kế hoạch đang chạy ({listPlans.length}{location !== ALL_LOCATIONS ? ` tại ${locationGroup?.label}` : ''})
-        </h2>
-        <ul className="grid gap-2 sm:grid-cols-2">
+        <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
+          <h2 id="hub-plans" className="flex items-center gap-2 text-base font-bold text-foreground">
+            <Sprout className="h-5 w-5 shrink-0 text-primary" />
+            <span>
+              Kế hoạch đang chạy{' '}
+              <span className="text-sm font-normal text-muted-foreground">
+                ({listPlans.length} · đang hiện {shownCount(listPlans, unticked)} trên lịch)
+              </span>
+            </span>
+          </h2>
+          <div className="flex items-center gap-1 text-xs">
+            <button type="button" className="min-h-9 rounded px-2 font-medium text-primary hover:bg-muted focus:outline-hidden focus:ring-2 focus:ring-ring" onClick={() => setUnticked((prev) => setTicked(prev, listPlans.map((p) => p.id), true))}>
+              Hiện tất cả
+            </button>
+            <span aria-hidden="true" className="text-border">|</span>
+            <button type="button" className="min-h-9 rounded px-2 font-medium text-primary hover:bg-muted focus:outline-hidden focus:ring-2 focus:ring-ring" onClick={() => setUnticked((prev) => setTicked(prev, listPlans.map((p) => p.id), false))}>
+              Ẩn tất cả
+            </button>
+          </div>
+        </div>
+        <ul className="grid gap-2 md:grid-cols-2">
           {(showAllPlans ? listPlans : listPlans.slice(0, PLAN_LIST_PREVIEW)).map((p) => {
             const next = nextTodoStep(p.steps, today);
+            const shown = !unticked.has(p.id);
+            const soon = sprayDeadlineSoon(p.last_safe_spray_date, today);
             return (
               <li key={p.id}>
-                <Card className="h-full border-border">
-                  <CardContent className="flex h-full flex-col gap-2 p-3">
-                    <div className="flex min-w-0 items-start gap-2">
-                      <span aria-hidden="true" className={cn('mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full', colors[p.id]?.swatch)} />
-                      <div className="min-w-0">
-                        <p className="break-words font-semibold text-foreground">{p.title}</p>
-                        <p className="text-xs text-muted-foreground">
+                <Card className={cn('h-full overflow-hidden border-border transition-opacity', colors[p.id]?.chip, !shown && 'opacity-55')}>
+                  <CardContent className="flex h-full flex-col gap-2 p-3 pr-2">
+                    <div className="flex items-start gap-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="break-words font-semibold leading-snug text-foreground">{p.title}</p>
+                        <p className="truncate text-xs text-muted-foreground">
                           {plantEmoji(p.plant_name)} {p.plant_name || 'Chưa chọn cây'}
                           {p.location ? ` · ${p.location}` : ''}
                         </p>
                       </div>
+                      <button
+                        type="button"
+                        aria-pressed={shown}
+                        aria-label={`Hiện trên lịch: ${p.title}`}
+                        title={shown ? 'Đang hiện trên lịch, bấm để ẩn' : 'Đang ẩn khỏi lịch, bấm để hiện'}
+                        onClick={() => setUnticked((prev) => toggleHidden(prev, p.id))}
+                        className={cn(
+                          '-mr-0.5 -mt-1 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors focus:outline-hidden focus:ring-2 focus:ring-ring sm:h-9 sm:w-9',
+                          shown ? 'text-primary hover:bg-primary/10' : 'text-muted-foreground hover:bg-muted'
+                        )}
+                      >
+                        {shown ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                      </button>
                     </div>
-                    <dl className="grid gap-0.5 text-xs">
-                      <div>
-                        <dt className="inline text-muted-foreground">Việc tiếp theo: </dt>
-                        <dd className="inline break-words text-foreground">
-                          {next
-                            ? `${(STEP_TYPE_META[next.step_type] || STEP_TYPE_META.NOTE).icon} ${next.title} (${formatDateDdMm(next.scheduled_date as string).slice(0, 5)})`
-                            : 'Chưa có'}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="inline text-muted-foreground">Thu hoạch: </dt>
-                        <dd className="inline text-foreground">{p.harvest_date ? formatDateDdMm(p.harvest_date) : 'Chưa đặt ngày'}</dd>
-                      </div>
+                    <ul className="flex flex-wrap gap-1.5 text-[11px]" aria-label="Thông tin nhanh">
+                      <li className="max-w-full rounded-full bg-muted px-2 py-0.5 text-foreground">
+                        <span className="sr-only">Việc tiếp theo: </span>
+                        {next
+                          ? `${(STEP_TYPE_META[next.step_type] || STEP_TYPE_META.NOTE).icon} ${next.title} · ${formatDateDdMm(next.scheduled_date as string).slice(0, 5)}`
+                          : 'Chưa có việc sắp tới'}
+                      </li>
+                      <li className="rounded-full bg-muted px-2 py-0.5 text-foreground">
+                        🧺 {p.harvest_date ? `Thu ${formatDateDdMm(p.harvest_date).slice(0, 5)}` : 'Chưa đặt ngày thu'}
+                      </li>
                       {p.last_safe_spray_date && (
-                        <div>
-                          <dt className="inline text-muted-foreground">⛔ Hạn cuối phun: </dt>
-                          <dd className="inline text-foreground">{formatDateDdMm(p.last_safe_spray_date)}</dd>
-                        </div>
+                        <li className={cn('rounded-full px-2 py-0.5', soon ? 'bg-red-100 font-medium text-red-800 dark:bg-red-950/50 dark:text-red-200' : 'bg-muted text-foreground')}>
+                          ⛔ Hạn phun {formatDateDdMm(p.last_safe_spray_date).slice(0, 5)}
+                        </li>
                       )}
-                    </dl>
-                    <div className="mt-auto flex flex-wrap gap-1.5 pt-1">
+                    </ul>
+                    <div className="mt-auto flex flex-wrap gap-1.5 pt-0.5">
                       <Button asChild size="sm" variant="outline" className="h-8 text-xs">
                         <Link to={`/chat?plan=${encodeURIComponent(p.id)}`}>Mở kế hoạch</Link>
                       </Button>
-                      <Button asChild size="sm" variant="outline" className="h-8 text-xs">
+                      <Button asChild size="sm" variant="ghost" className="h-8 text-xs">
                         <Link to={askUrl(p, next)}>
                           <MessageSquarePlus className="mr-1 h-3.5 w-3.5" /> Hỏi Lavi
                         </Link>
@@ -376,7 +381,7 @@ export const CarePlanHub: React.FC = () => {
         </ul>
         {listPlans.length > PLAN_LIST_PREVIEW && (
           <Button type="button" variant="outline" size="sm" className="w-full" aria-expanded={showAllPlans} onClick={() => setShowAllPlans((v) => !v)}>
-            {showAllPlans ? 'Thu gọn' : `Xem thêm (${listPlans.length - PLAN_LIST_PREVIEW})`}
+            {showAllPlans ? 'Thu gọn' : `Xem thêm (${listPlans.length - PLAN_LIST_PREVIEW}${hiddenBelow > 0 ? `, ${hiddenBelow} đang ẩn` : ''})`}
           </Button>
         )}
       </section>

@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   ALL_LOCATIONS, NO_LOCATION, groupLocations, hubFilterKey, loadHubFilter, plansAtLocation,
   pruneUnticked, rainDisplay, resolveLocation, saveHubFilter, setTicked, visiblePlans,
+  shownCount, sprayDeadlineSoon, toggleHidden,
 } from '../hubFilter.ts';
 import { chipRain } from '../weather.ts';
 
@@ -74,4 +75,32 @@ test('localStorage theo người dùng; địa điểm không còn thì về T�
   assert.equal(resolveLocation('nha trang', groups), ALL_LOCATIONS);
   assert.equal(resolveLocation(null, groups), ALL_LOCATIONS);
   assert.deepEqual(pruneUnticked(['a', 'da-xoa'], ['a', 'b']), ['a']);
+});
+
+test('chỉ địa điểm có kế hoạch mới thành chip; "Chưa có địa điểm" chỉ khi có', () => {
+  assert.deepEqual(groupLocations([]), []);
+  const g = groupLocations([{ id: 'a', location: 'Huế' }, { id: 'b', location: '  ' }]);
+  assert.deepEqual(g.map((x) => [x.key, x.planIds.length]), [['huế', 1], [NO_LOCATION, 1]]);
+  assert.ok(!groupLocations([{ id: 'a', location: 'Huế' }]).some((x) => x.key === NO_LOCATION));
+  assert.ok(groupLocations(plans).every((x) => x.planIds.length > 0));
+});
+
+test('nút "Hiện trên lịch" trên thẻ: bật / tắt, đếm đang hiện', () => {
+  let hidden = new Set();
+  hidden = toggleHidden(hidden, 'a');
+  assert.deepEqual([...hidden], ['a']);
+  assert.equal(shownCount(plansAtLocation(plans, 'hà nội'), hidden), 1);
+  assert.deepEqual(visiblePlans(plans, 'hà nội', hidden).map((p) => p.id), ['c']);
+  hidden = toggleHidden(hidden, 'a');
+  assert.deepEqual([...hidden], []);
+  // Ẩn tất cả ở Hà Nội không đụng Đà Lạt
+  hidden = setTicked(hidden, plansAtLocation(plans, 'hà nội').map((p) => p.id), false);
+  assert.equal(shownCount(plans, hidden), 3);
+});
+
+test('hạn cuối phun tô đỏ khi còn trong 7 ngày (hoặc đã qua)', () => {
+  assert.equal(sprayDeadlineSoon('2026-12-21', '2026-12-14'), true);
+  assert.equal(sprayDeadlineSoon('2026-12-22', '2026-12-14'), false);
+  assert.equal(sprayDeadlineSoon('2026-12-10', '2026-12-14'), true);
+  assert.equal(sprayDeadlineSoon(null, '2026-12-14'), false);
 });
