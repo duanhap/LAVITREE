@@ -71,3 +71,27 @@ test('buildDrilldownSearch: chuyển tab danh sách kèm khung giờ', () => {
     'tab=traces&from_epoch=1796886000&to_epoch=1796889601&filter=slow',
   );
 });
+
+test('đường nối mờ dưới biểu đồ độ trễ/TTFT: nét đứt, không chấm, không lên chú thích/tooltip', async () => {
+  const { gapBridgeLineProps } = await import('../monitoringUtils.ts');
+  const p = gapBridgeLineProps('p95_ms', '#123456');
+  assert.equal(p.dataKey, 'p95_ms');
+  assert.equal(p.stroke, '#123456');
+  assert.equal(p.connectNulls, true);
+  assert.equal(p.strokeDasharray, '4 4');
+  assert.ok(p.strokeOpacity > 0.2 && p.strokeOpacity < 0.5);
+  assert.equal(p.dot, false);
+  assert.equal(p.activeDot, false);
+  assert.equal(p.legendType, 'none');
+  assert.equal(p.tooltipType, 'none');
+  assert.equal(p.isAnimationActive, false);
+});
+
+test('hasInteriorGap: chỉ tính khung trống nằm giữa hai khung có số liệu', async () => {
+  const { hasInteriorGap } = await import('../monitoringUtils.ts');
+  assert.equal(hasInteriorGap([null, 120, null, 300, null]), true);
+  assert.equal(hasInteriorGap([null, 120, 200, null]), false);
+  assert.equal(hasInteriorGap([null, null]), false);
+  assert.equal(hasInteriorGap([]), false);
+  assert.equal(hasInteriorGap([0, undefined, 5]), true);
+});

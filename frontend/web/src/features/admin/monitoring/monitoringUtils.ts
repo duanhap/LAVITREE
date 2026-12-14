@@ -174,3 +174,35 @@ export function parseVnDateTimeInput(value: string): number | null {
   if (check.getUTCDate() !== day || check.getUTCMonth() !== month - 1) return null;
   return utcMs / 1000 - VN_OFFSET_SECONDS;
 }
+
+/**
+ * Đường nối mờ nằm dưới đường chính của biểu đồ độ trễ / TTFT: cùng dataKey, cùng màu, nối qua khung trống
+ * (connectNulls) bằng nét đứt mờ, để dữ liệu thưa không thành các chấm rời mà vẫn đọc được khung trống là
+ * "không có request". Không điền giá trị giả; không hiện ở chú thích và tooltip.
+ */
+export function gapBridgeLineProps(dataKey: string, color: string) {
+  return {
+    dataKey,
+    stroke: color,
+    type: 'monotone' as const,
+    connectNulls: true,
+    strokeDasharray: '4 4',
+    strokeOpacity: 0.35,
+    strokeWidth: 1.5,
+    dot: false as const,
+    activeDot: false as const,
+    legendType: 'none' as const,
+    tooltipType: 'none' as const,
+    isAnimationActive: false,
+  };
+}
+
+/** Có khung trống nằm giữa hai khung có số liệu (tức là đường nối mờ thật sự hiện ra) hay không. */
+export function hasInteriorGap(values: ReadonlyArray<number | null | undefined>): boolean {
+  const first = values.findIndex((v) => v !== null && v !== undefined);
+  if (first < 0) return false;
+  let last = values.length - 1;
+  while (last > first && (values[last] === null || values[last] === undefined)) last--;
+  for (let i = first + 1; i < last; i++) if (values[i] === null || values[i] === undefined) return true;
+  return false;
+}

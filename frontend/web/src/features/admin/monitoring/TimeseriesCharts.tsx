@@ -15,7 +15,9 @@ import {
 import { ChartCard, ChartLegend, ChartTooltipBox, axisProps, chartColors, gridProps } from '@/components/charts';
 import type { TimeseriesPoint, TimeseriesResponse } from './types';
 import { formatUsd, formatUsdAxis } from '@/components/charts';
-import { formatBucketRange, formatBucketTick, formatCompact, formatMs, formatMsAxis } from './monitoringUtils';
+import { formatBucketRange, formatBucketTick, formatCompact, formatMs, formatMsAxis, gapBridgeLineProps, hasInteriorGap } from './monitoringUtils';
+
+const GAP_NOTE = 'nét đứt mờ: giờ không có request';
 
 const CHART_HEIGHT = 230;
 const DRILL_HINT = 'Bấm để xem trace trong khung giờ này';
@@ -140,11 +142,12 @@ export const LatencyChart: React.FC<TimeseriesChartProps> = ({ rows, data, loadi
     { key: 'p95_ms', label: 'P95', color: chartColors.series[1] },
     { key: 'p99_ms', label: 'P99', color: chartColors.series[2] },
   ] as const;
+  const gaps = series.some((s) => hasInteriorGap(rows.map((r) => r[s.key])));
   return (
     <ChartCard
       title="Độ trễ"
-      subtitle={`P50 / P95 / P99, đường nét đứt là ngưỡng SLO ${formatMs(slo)}`}
-      info={`Tính mọi trace (kể cả cache, offline). P95 chỉ trace qua Gemini trong cả khoảng: ${formatMs(data?.p95_ms_llm_only)}. Khung trống bị ngắt quãng, không nối giả. Bấm một điểm để mở trace đúng khung giờ.`}
+      subtitle={`P50 / P95 / P99, đường nét đứt đỏ là ngưỡng SLO ${formatMs(slo)}${gaps ? `; ${GAP_NOTE}` : ''}`}
+      info={`Tính mọi trace (kể cả cache, offline). P95 chỉ trace qua Gemini trong cả khoảng: ${formatMs(data?.p95_ms_llm_only)}. Khung không có request: đường chính bị ngắt; nét đứt mờ cùng màu chỉ nối cho dễ nhìn, không phải số liệu. Bấm một điểm để mở trace đúng khung giờ.`}
       ariaLabel="Biểu đồ đường phân vị độ trễ theo thời gian"
       loading={loading}
       error={error}
@@ -178,6 +181,10 @@ export const LatencyChart: React.FC<TimeseriesChartProps> = ({ rows, data, loadi
               );
             }}
           />
+          {/* Nét đứt mờ nằm dưới, nối qua khung trống; đường chính giữ nguyên (ngắt ở khung trống, có chấm) */}
+          {series.map((s) => (
+            <Line key={`${s.key}-gap`} {...gapBridgeLineProps(s.key, s.color)} />
+          ))}
           {series.map((s) => (
             <Line
               key={s.key}
@@ -205,10 +212,11 @@ export const TtftChart: React.FC<TimeseriesChartProps> = ({ rows, loading, error
     { key: 'ttft_p50_ms', label: 'TTFT P50', color: chartColors.series[0] },
     { key: 'ttft_p95_ms', label: 'TTFT P95', color: chartColors.series[1] },
   ] as const;
+  const gaps = series.some((s) => hasInteriorGap(rows.map((r) => r[s.key])));
   return (
     <ChartCard
       title="TTFT (thời gian tới chữ đầu tiên)"
-      subtitle="P50 / P95, không tính cache/offline"
+      subtitle={`P50 / P95, không tính cache/offline${gaps ? `; ${GAP_NOTE}` : ''}`}
       info="Chỉ tính trace đi qua Gemini thật. Trace trả từ cache và trace offline có TTFT gần 0 nên bị loại, tránh kéo phân vị xuống sai."
       ariaLabel="Biểu đồ đường TTFT P50 và P95 theo thời gian"
       loading={loading}
@@ -239,6 +247,9 @@ export const TtftChart: React.FC<TimeseriesChartProps> = ({ rows, loading, error
               );
             }}
           />
+          {series.map((s) => (
+            <Line key={`${s.key}-gap`} {...gapBridgeLineProps(s.key, s.color)} />
+          ))}
           {series.map((s) => (
             <Line
               key={s.key}
