@@ -367,6 +367,26 @@ def plan_days_from_tool(fn_name: str, tool_data: Dict[str, Any]) -> Optional[int
     except (TypeError, ValueError):
         return None
 
+_MISSING_FIELD_ASK_WORDS = {
+    "location": ("địa điểm", "tỉnh nào", "ở đâu", "vùng nào", "huyện nào", "tỉnh/thành", "dia diem"),
+    "plant": ("loài cây", "cây gì", "trồng cây nào", "loai cay"),
+}
+
+
+def missing_field_already_asked(history: List[Dict[str, Any]], field: str) -> bool:
+    """Lượt trước của Lavi trong phiên đã hỏi tới thông tin còn thiếu này chưa (UAT2 P2: không nhắc lặp)."""
+    words = _MISSING_FIELD_ASK_WORDS.get(field)
+    if not words:
+        return False
+    for turn in history or []:
+        if turn.get("role") != "assistant":
+            continue
+        text = str(turn.get("content") or "").lower()
+        if any(w in text for w in words):
+            return True
+    return False
+
+
 class ReActAgent:
     """
     Bộ não suy luận trung tâm của Lavitree AI Agent.
@@ -977,12 +997,24 @@ class ReActAgent:
                     "plant": "loài cây trồng",
                 }
                 missing_labels = [missing_vi.get(str(m), str(m)) for m in missing]
+                # UAT2 P2: mỗi cuộc trò chuyện chỉ nhắc một lần thông tin còn thiếu (trừ ngày thu hoạch, liên quan an toàn)
+                already_asked = [
+                    missing_vi.get(str(m), str(m)) for m in missing
+                    if str(m) != "harvest_date" and missing_field_already_asked(history, str(m))
+                ]
+                to_ask = [label for label in missing_labels if label not in already_asked]
                 context_lines.append(f"- Thông tin còn thiếu trong kế hoạch: {', '.join(missing_labels)}")
-                context_lines.append(
-                    "- HƯỚNG DẪN BẮT BUỘC: Hãy hỏi lại nông dân các thông tin còn thiếu ở trên. "
-                    "Khi họ trả lời, hãy dùng edit_care_plan (cho địa điểm/loài cây còn trống) hoặc "
-                    "propose_care_plan_change (cho ngày thu hoạch) để cập nhật vào kế hoạch."
-                )
+                if to_ask:
+                    context_lines.append(
+                        f"- HƯỚNG DẪN BẮT BUỘC: Hãy hỏi lại nông dân các thông tin còn thiếu: {', '.join(to_ask)}. "
+                        "Khi họ trả lời, hãy dùng edit_care_plan (cho địa điểm/loài cây còn trống) hoặc "
+                        "propose_care_plan_change (cho ngày thu hoạch) để cập nhật vào kế hoạch."
+                    )
+                if already_asked:
+                    context_lines.append(
+                        f"- Lavi đã hỏi {', '.join(already_asked)} trong cuộc trò chuyện này: KHÔNG nhắc lại, "
+                        "trừ khi người dùng tự nói tới hoặc câu hỏi cần thông tin đó (ví dụ hỏi thời tiết)."
+                    )
 
         img_ctx = context.get("image_context")
         if img_ctx and isinstance(img_ctx, dict):

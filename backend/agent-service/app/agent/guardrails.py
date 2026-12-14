@@ -829,7 +829,8 @@ def post_filter_response(
             f"{blocked_lines}"
             f"🌿 GIẢI PHÁP AN TOÀN THAY THẾ:\n"
             f"- Cắt tỉa, thu gom và tiêu hủy ngay các lá/cành/quả bị nhiễm bệnh để tránh lây lan.\n"
-            f"- Chỉ dùng chế phẩm sinh học có thời gian cách ly 0 ngày (ví dụ Trichoderma, Bacillus subtilis) "
+            f"- Chỉ dùng chế phẩm sinh học không phải chờ trước khi hái (ví dụ Trichoderma, Bacillus subtilis; "
+            f"xem số ngày cách ly ghi trên nhãn hoặc thẻ sản phẩm trước khi phun) "
             f"hoặc thu hoạch sớm nếu nông sản đã đạt độ chín thương phẩm."
         )
 

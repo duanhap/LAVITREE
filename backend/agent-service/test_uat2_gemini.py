@@ -255,3 +255,27 @@ class TestTtsEndpoint:
         with patch.object(tts_mod, "_synthesize_once", fake), patch.object(tts_limiter, "limit", 3):
             codes = [client.post("/api/v1/agent/tts", json={"text": "Xin chào"}).status_code for _ in range(4)]
         assert codes == [200, 200, 200, 429]
+
+
+# ----------------------------------------------------------------------------- P2: nhắc thiếu địa điểm một lần
+from app.agent.react_agent import missing_field_already_asked  # noqa: E402
+
+
+class TestMissingLocationAskedOnce:
+    def test_detects_previous_question(self):
+        hist = [{"role": "user", "content": "phun gì"}, {"role": "assistant", "content": "Vườn của bạn ở tỉnh nào?"}]
+        assert missing_field_already_asked(hist, "location")
+        assert not missing_field_already_asked(hist, "plant")
+        assert not missing_field_already_asked([{"role": "user", "content": "tôi ở đâu"}], "location")
+
+    def test_prompt_stops_asking_after_first_time(self):
+        conv = "conv-uat2-loc"
+        stm_memory.clear(conv)
+        stm_memory.add_turn(conv, "cà chua bị mốc", "Bạn cho Lavi biết địa điểm vườn để xem thời tiết nhé.", owner_id=f"user:{base.USER}")
+        plan = _plan(30)
+        plan["location"] = None
+        plan["missing_fields"] = ["location"]
+        with patch("app.agent.memory.is_persistent_memory_enabled", return_value=False):
+            _, prompt, _, _ = base._run("tuần này làm gì", "Cắt lá già.", plans=PLANS, full_plan=plan, conv=conv)
+        assert "KHÔNG nhắc lại" in prompt
+        assert "Hãy hỏi lại nông dân các thông tin còn thiếu" not in prompt
