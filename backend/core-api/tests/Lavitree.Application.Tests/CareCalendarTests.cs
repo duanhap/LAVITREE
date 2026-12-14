@@ -52,6 +52,17 @@ public class CareCalendarTests
     }
 
     [Fact]
+    public void GroupByLocation_OnlyLocation_ReturnsThatPlaceEvenPastTheCap()
+    {
+        var plans = Enumerable.Range(0, CareCalendar.MaxLocations + 3).Select(i => Plan($"Nơi {i}")).ToList();
+        var groups = CareCalendar.GroupByLocation(plans, "  nơi 7 ");
+        Assert.Single(groups);
+        Assert.Equal(new List<Guid> { plans[7].Id }, groups[0].PlanIds);
+        Assert.Empty(CareCalendar.GroupByLocation(plans, "Không có"));
+        Assert.Equal(CareCalendar.MaxLocations, CareCalendar.GroupByLocation(plans, "  ").Count);
+    }
+
+    [Fact]
     public void GroupByLocation_CapsNumberOfPlaces()
     {
         var plans = Enumerable.Range(0, CareCalendar.MaxLocations + 2).Select(i => Plan($"Nơi {i}")).ToList();

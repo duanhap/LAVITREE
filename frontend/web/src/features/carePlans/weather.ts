@@ -118,3 +118,17 @@ export function weatherLocations(plans: Array<{ id: string; location: string | n
   }
   return Array.from(seen, ([location, planId]) => ({ location, planId }));
 }
+
+/** Mưa của một việc phun ở chế độ 'chip': chỉ trả khi buổi đó có thể mưa / mưa (khô thì không gắn gì). */
+export function chipRain(
+  weather: PlanWeatherSlots | null | undefined,
+  stepType: string,
+  date: string | null,
+  slot: string
+): { level: Exclude<RainLevel, 'dry'>; weather: PartOfDayWeather } | null {
+  if (stepType !== 'SPRAY' || !date || (slot !== 'SANG_SOM' && slot !== 'CHIEU_MAT')) return null;
+  const w = weatherFor(weather, date, slot);
+  if (!w) return null;
+  const level = rainLevel(w);
+  return level === 'dry' ? null : { level, weather: w };
+}

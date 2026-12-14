@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, ClipboardCheck, MessageSquarePlus, Plus, Sprout } from 'lucide-react';
@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/context/AuthContext';
 import { CarePlanCalendar } from './CarePlanCalendar';
 import { CarePlanProposalCard } from './CarePlanActionCards';
 import { RainRecheckList } from './RainRecheckList';
@@ -24,18 +25,42 @@ import { formatDateDdMm, todayIso } from './scheduleText';
 import { STEP_TYPE_META } from './stepMeta';
 import { plantEmoji } from './plantEmoji';
 import { weatherByLocation } from './weather';
+import {
+  ALL_LOCATIONS,
+  groupLocations,
+  loadHubFilter,
+  plansAtLocation,
+  pruneUnticked,
+  resolveLocation,
+  saveHubFilter,
+  setTicked,
+  visiblePlans,
+  NO_LOCATION,
+} from './hubFilter';
 import type { CarePlan, CarePlanStep } from './types';
 
 const CARE_PLANS_KEY = ['carePlans'] as const;
+/** Danh sách "Kế hoạch đang chạy" hiện trước bấy nhiêu thẻ, còn lại sau nút "Xem thêm". */
+const PLAN_LIST_PREVIEW = 4;
+
+const safeStorage = (): Storage | null => {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+};
 
 /**
  * TASK-70: phần kế hoạch của trang Tài khoản. Từ trên xuống: "Cần bạn xem" (dời vì mưa + đề xuất chờ),
- * lịch tuần chung mọi vườn (mỗi vườn một màu, lọc theo vườn), danh sách kế hoạch đang chạy.
+ * lịch tuần chung (lọc theo địa điểm rồi tích từng kế hoạch, mỗi kế hoạch một màu), danh sách kế hoạch đang chạy.
  * Dùng lại CarePlanCalendar, RainRecheckList và CarePlanProposalCard, không viết bản thứ hai.
  */
 export const CarePlanHub: React.FC = () => {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
   const today = todayIso();
   const range = useMemo(() => calendarRange(today), [today]);
 
@@ -55,10 +80,42 @@ export const CarePlanHub: React.FC = () => {
   const proposals = useMemo(() => proposalsQuery.data ?? [], [proposalsQuery.data]);
   const otherProposals = proposals.filter((p) => !isRainRecheck(p));
   const colors = useMemo(() => planColorMap(plans), [plans]);
-  const weatherMap = useMemo(() => weatherByLocation(calendarQuery.data?.weather), [calendarQuery.data]);
-  const [hidden, setHidden] = useState<Set<string>>(new Set());
-  const shownPlans = plans.filter((p) => !hidden.has(p.id));
+
+  // Bộ lọc 2 cấp: địa điểm → tích từng kế hoạch. Ghi nhớ theo người dùng; lưu danh sách BỎ tích nên kế hoạch mới mặc định hiện.
+  const [savedFilter] = useState(() => loadHubFilter(safeStorage(), userId));
+  const [locationChoice, setLocationChoice] = useState<string>(savedFilter.location);
+  const [unticked, setUnticked] = useState<Set<string>>(() => new Set(savedFilter.unticked));
+  const groups = useMemo(() => groupLocations(plans), [plans]);
+  const location = calendarQuery.data ? resolveLocation(locationChoice, groups) : locationChoice;
+  const locationGroup = groups.find((g) => g.key === location) ?? null;
+  const listPlans = plansAtLocation(plans, location);
+  const shownPlans = visiblePlans(plans, location, unticked);
+  const [showAllPlans, setShowAllPlans] = useState(false);
   const [rainCount, setRainCount] = useState(0);
+
+  useEffect(() => {
+    if (!calendarQuery.data) return;
+    saveHubFilter(safeStorage(), userId, {
+      location,
+      unticked: pruneUnticked(unticked, plans.map((p) => p.id)),
+    });
+  }, [calendarQuery.data, location, unticked, plans, userId]);
+
+  // Chọn một địa điểm: lấy riêng dự báo nơi đó, nên địa điểm thứ 6 trở đi vẫn có (Core dùng chung cache, cùng hạn mức)
+  const weatherLocation = locationGroup && locationGroup.key !== NO_LOCATION ? locationGroup.label : null;
+  const locationWeatherQuery = useQuery({
+    queryKey: [...CARE_PLANS_KEY, 'location-weather', weatherLocation?.toLowerCase()],
+    queryFn: () => fetchCareCalendar(today, today, weatherLocation as string),
+    enabled: Boolean(weatherLocation),
+    staleTime: 30 * 60_000,
+  });
+  const weatherMap = useMemo(
+    () => ({
+      ...weatherByLocation(calendarQuery.data?.weather),
+      ...weatherByLocation(locationWeatherQuery.data?.weather),
+    }),
+    [calendarQuery.data, locationWeatherQuery.data]
+  );
 
   // Đổi ở đây thì lịch chung tải lại (react-query) và khung chat cũng tải lại (sự kiện)
   const changed = () => {
@@ -177,41 +234,76 @@ export const CarePlanHub: React.FC = () => {
         <h2 id="hub-calendar" className="flex items-center gap-2 text-base font-bold text-foreground">
           <CalendarDays className="h-5 w-5 text-primary" /> Lịch tuần chung
         </h2>
-        <div role="group" aria-label="Lọc theo vườn" className="flex flex-wrap gap-1.5">
-          {plans.map((p) => {
-            const on = !hidden.has(p.id);
+        {/* Cấp 1: địa điểm */}
+        <div role="radiogroup" aria-label="Lọc theo địa điểm" className="flex flex-wrap gap-1.5">
+          {[{ key: ALL_LOCATIONS, label: 'Tất cả', count: plans.length }, ...groups.map((g) => ({ key: g.key, label: g.label, count: g.planIds.length }))].map((g) => {
+            const on = location === g.key;
             return (
               <button
-                key={p.id}
+                key={g.key}
                 type="button"
-                aria-pressed={on}
-                onClick={() =>
-                  setHidden((prev) => {
-                    const next = new Set(prev);
-                    if (next.has(p.id)) next.delete(p.id);
-                    else next.add(p.id);
-                    return next;
-                  })
-                }
+                role="radio"
+                aria-checked={on}
+                onClick={() => {
+                  setLocationChoice(g.key);
+                  setShowAllPlans(false);
+                }}
                 className={cn(
-                  'inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] focus:outline-hidden focus:ring-2 focus:ring-ring',
-                  on ? 'border-border bg-card text-foreground' : 'border-dashed border-border bg-muted/40 text-muted-foreground line-through'
+                  'inline-flex max-w-full items-center gap-1 rounded-full border px-3 py-1 text-xs focus:outline-hidden focus:ring-2 focus:ring-ring',
+                  on ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-foreground hover:bg-muted'
                 )}
               >
-                <span aria-hidden="true" className={cn('h-2.5 w-2.5 shrink-0 rounded-full', colors[p.id]?.swatch)} />
-                <span className="truncate">{plantEmoji(p.plant_name)} {p.title}</span>
+                <span className="truncate">{g.label}</span>
+                <span className={cn('tabular-nums', on ? 'opacity-90' : 'text-muted-foreground')}>({g.count})</span>
               </button>
             );
           })}
         </div>
+
+        {/* Cấp 2: tích từng kế hoạch ở địa điểm đang chọn */}
+        <fieldset className="rounded-xl border border-border bg-card/60 px-3 py-2">
+          <legend className="sr-only">Kế hoạch hiện trên lịch</legend>
+          <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+            <span className="text-muted-foreground">
+              Hiện {listPlans.length - listPlans.filter((p) => unticked.has(p.id)).length}/{listPlans.length} kế hoạch
+            </span>
+            <button type="button" className="font-medium text-primary underline-offset-2 hover:underline focus:outline-hidden focus:ring-2 focus:ring-ring" onClick={() => setUnticked((prev) => setTicked(prev, listPlans.map((p) => p.id), true))}>
+              Chọn hết
+            </button>
+            <button type="button" className="font-medium text-primary underline-offset-2 hover:underline focus:outline-hidden focus:ring-2 focus:ring-ring" onClick={() => setUnticked((prev) => setTicked(prev, listPlans.map((p) => p.id), false))}>
+              Bỏ hết
+            </button>
+          </div>
+          <ul className="grid gap-x-3 gap-y-0.5 sm:grid-cols-2">
+            {listPlans.map((p) => (
+              <li key={p.id} className="min-w-0">
+                <label className="flex min-h-8 cursor-pointer items-center gap-2 rounded px-1 text-xs hover:bg-muted/60">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 shrink-0 accent-primary"
+                    checked={!unticked.has(p.id)}
+                    onChange={(e) => setUnticked((prev) => setTicked(prev, [p.id], e.target.checked))}
+                  />
+                  <span aria-hidden="true" className={cn('h-2.5 w-2.5 shrink-0 rounded-full', colors[p.id]?.swatch)} />
+                  <span className="min-w-0 truncate text-foreground">
+                    {plantEmoji(p.plant_name)} {p.title}
+                  </span>
+                  {location === ALL_LOCATIONS && p.location && (
+                    <span className="ml-auto hidden shrink-0 text-[10px] text-muted-foreground sm:inline">{p.location}</span>
+                  )}
+                </label>
+              </li>
+            ))}
+          </ul>
+        </fieldset>
         <Card className="border-border">
           <CardContent className="p-2.5 sm:p-3">
             {shownPlans.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">Bật ít nhất một vườn ở trên để xem lịch.</p>
+              <p className="py-6 text-center text-sm text-muted-foreground">Tích ít nhất một kế hoạch ở trên để xem lịch.</p>
             ) : (
               <CarePlanCalendar
                 plans={shownPlans}
-                proposals={proposals.filter((p) => !p.care_plan_id || !hidden.has(p.care_plan_id))}
+                proposals={proposals.filter((p) => !p.care_plan_id || shownPlans.some((sp) => sp.id === p.care_plan_id))}
                 loaded={!calendarQuery.isFetching}
                 onAskStep={(plan, step) => navigate(askUrl(plan, step))}
                 onToggleStep={toggleStep}
@@ -227,10 +319,10 @@ export const CarePlanHub: React.FC = () => {
       {/* 3. Kế hoạch đang chạy */}
       <section aria-labelledby="hub-plans" className="space-y-2">
         <h2 id="hub-plans" className="flex items-center gap-2 text-base font-bold text-foreground">
-          <Sprout className="h-5 w-5 text-primary" /> Kế hoạch đang chạy ({plans.length})
+          <Sprout className="h-5 w-5 text-primary" /> Kế hoạch đang chạy ({listPlans.length}{location !== ALL_LOCATIONS ? ` tại ${locationGroup?.label}` : ''})
         </h2>
         <ul className="grid gap-2 sm:grid-cols-2">
-          {plans.map((p) => {
+          {(showAllPlans ? listPlans : listPlans.slice(0, PLAN_LIST_PREVIEW)).map((p) => {
             const next = nextTodoStep(p.steps, today);
             return (
               <li key={p.id}>
@@ -247,22 +339,22 @@ export const CarePlanHub: React.FC = () => {
                       </div>
                     </div>
                     <dl className="grid gap-0.5 text-xs">
-                      <div className="flex gap-1">
-                        <dt className="text-muted-foreground">Việc tiếp theo:</dt>
-                        <dd className="min-w-0 break-words text-foreground">
+                      <div>
+                        <dt className="inline text-muted-foreground">Việc tiếp theo: </dt>
+                        <dd className="inline break-words text-foreground">
                           {next
                             ? `${(STEP_TYPE_META[next.step_type] || STEP_TYPE_META.NOTE).icon} ${next.title} (${formatDateDdMm(next.scheduled_date as string).slice(0, 5)})`
                             : 'Chưa có'}
                         </dd>
                       </div>
-                      <div className="flex gap-1">
-                        <dt className="text-muted-foreground">Thu hoạch:</dt>
-                        <dd className="text-foreground">{p.harvest_date ? formatDateDdMm(p.harvest_date) : 'Chưa đặt ngày'}</dd>
+                      <div>
+                        <dt className="inline text-muted-foreground">Thu hoạch: </dt>
+                        <dd className="inline text-foreground">{p.harvest_date ? formatDateDdMm(p.harvest_date) : 'Chưa đặt ngày'}</dd>
                       </div>
                       {p.last_safe_spray_date && (
-                        <div className="flex gap-1">
-                          <dt className="text-muted-foreground">⛔ Hạn cuối phun:</dt>
-                          <dd className="text-foreground">{formatDateDdMm(p.last_safe_spray_date)}</dd>
+                        <div>
+                          <dt className="inline text-muted-foreground">⛔ Hạn cuối phun: </dt>
+                          <dd className="inline text-foreground">{formatDateDdMm(p.last_safe_spray_date)}</dd>
                         </div>
                       )}
                     </dl>
@@ -282,6 +374,11 @@ export const CarePlanHub: React.FC = () => {
             );
           })}
         </ul>
+        {listPlans.length > PLAN_LIST_PREVIEW && (
+          <Button type="button" variant="outline" size="sm" className="w-full" aria-expanded={showAllPlans} onClick={() => setShowAllPlans((v) => !v)}>
+            {showAllPlans ? 'Thu gọn' : `Xem thêm (${listPlans.length - PLAN_LIST_PREVIEW})`}
+          </Button>
+        )}
       </section>
     </div>
   );

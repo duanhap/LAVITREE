@@ -34,11 +34,16 @@ public static class CareCalendar
     /// <summary>
     /// Gom kế hoạch theo địa điểm (không phân biệt hoa thường, bỏ khoảng trắng hai đầu) để mỗi địa điểm chỉ gọi thời tiết
     /// một lần. Giữ thứ tự xuất hiện; quá <see cref="MaxLocations"/> địa điểm thì bỏ phần sau.
+    /// Có <paramref name="onlyLocation"/> (người dùng đang lọc một địa điểm) thì chỉ trả địa điểm đó, nên địa điểm
+    /// thứ 6 trở đi vẫn xem được dự báo.
     /// </summary>
-    public static List<(string Location, List<Guid> PlanIds)> GroupByLocation(IEnumerable<CarePlanResponse> plans)
+    public static List<(string Location, List<Guid> PlanIds)> GroupByLocation(
+        IEnumerable<CarePlanResponse> plans, string? onlyLocation = null)
     {
+        var only = string.IsNullOrWhiteSpace(onlyLocation) ? null : onlyLocation.Trim();
         return plans
             .Where(p => !string.IsNullOrWhiteSpace(p.Location))
+            .Where(p => only == null || string.Equals(p.Location!.Trim(), only, StringComparison.OrdinalIgnoreCase))
             .GroupBy(p => p.Location!.Trim(), StringComparer.OrdinalIgnoreCase)
             .Take(MaxLocations)
             .Select(g => (g.Key, g.Select(p => p.Id).ToList()))

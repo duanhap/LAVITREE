@@ -23,6 +23,8 @@ import { STEP_TYPE_META } from './stepMeta';
 import {
   OPEN_METEO_URL,
   RAIN_ICON,
+  RAIN_LABEL,
+  chipRain,
   describeWeather,
   forecastDayCount,
   lookupWeather,
@@ -32,6 +34,7 @@ import {
   weatherLocations,
   type PlanWeatherSlots,
 } from './weather';
+import { rainDisplay } from './hubFilter';
 import { CARE_PLAN_DRAG_MIME, type CarePlan, type CarePlanDragPayload, type CarePlanProposal, type CarePlanStep } from './types';
 
 interface CarePlanCalendarProps {
@@ -99,6 +102,11 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
   const locations = useMemo(() => weatherLocations(plans), [plans]);
   const [weatherLocation, setWeatherLocation] = useState<string | null>(null);
   const activeLocation = locations.find((l) => l.location === weatherLocation) || locations[0] || null;
+  // TASK-70: lịch chung nhiều địa điểm thì không hiện mưa của một nơi như thể cho mọi vườn: mỗi việc phun tự gắn mưa
+  // theo địa điểm của kế hoạch đó. Khung chat (không truyền weatherByLocation) giữ như cũ.
+  const rainMode = weatherByLocation ? rainDisplay(plans) : null;
+  const perChipRain = rainMode === 'chip';
+  const planLocation = useMemo(() => new Map(plans.map((p) => [p.id, p.location])), [plans]);
   const [weather, setWeather] = useState<PlanWeatherSlots | null>(null);
   const [weatherNote, setWeatherNote] = useState<string | null>(null);
   useEffect(() => {
@@ -160,6 +168,11 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
 
   const renderChip = (item: CalendarItem) => {
     const meta = STEP_TYPE_META[item.type] || STEP_TYPE_META.NOTE;
+    const rain =
+      perChipRain && weatherByLocation && item.planId && !item.done && !item.skipped
+        ? chipRain(lookupWeather(weatherByLocation, planLocation.get(item.planId)), item.type, item.date, item.slot)
+        : null;
+    const rainText = rain ? `, dự báo ${RAIN_LABEL[rain.level].toLowerCase()} ${Math.round(rain.weather.rain_probability_percent)}% tại ${planLocation.get(item.planId as string)}` : '';
     const canDrag = Boolean(item.stepId && item.planId && !item.pending && !item.done);
     return (
       <button
@@ -180,8 +193,8 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
         }}
         onClick={() => setSelectedKey((prev) => (prev === item.key ? null : item.key))}
         aria-pressed={selectedKey === item.key}
-        aria-label={`${meta.label}: ${item.title}, ${item.planTitle}${item.pending ? `, ${PENDING_LABEL[item.pending]}` : ''}${item.rainMove ? ', đề xuất dời vì dự báo mưa' : ''}`}
-        title={`${item.title} · ${item.planTitle}`}
+        aria-label={`${meta.label}: ${item.title}, ${item.planTitle}${item.pending ? `, ${PENDING_LABEL[item.pending]}` : ''}${item.rainMove ? ', đề xuất dời vì dự báo mưa' : ''}${rainText}`}
+        title={`${item.title} · ${item.planTitle}${rainText}`}
         className={cn(
           'relative flex w-full min-w-0 flex-col items-center gap-0.5 rounded-md border px-0.5 py-1 text-[10px] leading-tight focus:outline-hidden focus:ring-2 focus:ring-ring @min-[520px]:flex-row @min-[520px]:gap-1 @min-[520px]:px-1.5',
           meta.className,
@@ -196,6 +209,9 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
         {item.rainMove && (
           <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-red-500 ring-1 ring-card" />
         )}
+        {rain && (
+          <span aria-hidden="true" className="absolute -left-1.5 -top-2 rounded-full bg-card px-px text-[12px] leading-none shadow-sm">{RAIN_ICON[rain.level]}</span>
+        )}
         <span aria-hidden="true">{item.done ? '✅' : meta.icon}</span>
         <span className="@min-[520px]:hidden">{meta.short}</span>
         <span className="hidden min-w-0 flex-1 text-left @min-[520px]:line-clamp-2">
@@ -207,7 +223,7 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
   };
 
   const cellWeather = (date: string, slot: CalendarSlot) =>
-    slot === 'ALL_DAY' ? null : weatherFor(weather, date, slot);
+    slot === 'ALL_DAY' || perChipRain ? null : weatherFor(weather, date, slot);
 
   // Tô nhẹ ô có mưa để dễ tránh khi chọn ngày phun
   const cellTint = (date: string, slot: CalendarSlot) => {
@@ -392,10 +408,19 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10.5px] leading-relaxed text-muted-foreground">
           {locations.length === 0 ? (
             <span>Thêm địa điểm cho kế hoạch để xem dự báo mưa theo buổi.</span>
+          ) : perChipRain ? (
+            <>
+              <span>Chọn một địa điểm để xem dự báo mưa theo buổi. Lúc này 🌦️ / 🌧️ trên việc phun là dự báo tại chính vườn đó.</span>
+              {Object.values(weatherByLocation ?? {}).some((w) => needsOpenMeteoCredit(w)) && (
+                <a href={OPEN_METEO_URL} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-foreground">
+                  Weather data by Open-Meteo.com
+                </a>
+              )}
+            </>
           ) : (
             <>
               <span>Dự báo mưa {forecastDayCount(weather) || 5} ngày tại</span>
-              {locations.length > 1 ? (
+              {locations.length > 1 && !weatherByLocation ? (
                 <select
                   aria-label="Xem dự báo tại"
                   value={activeLocation?.location ?? ''}
