@@ -103,3 +103,17 @@ test('plan_update và plan_proposal (TASK-39): thu thập sự kiện và chốn
   assert.equal(state.planUpdates.length, 1);
   assert.equal(state.planProposals.length, 1);
 });
+
+test('action giữ label, observation giữ summary và tên công cụ cho khung bước tra cứu', () => {
+  let state = createInitialSseStreamState();
+  state = applySseEvent(state, 'action', {
+    step: 1, tool: 'check_weather_risk', params: { location: 'Hà Nội' }, label: 'Xem dự báo thời tiết ở Hà Nội',
+  });
+  state = applySseEvent(state, 'observation', {
+    step: 1, tool: 'check_weather_risk', summary: '3 ngày tới ở Hà Nội khô ráo', result: { is_rain: false },
+  });
+  assert.equal(state.traceSteps[0].label, 'Xem dự báo thời tiết ở Hà Nội');
+  assert.equal(state.traceSteps[1].summary, '3 ngày tới ở Hà Nội khô ráo');
+  assert.equal(state.traceSteps[1].tool, 'check_weather_risk');
+  assert.deepEqual(state.traceSteps[1].observation, { is_rain: false });
+});

@@ -21,6 +21,10 @@ export interface TraceStep {
   tool?: string;
   params?: Record<string, any>;
   observation?: any;
+  /** Dòng hành động bằng lời thường do agent dựng ("Xem dự báo thời tiết ở Hà Nội") */
+  label?: string;
+  /** Câu tóm tắt kết quả do agent dựng ("3 ngày tới có mưa…"), đã qua chốt chặn tên thuốc / liều */
+  summary?: string;
 }
 
 export interface DraftOrderItem {

@@ -89,6 +89,7 @@ export function applySseEvent(
             type: 'action',
             tool: typeof data.tool === 'string' ? data.tool : undefined,
             params: (data.params as Record<string, unknown> | undefined) ?? undefined,
+            label: typeof data.label === 'string' ? data.label : undefined,
           },
         ],
       };
@@ -103,6 +104,8 @@ export function applySseEvent(
             type: 'observation',
             // api-contracts.md Mục 4.1 và agent-service gửi kết quả công cụ ở khóa "result"
             observation: data.result ?? data.observation,
+            tool: typeof data.tool === 'string' ? data.tool : undefined,
+            summary: typeof data.summary === 'string' ? data.summary : undefined,
           },
         ],
       };

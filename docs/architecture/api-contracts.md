@@ -1475,6 +1475,8 @@ Runbook ở `docs/runbooks/vision-*.md`; gốc link đổi bằng env `VISION_RU
   - `is_organic`, `is_vietgap`: (bool, optional, mặc định `false`). Lựa chọn trong "Vườn của tôi": ưu tiên biện pháp sinh học, nhắc ghi nhật ký VietGAP. Không nới lỏng chốt chặn PHI. Lượt có một trong hai giá trị `true` không dùng bộ nhớ đệm câu trả lời chung.
   - Câu nhờ tạo kế hoạch mới (`message` kiểu "tạo kế hoạch ...") khi đã đăng nhập: Agent bắt buộc gọi công cụ tạo đề xuất. Nếu model trả lời mà chưa gọi, Agent nhắc lại một lần (phát `answer_reset` với `reason: "plan_not_created"`). Câu này không dùng bộ nhớ đệm, và ngày thu hoạch ghi trong câu được ưu tiên hơn `harvest_days_left` khi không gửi `plan_id`.
 
+- **Khung "bước tra cứu" cho nông dân** (feat/trace-explain): `thought` là một câu dựng theo mẫu từ các công cụ sắp gọi và ngữ cảnh đã biết (cây, bệnh, nơi trồng, số ngày còn lại tới khi hái), trừ khi Gemini gửi chữ kèm lệnh gọi (chữ đó được làm sạch và kiểm như câu tóm tắt). `action.label` là dòng hành động bằng lời thường, `observation.summary` là một câu tóm tắt kết quả; cả hai không có tên hàm, tham số thô hay liều, và chỉ nêu thuốc bị chặn / chất cấm khi kèm "không kịp" / "bị cấm". `params` và `result` giữ nguyên cho trang quản trị. Bước lưu trong trace có thêm khóa `summary`.
+
 - **Streaming Response (`text/event-stream`)**:
   ```text
   event: trace_start
@@ -1484,10 +1486,10 @@ Runbook ở `docs/runbooks/vision-*.md`; gốc link đổi bằng env `VISION_RU
   data: {"step": 1, "thought": "Cần kiểm tra thời tiết tại Hà Nam chiều nay để xem có nguy cơ mưa rửa trôi không."}
 
   event: action
-  data: {"step": 1, "tool": "check_weather_risk", "params": {"location": "Hà Nam", "forecast_hours": 12}}
+  data: {"step": 1, "tool": "check_weather_risk", "params": {"location": "Hà Nam", "forecast_hours": 12}, "label": "Xem dự báo thời tiết ở Hà Nam"}
 
   event: observation
-  data: {"step": 1, "result": {"is_rain": true, "rainfall_mm": 20, "humidity": 92, "recommendation": "NGUY CƠ RỬA TRÔI"}}
+  data: {"step": 1, "tool": "check_weather_risk", "summary": "12 giờ tới ở Hà Nam có thể mưa (90%), nên chưa phun, độ ẩm cao 92%", "result": {"is_rain": true, "rainfall_mm": 20, "humidity": 92, "recommendation": "NGUY CƠ RỬA TRÔI"}}
 
   event: thought
   data: {"step": 2, "thought": "Trời chiều nay có mưa to. Cây thu hoạch sau 2 ngày -> vi phạm thời gian cách ly PHI của thuốc hóa học (7-14 ngày). Phải kích hoạt Boundary Guardrail chặn thuốc BVTV hóa học, tìm giải pháp cơ học & sinh học thay thế."}

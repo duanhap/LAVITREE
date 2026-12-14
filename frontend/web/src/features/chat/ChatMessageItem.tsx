@@ -24,7 +24,13 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { DRAFT_TAG, stripDraftTag } from './draftTag';
-import { describeObservation, describeToolStep, describeWaitingStatus } from './traceStepText';
+import {
+  countLookupSteps,
+  describeObservation,
+  describeToolStep,
+  describeWaitingStatus,
+  orderTraceForDisplay,
+} from './traceStepText';
 import { splitSafetyBlock } from './safetyBlock';
 import { prepareSpeechText, ttsFailureMessage } from './ttsText';
 import { ChatMessage, Citation, PlanApprovalItem } from './types';
@@ -530,7 +536,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                 className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[11px] font-medium text-muted-foreground hover:bg-muted transition-colors focus:outline-hidden focus:ring-2 focus:ring-ring"
               >
                 <BrainCircuit className="w-3 h-3 text-emerald-600" />
-                {message.traceSteps?.length} bước tra cứu
+                {countLookupSteps(message.traceSteps)} bước tra cứu
                 {isStepsOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
               </button>
             )}
@@ -541,12 +547,12 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
         {hasTraceSteps && isStepsOpen && (
           <div className="rounded-xl border border-border bg-muted/40 overflow-hidden text-xs">
               <div className="p-3 space-y-2.5 max-h-64 overflow-y-auto">
-                {message.traceSteps?.map((step, idx) => (
-                  <div key={idx} className="flex gap-2 items-start text-muted-foreground">
-                    <span className="font-mono text-[10px] bg-muted px-1.5 py-0.5 rounded text-foreground mt-0.5 border border-border">
-                      #{step.step}
-                    </span>
-                    <div className="flex-1">
+                {orderTraceForDisplay(message.traceSteps).map((step, idx) => (
+                  <div
+                    key={idx}
+                    className={`flex gap-2 items-start text-muted-foreground ${step.type === 'thought' && idx > 0 ? 'pt-1.5 border-t border-border/60' : ''}`}
+                  >
+                    <div className="flex-1 min-w-0 break-words">
                       {step.type === 'thought' && (
                         <div className="text-foreground">
                           <span className="font-medium text-emerald-700 dark:text-emerald-400">Suy nghĩ: </span>
@@ -556,11 +562,11 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                       {step.type === 'action' && (
                         <div className="flex items-center gap-1 text-[11px] font-medium text-purple-700 dark:text-purple-400">
                           <Wrench className="w-3 h-3 shrink-0" />
-                          {describeToolStep(step.tool)}
+                          {describeToolStep(step.tool, step.label)}
                         </div>
                       )}
                       {step.type === 'observation' && (
-                        <div className="text-muted-foreground italic text-[11px]">{describeObservation(step.observation)}</div>
+                        <div className="text-muted-foreground text-[11px] pl-4">→ {describeObservation(step.observation, step.summary)}</div>
                       )}
                     </div>
                   </div>
