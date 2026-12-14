@@ -97,16 +97,17 @@ public class RainRecheckTests
     public void PhiBoundary_LastSafeDayIsAllowed_LaterIsNot()
     {
         var step = new DateOnly(2026, 12, 15);
-        // Thu hoạch 23/12, PHI 7: ngày phun muộn nhất 16/12 (đúng biên) vẫn được
-        var atBoundary = CareScheduler.RecheckRain(Request(step, Forecast(false, 15), harvest: new DateOnly(2026, 12, 23)));
+        // loi-code/02: giống Lavi, từ ngày phun tới ngày hái phải còn HƠN 7 ngày.
+        // Thu hoạch 24/12, PHI 7: phun 16/12 còn 8 ngày, được
+        var atBoundary = CareScheduler.RecheckRain(Request(step, Forecast(false, 15), harvest: new DateOnly(2026, 12, 24)));
         Assert.Equal(new DateOnly(2026, 12, 16), atBoundary.NewDate);
 
-        // Thu hoạch 22/12: 16/12 lọt vào thời gian cách ly. Chỉ còn 14/12 (trước ngày cũ) khi buổi sáng chưa qua
-        var earlier = CareScheduler.RecheckRain(Request(step, Forecast(false, 15), harvest: new DateOnly(2026, 12, 22), nowHour: 7));
+        // Thu hoạch 23/12: phun 16/12 còn đúng 7 ngày, bằng PHI là bị chặn. Chỉ còn 14/12 khi buổi sáng chưa qua
+        var earlier = CareScheduler.RecheckRain(Request(step, Forecast(false, 15), harvest: new DateOnly(2026, 12, 23), nowHour: 7));
         Assert.Equal(new DateOnly(2026, 12, 14), earlier.NewDate);
 
         // 10 giờ sáng hôm nay: buổi sáng 14/12 đã qua, không còn ngày nào an toàn
-        var none = CareScheduler.RecheckRain(Request(step, Forecast(false, 15), harvest: new DateOnly(2026, 12, 22), nowHour: 10));
+        var none = CareScheduler.RecheckRain(Request(step, Forecast(false, 15), harvest: new DateOnly(2026, 12, 23), nowHour: 10));
         Assert.Equal(RainRecheckOutcome.NoSafeDate, none.Outcome);
         Assert.Null(none.NewDate);
     }

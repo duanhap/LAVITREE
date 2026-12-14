@@ -48,6 +48,18 @@ public class LavitreeDbContext : DbContext
     {
         base.OnModelCreating(modelBuilder);
 
+        // loi-code/07: chống tạo trùng đơn khi gửi lại cùng một lần đặt hàng
+        modelBuilder.Entity<Order>(entity =>
+        {
+            entity.Property(e => e.IdempotencyKey).HasMaxLength(100);
+            // Giữ chỉ mục theo người dùng cho danh sách đơn (chỉ mục bên dưới có lọc nên không thay được)
+            entity.HasIndex(e => e.UserId).HasDatabaseName("IX_Orders_UserId");
+            entity.HasIndex(e => new { e.UserId, e.IdempotencyKey })
+                .IsUnique()
+                .HasFilter("\"IdempotencyKey\" IS NOT NULL")
+                .HasDatabaseName("UX_Orders_User_Idempotency");
+        });
+
         // Product configuration (TASK-15 Pha 3)
         modelBuilder.Entity<Product>(entity =>
         {

@@ -67,10 +67,11 @@ public class CareSchedulerTests
 
         var sprays = Sprays(r);
         Assert.Equal(new[] { Today, Today.AddDays(7), Today.AddDays(14) }, sprays.Select(s => s.Date));
-        Assert.All(sprays, s => Assert.True(s.Date.AddDays(7) <= harvest));
+        Assert.All(sprays, s => Assert.True(s.Date.AddDays(7) < harvest));
         Assert.Contains(r.Steps, s => s.StepType == "NOTE" && s.Date == Today.AddDays(15));
         Assert.Contains(r.Steps, s => s.StepType == "HARVEST" && s.Date == harvest);
-        Assert.Equal(harvest.AddDays(-7), r.LastSafeSprayDate);
+        // loi-code/02: phải còn hơn 7 ngày tới lúc hái, nên hạn cuối phun là 8 ngày trước ngày hái
+        Assert.Equal(harvest.AddDays(-8), r.LastSafeSprayDate);
         Assert.Equal("Phun Ridomil Gold (lần 3)", sprays[2].Title);
         Assert.Equal(ScheduleTimeOfDay.SangSom, sprays[0].TimeOfDay);
     }
@@ -86,6 +87,23 @@ public class CareSchedulerTests
         Assert.Single(sprays);
         Assert.Equal(Today, sprays[0].Date);
         Assert.True(HasWarning(r, ScheduleCodes.DroppedPhi));
+    }
+
+    // loi-code/02: biên thời gian cách ly giống Lavi (bằng là chặn, hơn 1 ngày là được)
+    [Fact]
+    public void PhiBoundary_SprayWithExactlyPhiDaysLeft_IsDropped_OneMoreDayIsKept()
+    {
+        // Lần 3 rơi vào Today + 14. Hái Today + 21: còn đúng 7 ngày = PHI, phải bỏ lần 3
+        var equal = CareScheduler.Plan(Request(new[] { Drug(1, "Ridomil Gold", 7, Profile(7, 10, 3)) }, Today.AddDays(21)));
+        Assert.Equal(new[] { Today, Today.AddDays(7) }, Sprays(equal).Select(s => s.Date));
+        Assert.True(HasWarning(equal, ScheduleCodes.DroppedPhi));
+        Assert.Equal(Today.AddDays(13), equal.LastSafeSprayDate);
+
+        // Hái Today + 22: còn 8 ngày, lần 3 được giữ
+        var plusOne = CareScheduler.Plan(Request(new[] { Drug(1, "Ridomil Gold", 7, Profile(7, 10, 3)) }, Today.AddDays(22)));
+        Assert.Equal(new[] { Today, Today.AddDays(7), Today.AddDays(14) }, Sprays(plusOne).Select(s => s.Date));
+        Assert.False(HasWarning(plusOne, ScheduleCodes.DroppedPhi));
+        Assert.Equal(Today.AddDays(14), plusOne.LastSafeSprayDate);
     }
 
     // 3
