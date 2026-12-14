@@ -367,3 +367,49 @@ public class RainRecheckPendingDto
     [JsonPropertyName("expires_at")]
     public DateTime ExpiresAt { get; set; }
 }
+
+// =============================================================================
+// TASK-70: lịch chung mọi kế hoạch của người dùng (trang Tài khoản)
+// =============================================================================
+
+/// <summary>Dự báo theo buổi của một địa điểm, dùng chung cho mọi kế hoạch ở địa điểm đó.</summary>
+public class LocationWeatherDto
+{
+    [JsonPropertyName("location")]
+    public string Location { get; set; } = string.Empty;
+
+    [JsonPropertyName("plan_ids")]
+    public List<Guid> PlanIds { get; set; } = new();
+
+    [JsonPropertyName("available")]
+    public bool Available { get; set; }
+
+    [JsonPropertyName("is_simulated")]
+    public bool IsSimulated { get; set; }
+
+    [JsonPropertyName("provider")]
+    public string? Provider { get; set; }
+
+    [JsonPropertyName("forecast_until")]
+    public DateTime? ForecastUntil { get; set; }
+
+    [JsonPropertyName("days")]
+    public List<DayWeatherDto> Days { get; set; } = new();
+}
+
+public class CarePlanCalendarResponse
+{
+    [JsonPropertyName("from")]
+    public DateOnly From { get; set; }
+
+    [JsonPropertyName("to")]
+    public DateOnly To { get; set; }
+
+    /// <summary>Kế hoạch ACTIVE; bước chỉ gồm bước trong khoảng ngày và bước chưa có ngày.</summary>
+    [JsonPropertyName("plans")]
+    public List<CarePlanResponse> Plans { get; set; } = new();
+
+    [JsonPropertyName("weather")]
+    public List<LocationWeatherDto> Weather { get; set; } = new();
+}
+

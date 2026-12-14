@@ -320,6 +320,24 @@ builder.Services.AddRateLimiter(options =>
         });
     });
 
+    // TASK-70: đọc lịch chung / danh sách dời vì mưa (chỉ đọc, thời tiết có cache 1 giờ). Trang Tài khoản và khung chat
+    // gọi lại sau mỗi lần đổi kế hoạch, nên tách khỏi hạn mức xem trước lịch (20 lần / 10 phút) để không chặn nhau.
+    var careCalendarReadLimit = int.TryParse(Environment.GetEnvironmentVariable("CARE_CALENDAR_READ_RATE_LIMIT_PER_10M"), out var ccLimit) ? ccLimit : 200;
+    options.AddPolicy("care_calendar_read_policy", httpContext =>
+    {
+        var userId = httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+            ?? httpContext.User.FindFirst("sub")?.Value;
+        var partitionKey = !string.IsNullOrEmpty(userId)
+            ? $"calendar-user:{userId}"
+            : $"calendar-ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown_client"}";
+        return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
+        {
+            Window = TimeSpan.FromMinutes(10),
+            PermitLimit = careCalendarReadLimit,
+            QueueLimit = 0
+        });
+    });
+
     options.RejectionStatusCode = Microsoft.AspNetCore.Http.StatusCodes.Status429TooManyRequests;
 });
 
