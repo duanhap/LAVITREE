@@ -132,6 +132,47 @@ export function buildCalendarItems(plans: CarePlan[], proposals: CarePlanProposa
   return items;
 }
 
+/** Khoảng ngày của lịch chung: từ tuần trước tới khoảng 3 tháng sau (Core cho tối đa 92 ngày). */
+export function calendarRange(today: string): { from: string; to: string } {
+  const from = addDays(weekStart(today), -7);
+  return { from, to: addDays(from, 90) };
+}
+
+/** TASK-70: mỗi kế hoạch một màu trên lịch chung. Lớp Tailwind viết đủ để không bị lược khi build. */
+export const PLAN_COLORS = [
+  { name: 'xanh lá', swatch: 'bg-emerald-500', chip: 'border-l-4 border-l-emerald-500' },
+  { name: 'xanh dương', swatch: 'bg-sky-500', chip: 'border-l-4 border-l-sky-500' },
+  { name: 'cam', swatch: 'bg-orange-500', chip: 'border-l-4 border-l-orange-500' },
+  { name: 'tím', swatch: 'bg-violet-500', chip: 'border-l-4 border-l-violet-500' },
+  { name: 'hồng', swatch: 'bg-pink-500', chip: 'border-l-4 border-l-pink-500' },
+  { name: 'vàng', swatch: 'bg-yellow-500', chip: 'border-l-4 border-l-yellow-500' },
+  { name: 'xanh ngọc', swatch: 'bg-teal-500', chip: 'border-l-4 border-l-teal-500' },
+  { name: 'nâu', swatch: 'bg-amber-800', chip: 'border-l-4 border-l-amber-800' },
+] as const;
+
+export type PlanColor = (typeof PLAN_COLORS)[number];
+
+/** Màu theo thứ tự tạo kế hoạch (cũ trước), để thêm kế hoạch mới không làm đổi màu các vườn đang có. */
+export function planColorMap(plans: Array<{ id: string; created_at?: string }>): Record<string, PlanColor> {
+  const sorted = [...plans].sort((a, b) => (a.created_at ?? '').localeCompare(b.created_at ?? '') || a.id.localeCompare(b.id));
+  const map: Record<string, PlanColor> = {};
+  sorted.forEach((p, i) => {
+    map[p.id] = PLAN_COLORS[i % PLAN_COLORS.length];
+  });
+  return map;
+}
+
+/** Bước kế tiếp chưa làm (từ hôm nay), để hiện trong danh sách kế hoạch. */
+export function nextTodoStep<S extends { status: string; scheduled_date: string | null; step_order?: number }>(
+  steps: S[],
+  today: string
+): S | null {
+  const todo = steps
+    .filter((s) => s.status === 'TODO' && s.scheduled_date && s.scheduled_date.slice(0, 10) >= today)
+    .sort((a, b) => (a.scheduled_date as string).localeCompare(b.scheduled_date as string) || (a.step_order ?? 0) - (b.step_order ?? 0));
+  return todo[0] ?? null;
+}
+
 /** Ngày thu hoạch và hạn cuối phun thuốc của từng kế hoạch, để đánh dấu trên đầu cột ngày. */
 export function buildDayMarks(plans: CarePlan[]): Record<string, DayMarks> {
   const marks: Record<string, DayMarks> = {};

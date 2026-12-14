@@ -684,9 +684,22 @@ public partial class CarePlanService
         };
         if (result.MissingLocation) return result;
 
+        var w = await GetLocationWeatherAsync(plan.Location!, ct);
+        result.IsSimulated = w.IsSimulated;
+        result.Provider = w.Provider;
+        result.Available = w.Available;
+        result.ForecastUntil = w.ForecastUntil;
+        result.Days = w.Days;
+        return result;
+    }
+
+    /// <summary>Dự báo theo buổi của một địa điểm (dùng lại cache 1 giờ). Không lấy được thì Available = false.</summary>
+    private async Task<LocationWeatherDto> GetLocationWeatherAsync(string location, CancellationToken ct)
+    {
+        var result = new LocationWeatherDto { Location = location.Trim() };
         try
         {
-            var slots = await _weatherService.GetForecastSlotsAsync(plan.Location!, ct);
+            var slots = await _weatherService.GetForecastSlotsAsync(location, ct);
             var mapped = slots.Slots.Select(s => new WeatherSlot(s.LocalStart, s.RainProbabilityPercent, s.RainMm)).ToList();
             result.IsSimulated = slots.IsSimulated;
             result.Provider = slots.Provider;

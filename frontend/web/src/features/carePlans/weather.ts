@@ -26,6 +26,41 @@ export interface PlanWeatherSlots {
   days: DayWeather[];
 }
 
+/** TASK-70: dự báo theo buổi của một địa điểm, dùng chung cho các kế hoạch ở đó. */
+export interface LocationWeather {
+  location: string;
+  plan_ids: string[];
+  available: boolean;
+  is_simulated: boolean;
+  provider?: string | null;
+  forecast_until: string | null;
+  days: DayWeather[];
+}
+
+const locationKey = (location: string) => location.trim().toLowerCase();
+
+/** Đổi danh sách dự báo theo địa điểm thành bảng tra (khóa không phân biệt hoa thường) cho lịch tuần. */
+export function weatherByLocation(list: LocationWeather[] | null | undefined): Record<string, PlanWeatherSlots> {
+  const map: Record<string, PlanWeatherSlots> = {};
+  for (const w of list ?? []) {
+    map[locationKey(w.location)] = {
+      plan_id: w.plan_ids[0] ?? '',
+      location: w.location,
+      missing_location: false,
+      available: w.available,
+      is_simulated: w.is_simulated,
+      provider: w.provider ?? null,
+      forecast_until: w.forecast_until,
+      days: w.days,
+    };
+  }
+  return map;
+}
+
+export function lookupWeather(map: Record<string, PlanWeatherSlots>, location: string | null | undefined): PlanWeatherSlots | null {
+  return location ? map[locationKey(location)] ?? null : null;
+}
+
 export const OPEN_METEO_URL = 'https://open-meteo.com/';
 
 /** Open-Meteo (CC BY 4.0) bắt buộc ghi nguồn cạnh chỗ hiện dữ liệu, chỉ khi đang dùng nguồn này. */
@@ -82,4 +117,18 @@ export function weatherLocations(plans: Array<{ id: string; location: string | n
     if (loc && !seen.has(loc)) seen.set(loc, p.id);
   }
   return Array.from(seen, ([location, planId]) => ({ location, planId }));
+}
+
+/** Mưa của một việc phun ở chế độ 'chip': chỉ trả khi buổi đó có thể mưa / mưa (khô thì không gắn gì). */
+export function chipRain(
+  weather: PlanWeatherSlots | null | undefined,
+  stepType: string,
+  date: string | null,
+  slot: string
+): { level: Exclude<RainLevel, 'dry'>; weather: PartOfDayWeather } | null {
+  if (stepType !== 'SPRAY' || !date || (slot !== 'SANG_SOM' && slot !== 'CHIEU_MAT')) return null;
+  const w = weatherFor(weather, date, slot);
+  if (!w) return null;
+  const level = rainLevel(w);
+  return level === 'dry' ? null : { level, weather: w };
 }
