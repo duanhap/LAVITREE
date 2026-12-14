@@ -98,13 +98,14 @@ public class AdminUsersController : ControllerBase
 
         var diagnoses = await _dbContext.DiagnosisRecords
             .AsNoTracking()
+            .Include(d => d.Disease)
             .Where(d => d.UserId == id && !d.IsDeleted)
             .OrderByDescending(d => d.CreatedAt)
             .Take(10)
             .Select(d => new
             {
                 id = d.Id,
-                predicted_class = d.PredictedClass,
+                predicted_class = d.Disease != null ? d.Disease.CommonNameVi : string.Empty,
                 confidence = d.Confidence,
                 requires_expert = d.RequiresExpert,
                 created_at = d.CreatedAt
