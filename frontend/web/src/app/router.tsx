@@ -41,6 +41,7 @@ const AccountPage = React.lazy(() => import('@/pages/AccountPage'));
 import { StyleguidePage } from '@/dev/StyleguidePage';
 
 const AdminUsersPage = React.lazy(() => import('@/pages/admin/AdminUsersPage'));
+const AdminUserDetailPage = React.lazy(() => import('@/pages/admin/AdminUserDetailPage'));
 
 // Component giữ chỗ cho các màn hình Sprint 2 (A03, A04) & Sprint 3
 const ComingSoonPage: React.FC<{ title: string; description: string; actionText?: string; actionHref?: string }> = ({
@@ -278,6 +279,14 @@ export const AppRouter: React.FC = () => {
           element={
             <Suspense fallback={<PageSkeleton variant="list" />}>
               <AdminUsersPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/admin/users/:userId"
+          element={
+            <Suspense fallback={<PageSkeleton variant="detail" />}>
+              <AdminUserDetailPage />
             </Suspense>
           }
         />

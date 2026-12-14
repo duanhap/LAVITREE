@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Users,
   Search,
@@ -10,9 +11,20 @@ import {
   Eye,
   ChevronLeft,
   ChevronRight,
-  Stethoscope,
+  ArrowRight,
+  Wallet,
   ShoppingBag,
+  Stethoscope,
 } from 'lucide-react';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+} from 'recharts';
 import { toast } from 'sonner';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
@@ -461,12 +473,12 @@ export const AdminUsersPage: React.FC = () => {
         </div>
       </Card>
 
-      {/* Dialog Chi tiết hoạt động */}
+      {/* Dialog Thống kê mua hàng gọn nhẹ */}
       <Dialog open={activityModalOpen} onOpenChange={setActivityModalOpen}>
-        <DialogContent className="sm:max-w-2xl max-h-[85vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="text-base font-bold">
-              Hồ sơ hoạt động: {activityData?.user.full_name || '...'}
+              Thống kê hoạt động: {activityData?.user.full_name || '...'}
             </DialogTitle>
             <DialogDescription className="text-xs">
               {activityData?.user.email} {activityData?.user.phone ? `• ${activityData.user.phone}` : ''}
@@ -476,70 +488,83 @@ export const AdminUsersPage: React.FC = () => {
           {activityLoading ? (
             <div className="py-8 text-center text-xs text-muted-foreground">Đang tải dữ liệu...</div>
           ) : activityData ? (
-            <div className="space-y-4 text-xs">
-              <div className="space-y-2">
-                <div className="font-bold flex items-center gap-1.5 text-foreground">
-                  <Stethoscope className="w-4 h-4 text-emerald-600" />
-                  <span>Lượt khám lá gần đây ({activityData.diagnoses.length})</span>
-                </div>
-                {activityData.diagnoses.length === 0 ? (
-                  <p className="text-muted-foreground italic">Chưa có lượt khám nào.</p>
-                ) : (
-                  <div className="space-y-1.5">
-                    {activityData.diagnoses.map((d) => (
-                      <div key={d.id} className="p-2.5 rounded-lg border border-border flex items-center justify-between">
-                        <div>
-                          <span className="font-semibold">{d.predicted_class}</span>
-                          <span className="text-muted-foreground ml-2">
-                            ({(d.confidence * 100).toFixed(1)}%)
-                          </span>
-                        </div>
-                        <span className="text-muted-foreground">
-                          {new Date(d.created_at).toLocaleDateString('vi-VN')}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+            (() => {
+              const validOrders = activityData.orders.filter((o) => o.status !== 'CANCELLED');
+              const totalSpent = validOrders.reduce((sum, o) => sum + (o.total_amount || 0), 0);
+              const byDate = new Map<string, number>();
+              activityData.orders.forEach((o) => {
+                const d = new Date(o.created_at).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+                byDate.set(d, (byDate.get(d) || 0) + (o.status === 'CANCELLED' ? 0 : o.total_amount || 0));
+              });
+              const chartData = Array.from(byDate.entries())
+                .map(([date, amount]) => ({ date, amount }))
+                .reverse();
 
-              <div className="space-y-2">
-                <div className="font-bold flex items-center gap-1.5 text-foreground">
-                  <ShoppingBag className="w-4 h-4 text-blue-600" />
-                  <span>Đơn hàng gần đây ({activityData.orders.length})</span>
-                </div>
-                {activityData.orders.length === 0 ? (
-                  <p className="text-muted-foreground italic">Chưa có đơn hàng nào.</p>
-                ) : (
-                  <div className="space-y-1.5">
-                    {activityData.orders.map((o) => (
-                      <div key={o.id} className="p-2.5 rounded-lg border border-border flex items-center justify-between">
-                        <div>
-                          <span className="font-semibold">Đơn #{o.id}</span>
-                          <span className="ml-2 text-emerald-700 font-semibold">
-                            {o.total_amount.toLocaleString('vi-VN')} đ
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Badge variant="outline" className="text-[10px]">
-                            {o.status}
-                          </Badge>
-                          <span className="text-muted-foreground">
-                            {new Date(o.created_at).toLocaleDateString('vi-VN')}
-                          </span>
-                        </div>
+              return (
+                <div className="space-y-4 text-xs py-1">
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <div className="p-3 rounded-xl border border-border bg-muted/30">
+                      <div className="text-[11px] text-muted-foreground flex items-center gap-1">
+                        <Wallet className="w-3 h-3 text-emerald-600" />
+                        <span>Tổng chi tiêu</span>
                       </div>
-                    ))}
+                      <div className="text-sm font-bold text-emerald-700 dark:text-emerald-400 mt-1">
+                        {totalSpent.toLocaleString('vi-VN')} đ
+                      </div>
+                    </div>
+                    <div className="p-3 rounded-xl border border-border bg-muted/30">
+                      <div className="text-[11px] text-muted-foreground flex items-center gap-1">
+                        <ShoppingBag className="w-3 h-3 text-blue-600" />
+                        <span>Đơn hàng</span>
+                      </div>
+                      <div className="text-sm font-bold mt-1">{activityData.orders.length} đơn</div>
+                    </div>
+                    <div className="p-3 rounded-xl border border-border bg-muted/30">
+                      <div className="text-[11px] text-muted-foreground flex items-center gap-1">
+                        <Stethoscope className="w-3 h-3 text-amber-600" />
+                        <span>Lượt khám</span>
+                      </div>
+                      <div className="text-sm font-bold mt-1">{activityData.diagnoses.length} lượt</div>
+                    </div>
                   </div>
-                )}
-              </div>
-            </div>
+
+                  {chartData.length > 0 ? (
+                    <div className="p-3 rounded-xl border border-border bg-card space-y-2">
+                      <div className="font-semibold text-xs text-foreground">Biểu đồ giá trị mua hàng</div>
+                      <div className="h-44 w-full">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart data={chartData}>
+                            <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+                            <XAxis dataKey="date" tick={{ fontSize: 10 }} />
+                            <YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
+                            <Tooltip formatter={(v: number) => [`${v.toLocaleString('vi-VN')} đ`, 'Giá trị mua']} />
+                            <Bar dataKey="amount" fill="#059669" radius={[4, 4, 0, 0]} />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="p-6 text-center text-muted-foreground border border-dashed rounded-xl">
+                      Người dùng chưa có đơn hàng nào để vẽ biểu đồ.
+                    </div>
+                  )}
+                </div>
+              );
+            })()
           ) : null}
 
-          <DialogFooter>
+          <DialogFooter className="gap-2 sm:justify-between">
             <Button variant="outline" size="sm" onClick={() => setActivityModalOpen(false)} className="text-xs">
               Đóng
             </Button>
+            {activityData && (
+              <Button asChild size="sm" className="text-xs bg-emerald-700 hover:bg-emerald-800 text-white gap-1.5">
+                <Link to={`/admin/users/${activityData.user.id}`} onClick={() => setActivityModalOpen(false)}>
+                  <span>Xem chi tiết đầy đủ</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
