@@ -7,12 +7,14 @@ from test_react_guardrails import run_agent
 
 
 def test_connector_dropped_only_after_removed_sentence():
+    # UAT2 P1-3: câu đầu là câu trả lời thẳng do hệ thống viết; phần sau là câu của AI đã lọc
+    lead = "Không. Paraquat là chất cấm ở Việt Nam, không được dùng.\n\n"
     out = answer_body(post_filter_response(
         "Paraquat diệt cỏ rất mạnh. Vì vậy, bạn nên làm cỏ thủ công.", 30, user_query="Dùng Paraquat được không?"))
-    assert out.startswith("Bạn nên làm cỏ thủ công.\n")
+    assert out.startswith(lead + "Bạn nên làm cỏ thủ công.\n")
     out = answer_body(post_filter_response(
         "Bạn có thể dùng Paraquat.\n\n**Do đó**, hãy cẩn thận.", 30, user_query="Dùng Paraquat được không?"))
-    assert out.startswith("Hãy cẩn thận.\n")
+    assert out.startswith(lead + "Hãy cẩn thận.\n")
     # Không gỡ câu nào thì giữ nguyên từ nối
     assert post_filter_response("Trời ẩm. Vì vậy, tưới gốc buổi sáng.", 30).startswith("Trời ẩm. Vì vậy, tưới gốc")
 

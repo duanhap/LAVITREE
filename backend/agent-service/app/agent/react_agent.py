@@ -11,7 +11,12 @@ from typing import Any, AsyncGenerator, Dict, Generator, List, Optional, Tuple
 from dataclasses import dataclass, field
 
 from app.observability.prompt_registry import prompt_registry
-from app.agent.harvest_text import extract_harvest_days_from_text, mentions_other_lot
+from app.agent.harvest_text import (
+    assistant_asked_harvest,
+    extract_bare_duration_days,
+    extract_harvest_days_from_text,
+    mentions_other_lot,
+)
 from app.agent.plan_intent import (
     CREATE_PLAN_INSTRUCTION,
     CREATE_PLAN_REMINDER,
@@ -510,6 +515,17 @@ class ReActAgent:
         # (coi như sắp thu hoạch), KHÔNG lấy số ngày của thanh ngữ cảnh chung / phiên vốn có thể thuộc lô khác.
         # Vẫn giữ nguyên tắc bảo thủ nếu câu chat hiện tại nêu số ngày thu hoạch ngắn hơn.
         text_harvest_days = extract_harvest_days_from_text(message)
+        harvest_note: Optional[str] = None
+        if text_harvest_days is None:
+            # UAT2 P1-1: Lavi vừa hỏi "còn bao lâu nữa thu hoạch?" và người dùng chỉ đáp "còn hơn 2 tuần"
+            last_assistant = next(
+                (h.get("content") for h in reversed(session_ctx.get("history") or []) if h.get("role") == "assistant"),
+                None,
+            )
+            bare_days = extract_bare_duration_days(message)
+            if bare_days is not None and assistant_asked_harvest(last_assistant):
+                text_harvest_days = bare_days
+                harvest_note = f"Lavi hiểu là còn khoảng {bare_days} ngày nữa thu hoạch."
         if wants_plan and care_plan is None and text_harvest_days is not None:
             # Nhờ tạo kế hoạch cho lô mới và nói rõ ngày thu hoạch của lô đó: số ngày ở thanh ngữ cảnh / phiên
             # là của vườn khác hoặc đã cũ, không dùng để chặn thuốc cho lô này.
@@ -527,7 +543,20 @@ class ReActAgent:
             if effective_harvest_days is None or text_harvest_days < effective_harvest_days:
                 logger.info(f"[ReActAgent] Detected shorter harvest window in text ({text_harvest_days}d vs {effective_harvest_days}d). Using conservative window.")
                 effective_harvest_days = text_harvest_days
-        if auto_attached and plan_harvest_days is not None:
+        if auto_attached and text_harvest_days is not None:
+            # UAT2 P1-1: kế hoạch chỉ được tự gắn (người dùng không chọn), còn câu chat nói rõ số ngày thu hoạch:
+            # tin câu chat, không lấy ngày hái (có thể đã qua / sắp tới) của kế hoạch tự gắn để chặn nhầm.
+            # Số ngày ở thanh ngữ cảnh của request vẫn được so (lấy số nhỏ hơn) như cũ.
+            if plan_harvest_days != text_harvest_days:
+                title = str(care_plan.get("title") or "").strip() if care_plan else ""
+                plan_part = (
+                    f"ngày hái của kế hoạch “{title}”" if title else "ngày hái của kế hoạch đang mở"
+                )
+                harvest_note = (
+                    f"Lavi tính theo câu bạn vừa nói: còn khoảng {effective_harvest_days} ngày nữa thu hoạch "
+                    f"(không theo {plan_part})."
+                )
+        elif auto_attached and plan_harvest_days is not None:
             # Kế hoạch tự gắn chỉ là một nguồn nữa: vẫn lấy số ngày nhỏ nhất
             if effective_harvest_days is None or plan_harvest_days < effective_harvest_days:
                 effective_harvest_days = plan_harvest_days
@@ -583,6 +612,7 @@ class ReActAgent:
             message=message, conv_id=conv_id, trace_id=trace_id, disease_code=effective_disease,
             text_disease_code=text_disease,
             other_lot=other_lot,
+            harvest_note=harvest_note,
             main_disease_code=main_disease,
             location=effective_location, harvest_days=effective_harvest_days, owner_id=owner_id, start_time=start_time,
             auth_user_id=auth_user_id,
@@ -1638,6 +1668,10 @@ class ReActAgent:
         collected_reference_images = pick_reference_images(images_by_code, concluded_disease)
 
         # Gắn nhãn HITL bắt buộc [DRAFT_RECOMMENDATION]
+        # UAT2 P1-1: nói rõ Lavi đã tính theo số ngày thu hoạch nào (câu chat thay cho kế hoạch tự gắn)
+        harvest_note = context.get("harvest_note")
+        if harvest_note and harvest_note not in final_answer_text:
+            final_answer_text = f"_{harvest_note}_\n\n{final_answer_text}"
         final_answer_text = apply_hitl_tag(final_answer_text)
 
         stream_final_mismatch: Optional[bool] = None

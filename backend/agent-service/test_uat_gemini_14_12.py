@@ -159,6 +159,9 @@ class TestRedactionLeavesCleanText(unittest.TestCase):
         )
         out = post_filter_response(text, 2, True, self.BLOCKED, [], "còn 2 ngày thu hoạch phun Ridomil Gold kịp không")
         body = answer_body(out)
+        # UAT2 P1-3: hỏi đích danh thuốc bị chặn -> câu đầu do hệ thống viết là câu duy nhất nêu tên thuốc
+        lead, _, body = body.partition("\n\n")
+        self.assertTrue(lead.startswith("Không nên dùng Ridomil Gold"))
         self.assertNotIn("Ridomil", body)
         self.assertNotIn("Phun ướt đều", body)
         self.assertNotIn("Nhắc lại sau 7 ngày", body)
@@ -168,7 +171,8 @@ class TestRedactionLeavesCleanText(unittest.TestCase):
             if line.strip():
                 self.assertRegex(line, r"[^\W\d_]", f"dòng trơ: {line!r}")
         self.assertIn("Không kịp: Ridomil Gold 68WG cần cách ly 7 ngày, còn 2 ngày nữa hái.", out)
-        self.assertEqual(out.count("Ridomil Gold 68WG"), 1)
+        # Câu mở đầu (UAT2 P1-3) và câu trong khối ⛔: không có câu nào khác nêu tên thuốc
+        self.assertEqual(out.count("Ridomil Gold 68WG"), 2)
 
     def test_system_block_never_has_dosage(self):
         out = post_filter_response("Pha Ridomil Gold 50g/16L phun ngay.", 2, True, self.BLOCKED, [], "x")

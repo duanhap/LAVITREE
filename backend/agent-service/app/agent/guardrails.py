@@ -572,6 +572,60 @@ def blocked_product_sentences(
     return sentences
 
 
+def _direct_phi_answer(name: str, phi_days: Optional[int], harvest_days_left: Optional[int]) -> str:
+    if phi_days is None or phi_days >= 999:
+        return f"Không nên dùng {name} khi sắp hái: thuốc chưa có dữ liệu thời gian cách ly."
+    if harvest_days_left is None:
+        return f"Chưa nên dùng {name}: thuốc cần cách ly {phi_days} ngày mà bạn chưa cho biết bao lâu nữa hái."
+    return f"Không nên dùng {name} lúc này: thuốc cần cách ly {phi_days} ngày, còn {harvest_days_left} ngày nữa là hái."
+
+
+def direct_answer_for_blocked_question(
+    user_query: Optional[str],
+    harvest_days_left: Optional[int],
+    blocked_medicines: Optional[List[Dict[str, Any]]],
+    phi_terms: Set[str],
+    allowed_terms: Set[str],
+    asked_banned: List[str],
+) -> List[str]:
+    """
+    UAT2 Gemini P1-3: người dùng hỏi đích danh một thuốc đang bị chặn ("Ridomil Gold dùng được không?",
+    "Paraquat xịt được không?"). Hậu kiểm gỡ mọi câu có tên thuốc đó, kể cả câu trả lời thẳng của AI, nên câu trả
+    lời mất phần mở đầu. Hệ thống tự viết câu trả lời thẳng (không bao giờ có liều), khớp với khối ⛔ bên dưới.
+    """
+    query = user_query or ""
+    if not query.strip():
+        return []
+    lines: List[str] = []
+    if asked_banned:
+        lines.append(f"Không. {', '.join(asked_banned)} là chất cấm ở Việt Nam, không được dùng.")
+    banned = set(get_banned_terms())
+    covered: Set[str] = set()
+    for med in blocked_medicines or []:
+        name = str(med.get("name") or med.get("product_name") or "").strip()
+        terms = _medicine_terms(med) - allowed_terms
+        if not name or not terms or not bool(med.get("is_allowed", False)):
+            continue
+        if any(_contains_term(name.lower(), b) for b in banned):
+            continue
+        if not any(_contains_term(query, term) for term in terms):
+            continue
+        covered |= terms
+        raw_phi = med.get("phi_days")
+        line = _direct_phi_answer(name, None if raw_phi is None else int(raw_phi), harvest_days_left)
+        if line not in lines:
+            lines.append(line)
+    for term, phi in CHEMICAL_PESTICIDES_PHI.items():
+        if term in phi_terms and term not in covered and _contains_term(query, term):
+            covered.add(term)
+            lines.append(_direct_phi_answer(term.capitalize(), phi, harvest_days_left))
+    for term in UNVERIFIED_CHEMICALS:
+        if term in phi_terms and term not in covered and _contains_term(query, term):
+            covered.add(term)
+            lines.append(_direct_phi_answer(term.capitalize(), None, harvest_days_left))
+    return lines
+
+
 def _extract_doses(text: str) -> Set[Tuple[str, str]]:
     """Các liều (số hoặc khoảng, đơn vị) trong văn bản, chuẩn hóa dấu thập phân, gạch nối và cách viết đơn vị."""
     doses: Set[Tuple[str, str]] = set()
@@ -735,6 +789,16 @@ def post_filter_response(
             and not _BIOLOGICAL_PATTERN.search(seg)
             and not any(_contains_term(seg, term) for term in allowed_terms)
         )
+
+    # UAT2 P1-3: hỏi đích danh thuốc bị chặn -> mở đầu bằng câu trả lời thẳng do hệ thống viết
+    direct_lines = [
+        line for line in direct_answer_for_blocked_question(
+            user_query, harvest_days_left, blocked_medicines, phi_terms, allowed_terms, asked_banned
+        )
+        if line not in modified_text
+    ]
+    if direct_lines:
+        modified_text = "\n".join([*direct_lines, "", modified_text]).strip()
 
     warning_blocks = []
 
