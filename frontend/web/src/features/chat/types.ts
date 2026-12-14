@@ -100,6 +100,8 @@ export interface ChatMessage {
   timestamp: string;
   isStreaming?: boolean;
   image_url?: string;
+  /** loi-code 15/08: tin này là thông báo hết hạn mức; needsLogin thì hiện nút Đăng nhập */
+  quota_notice?: { kind: 'guest-daily' | 'user-daily' | 'rate'; needsLogin: boolean };
   /** true khi đã nhận sự kiện final_answer (câu trả lời hoàn tất, không phải tin báo lỗi) */
   receivedFinal?: boolean;
 }
