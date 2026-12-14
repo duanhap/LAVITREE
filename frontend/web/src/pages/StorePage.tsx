@@ -27,6 +27,13 @@ import { cn, safeHref } from '@/lib/utils';
 import laviConfusedImg from '@/assets/brand/lavi-confused-retake.webp';
 import { Textarea } from '@/components/ui/textarea';
 
+
+/** loi-code/07: khóa chống trùng đơn gửi kèm header Idempotency-Key. */
+function newOrderKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  return `ord-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
 interface ProductItem {
   id: number;
   name: string;
@@ -148,6 +155,13 @@ export const StorePage: React.FC = () => {
   const [cart, setCart] = useState<CartItem[]>(() => loadCart(cartStorageKey));
   // Khóa giỏ đang hiển thị; khi đăng nhập/đăng xuất thì nạp giỏ của tài khoản mới thay vì ghi đè giỏ cũ sang
   const loadedCartKeyRef = useRef(cartStorageKey);
+  // loi-code/07: một khóa chống trùng cho mỗi lần đặt hàng. Gửi lại (mạng lỗi, bấm lại) dùng lại khóa cũ để
+  // Core trả đơn đã tạo thay vì tạo đơn mới; đặt xong hoặc giỏ hàng đổi thì sinh khóa mới.
+  const orderKeyRef = useRef<string | null>(null);
+  const orderInFlightRef = useRef(false);
+  useEffect(() => {
+    orderKeyRef.current = null;
+  }, [cart]);
   const [isCartOpen, setIsCartOpen] = useState(false);
 
   // Đặt hàng (Checkout)
@@ -307,7 +321,9 @@ export const StorePage: React.FC = () => {
 
   // Xử lý gửi đơn hàng COD
   const onCheckoutSubmit = async (data: CheckoutFormData) => {
-    if (cart.length === 0) return;
+    if (cart.length === 0 || orderInFlightRef.current) return;
+    orderInFlightRef.current = true;
+    if (!orderKeyRef.current) orderKeyRef.current = newOrderKey();
 
     try {
       setOrderSubmitting(true);
@@ -323,7 +339,10 @@ export const StorePage: React.FC = () => {
         })),
       };
 
-      const res = await apiClient.post('/orders', payload);
+      const res = await apiClient.post('/orders', payload, {
+        headers: { 'Idempotency-Key': orderKeyRef.current },
+      });
+      orderKeyRef.current = null;
       setCreatedOrder({
         order_id: res.data.order_id,
         total_amount: res.data.total_amount,
@@ -335,6 +354,7 @@ export const StorePage: React.FC = () => {
     } catch (err) {
       toast.error(getErrorMessage(err));
     } finally {
+      orderInFlightRef.current = false;
       setOrderSubmitting(false);
     }
   };

@@ -19,6 +19,12 @@ public class Order : BaseEntity
     public string? ReceiverName { get; set; }
     public string? Notes { get; set; }
 
+    /// <summary>
+    /// loi-code/07: khóa chống trùng do web sinh cho mỗi lần bấm "Đặt hàng" (header Idempotency-Key).
+    /// Duy nhất theo người dùng; gửi lại cùng khóa thì trả lại đơn cũ, không tạo đơn và trừ kho lần nữa.
+    /// </summary>
+    public string? IdempotencyKey { get; set; }
+
     public ICollection<OrderItem> Items { get; set; } = new List<OrderItem>();
 }
 

@@ -39,11 +39,20 @@ public class OrdersController : ControllerBase
     [ProducesResponseType(typeof(OrderResponseDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    public async Task<IActionResult> CreateOrder([FromBody] CreateOrderDto dto, CancellationToken cancellationToken)
+    public async Task<IActionResult> CreateOrder(
+        [FromBody] CreateOrderDto dto,
+        CancellationToken cancellationToken,
+        [FromHeader(Name = IdempotencyHeader)] string? idempotencyKey = null)
     {
         if (!ModelState.IsValid)
         {
             return BadRequest(ModelState);
+        }
+
+        idempotencyKey = string.IsNullOrWhiteSpace(idempotencyKey) ? null : idempotencyKey.Trim();
+        if (idempotencyKey != null && !IsValidIdempotencyKey(idempotencyKey))
+        {
+            return BadRequest(new { detail = "Mã chống trùng đơn (Idempotency-Key) không hợp lệ." });
         }
 
         var userIdStr = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
@@ -55,7 +64,18 @@ public class OrdersController : ControllerBase
             return Unauthorized(new { detail = "Phiên làm việc không hợp lệ hoặc đã hết hạn." });
         }
 
+        // loi-code/07: cùng người dùng gửi lại cùng khóa (mạng chập chờn, bấm lại, gọi lại API) thì trả đơn cũ
+        if (idempotencyKey != null)
+        {
+            var existing = await FindOrderByIdempotencyKeyAsync(userId, idempotencyKey, cancellationToken);
+            if (existing != null)
+            {
+                return Ok(existing);
+            }
+        }
+
         using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+        var rolledBack = false;
         try
         {
             decimal totalAmount = 0;
@@ -133,11 +153,28 @@ public class OrdersController : ControllerBase
                 ShippingAddress = dto.ShippingAddress.Trim(),
                 PhoneNumber = dto.PhoneNumber.Trim(),
                 CreatedAt = DateTime.UtcNow,
+                IdempotencyKey = idempotencyKey,
                 Items = orderItems
             };
 
             _dbContext.Orders.Add(order);
-            await _dbContext.SaveChangesAsync(cancellationToken);
+            try
+            {
+                await _dbContext.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException ex) when (idempotencyKey != null && IsUniqueViolation(ex))
+            {
+                // Hai yêu cầu cùng khóa chạy song song: yêu cầu kia đã tạo đơn. Hoàn tác phần trừ kho của yêu cầu này
+                await transaction.RollbackAsync(cancellationToken);
+                rolledBack = true;
+                _dbContext.ChangeTracker.Clear();
+                var winner = await FindOrderByIdempotencyKeyAsync(userId, idempotencyKey, cancellationToken);
+                if (winner != null)
+                {
+                    return Ok(winner);
+                }
+                throw;
+            }
 
             await transaction.CommitAsync(cancellationToken);
 
@@ -161,10 +198,57 @@ public class OrdersController : ControllerBase
         }
         catch (Exception ex)
         {
-            await transaction.RollbackAsync(cancellationToken);
+            if (!rolledBack)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+            }
             _logger.LogError(ex, "Lỗi xảy ra trong quá trình tạo đơn hàng cho User {UserId}", userId);
             throw;
         }
+    }
+
+    public const string IdempotencyHeader = "Idempotency-Key";
+
+    /// <summary>Khóa 8–100 ký tự chữ, số, '-', '_', ':' (web dùng UUID).</summary>
+    public static bool IsValidIdempotencyKey(string key) =>
+        key.Length is >= 8 and <= 100 && key.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or ':');
+
+    private static bool IsUniqueViolation(DbUpdateException ex) =>
+        ex.InnerException is Npgsql.PostgresException pg && pg.SqlState == Npgsql.PostgresErrorCodes.UniqueViolation;
+
+    /// <summary>Chỉ tìm trong đơn của chính người gửi: cùng khóa ở người khác không bao giờ trả về đơn của họ.</summary>
+    private async Task<OrderResponseDto?> FindOrderByIdempotencyKeyAsync(Guid userId, string key, CancellationToken ct)
+    {
+        var o = await _dbContext.Orders
+            .AsNoTracking()
+            .Include(x => x.Items)
+                .ThenInclude(i => i.Product)
+            .FirstOrDefaultAsync(x => x.UserId == userId && x.IdempotencyKey == key, ct);
+        if (o == null)
+        {
+            return null;
+        }
+
+        return new OrderResponseDto
+        {
+            OrderId = $"ord-{o.Id.ToString()[..8]}",
+            TotalAmount = o.TotalAmount,
+            PaymentMethod = o.PaymentMethod,
+            OrderStatus = o.Status,
+            ReceiverName = o.ReceiverName,
+            Notes = o.Notes,
+            ShippingAddress = o.ShippingAddress,
+            PhoneNumber = o.PhoneNumber,
+            CreatedAt = o.CreatedAt,
+            UpdatedAt = o.UpdatedAt,
+            Items = o.Items.Select(i => new OrderItemResponseDto
+            {
+                ProductId = i.ProductId,
+                ProductName = i.Product?.Name ?? "Sản phẩm",
+                Quantity = i.Quantity,
+                UnitPrice = i.UnitPrice
+            }).ToList()
+        };
     }
 
     /// <summary>
