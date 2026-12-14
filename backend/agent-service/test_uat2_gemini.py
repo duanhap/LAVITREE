@@ -193,9 +193,10 @@ class TestTtsText:
     def test_attempts_vary_slightly_and_ascii_text_tries_english_voice_second(self):
         vi = tts_mod.tts_attempts("Xin chào bà con.", "vi-VN-HoaiMyNeural", "+0%")
         assert vi[0] == ("Xin chào bà con.", "vi-VN-HoaiMyNeural", "+0%")
-        assert ("Xin chào bà con.", "vi-VN-HoaiMyNeural", "-5%") in vi
-        assert ("Xin chào bà con", "vi-VN-HoaiMyNeural", "+0%") in vi
-        assert any(v == "vi-VN-NamMinhNeural" for _, v, _ in vi)
+        assert ("Xin chào bà con", "vi-VN-HoaiMyNeural", "-5%") in vi
+        assert ("Xin chào bà con,", "vi-VN-HoaiMyNeural", "+0%") in vi
+        # fix/tts-long: giọng còn lại chỉ là cách cuối (cả bài đọc chung một giọng)
+        assert vi[-1][1] == "vi-VN-NamMinhNeural"
         assert all(v != tts_mod.ASCII_FALLBACK_VOICE for _, v, _ in vi)
         ascii_ = tts_mod.tts_attempts("Hello ba con", "vi-VN-HoaiMyNeural", "+0%")
         assert ascii_[1][1] == tts_mod.ASCII_FALLBACK_VOICE
