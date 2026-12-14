@@ -56,6 +56,7 @@ from app.agent.response_cache import (
 )
 from app.agent.gemini_client import gemini_client
 from app.agent.trace_logger import trace_logger, clean_payload_for_client
+from app.agent.trace_explain import build_thought, clean_model_thought, describe_action, summarize_observation
 from app.agent.product_cards import build_suggested_products
 from app.mcp.client import CoreApiClient
 from app.mcp.server import mcp_server
@@ -170,6 +171,7 @@ class AgentStep:
     guardrail_name: Optional[str] = None
     status: Optional[str] = None
     reason: Optional[str] = None
+    summary: Optional[str] = None  # câu ngắn cho nông dân (dòng hành động / tóm tắt kết quả)
     duration_ms: float = 0.0
 
     def to_dict(self) -> Dict[str, Any]:
@@ -192,6 +194,8 @@ class AgentStep:
             data["status"] = self.status
         if self.reason:
             data["reason"] = self.reason
+        if self.summary:
+            data["summary"] = self.summary
         return data
 
 
@@ -327,6 +331,38 @@ def resolve_weather_location(requested: Optional[str], known: Optional[str]) -> 
     if known and not is_vague_location(known):
         return known.strip()
     return None
+
+def _explain_context(
+    context: Dict[str, Any],
+    harvest_days: Optional[int],
+    disease_names: Dict[str, str],
+    allowed_medicines: List[Dict[str, Any]],
+    blocked_medicines: List[Dict[str, Any]],
+    calls: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Những gì đã biết để dựng câu trong khung bước tra cứu (trace_explain)."""
+    call_disease = next(
+        (str(c["fn_args"]["disease_code"]) for c in calls if (c.get("fn_args") or {}).get("disease_code")), None
+    )
+    call_location = next(
+        (str(c["fn_args"]["location"]) for c in calls
+         if isinstance((c.get("fn_args") or {}).get("location"), str)
+         and not is_vague_location(c["fn_args"]["location"])),
+        None,
+    )
+    care_plan = context.get("care_plan") or {}
+    return {
+        "disease_code": context.get("text_disease_code") or call_disease or context.get("disease_code")
+        or care_plan.get("disease_code"),
+        "disease_names": disease_names,
+        "plant_name": (care_plan.get("plant_name") or "").strip().lower() or None,
+        "location": resolve_weather_location(None, context.get("location")) or call_location,
+        "harvest_days": harvest_days,
+        "care_plan": care_plan,
+        "allowed_medicines": list(allowed_medicines),
+        "blocked_medicines": list(blocked_medicines),
+    }
+
 
 def tool_unavailable_hint(fn_name: str) -> str:
     return _TOOL_UNAVAILABLE_HINTS.get(
@@ -1066,6 +1102,7 @@ class ReActAgent:
         # UAT Gemini P0-1: gom ảnh mẫu theo từng bệnh đã tra, chọn sau vòng lặp theo bệnh của kết luận cuối
         images_by_code: Dict[str, List[Dict[str, Any]]] = {}
         looked_up_codes: List[str] = []
+        tool_turns_done = 0
         image_uncertain = bool((context.get("image_context") or {}).get("is_uncertain", False))
         real_streaming = _is_real_streaming_enabled()
         streamed_deltas: List[str] = []
@@ -1301,15 +1338,6 @@ class ReActAgent:
                 # BẢO TOÀN THOUGHT SIGNATURE: Thêm nguyên vẹn candidate_content vào contents
                 contents.append(candidate_content)
 
-                thought_text = "".join(text_parts).strip() if text_parts else "Lavi cần tra thêm thông tin cho chắc."
-                steps.append(AgentStep(
-                    step_order=len(steps) + 1,
-                    type="thought",
-                    thought=thought_text,
-                    duration_ms=call_duration
-                ))
-                yield ("thought", {"step": current_iteration, "thought": thought_text})
-
                 function_responses_parts: List[Dict[str, Any]] = []
 
                 # Phân loại các lệnh gọi tool: đánh dấu lệnh vượt giới hạn, phát event 'action'
@@ -1340,23 +1368,51 @@ class ReActAgent:
                         logger.info(f"[ReActAgent] Pin store query disease {fn_args.get('disease_code')} -> {pinned_disease}")
                         fn_args = {**fn_args, "disease_code": pinned_disease}
 
-                    # Ghi bước action trước để giữ đúng thứ tự và phát SSE ngay; duration_ms sẽ cập nhật
-                    # bằng thời gian chạy tool thật (tool_duration), KHÔNG dùng nhầm call_duration của LLM.
-                    action_step = AgentStep(
-                        step_order=len(steps) + 1,
-                        type="action",
-                        tool_name=fn_name,
-                        tool_input=fn_args,
-                        duration_ms=0.0
-                    )
-                    steps.append(action_step)
-                    yield ("action", {"step": current_iteration, "tool": fn_name, "params": fn_args})
                     planned_calls.append({
                         "skipped": False,
                         "fn_name": fn_name,
                         "fn_args": fn_args,
                         "call_seq": call_seq,
-                        "action_step": action_step,
+                    })
+
+                # Dòng suy nghĩ cho nông dân: Gemini gọi công cụ thường không kèm chữ, nên dựng câu từ chính các
+                # công cụ sắp gọi và những gì đã biết; có chữ của Gemini thì dùng chữ đó sau khi đã làm sạch.
+                runnable_calls = [item for item in planned_calls if not item["skipped"]]
+                explain_ctx = _explain_context(
+                    context, effective_harvest_days, disease_names, allowed_medicines, blocked_medicines, runnable_calls
+                )
+                model_thought = clean_model_thought("".join(text_parts), explain_ctx) if text_parts else None
+                thought_text = model_thought or build_thought(
+                    runnable_calls or planned_calls, explain_ctx, first_turn=tool_turns_done == 0
+                )
+                tool_turns_done += 1
+                steps.append(AgentStep(
+                    step_order=len(steps) + 1,
+                    type="thought",
+                    thought=thought_text,
+                    duration_ms=call_duration
+                ))
+                yield ("thought", {"step": current_iteration, "thought": thought_text})
+
+                for item in runnable_calls:
+                    # Ghi bước action trước để giữ đúng thứ tự và phát SSE ngay; duration_ms sẽ cập nhật
+                    # bằng thời gian chạy tool thật (tool_duration), KHÔNG dùng nhầm call_duration của LLM.
+                    action_label = describe_action(item["fn_name"], item["fn_args"], explain_ctx)
+                    action_step = AgentStep(
+                        step_order=len(steps) + 1,
+                        type="action",
+                        tool_name=item["fn_name"],
+                        tool_input=item["fn_args"],
+                        summary=action_label,
+                        duration_ms=0.0
+                    )
+                    steps.append(action_step)
+                    item["action_step"] = action_step
+                    yield ("action", {
+                        "step": current_iteration,
+                        "tool": item["fn_name"],
+                        "params": item["fn_args"],
+                        "label": action_label,
                     })
 
                 auth_user_id_for_tools = context.get("auth_user_id")
@@ -1468,6 +1524,7 @@ class ReActAgent:
 
                     tool_resp, tool_duration = tool_results[idx]
                     item["action_step"].duration_ms = round(tool_duration, 2)
+                    store_blocked_count = 0
 
                     # KIỂM SOÁT SỰ CỐ CORE API / MCP UPSTREAM
                     # Một công cụ lỗi không xóa cả câu trả lời: Lavi trả lời phần còn lại, bỏ phần của công cụ lỗi
@@ -1489,6 +1546,7 @@ class ReActAgent:
                         raw_items = tool_data.get("items", [])
                         filtered_items, violated, blocked_reasons = pre_filter_medicines(raw_items, effective_harvest_days)
                         blocked_items = [item_m for item_m in raw_items if item_m not in filtered_items]
+                        store_blocked_count = len(blocked_items)
                         if violated:
                             had_phi_violation = True
 
@@ -1552,15 +1610,31 @@ class ReActAgent:
                             looked_up_codes.append(looked_up_code)
                             images_by_code.setdefault(looked_up_code, []).extend(tool_data.get("reference_images", []))
 
+                    # Câu tóm tắt ngắn cho nông dân (không liều, không nêu thuốc bị chặn như lời khuyên)
+                    summary_ctx = _explain_context(
+                        context, effective_harvest_days, disease_names, allowed_medicines, blocked_medicines, [item]
+                    )
+                    if fn_name == "query_pesticide_store":
+                        summary_ctx["store_blocked_count"] = store_blocked_count
+                    obs_summary = summarize_observation(
+                        fn_name, fn_args, tool_data, summary_ctx, is_error=bool(tool_resp.is_error)
+                    )
+
                     # Ghi nhận bước Observation; thời gian chạy tool đã tính ở action_step (tránh đếm đúp trên Waterfall).
                     steps.append(AgentStep(
                         step_order=len(steps) + 1,
                         type="observation",
                         tool_name=fn_name,
                         tool_output=tool_data,
+                        summary=obs_summary,
                         duration_ms=0.0
                     ))
-                    yield ("observation", {"step": current_iteration, "result": clean_payload_for_client(tool_data)})
+                    yield ("observation", {
+                        "step": current_iteration,
+                        "tool": fn_name,
+                        "summary": obs_summary,
+                        "result": clean_payload_for_client(tool_data),
+                    })
 
                     # TASK-39: Phát sự kiện SSE plan_update (Nhóm A) và plan_proposal (Nhóm B)
                     if fn_name == "edit_care_plan" and not tool_resp.is_error and isinstance(tool_data, dict):
