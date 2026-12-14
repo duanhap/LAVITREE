@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Lavitree.Domain.Entities;
+using Lavitree.Application.Services;
 
 namespace Lavitree.Application.Scheduling;
 
@@ -290,7 +291,7 @@ public static class CareScheduler
                     }
 
                     var (date, reasons, forecastAvailable) = found.Value;
-                    if (req.HarvestDate.HasValue && date.AddDays(Math.Max(0, cand.Product.PhiDays ?? 0)) > req.HarvestDate.Value)
+                    if (req.HarvestDate.HasValue && !HarvestPhiRule.IsSprayAllowed(date, req.HarvestDate.Value, cand.Product.MedicineType, cand.Product.PhiDays))
                     {
                         // R5 / S1: không bao giờ phun trong thời gian cách ly; bỏ lần này của sản phẩm
                         cand.Exhausted = true;
@@ -399,7 +400,8 @@ public static class CareScheduler
         if (req.HarvestDate.HasValue && proposedSprays.Count > 0)
         {
             var maxPhi = proposedSprays.Max(x => Math.Max(0, x.Cand.Product.PhiDays ?? 0));
-            result.LastSafeSprayDate = req.HarvestDate.Value.AddDays(-maxPhi);
+            result.LastSafeSprayDate = proposedSprays.Min(x =>
+                HarvestPhiRule.LastSafeSprayDate(req.HarvestDate.Value, x.Cand.Product.MedicineType, x.Cand.Product.PhiDays));
             var lastSpray = proposedSprays.Max(x => x.Step.Date);
             if (lastSpray.AddDays(1) < req.HarvestDate.Value)
             {
@@ -604,7 +606,7 @@ public static class CareScheduler
         }
         if (intervalMax.HasValue && prev.HasValue) hi = Min(hi, prev.Value.AddDays(intervalMax.Value));
         // R5 / S1: không bao giờ phun trong thời gian cách ly
-        if (req.HarvestDate.HasValue) hi = Min(hi, req.HarvestDate.Value.AddDays(-Math.Max(0, p.PhiDays ?? 0)));
+        if (req.HarvestDate.HasValue) hi = Min(hi, HarvestPhiRule.LastSafeSprayDate(req.HarvestDate.Value, p.MedicineType, p.PhiDays));
 
         for (var k = 1; k <= RecheckMaxShiftDays; k++)
         {

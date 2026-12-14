@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Lavitree.Application.DTOs;
 using Lavitree.Domain.Entities;
 using Lavitree.Infrastructure.Persistence;
+using Lavitree.Application.Services;
 
 namespace Lavitree.Infrastructure.Services;
 
@@ -331,7 +332,7 @@ public class CarePlanValidator
         if (harvestDate.HasValue && scheduledDate.HasValue)
         {
             var phiDays = Math.Max(0, product.PhiDays ?? 0);
-            var lastSafeDate = harvestDate.Value.AddDays(-phiDays);
+            var lastSafeDate = HarvestPhiRule.LastSafeSprayDate(harvestDate.Value, product.MedicineType, product.PhiDays);
             if (scheduledDate.Value > lastSafeDate)
             {
                 throw new CarePlanValidationException(
@@ -389,7 +390,7 @@ public class CarePlanValidator
                 continue;
 
             var phiDays = Math.Max(0, product.PhiDays ?? 0);
-            var lastSafe = newHarvestDate.Value.AddDays(-phiDays);
+            var lastSafe = HarvestPhiRule.LastSafeSprayDate(newHarvestDate.Value, product.MedicineType, product.PhiDays);
             if (step.ScheduledDate!.Value > lastSafe)
             {
                 conflicts.Add(new CarePlanConflictingStepDto
@@ -440,6 +441,7 @@ public class CarePlanValidator
             .ToList();
 
         int? maxPhiDays = null;
+        DateOnly? minLastSafe = null;
         var hasUnknownPhi = false;
         var warnings = new List<CarePlanPhiWarningDto>();
 
@@ -501,9 +503,18 @@ public class CarePlanValidator
                     maxPhiDays = phi;
                 }
 
+                if (plan.HarvestDate.HasValue)
+                {
+                    var stepLastSafe = HarvestPhiRule.LastSafeSprayDate(plan.HarvestDate.Value, product.MedicineType, product.PhiDays);
+                    if (!minLastSafe.HasValue || stepLastSafe < minLastSafe.Value)
+                    {
+                        minLastSafe = stepLastSafe;
+                    }
+                }
+
                 if (plan.HarvestDate.HasValue && step.ScheduledDate.HasValue)
                 {
-                    var lastSafe = plan.HarvestDate.Value.AddDays(-phi);
+                    var lastSafe = HarvestPhiRule.LastSafeSprayDate(plan.HarvestDate.Value, product.MedicineType, product.PhiDays);
                     if (step.ScheduledDate.Value > lastSafe)
                     {
                         warnings.Add(new CarePlanPhiWarningDto
@@ -523,7 +534,7 @@ public class CarePlanValidator
         }
 
         DateOnly? lastSafeSprayDate = (plan.HarvestDate.HasValue && maxPhiDays.HasValue && !hasUnknownPhi)
-            ? plan.HarvestDate.Value.AddDays(-maxPhiDays.Value)
+            ? minLastSafe
             : null;
 
         var missingFields = new List<string>();

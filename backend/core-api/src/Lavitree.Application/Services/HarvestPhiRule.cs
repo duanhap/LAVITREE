@@ -39,6 +39,26 @@ public static class HarvestPhiRule
         return Compare(phi, harvestDaysLeft);
     }
 
+    /// <summary>
+    /// Ngày cuối được phun (loi-code/02): từ ngày phun tới ngày thu hoạch phải còn HƠN số ngày cách ly,
+    /// tức ngày phun + PHI phải trước ngày thu hoạch; bằng là bị chặn, giống Lavi (harvest_days &lt;= PHI thì chặn).
+    /// Sinh học 0 ngày và vật tư canh tác: được tới chính ngày thu hoạch. Thiếu PHI: 999 ngày.
+    /// </summary>
+    public static DateOnly LastSafeSprayDate(DateOnly harvestDate, string? medicineType, int? phiDays)
+    {
+        if (ClassifyProduct(medicineType, phiDays, null) == Always)
+        {
+            return harvestDate;
+        }
+
+        var phi = phiDays is >= 0 ? phiDays.Value : UnknownPhiDays;
+        return harvestDate.AddDays(-phi - 1);
+    }
+
+    /// <summary>Phun ngày sprayDate có an toàn với ngày thu hoạch không (cùng luật với ClassifyProduct).</summary>
+    public static bool IsSprayAllowed(DateOnly sprayDate, DateOnly harvestDate, string? medicineType, int? phiDays) =>
+        sprayDate <= LastSafeSprayDate(harvestDate, medicineType, phiDays);
+
     /// <summary>Bước phác đồ ghi thời gian cách ly bằng chữ ("7-14 ngày"): lấy số lớn nhất; trống hoặc "không" là 0.</summary>
     public static int ParseIsolationDays(string? text)
     {
