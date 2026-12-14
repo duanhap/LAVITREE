@@ -323,7 +323,7 @@ public class CarePlanValidator
         if (IsPhiUnknown(product))
         {
             throw new CarePlanValidationException(
-                $"Thuốc '{product.Name}' chưa có dữ liệu thời gian cách ly (PHI) nên không thể lên lịch phun an toàn. " +
+                $"Thuốc '{product.Name}' chưa có dữ liệu thời gian cách ly (số ngày phải chờ sau khi phun mới được hái) nên không thể lên lịch phun an toàn. " +
                 "Vui lòng chọn thuốc khác hoặc liên hệ Kỹ sư nông nghiệp.",
                 statusCode: 422,
                 field: "product_id");
@@ -490,7 +490,7 @@ public class CarePlanValidator
                     StepId = step.Id,
                     StepTitle = step.Title,
                     ProductName = product.Name,
-                    Message = $"Thuốc \"{product.Name}\" ở bước \"{step.Title}\" chưa có dữ liệu thời gian cách ly (PHI) — không tính được ngày cuối được phun. Vui lòng đổi thuốc hoặc hỏi Kỹ sư."
+                    Message = $"Thuốc \"{product.Name}\" ở bước \"{step.Title}\" chưa có dữ liệu thời gian cách ly (số ngày phải chờ sau khi phun mới được hái) — không tính được ngày cuối được phun. Vui lòng đổi thuốc hoặc hỏi Kỹ sư."
                 });
                 continue;
             }
