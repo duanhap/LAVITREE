@@ -359,7 +359,7 @@ export const CarePlanHub: React.FC = () => {
                       </li>
                       {p.last_safe_spray_date && (
                         <li className={cn('rounded-full px-2 py-0.5', soon ? 'bg-red-100 font-medium text-red-800 dark:bg-red-950/50 dark:text-red-200' : 'bg-muted text-foreground')}>
-                          ⛔ Hạn phun {formatDateDdMm(p.last_safe_spray_date).slice(0, 5)}
+                          ⛔ Hạn phun {formatDateDdMm(p.last_safe_spray_date)}
                         </li>
                       )}
                     </ul>

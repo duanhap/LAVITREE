@@ -13,7 +13,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { LocationSelect } from '@/components/common/LocationSelect';
-import { diseasesForPlant, harvestDateWarning, keepDiseaseForPlant } from './editorOptions';
+import { diseasesForPlant, harvestDateWarning, isoDateToVn, keepDiseaseForPlant, shortDosage } from './editorOptions';
+import { STEP_TYPE_META } from './stepMeta';
 import { todayIso } from './scheduleText';
 import { extractCarePlanError } from './carePlanApi';
 import type {
@@ -351,7 +352,7 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
                 <ul className="list-disc pl-5 space-y-0.5">
                   {planError.conflicting_steps.map((c) => (
                     <li key={c.step_id}>
-                      {c.title} ({c.product_name}, cách ly {c.phi_days} ngày, hạn cuối {c.last_safe_spray_date})
+                      {c.title} ({c.product_name}, cách ly {c.phi_days} ngày, hạn cuối {isoDateToVn(c.last_safe_spray_date)})
                     </li>
                   ))}
                 </ul>
@@ -399,10 +400,10 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
                     className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-2.5 py-1.5"
                   >
                     <div className="min-w-0">
-                      <div className="font-medium text-foreground truncate">{s.title}</div>
-                      <div className="text-[10px] text-muted-foreground">
-                        {s.step_type}
-                        {s.scheduled_date ? ` · ${s.scheduled_date}` : ''}
+                      <div className="font-medium text-foreground truncate" title={s.title}>{s.title}</div>
+                      <div className="text-[10px] text-muted-foreground break-words">
+                        {STEP_TYPE_META[s.step_type]?.label ?? 'Việc khác'}
+                        {s.scheduled_date ? ` · ${isoDateToVn(s.scheduled_date)}` : ''}
                         {s.product_name ? ` · ${s.product_name}` : ''}
                       </div>
                     </div>
@@ -498,8 +499,9 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
                       const id = e.target.value ? Number(e.target.value) : null;
                       setSelectedProductId(id);
                       const med = medicines.find((m) => m.id === id);
-                      if (med?.dosage_instruction && !stepDosage) {
-                        setStepDosage(med.dosage_instruction.slice(0, 280));
+                      const dose = shortDosage(med?.dosage_instruction);
+                      if (dose && !stepDosage) {
+                        setStepDosage(dose);
                       }
                     }}
                     className="w-full h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"

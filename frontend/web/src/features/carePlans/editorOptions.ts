@@ -24,3 +24,28 @@ export function harvestDateWarning(harvestDate: string | null | undefined, today
   if (!harvestDate) return null;
   return harvestDate.slice(0, 10) < today ? 'Ngày thu hoạch này đã qua. Bạn xem lại giúp nhé, nếu đã hái xong thì có thể lưu trữ kế hoạch.' : null;
 }
+
+/** "2026-12-13" -> "13/12/2026" (không qua Date để khỏi lệch múi giờ). Sai định dạng thì trả về nguyên văn. */
+export function isoDateToVn(iso: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso || '';
+}
+
+const DOSE_RE = /\d+(?:[.,]\d+)?(?:\s*-\s*\d+(?:[.,]\d+)?)?\s*(?:g|gr|gam|kg|ml|l|lít|cc)\b/i;
+
+/**
+ * UAT2 P2: chọn thuốc thì ô "Liều pha tham khảo" chỉ lấy đoạn có liều ("Pha 50g cho bình 16L nước"),
+ * không đổ cả đoạn mô tả dài. Không thấy liều thì để trống cho người dùng tự ghi.
+ */
+export function shortDosage(instruction: string | null | undefined, max = 80): string {
+  const text = (instruction || '').replace(/\s+/g, ' ').trim();
+  if (!text) return '';
+  const clauses = text.split(/[.;\n]|,\s(?=[^\d])/);
+  const clause = clauses.find((c) => DOSE_RE.test(c));
+  if (!clause) return '';
+  const trimmed = clause.trim();
+  if (trimmed.length <= max) return trimmed;
+  const m = DOSE_RE.exec(trimmed)!;
+  const start = Math.max(0, m.index - 20);
+  return trimmed.slice(start, start + max).trim();
+}

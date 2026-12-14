@@ -11,6 +11,8 @@ interface RecommendedProductsProps {
   isUncertain: boolean;
   /** B3: số ngày tới lúc hái; null = người dùng chưa biết, undefined = chưa trả lời */
   harvestDays?: number | null;
+  /** UAT2 P2: trang Lịch sử không có khung "Bao lâu nữa bạn hái?", nên câu nhắc phải khác */
+  context?: 'diagnose' | 'history';
 }
 
 function phiText(p: ProductItem): string | null {
@@ -23,6 +25,7 @@ export const RecommendedProducts: React.FC<RecommendedProductsProps> = ({
   products,
   isUncertain,
   harvestDays,
+  context = 'diagnose',
 }) => {
   const [isExpanded, setIsExpanded] = useState<boolean>(!isUncertain);
   const [showPendingChemicals, setShowPendingChemicals] = useState(false);
@@ -152,7 +155,9 @@ export const RecommendedProducts: React.FC<RecommendedProductsProps> = ({
                 </button>
               </div>
               <p className="text-xs text-muted-foreground">
-                Chưa biết ngày hái nên Lavi chưa gợi ý dùng thuốc hóa học. Trả lời "Bao lâu nữa bạn hái?" ở trên để biết thuốc nào dùng được.
+                {context === 'history'
+                  ? 'Lần khám này chưa có ngày hái nên Lavi chưa gợi ý dùng thuốc hóa học. Hỏi Lavi kèm số ngày còn tới lúc hái để biết thuốc nào dùng được.'
+                  : 'Chưa biết ngày hái nên Lavi chưa gợi ý dùng thuốc hóa học. Trả lời "Bao lâu nữa bạn hái?" ở trên để biết thuốc nào dùng được.'}
               </p>
               {showPendingChemicals && (
                 <ul className="space-y-2">
