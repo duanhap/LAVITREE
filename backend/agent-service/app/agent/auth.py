@@ -62,7 +62,9 @@ class GuestRateLimiter:
             valid_records = [t for t in records if (now - t) < self.window_seconds]
             if len(valid_records) >= self.limit:
                 logger.warning(f"[RateLimit] {self.quota_kind} {client_ip} exceeded daily limit ({len(valid_records)}/{self.limit}).")
-                if self.quota_kind == "user-daily":
+                if self.quota_kind == "tts":
+                    detail = "Bạn bấm nghe hơi nhiều, đợi ít phút rồi nghe tiếp nhé."
+                elif self.quota_kind == "user-daily":
                     detail = (f"Tài khoản đã dùng hết {self.limit} lượt hỏi Lavi hôm nay. "
                               "Ngày mai bạn hỏi tiếp được nhé.")
                 else:
@@ -89,6 +91,18 @@ class GuestRateLimiter:
 
 guest_limiter = GuestRateLimiter()
 user_limiter = GuestRateLimiter(limit=USER_DAILY_LIMIT, quota_kind="user-daily")
+# UAT2 P1-2: đọc giọng AI không cần đăng nhập (khách cũng nghe được câu trả lời), nên giới hạn theo người dùng
+# hoặc IP: TTS_LIMIT lượt / TTS_WINDOW_SECONDS (mặc định 30 lượt / 10 phút). 0 = tắt.
+TTS_LIMIT = int(os.getenv("TTS_LIMIT", "30"))
+TTS_WINDOW_SECONDS = int(os.getenv("TTS_WINDOW_SECONDS", "600"))
+tts_limiter = GuestRateLimiter(limit=TTS_LIMIT, window_seconds=TTS_WINDOW_SECONDS, quota_kind="tts")
+
+
+def enforce_tts_quota(user_ctx: "UserContext") -> None:
+    if TTS_LIMIT <= 0:
+        return
+    key = f"user:{user_ctx.user_id}" if user_ctx.user_id else f"ip:{user_ctx.client_ip}"
+    tts_limiter.check_and_increment(key)
 
 
 def get_client_ip(request: Request) -> str:

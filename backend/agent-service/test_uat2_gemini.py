@@ -169,3 +169,89 @@ class TestDirectAnswerForBlockedProduct:
         )
         body = out.split(PHI_WARNING_TITLE)[0]
         assert "Ridomil" not in body and "Mancozeb" not in body
+
+
+# ----------------------------------------------------------------------------- P1-2 (TTS)
+import pytest  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app.agent import tts as tts_mod  # noqa: E402
+from app.agent.auth import tts_limiter  # noqa: E402
+from app.main import app  # noqa: E402
+
+
+class TestTtsText:
+    def test_clean_strips_markdown_emoji_and_tag(self):
+        raw = "[DRAFT_RECOMMENDATION] **Chào bạn!** 🌿\n\n- Lá bị mốc sương\n⛔ NGUY CƠ: [xem](http://x.y) https://a.b/c"
+        assert tts_mod.clean_tts_text(raw) == "Chào bạn! Lá bị mốc sương. NGUY CƠ: xem."
+
+    def test_clean_cuts_long_text_at_sentence_end(self):
+        text = "Câu số một khá dài để thử. " * 200
+        out = tts_mod.clean_tts_text(text, max_chars=500)
+        assert len(out) <= 500 and out.endswith(".")
+
+    def test_attempts_vary_slightly_and_ascii_text_tries_english_voice_second(self):
+        vi = tts_mod.tts_attempts("Xin chào bà con.", "vi-VN-HoaiMyNeural", "+0%")
+        assert vi[0] == ("Xin chào bà con.", "vi-VN-HoaiMyNeural", "+0%")
+        assert ("Xin chào bà con.", "vi-VN-HoaiMyNeural", "-5%") in vi
+        assert ("Xin chào bà con", "vi-VN-HoaiMyNeural", "+0%") in vi
+        assert any(v == "vi-VN-NamMinhNeural" for _, v, _ in vi)
+        assert all(v != tts_mod.ASCII_FALLBACK_VOICE for _, v, _ in vi)
+        ascii_ = tts_mod.tts_attempts("Hello ba con", "vi-VN-HoaiMyNeural", "+0%")
+        assert ascii_[1][1] == tts_mod.ASCII_FALLBACK_VOICE
+
+    def test_unknown_voice_and_rate_are_normalized(self):
+        assert tts_mod.normalize_voice("en-GB-EvilNeural") == "vi-VN-HoaiMyNeural"
+        assert tts_mod.normalize_rate("+0%' onerror") == "+0%"
+        assert tts_mod.normalize_rate("-10%") == "-10%"
+
+
+@pytest.fixture
+def client():
+    tts_limiter.reset_for_test()
+    return TestClient(app)
+
+
+def _fake_synth(results):
+    calls = []
+
+    async def fake(text, voice, rate, first_audio_timeout):
+        calls.append((text, voice, rate))
+        r = results[min(len(calls) - 1, len(results) - 1)]
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+    return fake, calls
+
+
+class TestTtsEndpoint:
+    def test_retries_until_audio(self, client):
+        fake, calls = _fake_synth([RuntimeError("NoAudioReceived"), b"", b"MP3"])
+        with patch.object(tts_mod, "_synthesize_once", fake):
+            res = client.post("/api/v1/agent/tts", json={"text": "Lá cà chua bị mốc sương."})
+        assert res.status_code == 200 and res.content == b"MP3"
+        assert len(calls) == 3
+
+    def test_all_attempts_fail_returns_503(self, client):
+        fake, calls = _fake_synth([RuntimeError("NoAudioReceived")])
+        with patch.object(tts_mod, "_synthesize_once", fake):
+            res = client.post("/api/v1/agent/tts", json={"text": "Hello ba con"})
+        assert res.status_code == 503
+        assert res.headers.get("X-Lavi-Tts") == "unavailable"
+        assert "Chưa đọc được" in res.json()["detail"]
+        assert "NoAudio" not in res.text  # không lộ lỗi nội bộ
+
+    def test_text_too_long_is_rejected(self, client):
+        res = client.post("/api/v1/agent/tts", json={"text": "a" * (tts_mod.TTS_MAX_INPUT_CHARS + 1)})
+        assert res.status_code == 422
+
+    def test_only_symbols_is_400(self, client):
+        res = client.post("/api/v1/agent/tts", json={"text": "⛔ 🌿 ***"})
+        assert res.status_code == 400
+
+    def test_rate_limit_per_ip(self, client):
+        fake, _ = _fake_synth([b"MP3"])
+        with patch.object(tts_mod, "_synthesize_once", fake), patch.object(tts_limiter, "limit", 3):
+            codes = [client.post("/api/v1/agent/tts", json={"text": "Xin chào"}).status_code for _ in range(4)]
+        assert codes == [200, 200, 200, 429]

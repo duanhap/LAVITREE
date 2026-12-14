@@ -30,10 +30,11 @@ def _reset_response_cache_per_test():
     """Đảm bảo các unit test độc lập không bị ảnh hưởng chéo bởi PHI-Safe Response Cache."""
     from app.agent.response_cache import response_cache
 
-    from app.agent.auth import user_limiter
+    from app.agent.auth import tts_limiter, user_limiter
 
     response_cache.invalidate(reason="pytest_test_setup")
     user_limiter.reset_for_test()
+    tts_limiter.reset_for_test()
     yield
     response_cache.invalidate(reason="pytest_test_teardown")
 
