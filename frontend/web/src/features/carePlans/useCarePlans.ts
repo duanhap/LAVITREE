@@ -31,6 +31,7 @@ import type {
   UpdateCarePlanPayload,
   UpdateCarePlanStepPayload,
 } from './types';
+import { CARE_PLANS_CHANGED_EVENT } from './carePlanEvents';
 
 export function useCarePlans(isAuthenticated: boolean) {
   const [plans, setPlans] = useState<CarePlan[]>([]);
@@ -103,6 +104,14 @@ export function useCarePlans(isAuthenticated: boolean) {
         if (medsRes.status === 'fulfilled') setMedicines(medsRes.value);
       }
     );
+  }, [isAuthenticated, refresh]);
+
+  // TASK-70: trang khác (vd. Tài khoản) vừa áp dụng / bỏ qua đề xuất thì tải lại, không cần F5
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const onChanged = () => void refresh();
+    window.addEventListener(CARE_PLANS_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(CARE_PLANS_CHANGED_EVENT, onChanged);
   }, [isAuthenticated, refresh]);
 
   const handleCreate = useCallback(async (payload: CreateCarePlanPayload): Promise<CarePlan> => {

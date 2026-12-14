@@ -24,6 +24,8 @@ interface RainRecheckListProps {
   refreshKey?: string | number;
   /** Gọi sau khi người dùng bấm Dời / Giữ ngày cũ, để trang chứa tải lại kế hoạch. */
   onChanged?: () => void;
+  /** Số thẻ dời + cảnh báo đang hiện (trang chứa dùng để hiện dòng "Không có việc cần xem"). */
+  onCountChange?: (count: number) => void;
   className?: string;
 }
 
@@ -32,7 +34,7 @@ interface RainRecheckListProps {
  * người dùng). Dùng lại được ở khung chat và trang Tài khoản. "Dời" đi qua đường áp dụng đề xuất chung,
  * "Giữ ngày cũ" bỏ qua thẻ. Bước bị mưa mà không có ngày khô hợp lệ chỉ hiện cảnh báo.
  */
-export const RainRecheckList: React.FC<RainRecheckListProps> = ({ refreshKey, onChanged, className }) => {
+export const RainRecheckList: React.FC<RainRecheckListProps> = ({ refreshKey, onChanged, onCountChange, className }) => {
   const [moves, setMoves] = useState<RainRecheckPending[]>([]);
   const [warnings, setWarnings] = useState<RainRecheckItem[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -51,6 +53,10 @@ export const RainRecheckList: React.FC<RainRecheckListProps> = ({ refreshKey, on
   useEffect(() => {
     void load();
   }, [load, refreshKey]);
+
+  useEffect(() => {
+    onCountChange?.(moves.length + warnings.length);
+  }, [moves.length, warnings.length, onCountChange]);
 
   if (moves.length === 0 && warnings.length === 0) return null;
 

@@ -490,6 +490,27 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefillMessage]);
 
+  // TASK-70: trang Tài khoản mở /chat?plan=<id>: chọn kế hoạch đó và mở khung kế hoạch, rồi bỏ tham số
+  const planParam = searchParams.get('plan');
+  useEffect(() => {
+    if (planParam === null) return;
+    if (planParam) {
+      setActivePlanId(planParam);
+      setActiveStepId(null);
+      if (window.innerWidth < 1024) setIsMobilePlanSheetOpen(true);
+      else setIsCarePlanPanelOpen(true);
+    }
+    setSearchParams(
+      prev => {
+        const next = new URLSearchParams(prev);
+        next.delete('plan');
+        return next;
+      },
+      { replace: true }
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planParam]);
+
   // TASK-39: Kéo thả kế hoạch hoặc từng bước vào khung chat
   const hasCarePlanDrag = (e: React.DragEvent) =>
     Array.from(e.dataTransfer?.types || []).includes(CARE_PLAN_DRAG_MIME);

@@ -14,6 +14,7 @@ import {
   weekStart,
   type CalendarItem,
   type CalendarSlot,
+  type PlanColor,
 } from './calendar';
 import { extractCarePlanError, fetchPlanWeather } from './carePlanApi';
 import { plantEmoji } from './plantEmoji';
@@ -24,6 +25,7 @@ import {
   RAIN_ICON,
   describeWeather,
   forecastDayCount,
+  lookupWeather,
   needsOpenMeteoCredit,
   rainLevel,
   weatherFor,
@@ -40,6 +42,10 @@ interface CarePlanCalendarProps {
   onAskStep: (plan: CarePlan, step: CarePlanStep) => void;
   onToggleStep: (planId: string, step: CarePlanStep) => Promise<void>;
   onMoveStep: (planId: string, stepId: string, date: string) => Promise<unknown>;
+  /** TASK-70: dự báo đã có sẵn theo địa điểm (lịch chung): không gọi API thời tiết theo từng kế hoạch nữa. */
+  weatherByLocation?: Record<string, PlanWeatherSlots>;
+  /** TASK-70: tô viền trái mỗi việc theo màu của kế hoạch (lịch chung nhiều vườn). */
+  planColors?: Record<string, PlanColor>;
 }
 
 const DAY_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
@@ -59,6 +65,8 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
   onAskStep,
   onToggleStep,
   onMoveStep,
+  weatherByLocation,
+  planColors,
 }) => {
   const today = todayIso();
   const [monday, setMonday] = useState(() => weekStart(today));
@@ -99,6 +107,10 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
       setWeather(null);
       return;
     }
+    if (weatherByLocation) {
+      setWeather(lookupWeather(weatherByLocation, activeLocation.location));
+      return;
+    }
     let cancelled = false;
     fetchPlanWeather(activeLocation.planId)
       .then((data) => {
@@ -110,7 +122,7 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [activeLocation?.planId]);
+  }, [activeLocation?.planId, weatherByLocation]);
 
   const selected = items.find((item) => item.key === selectedKey) || null;
   const selectedPlan = selected?.planId ? plans.find((p) => p.id === selected.planId) || null : null;
@@ -173,6 +185,7 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
         className={cn(
           'relative flex w-full min-w-0 flex-col items-center gap-0.5 rounded-md border px-0.5 py-1 text-[10px] leading-tight focus:outline-hidden focus:ring-2 focus:ring-ring @min-[520px]:flex-row @min-[520px]:gap-1 @min-[520px]:px-1.5',
           meta.className,
+          item.planId && planColors?.[item.planId]?.chip,
           canDrag && 'cursor-grab active:cursor-grabbing',
           item.pending && 'border-dashed border-2',
           item.pending === 'remove' && 'opacity-50 line-through',

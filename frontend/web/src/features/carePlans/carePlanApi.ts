@@ -1,5 +1,5 @@
 import apiClient from '@/lib/api-client';
-import type { PlanWeatherSlots } from './weather';
+import type { LocationWeather, PlanWeatherSlots } from './weather';
 import type { RainRecheckRun } from './rainRecheck';
 import type {
   ApplyCarePlanProposalResponse,
@@ -67,6 +67,19 @@ export async function fetchPlanWeather(planId: string): Promise<PlanWeatherSlots
 /** TASK-69: kiểm tra lại mưa cho bước phun 3 ngày tới (chỉ tính, không ghi): cảnh báo bước không có ngày khô. */
 export async function fetchRainRecheck(): Promise<RainRecheckRun> {
   const res = await apiClient.get<RainRecheckRun>('/care-plans/rain-recheck');
+  return res.data;
+}
+
+/** TASK-70: lịch chung mọi kế hoạch đang chạy trong khoảng ngày, kèm dự báo theo buổi gom theo địa điểm. */
+export interface CarePlanCalendarData {
+  from: string;
+  to: string;
+  plans: CarePlan[];
+  weather: LocationWeather[];
+}
+
+export async function fetchCareCalendar(from: string, to: string): Promise<CarePlanCalendarData> {
+  const res = await apiClient.get<CarePlanCalendarData>('/care-plans/calendar', { params: { from, to } });
   return res.data;
 }
 
