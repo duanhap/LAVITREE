@@ -383,6 +383,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     setInputMessage('');
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
+      textareaRef.current.style.overflowY = 'hidden';
     }
   }, [clearMessages]);
 
@@ -796,7 +797,9 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
         setInputMessage(transcript);
         if (textareaRef.current) {
           textareaRef.current.style.height = 'auto';
-          textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 140)}px`;
+          const nextH = Math.min(textareaRef.current.scrollHeight, 160);
+          textareaRef.current.style.height = `${nextH}px`;
+          textareaRef.current.style.overflowY = textareaRef.current.scrollHeight > 160 ? 'auto' : 'hidden';
         }
       };
 
@@ -1050,6 +1053,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
 
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
+      textareaRef.current.style.overflowY = 'hidden';
     }
     focusInput();
   };
@@ -1683,8 +1687,11 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
                   value={inputMessage}
                   onChange={e => {
                     setInputMessage(e.target.value);
-                    e.target.style.height = 'auto';
-                    e.target.style.height = `${Math.min(e.target.scrollHeight, 140)}px`;
+                    const el = e.target;
+                    el.style.height = 'auto';
+                    const maxH = 160;
+                    el.style.height = `${Math.min(el.scrollHeight, maxH)}px`;
+                    el.style.overflowY = el.scrollHeight > maxH ? 'auto' : 'hidden';
                   }}
                   onKeyDown={handleKeyDown}
                   onPaste={handlePaste}
@@ -1700,13 +1707,10 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
                   maxLength={2000}
                   disabled={isAnalyzingImage}
                   aria-label="Câu hỏi cho Lavi"
-                  className={cn(
-                    'w-full resize-none bg-transparent text-[length:var(--chat-text,14px)] text-foreground placeholder:text-muted-foreground placeholder:truncate focus:outline-hidden px-1.5 py-1.5 max-h-36 leading-relaxed disabled:opacity-50',
-                    !inputMessage && 'overflow-hidden'
-                  )}
+                  className="w-full min-h-[34px] max-h-40 resize-none overflow-hidden bg-transparent text-[length:var(--chat-text,14px)] text-foreground placeholder:text-muted-foreground placeholder:truncate focus:outline-hidden px-1.5 py-[6px] leading-[22px] disabled:opacity-50"
                 />
 
-                <div className="shrink-0 mb-0.5 mr-0.5">
+                <div className="shrink-0 mr-0.5">
                   {isStreaming ? (
                     <Button
                       type="button"
