@@ -374,10 +374,11 @@ class TestTask07ReActGuardrails(unittest.TestCase):
         print("[OK] Hậu kiểm can thiệp thành công: Bóc sạch Ridomil khỏi câu trả lời của AI.")
 
     # =========================================================================
-    # 7. KIỂM THỬ CORE API SẬP: TỰ ĐỘNG CHUYỂN OFFLINE, KHÔNG BỊA ĐOÁN
+    # 7. CORE API SẬP KHI TRA KHO THUỐC: VẪN TRẢ LỜI, KHÔNG BỊA TÊN THUỐC, KHÔNG MỞ CIRCUIT BREAKER
+    # (fix/lavi-tool-fallback: chỉ khi chính mô hình AI lỗi mới chuyển sang câu "Lavi đang bận")
     # =========================================================================
-    def test_07_core_api_failure_triggers_offline_fallback(self):
-        print("\n--- 7. KIỂM THỬ CORE API SẬP: TỰ ĐỘNG CHUYỂN OFFLINE ---")
+    def test_07_core_api_failure_keeps_answer_without_medicines(self):
+        print("\n--- 7. KIỂM THỬ CORE API SẬP: VẪN TRẢ LỜI PHẦN CÒN LẠI ---")
         agent = ReActAgent(max_iterations=5)
 
         turn_content = MockCandidateContent([
@@ -386,7 +387,15 @@ class TestTask07ReActGuardrails(unittest.TestCase):
                 function_call=MockFunctionCall("query_pesticide_store", {"disease_code": "Tomato___Late_blight"})
             )
         ])
-        mock_resp = MagicMock(candidates=[MagicMock(content=turn_content)])
+        tool_turn = MagicMock(candidates=[MagicMock(content=turn_content)])
+        answer_turn = MagicMock(candidates=[MagicMock(content=MockCandidateContent([
+            MockPart(text="Bạn cắt bỏ lá bệnh, giữ vườn thông thoáng và không tưới lên lá chiều tối.")
+        ]))])
+        sent_to_llm = []
+
+        def fake_llm(**kwargs):
+            sent_to_llm.append(kwargs.get("contents"))
+            return tool_turn if len(sent_to_llm) == 1 else answer_turn
 
         def mock_call_tool_fail(tool_name, arguments):
             from app.mcp.schema import MCPCallResponse
@@ -398,7 +407,7 @@ class TestTask07ReActGuardrails(unittest.TestCase):
                 error_message="Core API connection refused at port 8080"
             )
 
-        with patch("app.agent.react_agent.gemini_client.call_react_turn", return_value=mock_resp):
+        with patch("app.agent.react_agent.gemini_client.call_react_turn", side_effect=fake_llm):
             with patch("app.agent.react_agent.gemini_client.is_available", return_value=True):
                 with patch("app.agent.react_agent.mcp_server.call_tool", side_effect=mock_call_tool_fail):
                     resp = agent.run(
@@ -407,13 +416,13 @@ class TestTask07ReActGuardrails(unittest.TestCase):
                         harvest_days_left=2
                     )
 
-        # Phải tự động chuyển sang offline fallback thay vì tiếp tục cho AI đoán mò
-        self.assertTrue(resp.is_offline_fallback)
-        self.assertIn("Lavi đang bận", resp.final_answer)
-        self.assertNotIn("OFFLINE", resp.final_answer)
-        self.assertNotIn("NGOẠI TUYẾN", resp.final_answer)
-        self.assertGreaterEqual(circuit_breaker.consecutive_failures, 1)
-        print("[OK] Core API sập: Tự động ghi nhận lỗi Circuit Breaker và chuyển ngay sang Offline phác đồ IPM kiểm định.")
+        self.assertFalse(resp.is_offline_fallback)
+        self.assertIn("cắt bỏ lá bệnh", resp.final_answer)
+        self.assertIn("Chưa tra được kho thuốc lúc này", resp.final_answer)
+        self.assertNotIn("Lavi đang bận", resp.final_answer)
+        self.assertNotIn("8080", str(sent_to_llm[-1]), "Không đưa chi tiết lỗi hạ tầng cho mô hình")
+        self.assertEqual(circuit_breaker.consecutive_failures, 0)
+        print("[OK] Core API sập khi tra kho: vẫn trả lời, không nêu thuốc, không mở Circuit Breaker.")
 
     # =========================================================================
     # 8. KIỂM THỬ KHỐNG CHẾ LẶP VÔ HẠN (MAX ITERATIONS = 5)
@@ -608,18 +617,20 @@ class TestGuardrailRegressions(unittest.TestCase):
         )
         self.assertEqual([s for s in resp.steps if s.status == "PERMITTED"], [])
 
-    def test_core_outage_opens_breaker_and_saves_gemini_quota(self):
+    def test_core_outage_does_not_open_breaker_or_go_offline(self):
         down = lambda t, a: MCPCallResponse(tool=t, is_error=True, result=None, error_code="UPSTREAM_UNAVAILABLE", error_message="down")
-        reply = gemini_reply(tool_call("query_pesticide_store", disease_code="X"))
-        llm = MagicMock(return_value=reply)
+        tool_turn = gemini_reply(tool_call("query_pesticide_store", disease_code="X"))
+        text_turn = gemini_reply(MockPart(text="Bạn cắt bỏ lá bệnh."))
+        llm = MagicMock(side_effect=lambda **kw: tool_turn if llm.call_count % 2 == 1 else text_turn)
         with patch("app.agent.react_agent.gemini_client.call_react_turn", llm), \
                 patch("app.agent.react_agent.gemini_client.is_available", return_value=True), \
                 patch("app.agent.react_agent.mcp_server.call_tool", side_effect=down):
             for _ in range(6):
                 resp = ReActAgent().run(message="x", harvest_days_left=30)
-                self.assertTrue(resp.is_offline_fallback)
-        self.assertEqual(circuit_breaker.state, CircuitState.OPEN)
-        self.assertEqual(llm.call_count, 3)
+                self.assertFalse(resp.is_offline_fallback)
+                self.assertIn("Bạn cắt bỏ lá bệnh.", resp.final_answer)
+        self.assertEqual(circuit_breaker.state, CircuitState.CLOSED)
+        self.assertEqual(llm.call_count, 12)
 
     def test_failures_become_offline_answer_without_leaking_details(self):
         secret = RuntimeError("503 host=10.0.0.1 key=abc")
