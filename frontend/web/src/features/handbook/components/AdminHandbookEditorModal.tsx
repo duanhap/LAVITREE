@@ -320,21 +320,25 @@ ${otherSnippets.length > 0 ? `\n[4. TƯ LIỆU THAM KHẢO KHÁC]:\n${formatSnip
 ---
 
 YÊU CẦU BIÊN TẬP & QUY TẮC BẮT BUỘC:
-1. QUY TẮC CẤM: TUYỆT ĐỐI KHÔNG ghi bất kỳ mã máy hay mã dataset nội bộ nào vào bài viết, tiêu đề hay tóm tắt. Nông dân chỉ cần đọc Tên bệnh tiếng Việt (ví dụ: "${formattedDiseaseTitle}") và Tên khoa học chuẩn Latin của nấm/khuẩn gây bệnh (ví dụ: Venturia inaequalis).
-2. LƯU Ý BẢNG BIỂU MARKDOWN: Bảng tóm tắt ở Mục 5 BẮT BUỘC phải xuống dòng (\\n) sau mỗi hàng của bảng (ví dụ: | Cột 1 | Cột 2 |\\n|---|---|\\n| Dòng 1 | Dòng 2 |\\n). TUYỆT ĐỐI KHÔNG ghép các hàng trên cùng một dòng bằng dấu "||" vì sẽ làm hỏng định dạng bảng.
-3. Văn phong chuẩn mực khoa học nông nghiệp nhưng mộc mạc, mạch lạc, dễ nhớ, thiết thực cho bà con nông dân.
-4. KHÔNG chép thô nguyên khối các đoạn trích. Hãy đúc kết, liên kết các số liệu (nhiệt độ, ẩm độ, mật độ, liều lượng) thành các câu văn gãy gọn, có danh sách gạch đầu dòng rõ ràng.
-5. Nội dung Markdown BẮT BUỘC theo cấu trúc 5 phần sau:
+1. QUY TẮC TRUNG THỰC TUYỆT ĐỐI VỚI NGUỒN (STRICT GROUNDING):
+   - CHỈ sử dụng thông tin, số liệu, tên hoạt chất, biện pháp và lưu ý an toàn CÓ TRONG "DỮ LIỆU CĂN CỨ KHOA HỌC" ở trên.
+   - TUYỆT ĐỐI KHÔNG tự suy diễn hoặc bịa thêm tên thuốc, hoạt chất hóa học, nhóm FRAC, liều lượng hay số ngày cách ly (PHI) từ kiến thức nền nếu đoạn trích không nêu rõ.
+   - Nếu mục [3. BIỆN PHÁP PHÒNG TRỪ & THUỐC BVTV] ghi trống hoặc không có hoạt chất cụ thể: ở Mục 4.2/4.3 chỉ trình bày đúng những gì có trong đoạn trích (nếu không có, ghi rõ "Chưa có dữ liệu đoạn trích đã duyệt cho phần này trong kho tri thức"); ở Mục 5 TUYỆT ĐỐI KHÔNG tự bịa bảng hoạt chất/PHI, hãy ghi rõ "Chưa có dữ liệu hoạt chất được phê duyệt trong kho tri thức cho bệnh này."
+2. QUY TẮC CẤM: TUYỆT ĐỐI KHÔNG ghi bất kỳ mã máy hay mã dataset nội bộ nào vào bài viết, tiêu đề hay tóm tắt. Nông dân chỉ cần đọc Tên bệnh tiếng Việt (ví dụ: "${formattedDiseaseTitle}") và Tên khoa học chuẩn Latin của nấm/khuẩn gây bệnh (ví dụ: Venturia inaequalis).
+3. LƯU Ý BẢNG BIỂU MARKDOWN: Nếu Mục 5 có bảng, BẮT BUỘC phải xuống dòng (\\n) sau mỗi hàng của bảng (ví dụ: | Cột 1 | Cột 2 |\\n|---|---|\\n| Dòng 1 | Dòng 2 |\\n). TUYỆT ĐỐI KHÔNG ghép các hàng trên cùng một dòng bằng dấu "||" vì sẽ làm hỏng định dạng bảng.
+4. Văn phong chuẩn mực khoa học nông nghiệp nhưng mộc mạc, mạch lạc, dễ nhớ, thiết thực cho bà con nông dân.
+5. KHÔNG chép thô nguyên khối các đoạn trích. Hãy đúc kết, liên kết các số liệu (nhiệt độ, ẩm độ, mật độ, liều lượng) có trong nguồn thành các câu văn gãy gọn, có danh sách gạch đầu dòng rõ ràng.
+6. Nội dung Markdown theo cấu trúc 5 phần sau:
    - ## 1. Giới thiệu chung và Tác nhân gây bệnh
-   - ## 2. Triệu chứng nhận biết trên đồng ruộng (phân kỳ: chớm bệnh, phát triển mạnh, hậu quả thất thu)
-   - ## 3. Điều kiện phát sinh và lây lan (thời tiết, ẩm độ, mùa vụ, cơ chế lây truyền)
+   - ## 2. Triệu chứng nhận biết trên đồng ruộng (phân kỳ theo dữ liệu nguồn nếu có)
+   - ## 3. Điều kiện phát sinh và lây lan (thời tiết, ẩm độ, mùa vụ, cơ chế lây truyền theo nguồn)
    - ## 4. Biện pháp quản lý và phòng trừ tổng hợp (IPM):
-     - ### 4.1. Canh tác nông nghiệp & Vệ sinh đồng ruộng
-     - ### 4.2. Biện pháp sinh học (các chế phẩm đối kháng như Trichoderma, Bacillus...)
-     - ### 4.3. Biện pháp hóa học (các hoạt chất đặc trị được phép, nguyên tắc luân phiên thuốc chống kháng)
-   - ## 5. Bảng tóm tắt hoạt chất và lưu ý an toàn (bảng Markdown: Cột 1: Hoạt chất / Nhóm thuốc | Cột 2: Cơ chế tác động | Cột 3: Lưu ý cách ly PHI & An toàn)
+     - ### 4.1. Canh tác nông nghiệp & Vệ sinh đồng ruộng (theo nguồn)
+     - ### 4.2. Biện pháp sinh học (chỉ ghi nếu nguồn có đề cập, không có thì ghi chú chưa có dữ liệu)
+     - ### 4.3. Biện pháp hóa học (chỉ ghi hoạt chất có trong nguồn, không có thì ghi chú chưa có dữ liệu)
+   - ## 5. Bảng tóm tắt hoạt chất và lưu ý an toàn (chỉ lập bảng Markdown gồm: Cột 1: Hoạt chất / Nhóm thuốc | Cột 2: Cơ chế tác động | Cột 3: Lưu ý cách ly PHI & An toàn nếu nguồn có nêu; nếu nguồn không có hoạt chất nào thì ghi chú "Chưa có dữ liệu hoạt chất được phê duyệt trong kho tri thức cho bệnh này.")
 
-6. Kèm theo danh sách 3–5 câu hỏi thường gặp (FAQ) sát với thực tế đồng ruộng kèm câu giải đáp súc tích, dễ hiểu.
+7. Kèm theo danh sách 3–5 câu hỏi thường gặp (FAQ) bám sát dữ liệu nguồn ở trên kèm câu giải đáp súc tích, dễ hiểu.
 
 ĐỊNH DẠNG ĐẦU RA BẮT BUỘC:
 Chỉ trả về DUY NHẤT một khối JSON hợp lệ theo schema sau (không thêm văn bản giải thích ngoài JSON):
