@@ -11,6 +11,7 @@ import ImageCompare from '@/features/diagnose/components/ImageCompare';
 import TreatmentSteps from '@/features/diagnose/components/TreatmentSteps';
 import RecommendedProducts from '@/features/diagnose/components/RecommendedProducts';
 import HarvestQuestion, { readSavedHarvestChoice, type HarvestChoice } from '@/features/diagnose/components/HarvestQuestion';
+import ExpertRequestDialog from '@/features/diagnose/components/ExpertRequestDialog';
 import VerifiedSourcesList from '@/features/diagnose/components/VerifiedSourcesList';
 import Top3List from '@/features/diagnose/components/Top3List';
 import LeafCropper from '@/features/diagnose/components/LeafCropper';
@@ -120,6 +121,9 @@ export const DiagnosePage: React.FC = () => {
   const [diagnoseData, setDiagnoseData] = useState<DiagnoseResponse | null>(null);
   // B3: câu trả lời "bao lâu nữa hái" của lần khám này (kế hoạch / lựa chọn nhanh / ngày cụ thể)
   const [harvestChoice, setHarvestChoice] = useState<HarvestChoice | null>(null);
+  // loi-code/05: gửi ca thật cho chuyên gia (không chỉ mở chat)
+  const [expertOpen, setExpertOpen] = useState(false);
+  const [expertSent, setExpertSent] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isGradcamInfoOpen, setIsGradcamInfoOpen] = useState<boolean>(false);
 
@@ -197,10 +201,7 @@ export const DiagnosePage: React.FC = () => {
     return `/chat?${params.toString()}`;
   };
 
-  const handleExpertReview = () => {
-    const chatPath = laviChatPath();
-    navigate(isAuthenticated ? chatPath : `/login?next=${encodeURIComponent(chatPath)}`);
-  };
+  const handleExpertReview = () => setExpertOpen(true);
 
   const handleDiagnose = async () => {
     if (!selectedFile) {
@@ -222,6 +223,7 @@ export const DiagnosePage: React.FC = () => {
         timeout: DIAGNOSE_TIMEOUT_MS,
       });
       setDiagnoseData(res.data);
+      setExpertSent(!!res.data.requires_expert);
       setHarvestChoice(readSavedHarvestChoice(res.data.diagnosis_id || 'khach'));
       if (res.data.is_ood) {
         toast.warning('Ảnh này không giống lá cây Lavi nhận ra được. Bạn chụp lại giúp nhé.');
@@ -1199,10 +1201,11 @@ export const DiagnosePage: React.FC = () => {
                             type="button"
                             variant="outline"
                             onClick={handleExpertReview}
+                            disabled={expertSent}
                             className="border-primary/40 text-primary hover:bg-primary/5 text-xs font-semibold h-10 px-4"
                           >
                             <UserCheck className="h-3.5 w-3.5 mr-1.5" />
-                            Nhờ chuyên gia thẩm định
+                            {expertSent ? 'Đã gửi cho chuyên gia' : 'Nhờ chuyên gia thẩm định'}
                           </Button>
                         )}
 
@@ -1223,6 +1226,14 @@ export const DiagnosePage: React.FC = () => {
           </div>
         </DialogContent>
       </Dialog>
+
+      <ExpertRequestDialog
+        open={expertOpen}
+        onOpenChange={setExpertOpen}
+        diagnosisId={diagnoseData?.diagnosis_id}
+        isAuthenticated={isAuthenticated}
+        onSent={() => setExpertSent(true)}
+      />
     </div>
   );
 };

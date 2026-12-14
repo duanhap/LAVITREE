@@ -792,6 +792,19 @@ public class DiagnoseController : ControllerBase
             return BadRequest(new { detail = "Mô tả của nông dân không được vượt quá 2000 ký tự." });
         }
 
+        // loi-code/05: bấm gửi lần nữa (bấm đúp, mạng chập chờn) không nối trùng mô tả, không đổi gì thêm
+        if (IsRepeatExpertRequest(record.RequiresExpert, record.Notes, farmerNotes))
+        {
+            return Ok(new
+            {
+                diagnosis_id = record.Id,
+                requires_expert = true,
+                already_sent = true,
+                farmer_notes = record.Notes,
+                message = "Ca bệnh này đã được gửi tới Bác sĩ Cây trồng."
+            });
+        }
+
         if (!string.IsNullOrWhiteSpace(farmerNotes))
         {
             // Nối mô tả gửi Bác sĩ vào sau ghi chú lúc khám (không ghi đè Notes ban đầu, không đụng ExpertNotes)
@@ -812,9 +825,25 @@ public class DiagnoseController : ControllerBase
         {
             diagnosis_id = record.Id,
             requires_expert = true,
+            already_sent = false,
             farmer_notes = record.Notes,
             message = "Đã gửi thông tin ca bệnh tới Bác sĩ Cây trồng phụ trách khu vực."
         });
+    }
+
+    /// <summary>Ca đã gửi chuyên gia và mô tả lần này trống hoặc đã được nối ở lần trước.</summary>
+    public static bool IsRepeatExpertRequest(bool alreadyRequested, string? currentNotes, string? farmerNotes)
+    {
+        if (!alreadyRequested)
+        {
+            return false;
+        }
+        if (string.IsNullOrWhiteSpace(farmerNotes))
+        {
+            return true;
+        }
+        var notes = currentNotes ?? string.Empty;
+        return notes == farmerNotes || notes.EndsWith($"[Gửi Bác sĩ]: {farmerNotes}", StringComparison.Ordinal);
     }
 
     /// <summary>
