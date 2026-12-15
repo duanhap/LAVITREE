@@ -12,15 +12,20 @@ interface Props {
   role: ThreadRole;
   /** Có đường dẫn thì mở trang; không có thì gọi onOpen */
   href?: string | null;
+  active?: boolean;
   onOpen?: () => void;
 }
 
 /** Một ca trong danh sách tư vấn. Dùng chung cho nông dân và chuyên gia. */
-export const ThreadListRow: React.FC<Props> = ({ item, role, href, onOpen }) => {
+export const ThreadListRow: React.FC<Props> = ({ item, role, href, active, onOpen }) => {
   const Icon = item.kind === 'diagnosis' ? ImageIcon : MessageSquareText;
   const className = cn(
     'flex w-full min-w-0 items-start gap-3 rounded-xl border bg-card p-3.5 text-left transition-colors hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-    item.unread > 0 ? 'border-primary/60' : 'border-border'
+    active
+      ? 'border-primary bg-primary/5 ring-1 ring-primary/30'
+      : item.unread > 0
+        ? 'border-primary/60'
+        : 'border-border'
   );
   const content = (
     <>

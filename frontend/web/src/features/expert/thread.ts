@@ -95,3 +95,32 @@ export function lastMessageText(item: ThreadListItem, myRole: ThreadRole): strin
   const who = last.sender_role === myRole ? 'Bạn' : last.sender_role === 'EXPERT' ? 'Chuyên gia' : 'Nông dân';
   return `${who}: ${last.body || (last.has_image ? 'đã gửi một ảnh' : '')}`;
 }
+
+/** TASK-74 (Mục 8): Tài khoản hệ thống hiển thị là "Chuyên gia Lavitree", không bịa tên kỹ sư. */
+export function formatExpertSenderName(
+  senderRole: ThreadRole,
+  senderName: string,
+  myRole: ThreadRole
+): string {
+  if (senderRole === myRole) return 'Bạn';
+  const trimmed = (senderName || '').trim();
+  if (
+    senderRole === 'EXPERT' &&
+    (!trimmed || trimmed === 'Hệ thống Quản trị LAVITREE')
+  ) {
+    return 'Chuyên gia Lavitree';
+  }
+  return trimmed || 'Chuyên gia Lavitree';
+}
+
+/** TASK-74 (Mục 4): Link mở đúng đoạn chat ngay trong /consultations. */
+export function consultationThreadHref(threadId: string): string {
+  return `/consultations?thread=${encodeURIComponent(threadId)}`;
+}
+
+/** TASK-74 (Mục 7): Đổi câu chờ khi chuyên gia đã nhắn trong ca. */
+export function expertWaitBannerText(hasExpertReply: boolean): string {
+  return hasExpertReply
+    ? 'Chuyên gia đang trao đổi với bạn'
+    : 'Ca bệnh đã được chuyển tới Bác sĩ Cây trồng. Đang chờ chuyên gia thẩm định và phản hồi...';
+}

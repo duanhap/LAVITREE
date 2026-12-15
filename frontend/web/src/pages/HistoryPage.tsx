@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { getHealthyBanner, severityLabel } from '@/features/diagnose/status';
+import { expertWaitBannerText } from '@/features/expert/thread';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
 import { useAuth } from '@/context/AuthContext';
 import { formatDate, formatPercent } from '@/lib/format';
@@ -88,6 +89,11 @@ export const HistoryPage: React.FC = () => {
 
   // Modal gửi ca cho Bác sĩ Cây trồng
   const [isExpertModalOpen, setIsExpertModalOpen] = useState<boolean>(false);
+  const [hasExpertReply, setHasExpertReply] = useState<boolean>(false);
+
+  useEffect(() => {
+    setHasExpertReply(false);
+  }, [detailData?.diagnosis_id]);
 
   const fetchHistory = async (targetPage: number) => {
     setIsLoading(true);
@@ -485,19 +491,22 @@ export const HistoryPage: React.FC = () => {
                 </div>
               )}
 
-              {/* Đang chờ Bác sĩ phản hồi */}
+              {/* Đang chờ Bác sĩ phản hồi (TASK-74 Mục 7: đổi câu khi chuyên gia đã nhắn) */}
               {detailData.requires_expert && !detailData.expert_notes && (
                 <div className="rounded-xl border border-amber-300 bg-amber-50/70 p-3 flex items-center gap-2 dark:bg-amber-950/30 dark:border-amber-800">
                   <Clock className="w-4 h-4 shrink-0 text-amber-600" />
                   <span className="text-xs font-medium text-amber-900 dark:text-amber-200">
-                    Ca bệnh đã được chuyển tới Bác sĩ Cây trồng. Đang chờ chuyên gia thẩm định và phản hồi...
+                    {expertWaitBannerText(hasExpertReply)}
                   </span>
                 </div>
               )}
 
               {/* TASK-71: trao đổi hai chiều; mọi kết luận cũ đều còn trong khung này */}
               {detailData.diagnosis_id && (detailData.requires_expert || detailData.expert_notes) && (
-                <ExpertThreadPanel target={{ diagnosisId: detailData.diagnosis_id }} />
+                <ExpertThreadPanel
+                  target={{ diagnosisId: detailData.diagnosis_id }}
+                  onStatusChange={({ hasExpertReply: replied }) => setHasExpertReply(replied)}
+                />
               )}
 
               {/* TASK-73 Phần 2: Gắn hoặc gỡ kế hoạch & cập nhật tình trạng hồi phục */}

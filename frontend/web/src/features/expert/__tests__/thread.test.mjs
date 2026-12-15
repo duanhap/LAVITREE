@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { lastMessageText, mergeMessages, threadHref, unreadFromOther } from '../thread.ts';
+import {
+  consultationThreadHref,
+  expertWaitBannerText,
+  formatExpertSenderName,
+  lastMessageText,
+  mergeMessages,
+  threadHref,
+  unreadFromOther,
+} from '../thread.ts';
 import { parseTop3 } from '../top3.ts';
 import { plainText } from '../plainText.ts';
 
@@ -47,4 +55,17 @@ test('parseTop3: dữ liệu hỏng thì trả danh sách rỗng', () => {
 
 test('plainText bỏ dấu Markdown, giữ dấu nhân', () => {
   assert.equal(plainText('[DRAFT_RECOMMENDATION] **A** do *Alternaria* gây\n* 2 * 3'), 'A do Alternaria gây\n• 2 * 3');
+});
+
+test('TASK-74: formatExpertSenderName đổi tên tài khoản hệ thống thành Chuyên gia Lavitree', () => {
+  assert.equal(formatExpertSenderName('EXPERT', 'Hệ thống Quản trị LAVITREE', 'FARMER'), 'Chuyên gia Lavitree');
+  assert.equal(formatExpertSenderName('EXPERT', '', 'FARMER'), 'Chuyên gia Lavitree');
+  assert.equal(formatExpertSenderName('FARMER', 'Bác Hai', 'FARMER'), 'Bạn');
+  assert.equal(formatExpertSenderName('EXPERT', 'Kỹ sư An', 'FARMER'), 'Kỹ sư An');
+});
+
+test('TASK-74: consultationThreadHref và expertWaitBannerText', () => {
+  assert.equal(consultationThreadHref('abc-123'), '/consultations?thread=abc-123');
+  assert.equal(expertWaitBannerText(true), 'Chuyên gia đang trao đổi với bạn');
+  assert.match(expertWaitBannerText(false), /Đang chờ chuyên gia/);
 });
