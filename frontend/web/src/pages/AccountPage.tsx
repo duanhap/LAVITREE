@@ -12,6 +12,7 @@ import {
   Phone,
   CalendarDays,
   Shield,
+  UserCheck,
   UserPlus,
   ShoppingBag,
 } from 'lucide-react';
@@ -23,7 +24,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import laviHappyImg from '@/assets/brand/lavi-3d-happy-720.webp';
 import { CarePlanHub } from '@/features/carePlans/CarePlanHub';
-import { useExpertReplyBadge } from '@/features/diagnose/useExpertReplyBadge';
+import { useExpertInbox } from '@/features/expert/useExpertInbox';
 
 interface MeResponse {
   id: string;
@@ -55,7 +56,7 @@ const GUEST_BENEFITS = [
  */
 export const AccountPage: React.FC = () => {
   const { user, isAuthenticated, logout } = useAuth();
-  const expertReplies = useExpertReplyBadge();
+  const { newCount: expertReplies } = useExpertInbox();
   const navigate = useNavigate();
 
   // Thông tin trong JWT không có số điện thoại / ngày tạo; lấy bản đầy đủ từ Core
@@ -114,8 +115,14 @@ export const AccountPage: React.FC = () => {
     {
       to: '/history',
       label: 'Lịch sử khám',
-      description: expertReplies > 0 ? `${expertReplies} ca có phản hồi mới của chuyên gia` : 'Các lần khám lá đã lưu',
+      description: 'Các lần khám lá đã lưu',
       icon: History,
+    },
+    {
+      to: '/consultations',
+      label: 'Tư vấn từ chuyên gia',
+      description: expertReplies > 0 ? `${expertReplies} câu trả lời mới` : 'Các ca bạn đã nhờ chuyên gia xem',
+      icon: UserCheck,
       highlight: expertReplies > 0,
     },
     { to: '/orders', label: 'Đơn hàng của tôi', description: 'Theo dõi đơn vật tư', icon: Package },

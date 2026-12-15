@@ -11,6 +11,7 @@ import {
   Shield,
   History,
   Package,
+  UserCheck,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useCurrentUser } from './RequireRole';
@@ -43,7 +44,7 @@ const navItems: NavItem[] = [
 ];
 
 import { useAuth } from '@/context/AuthContext';
-import { useExpertReplyBadge } from '@/features/diagnose/useExpertReplyBadge';
+import { useExpertInbox } from '@/features/expert/useExpertInbox';
 import { badgeText } from '@/features/diagnose/expertReplies';
 
 export const AppShell: React.FC = () => {
@@ -57,8 +58,8 @@ export const AppShell: React.FC = () => {
   };
 
   const isChatRoute = location.pathname.startsWith('/chat');
-  // loi-code 06: báo trong ứng dụng khi chuyên gia đã trả lời ca khám
-  const expertReplies = useExpertReplyBadge();
+  // Báo trong ứng dụng khi chuyên gia đã trả lời ca khám ảnh hoặc câu hỏi trong chat (TASK-71)
+  const { newCount: expertReplies } = useExpertInbox();
   const expertBadge = badgeText(expertReplies);
 
   return (
@@ -184,9 +185,13 @@ export const AppShell: React.FC = () => {
                   <DropdownMenuItem onClick={() => navigate('/history')}>
                     <History className="mr-2 h-4 w-4" />
                     <span>Lịch sử khám</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => navigate('/consultations')}>
+                    <UserCheck className="mr-2 h-4 w-4" />
+                    <span>Tư vấn chuyên gia</span>
                     {expertBadge && (
-                      <span className="ml-auto rounded-full bg-red-600 px-1.5 text-[10px] font-bold text-white">
-                        {expertBadge} phản hồi mới
+                      <span className="ml-auto whitespace-nowrap rounded-full bg-red-600 px-1.5 text-[10px] font-bold text-white">
+                        {expertBadge} mới
                       </span>
                     )}
                   </DropdownMenuItem>
@@ -225,7 +230,7 @@ export const AppShell: React.FC = () => {
                 variant="ghost"
                 size="icon"
                 className="rounded-full h-9 w-9"
-                onClick={() => navigate('/account')}
+                onClick={() => navigate(expertBadge ? '/consultations' : '/account')}
               >
                 <span className="relative">
                   <Avatar className="h-7 w-7 border border-border">

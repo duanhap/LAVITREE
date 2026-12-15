@@ -19,6 +19,9 @@ import type { EscalationItem } from '@/features/admin/types';
 import type { PlanApprovalItem, PlanApprovalStatus } from '@/features/chat/types';
 import { fetchAdminPlanApprovals, reviewPlanApproval } from '@/features/chat/planApprovalApi';
 import { cn } from '@/lib/utils';
+import { ClampedText, ExpertContextView, ImageCaseCard } from '@/features/expert/ExpertContextView';
+import { parseTop3 } from '@/features/expert/consultations';
+import { plainText } from '@/features/expert/plainText';
 import ExpertVerdictPicker, { type ExpertVerdict } from '@/features/admin/escalations/ExpertVerdictPicker';
 
 const VERDICT_BADGE: Record<ExpertVerdict, { label: string; className: string }> = {
@@ -411,7 +414,7 @@ export const AdminEscalationsPage: React.FC = () => {
                 Hàng đợi phê duyệt phác đồ dự kiến của AI Lavi (Human-in-the-Loop)
               </h3>
               <p className="text-xs text-muted-foreground">
-                Nông dân bấm &quot;Gửi Kỹ sư xác nhận&quot; ngay trên câu trả lời của Lavi. Mọi thao tác đều ghi nhật ký kiểm toán.
+                Nông dân bấm &quot;Hỏi chuyên gia&quot; ngay trên câu trả lời của Lavi. Mọi thao tác đều ghi nhật ký kiểm toán.
               </p>
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -555,8 +558,21 @@ export const AdminEscalationsPage: React.FC = () => {
             <div className="space-y-3.5 py-2 text-xs">
               <div className="bg-muted/40 p-3 rounded-lg border border-border space-y-1">
                 <div>Nông dân: <strong>{selectedEscalation.userName}</strong> ({selectedEscalation.userPhone || 'Không có SĐT'})</div>
-                {selectedEscalation.notes && <div>Ghi chú vườn: <em>&quot;{selectedEscalation.notes}&quot;</em></div>}
               </div>
+              <ImageCaseCard
+                image={{
+                  diagnosis_id: selectedEscalation.id,
+                  image_url: selectedEscalation.originalImageUrl ?? '',
+                  plant_name: selectedEscalation.plantName,
+                  disease_name: selectedEscalation.diseaseName,
+                  class_code: selectedEscalation.classCode,
+                  confidence: selectedEscalation.confidence,
+                  is_uncertain: Boolean(selectedEscalation.isUncertain),
+                  top3: parseTop3(selectedEscalation.top3Json),
+                  notes: selectedEscalation.notes,
+                  diagnosed_at: selectedEscalation.createdAt,
+                }}
+              />
 
               <ExpertVerdictPicker
                 predictedClassCode={selectedEscalation.classCode}
@@ -635,16 +651,28 @@ export const AdminEscalationsPage: React.FC = () => {
 
           {selectedPlan && (
             <div className="space-y-4 py-2 text-xs">
+              {selectedPlan.context &&
+                (selectedPlan.context.farmer_reason || selectedPlan.context.lavi_reasons.length > 0 || selectedPlan.farmer_notes) && (
+                  <div className="space-y-1 rounded-lg border border-primary/30 bg-primary/5 p-3">
+                    <div className="font-semibold text-foreground">Vì sao gửi</div>
+                    {selectedPlan.context.farmer_reason && <p>Nông dân: {selectedPlan.context.farmer_reason.text}</p>}
+                    {selectedPlan.context.lavi_reasons.map((r) => (
+                      <p key={r.code}>Lavi: {r.text}</p>
+                    ))}
+                    {selectedPlan.farmer_notes && <p className="break-words">Nói thêm: {selectedPlan.farmer_notes}</p>}
+                  </div>
+                )}
+
               <div className="bg-muted/40 p-3 rounded-lg border border-border space-y-1.5">
                 <div className="font-semibold text-foreground">Câu hỏi của nông dân:</div>
-                <p>{selectedPlan.user_question}</p>
+                <p className="break-words">{selectedPlan.user_question}</p>
               </div>
 
-              <div className="bg-amber-50/60 dark:bg-amber-950/20 p-3 rounded-lg border border-amber-200/80 dark:border-amber-800/60 space-y-1.5 max-h-48 overflow-y-auto">
+              {selectedPlan.context && <ExpertContextView context={selectedPlan.context} />}
+
+              <div className="bg-amber-50/60 dark:bg-amber-950/20 p-3 rounded-lg border border-amber-200/80 dark:border-amber-800/60 space-y-1.5">
                 <div className="font-semibold text-amber-900 dark:text-amber-300">Phác đồ nháp AI Lavi đề xuất:</div>
-                <p className="whitespace-pre-wrap leading-relaxed">
-                  {selectedPlan.draft_answer.replace(/^\[DRAFT_RECOMMENDATION\]\s*/i, '')}
-                </p>
+                <ClampedText text={plainText(selectedPlan.draft_answer)} />
               </div>
 
               {selectedPlan.status === 'PENDING' ? (

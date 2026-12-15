@@ -49,6 +49,8 @@ import { getResultStatus } from '@/features/diagnose/status';
 import type { DiagnoseResponse } from '@/features/diagnose/types';
 import { useAgentChat } from '@/features/chat/useAgentChat';
 import { ChatMessageItem } from '@/features/chat/ChatMessageItem';
+import { ExpertPreviewDialog, type ExpertRequestTarget } from '@/features/expert/ExpertPreviewDialog';
+import { markChatReplySeen } from '@/features/expert/useExpertInbox';
 import { ChatDisplaySettings } from '@/features/chat/ChatDisplaySettings';
 import { GardenProfilePanel } from '@/features/chat/GardenProfilePanel';
 import { PanelResizer, usePanelWidth } from '@/features/chat/PanelResizer';
@@ -72,7 +74,6 @@ import {
 } from '@/features/chat/chatStorage';
 import {
   fetchMyPlanApprovals,
-  submitPlanApproval,
 } from '@/features/chat/planApprovalApi';
 import { ChatSession, ChatMessage, FarmerProfile, ImageContext, ImageDiagnosisInfo, PlanApprovalItem } from '@/features/chat/types';
 import { useAuth } from '@/context/AuthContext';
@@ -125,6 +126,11 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
   });
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [planApprovals, setPlanApprovals] = useState<PlanApprovalItem[]>([]);
+  const [approvalsVersion, setApprovalsVersion] = useState(0);
+  const [expertTarget, setExpertTarget] = useState<ExpertRequestTarget | null>(null);
+  // TASK-71: câu trả lời cần cuộn tới khi mở từ "Tư vấn từ chuyên gia"
+  const [focusTrace, setFocusTrace] = useState<string | null>(null);
+  const [highlightTrace, setHighlightTrace] = useState<string | null>(null);
 
   // Ngữ cảnh bệnh từ URL query (?class_code=...)
   const rawClassCode = searchParams.get('class_code');
@@ -532,6 +538,63 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planParam]);
 
+  // TASK-71: /chat?conversation=<id>&trace=<id>: mở đúng cuộc trò chuyện và đúng câu trả lời, rồi bỏ tham số
+  const linkConversation = searchParams.get('conversation');
+  const linkTrace = searchParams.get('trace');
+  useEffect(() => {
+    if (linkConversation === null || !isAuthenticated) return;
+    setSearchParams(
+      prev => {
+        const next = new URLSearchParams(prev);
+        next.delete('conversation');
+        next.delete('trace');
+        return next;
+      },
+      { replace: true }
+    );
+    if (!linkConversation) return;
+    stickToBottomRef.current = false;
+    setApprovalsVersion(v => v + 1);
+    if (linkConversation === (conversationId || activeSessionId) && messages.length > 0) {
+      setFocusTrace(linkTrace);
+      return;
+    }
+    fetchServerSessionDetail(linkConversation)
+      .then(opened => {
+        setSessions(prev =>
+          prev.some(s => s.id === opened.id)
+            ? prev.map(s => (s.id === opened.id ? { ...opened, activePlanId: s.activePlanId ?? null } : s))
+            : [opened, ...prev]
+        );
+        setActiveSessionId(opened.id);
+        setActivePlanId(null);
+        setActiveStepId(null);
+        stickToBottomRef.current = false;
+        setFocusTrace(linkTrace);
+        loadSession(opened);
+      })
+      .catch(() => {
+        toast.error('Không mở được cuộc trò chuyện này. Có thể bạn đã xóa nó.');
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkConversation, linkTrace, isAuthenticated]);
+
+  useEffect(() => {
+    if (!focusTrace) return;
+    const area = scrollAreaRef.current;
+    const target = area?.querySelector<HTMLElement>(`[data-trace="${CSS.escape(focusTrace)}"]`);
+    if (!area || !target) return;
+    area.scrollTop += target.getBoundingClientRect().top - area.getBoundingClientRect().top - 12;
+    setFocusTrace(null);
+    setHighlightTrace(focusTrace);
+  }, [focusTrace, messages]);
+
+  useEffect(() => {
+    if (!highlightTrace) return;
+    const timer = window.setTimeout(() => setHighlightTrace(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [highlightTrace]);
+
   // TASK-39: Kéo thả kế hoạch hoặc từng bước vào khung chat
   const hasCarePlanDrag = (e: React.DragEvent) =>
     Array.from(e.dataTransfer?.types || []).includes(CARE_PLAN_DRAG_MIME);
@@ -640,12 +703,29 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated, conversationId, activeSessionId]);
+  }, [isAuthenticated, conversationId, activeSessionId, approvalsVersion]);
+
+  // Quay lại tab hoặc đang chờ trả lời thì tải lại trạng thái, không phải tải lại trang
+  const hasPendingApproval = planApprovals.some(a => a.status === 'PENDING');
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const reload = () => setApprovalsVersion(v => v + 1);
+    window.addEventListener('focus', reload);
+    const timer = hasPendingApproval
+      ? window.setInterval(() => {
+          if (document.visibilityState === 'visible') reload();
+        }, 60_000)
+      : undefined;
+    return () => {
+      window.removeEventListener('focus', reload);
+      window.clearInterval(timer);
+    };
+  }, [isAuthenticated, hasPendingApproval]);
 
   const handleRequestPlanApproval = useCallback(
-    async (assistantMsg: ChatMessage) => {
+    (assistantMsg: ChatMessage) => {
       if (!isAuthenticated) {
-        toast.error('Vui lòng đăng nhập để gửi phác đồ tới Kỹ sư nông nghiệp.');
+        toast.error('Bạn cần đăng nhập để hỏi chuyên gia.');
         return;
       }
       const realConvId =
@@ -659,23 +739,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
         return;
       }
 
-      try {
-        const created = await submitPlanApproval({
-          conversation_id: realConvId,
-          trace_id: traceId,
-        });
-        setPlanApprovals(prev => [created, ...prev.filter(a => a.id !== created.id)]);
-        toast.success('Đã gửi phác đồ dự kiến tới Kỹ sư nông nghiệp để xác nhận.');
-      } catch (err: unknown) {
-        const detail =
-          typeof err === 'object' &&
-          err !== null &&
-          'response' in err &&
-          typeof (err as { response?: { data?: { detail?: string } } }).response?.data?.detail === 'string'
-            ? (err as { response?: { data?: { detail?: string } } }).response?.data?.detail
-            : null;
-        toast.error(detail || 'Không gửi được yêu cầu xác nhận phác đồ lúc này. Vui lòng thử lại.');
-      }
+      setExpertTarget({ conversationId: realConvId, traceId });
     },
     [activeSessionId, conversationId, isAuthenticated]
   );
@@ -980,6 +1044,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
             disease_name: t.disease_name,
             confidence: t.confidence,
           })),
+          diagnosis_id: diagData.diagnosis_id ?? null,
         };
 
         const imageDiagnosis: ImageDiagnosisInfo = {
@@ -1509,20 +1574,30 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
                       ) || null
                     : null;
                 return (
-                  <ChatMessageItem
+                  <div
                     key={msg.id}
-                    message={msg}
-                    diseaseCode={contextParams.current_disease_code || classCodeParam}
-                    approval={matchedApproval}
-                    canRequestApproval={isAuthenticated && Boolean(realConvId) && Boolean(msg.trace_id)}
-                    onRequestApproval={handleRequestPlanApproval}
-                    carePlans={carePlans.plans}
-                    carePlanProposals={carePlans.knownProposals}
-                    onUndoPlanRevision={carePlans.handleUndoRevision}
-                    onApplyPlanProposal={carePlans.handleApplyProposal}
-                    onDismissPlanProposal={carePlans.handleDismissProposal}
-                    onAskRepropose={handleAskRepropose}
-                  />
+                    data-trace={msg.role === 'assistant' ? msg.trace_id : undefined}
+                    className={
+                      highlightTrace && msg.trace_id === highlightTrace && msg.role === 'assistant'
+                        ? 'rounded-2xl ring-2 ring-primary/60 ring-offset-2 ring-offset-background'
+                        : undefined
+                    }
+                  >
+                    <ChatMessageItem
+                      message={msg}
+                      diseaseCode={contextParams.current_disease_code || classCodeParam}
+                      approval={matchedApproval}
+                      canRequestApproval={isAuthenticated && Boolean(realConvId) && Boolean(msg.trace_id)}
+                      onRequestApproval={handleRequestPlanApproval}
+                      onApprovalSeen={a => markChatReplySeen(userId, a)}
+                      carePlans={carePlans.plans}
+                      carePlanProposals={carePlans.knownProposals}
+                      onUndoPlanRevision={carePlans.handleUndoRevision}
+                      onApplyPlanProposal={carePlans.handleApplyProposal}
+                      onDismissPlanProposal={carePlans.handleDismissProposal}
+                      onAskRepropose={handleAskRepropose}
+                    />
+                  </div>
                 );
               })
             )}
@@ -1886,6 +1961,12 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
           </div>
         </DialogContent>
       </Dialog>
+
+      <ExpertPreviewDialog
+        target={expertTarget}
+        onClose={() => setExpertTarget(null)}
+        onSent={created => setPlanApprovals(prev => [created, ...prev.filter(a => a.id !== created.id)])}
+      />
     </div>
   );
 };
