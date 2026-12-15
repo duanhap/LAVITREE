@@ -38,6 +38,9 @@ def _reset_response_cache_per_test():
     from app.agent.tts import audio_cache
 
     audio_cache.clear()
+    from app.agent.follow_up import offered_memory
+
+    offered_memory.clear()
     yield
     response_cache.invalidate(reason="pytest_test_teardown")
 
