@@ -3,13 +3,14 @@ from __future__ import annotations
 
 import asyncio
 import itertools
+import time
 from unittest.mock import patch
 
 import pytest
 
 import test_lavi_dates_harvest as base
 from app.agent.disease_mentions import disease_from_text
-from app.agent.follow_up import MAX_CHARS, build_follow_ups
+from app.agent.follow_up import _GENERAL, MAX_CHARS, build_follow_ups, covered_topics
 from app.agent.guardrails import _DOSE_PATTERN, _contains_term, get_banned_terms
 from app.agent.harvest_text import extract_harvest_days_from_text, mentions_other_lot
 from app.agent.plan_intent import wants_new_plan
@@ -39,18 +40,74 @@ def ask(message=ASK, **kw):
     return questions
 
 
+ANSWER = (
+    "Cà chua nhà bạn đang bị mốc sương. Hà Nội đang có mưa, độ ẩm 93%. Tỉa bỏ lá bệnh rồi tiêu hủy. "
+    "Ridomil Gold: thời gian cách ly 7 ngày. Có thể dùng chế phẩm sinh học, đợi tạnh ráo rồi phun vào buổi sáng. "
+    "Để phòng ngừa, giữ vườn thông thoáng."
+)
+QUESTIONS = [
+    "Cà chua bị mốc sương phải làm sao?", "Mốc sương cà chua xử lý thế nào?", "Lá cà chua mốc sương rụng nhiều quá",
+    "Cà chua mốc sương có nặng không?", "Mốc sương cà chua chữa được không?", "Cà chua mới bị mốc sương hôm qua",
+    "Giúp tôi trị mốc sương cho cà chua", "Mốc sương trên cà chua là sao?",
+]
+
+
+def over_many_questions(**kw):
+    """Gộp gợi ý của nhiều câu hỏi khác nhau về cùng một bệnh (mỗi câu nhận một bộ khác nhau)."""
+    return {q for m in QUESTIONS for q in ask(m, **kw)}
+
+
+class TestCoveredAndVaried:
+    def test_topics_the_answer_covers_are_dropped(self):
+        for message in QUESTIONS:
+            q = " | ".join(ask(message, answer=ANSWER, harvest_days=30, location="Hà Nội", logged_in=True,
+                               suggested_products=[{"product_name": "Ridomil Gold 68WG"}]))
+            for repeated in ("mấy ngày mới được hái", "bao lâu thì được hái", "cách ly", "mưa", "Vụ tới", "sinh học",
+                             "không dùng thuốc", "buổi nào", "cắt bỏ", "bỏ ở đâu", "Trồng thưa", "thoáng"):
+                assert repeated not in q, (message, q)
+
+    def test_product_cards_alone_cover_the_withholding_days(self):
+        for message in QUESTIONS:
+            q = ask(message, answer="Mốc sương: xem sản phẩm bên dưới.", harvest_days=30, suggested_products=[{"x": 1}])
+            assert not any("hái" in x for x in q)
+
+    @pytest.mark.parametrize("answer,topic", [
+        ("Dự báo 3 ngày tới trời có mưa.", "weather"), ("Phòng ngừa bằng luân canh.", "prevent"),
+        ("Dùng Trichoderma tưới gốc.", "bio"), ("Phun vào sáng sớm hoặc chiều mát.", "timing"),
+        ("Thời gian cách ly: 7 ngày.", "harvest"), ("Bệnh do nấm gây ra.", "cause"),
+    ])
+    def test_each_topic_is_recognised(self, answer, topic):
+        assert topic in covered_topics(answer)
+        assert topic not in covered_topics("Bạn chụp thêm ảnh lá giúp Lavi nhé.")
+
+    def test_different_questions_about_one_disease_rarely_get_the_same_set(self):
+        # Số bộ 4 câu là hữu hạn nên vẫn có thể trùng; trong cùng một phiên thì bộ nhớ câu đã gợi ý chặn việc này
+        messages = [f"{m} {tail}" for m in QUESTIONS for tail in ("", "ạ", "vậy Lavi", "giúp tôi với", "tôi lo quá")]
+        for answer in ("", ANSWER):
+            sets = [frozenset(ask(m, answer=answer, harvest_days=30, location="Hà Nội", logged_in=True)) for m in messages]
+            pairs = list(itertools.combinations(sets, 2))
+            assert sum(a == b for a, b in pairs) / len(pairs) < 0.01
+            assert sum(len(a & b) for a, b in pairs) / len(pairs) < 2
+
+    def test_building_is_fast(self):
+        ask(answer=ANSWER)  # lần đầu nạp danh mục thuốc cấm
+        started = time.perf_counter()
+        for message in QUESTIONS:
+            build_follow_ups(message=message, disease_code=BLIGHT, answer=ANSWER, harvest_days=30, logged_in=True)
+        assert (time.perf_counter() - started) / len(QUESTIONS) < 0.05
+
+    def test_same_question_gives_the_same_set(self):
+        assert ask() == ask()
+
+
 class TestSelection:
     def test_disease_turn_with_location_and_far_harvest(self):
-        q = ask(harvest_days=30, location="Hà Nội", logged_in=True)
-        assert q == [
-            CHEMICAL_Q,
-            "Làm sao để mốc sương không lây sang cây khác?",
-            "Mấy ngày tới có mưa không?",
-            "Lập giúp tôi kế hoạch chăm cây cà chua",
-        ]
+        offered = over_many_questions(harvest_days=30, location="Hà Nội", logged_in=True)
+        assert {CHEMICAL_Q, "Mấy ngày tới có mưa không?", "Lập giúp tôi kế hoạch chăm cây cà chua"} <= offered
+        assert any("mốc sương" in q for q in offered)
 
     def test_missing_location_uses_a_question_that_needs_none(self):
-        q = ask()
+        q = over_many_questions()
         assert "Mấy ngày tới có mưa không?" not in q
         assert "Trời mưa nhiều thì chăm vườn thế nào?" in q
 
@@ -60,11 +117,12 @@ class TestSelection:
         assert not any("mốc sương" in x or "cà chua" in x for x in q)
 
     def test_weather_already_checked_is_not_suggested_again(self):
-        q = ask("Mốc sương xử lý sao?", location="Hà Nội", tools_called=["check_weather_risk"], weather={"is_rain": True})
+        q = over_many_questions(location="Hà Nội", tools_called=["check_weather_risk"], weather={"is_rain": True})
         assert "Mấy ngày tới có mưa không?" not in q and "Mưa xong cần làm gì để cây ít bị bệnh?" in q
 
     def test_failed_weather_call_still_allows_the_question(self):
-        assert "Mấy ngày tới có mưa không?" in ask(location="Hà Nội", tools_called=["check_weather_risk"], weather=None)
+        assert "Mấy ngày tới có mưa không?" in over_many_questions(
+            location="Hà Nội", tools_called=["check_weather_risk"], weather=None)
 
     @pytest.mark.parametrize("message,unwanted", [
         ("Mấy hôm nữa trời có mưa không?", "mưa"),
@@ -104,11 +162,12 @@ class TestSelection:
     ])
     def test_greeting_and_off_topic_get_general_starters(self, message, answer):
         q = ask(message, answer=answer, logged_in=True, location="Hà Nội")
-        assert q[0] == "Lá cà chua có đốm nâu, viền vàng là bệnh gì?"
+        assert set(q) <= {text for _, text in _GENERAL}
         assert not any("mốc sương" in x or "kế hoạch" in x for x in q)
 
     def test_follow_on_question_keeps_the_context(self):
-        q = ask("Còn cách nào khác không?", answer="Với mốc sương, bạn tỉa lá gốc.")
+        q = build_follow_ups(message="Còn cách nào khác không?", disease_code=BLIGHT, answer="Với mốc sương, bạn tỉa lá gốc.")
+        _assert_valid(q)
         assert any("mốc sương" in x for x in q)
 
 
@@ -118,9 +177,10 @@ class TestLogin:
             assert not any("kế hoạch" in q or "lần khám" in q for q in ask(message, harvest_days=30))
 
     def test_logged_in_plan_question_follows_the_plan_state(self):
-        assert "Việc tiếp theo trong kế hoạch của tôi là gì?" in ask(logged_in=True, care_plan={"id": "p", "plant_name": "Cà chua"})
-        assert "Tôi đang có những kế hoạch chăm vườn nào?" in ask(logged_in=True, plan_count=3)
-        assert not any("kế hoạch" in q for q in ask(logged_in=True, plan_card_shown=True))
+        assert "Việc tiếp theo trong kế hoạch của tôi là gì?" in over_many_questions(
+            logged_in=True, care_plan={"id": "p", "plant_name": "Cà chua"})
+        assert "Tôi đang có những kế hoạch chăm vườn nào?" in over_many_questions(logged_in=True, plan_count=3)
+        assert not any("kế hoạch" in q for q in over_many_questions(logged_in=True, plan_card_shown=True))
 
 
 class TestSafety:
@@ -130,17 +190,16 @@ class TestSafety:
         {"harvest_days": 60, "banned_asked": True},
     ])
     def test_no_chemical_suggestion_when_not_clearly_safe(self, kw):
-        assert CHEMICAL_Q not in ask(logged_in=True, location="Hà Nội", **kw)
+        assert CHEMICAL_Q not in over_many_questions(logged_in=True, location="Hà Nội", **kw)
 
     def test_chemical_allowed_when_store_returned_a_checked_one(self):
-        assert CHEMICAL_Q in ask(harvest_days=10, allowed_medicines=[RIDOMIL])
+        assert CHEMICAL_Q in over_many_questions(harvest_days=10, allowed_medicines=[RIDOMIL])
 
     def test_near_harvest_asks_for_the_safe_way(self):
-        assert "Sắp hái rồi thì trị mốc sương thế nào cho an toàn?" in ask(harvest_days=3)
+        assert "Sắp hái rồi thì trị mốc sương thế nào cho an toàn?" in over_many_questions(harvest_days=3)
 
     def test_products_are_never_named(self):
         q = ask(harvest_days=30, allowed_medicines=[RIDOMIL], suggested_products=[{"product_name": "Ridomil Gold 68WG"}])
-        assert "Các sản phẩm trên phải chờ mấy ngày mới được hái?" in q
         assert not any("idomil" in x for x in q)
 
     def test_hostile_plan_and_disease_names_do_not_leak(self):
@@ -193,7 +252,9 @@ class TestAnswerPaths:
         assert not any("kế hoạch" in q for q in resp.follow_up_questions)
         assert CHEMICAL_Q not in resp.follow_up_questions
         if "Paraquat" in message:
-            assert "Lỡ mua phải thuốc bị cấm thì xử lý thế nào?" in resp.follow_up_questions
+            # Cảnh báo đã nói cách xử lý thuốc đang giữ, nên chỉ gợi ý cách nhận biết thuốc cấm
+            assert "Làm sao biết một loại thuốc có bị cấm không?" in resp.follow_up_questions
+            assert "Lỡ mua phải thuốc bị cấm thì xử lý thế nào?" not in resp.follow_up_questions
 
     def test_stream_final_answer_carries_the_field(self):
         async def collect():

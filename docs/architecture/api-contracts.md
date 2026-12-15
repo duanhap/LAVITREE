@@ -1566,6 +1566,7 @@ Runbook ở `docs/runbooks/vision-*.md`; gốc link đổi bằng env `VISION_RU
     - Chế độ offline: `citations` lấy từ trường nguồn được kết xuất sẵn trong `offline_ipm_cache.json`.
   - **Quy tắc `follow_up_questions`** (có trong `final_answer` và trong phản hồi của `POST /api/v1/agent/run`):
     - Luôn đúng 4 câu, không trùng, mỗi câu tối đa 60 ký tự, viết như lời nông dân. Agent chọn bằng mẫu từ ngữ cảnh của lượt (cây, bệnh, địa điểm, ngày hái, công cụ đã gọi, sản phẩm, kế hoạch), không gọi thêm mô hình. Đường trả lời từ bộ nhớ đệm và ngoại tuyến cũng có.
+    - Câu trả lời (hoặc thẻ sản phẩm đi kèm) đã nói tới chủ đề nào thì bỏ gợi ý về chủ đề đó. Câu hỏi khác nhau về cùng một bệnh nhận gợi ý khác nhau.
     - Không hỏi lại điều vừa hỏi; câu đã gợi ý trong phiên xếp xuống cuối (nhớ trong tiến trình, mất khi khởi động lại). Chào hỏi hoặc ngoài chủ đề: 4 câu mở đầu chung.
     - Không có liều, không nêu tên thuốc. Chưa rõ ngày hái, sắp hái, hoặc lượt bị chốt chặn thì không gợi ý thuốc hóa học. Gợi ý về kế hoạch và lịch sử khám lá chỉ dành cho người đã đăng nhập.
     - Không lưu vào `ChatMessages`: mở lại phiên từ máy chủ thì tin cũ không có trường này. Client coi trường thiếu hoặc rỗng là bình thường và không hiện gì. Bấm một câu thì gửi như tin nhắn thường (tính hạn mức như thường).

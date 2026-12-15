@@ -4,6 +4,8 @@ Bốn câu hỏi gợi ý dưới mỗi câu trả lời của Lavi, viết như
 Chọn bằng mẫu từ những gì lượt này đã biết (cây, bệnh, địa điểm, ngày hái, công cụ đã gọi, sản phẩm đang hiện,
 kế hoạch), không gọi thêm mô hình. Nguyên tắc:
 - Luôn đúng 4 câu, không trùng, mỗi câu tối đa MAX_CHARS ký tự.
+- Câu trả lời đã nói tới chủ đề nào thì bỏ câu gợi ý về chủ đề đó.
+- Hai câu hỏi khác nhau về cùng một bệnh nhận các gợi ý khác nhau: chủ đề và cách viết xoay theo câu hỏi, không ngẫu nhiên.
 - Không hỏi lại điều người dùng vừa hỏi; câu đã gợi ý hoặc đã hỏi trong phiên thì xếp xuống cuối.
 - Thiếu cây / ngày hái / địa điểm thì không bịa, dùng câu không cần thông tin đó.
 - Không bao giờ có liều hay tên thuốc. Chưa rõ ngày hái hoặc sắp hái thì không gợi ý phun thuốc hóa học.
@@ -12,6 +14,7 @@ kế hoạch), không gọi thêm mô hình. Nguyên tắc:
 
 from __future__ import annotations
 
+import hashlib
 import re
 import threading
 import unicodedata
@@ -49,10 +52,41 @@ _TOPIC_PATTERNS: Dict[str, str] = {
     "common": r"hay bị|bệnh (?:nào )?thường gặp",
     "plan": r"kế hoạch",
     "history": r"lịch sử|lần khám|khám lá",
+    "timing": r"lúc nào|giờ nào|buổi nào|sáng hay chiều",
+    "disposal": r"tiêu hủy|bỏ ở đâu|bỏ đâu|đem đốt|chôn",
+    "tools": r"dụng cụ|\bkéo\b",
+    "density": r"mật độ|khoảng cách|trồng (?:thưa|dày)",
+    "soil": r"đất trồng|luân canh|xử lý đất",
+    "severity": r"nhổ bỏ|bị nặng",
+    "recheck": r"bao lâu .*(?:đỡ|khỏi)|theo dõi",
     "banned_check": r"(?:bị|chất|thuốc) cấm",
     "banned_dispose": r"(?:bị|chất|thuốc) cấm",
 }
 _TOPICS = {k: (re.compile(p), re.compile(_strip_accents(p))) for k, p in _TOPIC_PATTERNS.items()}
+
+# Chủ đề câu trả lời đã nói tới. Chỉ nhận các cách nói rõ để không bỏ nhầm câu còn hữu ích.
+_COVERED_PATTERNS: Dict[str, str] = {
+    "weather": r"dự báo|trời (?:đang |sắp |sẽ )?mưa|có mưa|không mưa|độ ẩm|thời tiết",
+    "after_rain": r"(?:sau|tạnh|hết|ngớt) (?:khi |trận |cơn )?mưa|mưa xong|tạnh ráo|ngớt mưa",
+    "harvest": r"cách ly\W+\d|(?:thời gian|ngày|kịp) cách ly|chờ (?:ít nhất |đủ )?\d+ ngày|sắp (?:hái|thu hoạch)",
+    "spread": r"lây (?:lan|sang)|lan sang|lan rộng|cây xung quanh|cách ly (?:khu vực|cây|vùng)",
+    "bio": r"sinh học|hữu cơ|trichoderma|bacillus|không (?:cần )?dùng thuốc hóa học",
+    "leaves": r"(?:cắt|ngắt|tỉa|hái) (?:bỏ |bớt |tỉa )?(?:các |những )?(?:lá|cành)|cắt tỉa",
+    "disposal": r"tiêu h[uủ][yỷ]|(?:đem|mang) (?:ra )?xa vườn|đem đốt|chôn (?:lấp|sâu)|để h[uủ][yỷ]",
+    "recog": r"dấu hiệu|triệu chứng|nhận biết|vết (?:bệnh|đốm|úng|nâu|cháy)|đốm (?:nâu|đen|vàng|tròn)|úng nước",
+    "prevent": r"phòng (?:ngừa|bệnh|trừ)|vụ (?:sau|tới)|giống (?:kháng|chống)",
+    "cause": r"nguyên nhân|tác nhân|do (?:nấm|vi khuẩn|virus|vi rút)|nấm \w+ gây",
+    "water": r"\btưới\b",
+    "common": r"hay bị|thường gặp",
+    "timing": r"sáng sớm|chiều mát|chiều tối|buổi (?:sáng|chiều)|thời điểm phun",
+    "tools": r"dụng cụ|\bkéo\b",
+    "density": r"mật độ|khoảng cách|trồng (?:thưa|dày)|thông thoáng|thoáng khí",
+    "soil": r"luân canh|xử lý đất|tàn dư|vệ sinh (?:đồng ruộng|vườn)",
+    "severity": r"nhổ bỏ|nhổ cây",
+    "recheck": r"kiểm tra lại|theo dõi|chụp lại|đánh giá lại",
+    "banned_dispose": r"đang giữ loại thuốc này|trạm trồng trọt",
+}
+_COVERED = {k: re.compile(p) for k, p in _COVERED_PATTERNS.items()}
 
 _GREETING = re.compile(
     r"^(?:xin )?(?:chao|hello|hi|alo|cam on|thank|thanks|ok|oke|tam biet|bye|da|vang|uh|u)(?!\w)"
@@ -82,6 +116,10 @@ _GENERAL: Sequence[Question] = (
     ("leaves", "Lá bị bệnh có nên cắt bỏ không?"),
     ("spread", "Làm sao để bệnh không lây sang cây khác?"),
     ("cause", "Vì sao trời ẩm thì cây hay bị nấm?"),
+    ("tools", "Dụng cụ làm vườn có cần rửa sau khi dùng không?"),
+    ("density", "Trồng dày quá có làm cây dễ bị bệnh không?"),
+    ("soil", "Đất trồng sau vụ bị bệnh cần xử lý thế nào?"),
+    ("disposal", "Lá bệnh cắt xuống thì bỏ ở đâu?"),
 )
 
 
@@ -89,6 +127,22 @@ def asked_topics(text: Optional[str]) -> Set[str]:
     low = unicodedata.normalize("NFC", text or "").lower()
     plain = low.isascii()
     return {name for name, (accented, bare) in _TOPICS.items() if (bare if plain else accented).search(low)}
+
+
+def covered_topics(answer: Optional[str], *, has_products: bool = False, weather_checked: bool = False) -> Set[str]:
+    """Các chủ đề câu trả lời (hoặc thẻ sản phẩm đi kèm, vốn ghi sẵn số ngày cách ly) đã nói tới."""
+    low = unicodedata.normalize("NFC", answer or "").lower()
+    covered = {name for name, pattern in _COVERED.items() if pattern.search(low)}
+    if has_products:
+        covered |= {"harvest", "bio"} if "sinh học" in low else {"harvest"}
+    if weather_checked:
+        covered.add("weather")
+    return covered
+
+
+def _order(seed: str, text: str) -> str:
+    """Thứ tự ổn định theo câu hỏi: cùng câu hỏi thì cùng gợi ý, câu hỏi khác thì xoay sang gợi ý khác."""
+    return hashlib.sha256(f"{seed}|{text}".encode("utf-8")).hexdigest()
 
 
 def _mentioned_plant_prefixes(text: str) -> Set[str]:
@@ -145,31 +199,20 @@ def is_general_turn(message: str, answer: str, tools_called: Iterable[str], has_
     return not any(name and name in low for name in (plant, disease))
 
 
-def _candidates(
-    *, message: str, plant: Optional[str], disease: Optional[str], harvest_days: Optional[int], location_known: bool,
+def _context_questions(
+    *, plant: Optional[str], disease: Optional[str], harvest_days: Optional[int], location_known: bool,
     tools: Set[str], logged_in: bool, has_plan: bool, plan_count: int, plan_card_shown: bool,
-    products: List[Dict[str, Any]], chemical_ok: bool, rain: bool, banned: bool,
+    chemical_ok: bool, rain: bool,
 ) -> List[Question]:
+    """Câu gắn với tình huống của lượt này: ngày hái, thời tiết, kế hoạch."""
     out: List[Question] = []
-    if banned:
-        out += [
-            ("banned_dispose", "Lỡ mua phải thuốc bị cấm thì xử lý thế nào?"),
-            ("bio", "Có cách nào không dùng thuốc hóa học?"),
-        ]
-    if products:
-        out.append(("harvest", "Các sản phẩm trên phải chờ mấy ngày mới được hái?"))
-    elif chemical_ok:
+    if chemical_ok:
         out.append(("harvest", "Thuốc nào kịp cách ly trước ngày hái?"))
     elif harvest_days is not None:
         what = f"trị {disease}" if disease else "trị bệnh"
         out.append(("harvest", f"Sắp hái rồi thì {what} thế nào cho an toàn?"))
     else:
         out.append(("harvest", "Phun thuốc xong bao lâu thì được hái?"))
-
-    if disease:
-        out.append(("spread", f"Làm sao để {disease} không lây sang cây khác?"))
-    elif plant:
-        out.append(("common", f"Cây {plant} hay bị những bệnh gì?"))
 
     if "check_weather_risk" in tools:
         if rain:
@@ -187,24 +230,52 @@ def _candidates(
             out.append(("plan", "Tôi đang có những kế hoạch chăm vườn nào?"))
         else:
             out.append(("plan", f"Lập giúp tôi kế hoạch chăm cây {plant}" if plant else "Lập giúp tôi kế hoạch chăm vườn"))
+    return out
 
-    out.append(("bio", "Có cách nào không dùng thuốc hóa học?"))
+
+def _handbook_questions(plant: Optional[str], disease: Optional[str], ask_history: bool) -> List[Question]:
+    """Câu Lavi trả lời được từ sổ tay (hoặc lịch sử khám lá). Một chủ đề có thể có vài cách viết; chỉ chọn một."""
+    out: List[Question] = [
+        ("bio", "Có cách nào không dùng thuốc hóa học?"),
+        ("bio", "Có chế phẩm sinh học nào dùng được không?"),
+        ("disposal", "Lá bệnh cắt xuống thì bỏ ở đâu?"),
+        ("tools", "Cắt lá bệnh xong có cần rửa dụng cụ không?"),
+        ("severity", "Cây bị nặng thì có nên nhổ bỏ không?"),
+        ("recheck", "Làm sao biết cây đã đỡ bệnh?"),
+        ("soil", "Đất trồng sau vụ bị bệnh cần xử lý thế nào?"),
+        ("timing", "Chế phẩm sinh học nên phun buổi nào trong ngày?"),
+        ("disposal", "Lá bệnh có đem ủ phân được không?"),
+        ("tools", "Dụng cụ cắt lá bệnh nên rửa bằng gì?"),
+        ("severity", "Khi nào thì nên nhổ bỏ cây bị bệnh?"),
+        ("recheck", "Theo dõi cây sau khi xử lý thì nhìn vào đâu?"),
+        ("soil", "Vụ sau có nên đổi sang trồng cây khác không?"),
+        ("timing", "Nên đi thăm vườn vào lúc nào trong ngày?"),
+    ]
+    if ask_history:
+        out.append(("history", "Các lần khám lá trước của tôi ra sao?"))
     if disease:
         out += [
+            ("spread", f"Làm sao để {disease} không lây sang cây khác?"),
+            ("spread", "Cây bên cạnh chưa bị bệnh thì giữ thế nào?"),
             ("leaves", f"Lá bị {disease} có nên cắt bỏ không?"),
             ("recog", f"Dấu hiệu nhận biết {disease} là gì?"),
+            ("recog", f"Làm sao phân biệt {disease} với bệnh khác?"),
             ("prevent", f"Vụ tới phòng {disease} thế nào?"),
+            ("prevent", f"Có giống nào ít bị {disease} không?"),
             ("cause", f"Vì sao cây bị {disease}?"),
+            ("cause", f"Trời thế nào thì {disease} dễ phát sinh?"),
+            ("water", f"Cây bị {disease} thì tưới nước thế nào?"),
+            ("water", "Có nên tưới lên lá lúc cây đang bệnh không?"),
+            ("density", f"Trồng thưa hơn có bớt {disease} không?"),
+            ("density", "Làm sao cho vườn thoáng để bớt bệnh?"),
         ]
     elif plant:
         out += [
+            ("common", f"Cây {plant} hay bị những bệnh gì?"),
             ("prevent", f"Phòng bệnh cho cây {plant} thế nào?"),
             ("water", f"Tưới nước cho cây {plant} thế nào để ít bị bệnh?"),
+            ("density", f"Trồng {plant} dày quá có dễ bị bệnh không?"),
         ]
-    if banned:
-        out.append(("banned_check", "Làm sao biết một loại thuốc có bị cấm không?"))
-    if logged_in and "lookup_farmer_history" not in tools:
-        out.append(("history", "Các lần khám lá trước của tôi ra sao?"))
     return out
 
 
@@ -280,19 +351,32 @@ def build_follow_ups(
     )
 
     general = not banned_asked and is_general_turn(message, answer, tools, has_image, plant, disease)
-    pool: List[Question] = []
+    weather_ok = bool(weather) and not (weather or {}).get("skipped")
+    seed = f"{_norm(message)}|{disease_code or ''}"
+
+    def rotate(questions: Iterable[Question]) -> List[Question]:
+        return sorted(questions, key=lambda q: _order(seed, q[1]))
+
+    context: List[Question] = []
+    handbook: List[Question] = []
     if not general:
-        weather_ok = bool(weather) and not (weather or {}).get("skipped")
-        pool = _candidates(
-            message=message, plant=plant, disease=disease, harvest_days=harvest_days,
+        context = rotate(_context_questions(
+            plant=plant, disease=disease, harvest_days=harvest_days,
             location_known=bool((location or "").strip()) or weather_ok,
             tools=tools if weather_ok else tools - {"check_weather_risk"},
             logged_in=logged_in, has_plan=bool(plan), plan_count=plan_count, plan_card_shown=plan_card_shown,
-            products=suggested_products or [], chemical_ok=chemical_ok,
-            rain=weather_ok and bool((weather or {}).get("is_rain")), banned=banned_asked,
-        )
-    # Lượt nói về cây / bệnh cụ thể: câu ví dụ về cà chua chỉ là phương án cuối
-    pool += list(_GENERAL) if general else [*_GENERAL[1:], _GENERAL[0]]
+            chemical_ok=chemical_ok, rain=weather_ok and bool((weather or {}).get("is_rain")),
+        ))
+        handbook = rotate(_handbook_questions(plant, disease, logged_in and "lookup_farmer_history" not in tools))
+        # Lượt nói về cây / bệnh cụ thể: câu ví dụ về cà chua chỉ là phương án cuối
+        handbook += [*rotate(_GENERAL[1:]), _GENERAL[0]]
+    else:
+        handbook = rotate(_GENERAL)
+    if banned_asked:
+        context = [
+            ("banned_dispose", "Lỡ mua phải thuốc bị cấm thì xử lý thế nào?"),
+            ("banned_check", "Làm sao biết một loại thuốc có bị cấm không?"),
+        ]
 
     _, _, _, _, forbidden = build_filter_terms(harvest_days, blocked_medicines, allowed_medicines)
 
@@ -309,25 +393,39 @@ def build_follow_ups(
     asked_texts = {_norm(t) for t in [message, *user_turns]}
     offered = {_norm(t) for t in already_offered}
 
-    usable = [(topic, text) for topic, text in pool if safe(text) and _norm(text) not in asked_texts]
-    fresh = [q for q in usable if q[0] not in asked_now]
+    covered = covered_topics(answer, has_products=bool(suggested_products), weather_checked=weather_ok)
     chosen: List[str] = []
     topics: Set[str] = set()
 
-    def take(questions: Iterable[Question], distinct_topics: bool = True) -> None:
+    def take(questions: Iterable[Question], limit: int = COUNT, distinct_topics: bool = True) -> None:
         for topic, text in questions:
-            if len(chosen) == COUNT:
+            if len(chosen) >= limit:
                 return
             if text in chosen or (distinct_topics and topic in topics):
+                continue
+            # So với cả danh mục thuốc cấm nên khá chậm: chỉ kiểm câu sắp được chọn
+            if not safe(text):
                 continue
             chosen.append(text)
             topics.add(topic)
 
-    take(q for q in fresh if _norm(q[1]) not in offered and q[0] not in asked_before)
-    take(q for q in fresh if _norm(q[1]) not in offered)
-    take(fresh)
-    take(fresh, distinct_topics=False)
-    # Hiếm khi tới đây (câu hỏi chạm gần hết các chủ đề): thà hơi gần chủ đề còn hơn thiếu câu
-    take(usable, distinct_topics=False)
+    def allowed(questions: List[Question], *skip: Iterable[str]) -> List[Question]:
+        skipped = set().union(*skip)
+        return [
+            q for q in questions
+            if q[0] not in skipped and _norm(q[1]) not in asked_texts and _norm(q[1]) not in offered
+        ]
+
+    everything = [*context, *handbook]
+    # Tối đa 2 câu theo tình huống (ngày hái, thời tiết, kế hoạch), còn lại là sổ tay, để các lượt không giống nhau
+    take(allowed(context, asked_now, covered, asked_before), limit=2)
+    take(allowed(handbook, asked_now, covered, asked_before))
+    take(allowed(everything, asked_now, covered))
+    # Hết câu mới thì gợi lại câu cũ, rồi mới tới chủ đề đã được nói tới; vẫn không hỏi lại điều vừa hỏi
+    offered = set()
+    take(allowed(everything, asked_now, covered))
+    take(allowed(everything, asked_now, covered), distinct_topics=False)
+    take(allowed(everything, asked_now), distinct_topics=False)
+    take(allowed(everything), distinct_topics=False)
     take(_GENERAL, distinct_topics=False)
     return chosen
