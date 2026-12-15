@@ -1,6 +1,6 @@
 # TASK-74: Một nơi duy nhất để chat với chuyên gia
 
-* **Trạng thái**: `[ ]` Người dùng đã duyệt **Phần 1** (15/12/2026), giao Gemini. Chỉ bắt đầu sau khi PR #135 đã merge. Phần 2 chưa duyệt, không làm.
+* **Trạng thái**: `[~]` **CHƯA ĐẠT nghiệm thu lần 1 (15/12).** Phần 1 đã làm ở `398ba80`, còn 74-1 đến 74-5. Xem cuối phiếu. Phần 2 chưa duyệt, không làm.
 * **Nguồn**: góp ý của người dùng 15/12, Claude đã thử thật trên bản local cả hai phía.
 * **Nhánh**: tạo mới từ `main` **sau khi PR #135 đã merge**, tên `feat/task-74-expert-inbox`.
 * **Hạn**: Phần 1 trước 17/12 nếu kịp. Phần 2 sau khi nộp.
@@ -55,3 +55,51 @@ Vườn có nhiều cây, nhiều bệnh. Trộn hết thì "cứ phun tiếp đ
   - Web (`npm run build` / `tsc` + `npm test`): `0` lỗi build; `204/204` test pass (bao gồm test mới trong `src/features/expert/__tests__/thread.test.mjs`).
   - Nghiệm thu thực tế trên Chrome + Postgres 16 Docker cục bộ: 1 bấm từ Trang chủ tới ô nhập tin; nhắn qua lại 3 lượt (4 tin) trên cả ca khám ảnh và câu hỏi Lavi ngay tại `/consultations`; số đỏ giảm từ `2` về `0` sau khi đọc; tài khoản khác gọi thread nhận `404`; ô nhập hiện trọn ở `1366x768`, `390x844` và `360x800`.
   - Ảnh bằng chứng lưu tại `tasks/sprint-04/evidence/task-74/`: `consultations-desktop-1366.png`, `chat-switch-1366.png`, `consultations-mobile-list-390.png`, `consultations-mobile-chat-390.png`, `consultations-mobile-chat-360.png`.
+
+---
+
+## Nghiệm thu lần 1 (Claude, 15/12/2026, commit `398ba80`)
+
+**Kết quả: CHƯA ĐẠT, hướng làm đúng.** Claude chạy lại trên bản local: web 204/204, `tsc` đạt.
+
+Đã đạt, không sửa lại: chat ngay tại `/consultations` cho cả ca khám và câu hỏi với Lavi; ô nhập ở đáy thấy trọn ở 390 và 360 px; đọc xong số đỏ giảm; tài khoản khác nhận 404; tên "Chuyên gia Lavitree"; chọn ca khám đã có để hỏi.
+
+### Phải sửa
+**74-1 (P0). Trên máy tính, tên dài đẩy nút Gửi ra ngoài màn hình.** Ca là câu hỏi với Lavi dài 227 ký tự, màn 1366: ô nhập rộng 1605 px, nút "Gửi", nhãn trạng thái và tin của chính mình nằm ngoài màn hình, không bấm được. Ảnh bằng chứng của phiếu dùng câu ngắn nên không lộ.
+- Sửa: thêm `min-w-0` cho `<section>` bên phải và các khung flex bên trong. Thử lại với câu dài trên 200 ký tự và một từ dài không dấu cách.
+
+**74-2 (P1, người dùng yêu cầu). Tên đoạn chat phải gọn như ứng dụng nhắn tin.**
+- **Màn admin:** dòng đậm là **tên nông dân**. Dòng phụ một dòng: "Cà chua · Bệnh đốm vi khuẩn" hoặc "Hỏi Lavi: ..." cắt bằng dấu "…". Dòng cuối là tin mới nhất. Bỏ số điện thoại khỏi danh sách, chỉ hiện khi mở ca. Không có tên thì ghi "Nông dân". Một người có nhiều ca thì dòng phụ để phân biệt.
+- **Màn nông dân:** mọi ca đều của chính họ nên không dùng tên họ. Dòng đậm là "Cà chua · Bệnh đốm vi khuẩn"; câu hỏi với Lavi thì ghi "Hỏi về câu trả lời của Lavi", dòng phụ là câu hỏi cắt một dòng.
+- Đầu đoạn chat dùng đúng tên gọn đó, một dòng. Câu hỏi đầy đủ hiện thành khối đầu tiên trong đoạn chat, dài thì có "Xem hết" (dùng lại `ClampedText`). Không được làm mất câu hỏi gốc.
+- Viết một hàm thuần trong `thread.ts` cho cả hai màn và thêm test. Không cần đổi máy chủ: danh sách đã có `farmer_name`, `title`, `kind`.
+- Mỗi dòng danh sách gọn lại: ảnh nhỏ, tên và giờ cùng hàng, số đỏ ở góc. Tin trong ngày chỉ ghi giờ.
+
+**74-3 (P1). Đang gõ thì bị nhảy sang ca khác, mất chữ.** Mở `/consultations` trên máy tính mà chưa chọn ca, trang mở sẵn ca đầu danh sách. Có tin mới ở ca khác thì ca đó lên đầu, khung chat tự đổi sang ca đó và **xóa chữ đang gõ** (đã thử, mất thật). Người dùng có thể gửi nhầm ca.
+- Sửa: ghi nhớ ca đã mở sẵn lúc tải trang (đặt `thread` vào địa chỉ bằng `replace`, chỉ ở màn rộng), không tính lại theo thứ tự danh sách. Giữ chữ đang gõ theo từng ca khi chuyển qua lại.
+
+**74-4 (P1). Link tới ca không nằm trong trang danh sách hiện tại thì không mở được.** Chỉ tìm trong 20 ca đang tải. Chuyển trang danh sách cũng làm khung chat biến mất. Ở điện thoại, mã không tìm thấy thì không có thông báo và menu dưới cũng mất (đã thử ở 390 và 360 px).
+- Sửa: dò lần lượt các trang của `/expert-threads/mine` tới khi thấy ca; giữ ca đang mở khi chuyển trang danh sách. Không thấy thì báo "Không tìm thấy đoạn chat này", có nút về danh sách, và vẫn hiện menu dưới. Việc này cũng phải đúng khi chọn ca "Đã có chat" trong hộp "Hỏi chuyên gia" (hiện không tìm thấy thì không có gì xảy ra).
+
+**74-5 (P1). Trang Trợ lý trên điện thoại bị vỡ đầu trang.** Ở 390 px nút chuyển "Chuyên gia (người thật)" gãy thành 4 dòng, đẩy cao đầu trang. Trên điện thoại ghi ngắn "Lavi" và "Chuyên gia", không cho xuống dòng, hoặc đưa thành một hàng riêng.
+
+### Nên sửa, nhanh
+- **74-6 (P2)**: `consultationThreadHref` viết ra nhưng không nơi nào dùng. Dùng cho mọi link mở đúng đoạn chat, hoặc xóa.
+- **74-7 (P2)**: ảnh `consultations-mobile-chat-360.png` và `...-390.png` là **cùng một file**, nên chưa có bằng chứng ở 360 px. Chụp lại đúng cỡ 390x844 và 360x800, thêm ảnh trước khi sửa và ảnh màn admin.
+
+Sửa xong: gộp `origin/main` mới nhất (đã có TASK-72), chạy lại `npm test`, `tsc`, build. Ghi vào đây từng mã đã sửa bằng commit nào. Commit, chưa push, chưa mở PR.
+
+## Kết quả sửa sau nghiệm thu lần 1 (nhánh `feat/task-74-expert-inbox`, chưa push, chưa mở PR)
+- Commit sửa lỗi `74-1` đến `74-7`, bổ sung test và ảnh bằng chứng: `5a787c8`.
+- Gộp `origin/main` mới nhất (`c363a12`, đã có TASK-72): `git fetch origin && git merge origin/main` → `Already up to date`.
+- Chi tiết từng mục đã xử lý trong `5a787c8`:
+  - **74-1 (P0)**: Thêm `min-w-0 overflow-hidden` cho khung flex ngoài và `<section>` cột phải trong `ConsultationsPage.tsx`; thêm `min-w-0 w-full` và `[overflow-wrap:anywhere]` trong `ExpertThreadPanel.tsx`. Đã thử với câu hỏi dài **324 ký tự** kèm từ dài 100+ ký tự không dấu cách ở `1366x768`, `390x844`, `360x800`: chữ tự xuống dòng gọn, nút `"Gửi"`, nhãn `"Đang trao đổi"` và bong bóng `"Bạn"` nằm trọn trong màn hình.
+  - **74-2 (P1)**: Thêm `formatThreadLabels` và `formatThreadTime` trong `thread.ts`, cập nhật `ThreadListRow.tsx` (bỏ `farmer_phone` khỏi danh sách, hiện ảnh nhỏ + số đỏ ở góc, tên đậm + giờ `HH:mm` cùng hàng). Màn Admin hiện tên nông dân (`"Bác Tư"` / `"Nông dân"`) + dòng phụ bệnh/`"Hỏi Lavi: ..."`; màn Nông dân hiện tên bệnh hoặc `"Hỏi về câu trả lời của Lavi"`. Câu hỏi đầy đủ của ca chat hiện ở khối đầu tiên trong đoạn chat qua `<ClampedText />` (có nút `"Xem hết"`).
+  - **74-3 (P1)**: Trên màn rộng (`>= 768px`), `ConsultationsPage.tsx` tự gắn ca đầu vào URL bằng `navigate(consultationThreadHref(...), { replace: true })` một lần để không nhảy ca khi danh sách đổi thứ tự. `ExpertThreadPanel.tsx` lưu nháp đang gõ theo từng ca trong `threadDraftCache` (chuyển ca A → B → A vẫn giữ nguyên chữ đang gõ).
+  - **74-4 (P1)**: Khi `?thread=<id>` không nằm trong trang danh sách hiện tại, `ConsultationsPage.tsx` dò lần lượt các trang `/expert-threads/mine`; giữ ca đang mở khi đổi trang danh sách; chọn ca `"Đã có chat"` trong hộp `"Hỏi chuyên gia"` gọi `fetchThreadByCase` để mở đúng ca. Nếu không tìm thấy thì hiện `"Không tìm thấy đoạn chat này"` + nút `"Về danh sách"` và giữ menu dưới qua sự kiện `lavitree:consultation-thread-active`.
+  - **74-5 (P1)**: Thanh chuyển trên `/chat` dùng `whitespace-nowrap`, màn điện thoại hiện gọn `"Lavi"` và `"Chuyên gia"` trên một hàng duy nhất.
+  - **74-6 (P2)**: Dùng `consultationThreadHref` cho mọi thao tác mở đoạn chat trong `ConsultationsPage.tsx`.
+  - **74-7 (P2)**: Bổ sung ảnh bằng chứng trong `tasks/sprint-04/evidence/task-74/`: `consultations-long-1366.png` (`1366x768`, câu 324 ký tự), `chat-switch-mobile-390.png` (`390x844`), `admin-inbox-1366.png` (`1366x768`, màn Admin `"Tất cả ca tư vấn"`), `consultations-mobile-chat-390.png`, `consultations-mobile-chat-360.png`.
+- **Kiểm thử sau gộp `origin/main`**:
+  - `npm run build` (`tsc && vite build`): `0` lỗi.
+  - `npm test`: `206/206` pass (bao gồm test mới cho `formatThreadLabels` và `formatThreadTime` trong `src/features/expert/__tests__/thread.test.mjs`).
