@@ -35,9 +35,10 @@ def _reset_response_cache_per_test():
     response_cache.invalidate(reason="pytest_test_setup")
     user_limiter.reset_for_test()
     tts_limiter.reset_for_test()
-    from app.agent.tts import audio_cache
+    from app.agent.tts import audio_cache, voice_health
 
     audio_cache.clear()
+    voice_health.clear()
     yield
     response_cache.invalidate(reason="pytest_test_teardown")
 

@@ -13,19 +13,29 @@ câu, đọc song song tối đa TTS_PARALLEL đoạn, mỗi đoạn có chuỗi
 rồi nối các MP3 theo thứ tự. Đoạn nào hết cách thử vẫn hỏng thì báo 503 cho cả bài, KHÔNG trả âm thanh bị thiếu
 câu: câu bị mất có thể chính là câu cảnh báo (⛔ không phun, chưa kịp cách ly). Đoạn đọc được thì giữ trong bộ nhớ
 đệm (LRU), nên bấm nghe lại chỉ phải làm lại các đoạn hỏng, nghe lại cả bài thì gần như ngay lập tức.
+
+Bản sửa fix/tts-prod-slow. Đo ngày 15/12/2026: hai giọng tiếng Việt bị từ chối phần lớn các lần gọi kể cả khi chỉ mở
+MỘT kết nối, trong khi giọng khác gọi xen kẽ cùng lúc vẫn chạy, nên lỗi không phải do ta mở nhiều kết nối. Vì vậy:
+- edge-tts 7.4 tự thử lại ngầm 3 lần nên một lần từ chối ~3 giây thành ~12 giây: tắt đi, để vòng thử ở đây quyết định.
+- Thử quay vòng tới hạn chót thay vì bỏ cuộc sau 4 cách.
+- stream_speech trả từng đoạn theo đúng thứ tự ngay khi có, nên người nghe không phải chờ cả bài.
+- TTS_BACKUP_VOICE (mặc định tắt): giọng dự phòng khi giọng tiếng Việt đang hỏng.
 """
 
 from __future__ import annotations
 
 import asyncio
+import base64
 import logging
 import os
 import hashlib
 import re
 import threading
+import time
 import unicodedata
+import weakref
 from collections import OrderedDict
-from typing import List, Optional, Tuple
+from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -37,13 +47,27 @@ TTS_MAX_INPUT_CHARS = 3000
 TTS_MAX_SPEAK_CHARS = TTS_MAX_INPUT_CHARS
 # Khi dịch vụ từ chối, nó im lặng ~12-20 giây rồi mới đóng kết nối; khi nhận, âm thanh đầu tiên thường về trong 1-2 giây.
 # Đoạn ngắn nên chỉ chờ âm thanh đầu tiên một lúc ngắn rồi thử cách khác, và giới hạn cả lần thử lẫn cả bài.
-# Lần bị từ chối tự đóng sau ~12 giây; lần được nhận thường có âm thanh sau 1-7 giây.
+# Lần bị từ chối tự đóng sau ~3 giây; lần được nhận thường có âm thanh sau 1-7 giây.
 TTS_FIRST_AUDIO_TIMEOUT_S = float(os.getenv("TTS_FIRST_AUDIO_TIMEOUT_S", "15"))
 TTS_ATTEMPT_TIMEOUT_S = float(os.getenv("TTS_ATTEMPT_TIMEOUT_S", "18"))
 # Chưa xong sau ngần này giây thì chạy thêm một cách thử song song cho cùng đoạn
 TTS_HEDGE_DELAY_S = float(os.getenv("TTS_HEDGE_DELAY_S", "2.5"))
-TTS_INFLIGHT_PER_CHUNK = max(1, int(os.getenv("TTS_INFLIGHT_PER_CHUNK", "3")))
+TTS_INFLIGHT_PER_CHUNK = max(1, int(os.getenv("TTS_INFLIGHT_PER_CHUNK", "2")))
 TTS_TOTAL_BUDGET_S = float(os.getenv("TTS_TOTAL_BUDGET_S", "25"))
+# Trả từng đoạn: người nghe đã có âm thanh trong lúc chờ, nên được thử lâu hơn
+TTS_STREAM_BUDGET_S = float(os.getenv("TTS_STREAM_BUDGET_S", "60"))
+# Đang chờ đoạn kế tiếp thì gửi một dòng giữ kết nối (nginx đóng sau 60 giây im lặng)
+TTS_PING_S = 10.0
+# Đã thử hết một vòng mà vẫn hỏng thì nghỉ một chút trước mỗi lần thử, để không dồn dập vào dịch vụ đang hỏng
+TTS_RETRY_PAUSE_S = float(os.getenv("TTS_RETRY_PAUSE_S", "1"))
+# Trần kết nối tới dịch vụ giọng đọc của cả tiến trình, dù bao nhiêu người cùng bấm nghe
+TTS_MAX_CONNECTIONS = max(1, int(os.getenv("TTS_MAX_CONNECTIONS", "16")))
+# Giọng dự phòng "nữ" hoặc "nữ,nam", ví dụ "fr-FR-VivienneMultilingualNeural,fr-FR-RemyMultilingualNeural".
+# Trống = tắt. Đây vẫn là giọng AI của Microsoft, đọc được tiếng Việt, không phải giọng của trình duyệt.
+TTS_BACKUP_VOICE = os.getenv("TTS_BACKUP_VOICE", "")
+# Giọng chính hỏng liên tiếp ngần này lần thì coi là đang hỏng trong TTS_VOICE_DOWN_S giây: dùng thẳng giọng dự phòng
+TTS_VOICE_DOWN_AFTER = 3
+TTS_VOICE_DOWN_S = 300.0
 TTS_PARALLEL = max(1, int(os.getenv("TTS_PARALLEL", "4")))
 TTS_CHUNK_TARGET = 160
 TTS_CHUNK_MAX = 240
@@ -59,6 +83,53 @@ class TtsUnavailable(Exception):
 
 def normalize_voice(voice: Optional[str]) -> str:
     return voice if voice in VOICES else DEFAULT_VOICE
+
+
+def backup_voice(voice: str) -> Optional[str]:
+    names = [v.strip() for v in TTS_BACKUP_VOICE.split(",") if v.strip()]
+    if not names:
+        return None
+    return names[1] if voice == VOICES[1] and len(names) > 1 else names[0]
+
+
+class _VoiceHealth:
+    """Nhớ giọng nào đang hỏng liên tiếp, để các đoạn sau và lần bấm sau không phải chờ lại từ đầu."""
+
+    def __init__(self) -> None:
+        self._fails: Dict[str, int] = {}
+        self._down_until: Dict[str, float] = {}
+
+    def failed(self, voice: str) -> None:
+        self._fails[voice] = self._fails.get(voice, 0) + 1
+        if self._fails[voice] >= TTS_VOICE_DOWN_AFTER:
+            self._down_until[voice] = time.monotonic() + TTS_VOICE_DOWN_S
+
+    def worked(self, voice: str) -> None:
+        self._fails.pop(voice, None)
+        self._down_until.pop(voice, None)
+
+    def is_down(self, voice: str) -> bool:
+        until = self._down_until.get(voice)
+        if until is not None and time.monotonic() >= until:
+            # Hết hạn: cho giọng chính một cơ hội mới
+            self.worked(voice)
+            return False
+        return until is not None
+
+    def clear(self) -> None:
+        self._fails.clear()
+        self._down_until.clear()
+
+
+voice_health = _VoiceHealth()
+_connection_slots: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore]" = weakref.WeakKeyDictionary()
+
+
+def _connection_slot() -> asyncio.Semaphore:
+    loop = asyncio.get_running_loop()
+    if loop not in _connection_slots:
+        _connection_slots[loop] = asyncio.Semaphore(TTS_MAX_CONNECTIONS)
+    return _connection_slots[loop]
 
 
 def normalize_rate(rate: Optional[str]) -> str:
@@ -166,7 +237,8 @@ async def _synthesize_once(text: str, voice: str, rate: str, first_audio_timeout
     import edge_tts
 
     audio = bytearray()
-    stream = edge_tts.Communicate(text, voice=voice, rate=rate).stream()
+    # max_retries=0: không để thư viện tự thử lại ngầm (3 lần gọi, ngủ 1 + 2 giây)
+    stream = edge_tts.Communicate(text, voice=voice, rate=rate, max_retries=0).stream()
     try:
         while True:
             # Chờ âm thanh đầu tiên một lúc ngắn; sau đó các mẩu về liên tục
@@ -224,103 +296,174 @@ class _AudioCache:
 audio_cache = _AudioCache(TTS_CACHE_MAX_BYTES)
 
 
+def _cached_chunk(chunk: str, voice: str, rate: str) -> Optional[Tuple[bytes, str]]:
+    audio = audio_cache.get(audio_cache.key(chunk, voice, rate))
+    if audio:
+        return audio, voice
+    backup = backup_voice(voice)
+    if backup and voice_health.is_down(voice):
+        audio = audio_cache.get(audio_cache.key(chunk, backup, rate))
+        if audio:
+            return audio, backup
+    return None
+
+
 async def _synthesize_chunk(chunk: str, voice: str, rate: str, deadline: float) -> Tuple[bytes, str]:
     """
-    Một đoạn. Dịch vụ lúc này rất thất thường: cùng một câu có lần bị từ chối sau ~12 giây, có lần trả âm thanh
-    sau 1 giây. Chờ một lần thử hỏng rồi mới thử tiếp thì đoạn đó mất ~12 giây cho mỗi lần hỏng. Vì vậy chạy "đua":
-    bắt đầu cách thử thứ nhất, sau TTS_HEDGE_DELAY_S giây chưa xong thì chạy thêm cách thứ hai song song (tối đa
-    TTS_INFLIGHT_PER_CHUNK lần thử cùng lúc), lần nào hỏng thì bắt đầu ngay cách kế tiếp. Lần đầu tiên đọc xong
-    được dùng, các lần còn lại bị hủy. Mỗi lần thử có giới hạn riêng và không vượt hạn chót chung.
+    Một đoạn. Chạy "đua": bắt đầu cách thử thứ nhất, sau TTS_HEDGE_DELAY_S giây chưa xong thì chạy thêm cách kế tiếp
+    song song (tối đa TTS_INFLIGHT_PER_CHUNK lần cùng lúc), lần nào hỏng thì bắt đầu ngay cách kế tiếp. Hết các cách
+    thì quay vòng lại, có nghỉ, tới hạn chót: dịch vụ thất thường nên cùng một câu thử lại vẫn có thể được.
+    Có giọng dự phòng và giọng chính đang hỏng thì dùng giọng dự phòng trước.
     """
-    cache_key = audio_cache.key(chunk, voice, rate)
-    cached = audio_cache.get(cache_key)
+    cached = _cached_chunk(chunk, voice, rate)
     if cached:
-        return cached, voice
+        return cached
     loop = asyncio.get_running_loop()
-    pending_attempts = list(tts_attempts(chunk, voice, rate))
-    running: dict = {}
+    primary = tts_attempts(chunk, voice, rate)
+    backup = backup_voice(voice)
+    primary_used = backup_used = 0
+    running: Dict[asyncio.Task, Tuple[str, int]] = {}
     last_error = "no audio"
-    next_hedge_at = loop.time()
+    next_start_at = loop.time()
 
-    def start_next() -> None:
-        nonlocal next_hedge_at
-        attempt_text, attempt_voice, attempt_rate = pending_attempts.pop(0)
-        limit = max(1.0, min(TTS_ATTEMPT_TIMEOUT_S, deadline - loop.time()))
-        task = asyncio.create_task(asyncio.wait_for(
-            _synthesize_once(attempt_text, attempt_voice, attempt_rate, min(TTS_FIRST_AUDIO_TIMEOUT_S, limit)),
-            timeout=limit,
-        ))
-        running[task] = (attempt_voice, attempt_rate, len(attempt_text))
-        next_hedge_at = loop.time() + TTS_HEDGE_DELAY_S
+    def next_attempt() -> Tuple[str, str, str]:
+        nonlocal primary_used, backup_used
+        if backup and voice_health.is_down(voice) and backup_used <= primary_used + 2:
+            backup_used += 1
+            return chunk, backup, rate
+        attempt = primary[primary_used % len(primary)]
+        primary_used += 1
+        return attempt
+
+    async def run(text: str, attempt_voice: str, attempt_rate: str) -> bytes:
+        async with _connection_slot():
+            limit = max(1.0, min(TTS_ATTEMPT_TIMEOUT_S, deadline - loop.time()))
+            return await asyncio.wait_for(
+                _synthesize_once(text, attempt_voice, attempt_rate, min(TTS_FIRST_AUDIO_TIMEOUT_S, limit)), timeout=limit
+            )
 
     try:
-        while True:
+        while loop.time() < deadline - 0.2:
             now = loop.time()
-            if now >= deadline - 0.2:
-                last_error = "budget"
-                break
-            if pending_attempts and len(running) < TTS_INFLIGHT_PER_CHUNK and (not running or now >= next_hedge_at):
-                start_next()
+            can_start = len(running) < TTS_INFLIGHT_PER_CHUNK
+            if can_start and now >= next_start_at:
+                attempt = next_attempt()
+                running[asyncio.create_task(run(*attempt))] = (attempt[1], len(attempt[0]))
+                next_start_at = now + TTS_HEDGE_DELAY_S
                 continue
-            if not running:
-                break
             wake = deadline - now
-            if pending_attempts and len(running) < TTS_INFLIGHT_PER_CHUNK:
-                wake = min(wake, max(0.05, next_hedge_at - now))
+            if can_start:
+                wake = min(wake, max(0.01, next_start_at - now))
+            if not running:
+                await asyncio.sleep(wake)
+                continue
             done, _ = await asyncio.wait(list(running), timeout=wake, return_when=asyncio.FIRST_COMPLETED)
             for task in done:
-                attempt_voice, attempt_rate, n_chars = running.pop(task)
-                try:
-                    audio = task.result()
-                except Exception as exc:  # NoAudioReceived, ConnectionClosedBeforeAudio, timeout, mạng…
-                    last_error = type(exc).__name__
-                    logger.info(f"[TTS] chunk attempt failed ({attempt_voice} {attempt_rate}, {n_chars} chars): {last_error}")
-                    next_hedge_at = loop.time()  # hỏng thì thử cách kế tiếp ngay
-                    continue
+                attempt_voice, n_chars = running.pop(task)
+                error = task.exception()
+                audio = b"" if error else task.result()
                 if audio:
-                    if attempt_voice == voice:
-                        audio_cache.put(cache_key, audio)
+                    voice_health.worked(attempt_voice)
+                    if attempt_voice in (voice, backup):
+                        audio_cache.put(audio_cache.key(chunk, attempt_voice, rate), audio)
                     return audio, attempt_voice
-                last_error = "empty audio"
-                next_hedge_at = loop.time()
+                last_error = type(error).__name__ if error else "empty audio"
+                logger.info(f"[TTS] chunk attempt failed ({attempt_voice}, {n_chars} chars): {last_error}")
+                voice_health.failed(attempt_voice)
+                # Hỏng thì thử cách kế tiếp ngay; đã hết một vòng thì nghỉ một chút
+                tried = primary_used + backup_used
+                next_start_at = loop.time() + (TTS_RETRY_PAUSE_S if tried >= len(primary) else 0)
     finally:
         for task in running:
             task.cancel()
         if running:
             await asyncio.gather(*running, return_exceptions=True)
-    raise TtsUnavailable(last_error)
+    raise TtsUnavailable(f"budget, last error {last_error}")
+
+
+class SpeechJob:
+    """Một lần bấm nghe: các đoạn theo thứ tự, đọc song song. Ném ValueError nếu không có gì để đọc."""
+
+    def __init__(self, text: str, voice: Optional[str], rate: Optional[str], budget_s: float):
+        clean = clean_tts_text(text)
+        if not clean:
+            raise ValueError("Không có nội dung đọc được")
+        self.n_chars = len(clean)
+        self.voice, self.rate = normalize_voice(voice), normalize_rate(rate)
+        self.chunks = split_tts_chunks(clean)
+        self.budget_s = budget_s
+        self.tasks: Dict[str, "asyncio.Task[Tuple[bytes, str]]"] = {}
+        self.started = 0.0
+
+    def start(self) -> None:
+        loop = asyncio.get_running_loop()
+        self.started = loop.time()
+        deadline = self.started + self.budget_s
+        semaphore = asyncio.Semaphore(TTS_PARALLEL)
+
+        async def run(chunk: str) -> Tuple[bytes, str]:
+            async with semaphore:
+                return await _synthesize_chunk(chunk, self.voice, self.rate, deadline)
+
+        # Đoạn trùng nhau (câu lặp lại) chỉ đọc một lần
+        for chunk in self.chunks:
+            if chunk not in self.tasks:
+                self.tasks[chunk] = asyncio.create_task(run(chunk))
+
+    async def stop(self) -> None:
+        for task in self.tasks.values():
+            task.cancel()
+        await asyncio.gather(*self.tasks.values(), return_exceptions=True)
+
+    def log(self, ready: int, reason: Optional[str] = None) -> None:
+        took = asyncio.get_running_loop().time() - self.started
+        summary = f"{self.n_chars} chars, {ready}/{len(self.chunks)} chunks, {took:.1f}s"
+        if reason:
+            logger.warning(f"[TTS] failed: {summary}: {reason}")
+        else:
+            logger.info(f"[TTS] ok: {summary}")
 
 
 async def synthesize_speech(text: str, voice: Optional[str] = None, rate: Optional[str] = None) -> Tuple[bytes, str]:
     """Trả về (mp3 cả bài, giọng đã chọn). Có đoạn hết cách thử mà vẫn hỏng thì ném TtsUnavailable (không trả bài thiếu câu)."""
-    clean = clean_tts_text(text)
-    if not clean:
-        raise ValueError("Không có nội dung đọc được")
-    voice_n, rate_n = normalize_voice(voice), normalize_rate(rate)
-    chunks = split_tts_chunks(clean)
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + TTS_TOTAL_BUDGET_S
-    started = loop.time()
-    semaphore = asyncio.Semaphore(TTS_PARALLEL)
-
-    async def run(chunk: str) -> Tuple[bytes, str]:
-        async with semaphore:
-            return await _synthesize_chunk(chunk, voice_n, rate_n, deadline)
-
-    # Đoạn trùng nhau (câu lặp lại) chỉ đọc một lần
-    unique = list(dict.fromkeys(chunks))
-    tasks = [asyncio.create_task(run(c)) for c in unique]
+    job = SpeechJob(text, voice, rate, TTS_TOTAL_BUDGET_S)
+    job.start()
     try:
         # Đoạn đầu tiên hỏng là đủ để báo 503: hủy các đoạn còn lại, không chờ hết hạn chót
-        by_text = dict(zip(unique, await asyncio.gather(*tasks)))
+        by_text = dict(zip(job.tasks, await asyncio.gather(*job.tasks.values())))
     except Exception as exc:
-        for t in tasks:
-            t.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
         reason = str(exc) or type(exc).__name__
-        logger.warning(
-            f"[TTS] failed: {len(clean)} chars in {len(chunks)} chunks after {loop.time() - started:.1f}s: {reason}"
-        )
+        job.log(0, reason)
         raise TtsUnavailable(reason) from None
-    logger.info(f"[TTS] ok: {len(clean)} chars in {len(chunks)} chunks, {loop.time() - started:.1f}s")
-    return b"".join(by_text[c][0] for c in chunks), voice_n
+    finally:
+        await job.stop()
+    job.log(len(job.chunks))
+    return b"".join(by_text[c][0] for c in job.chunks), job.voice
+
+
+async def stream_speech(job: SpeechJob) -> AsyncIterator[Dict[str, Any]]:
+    """
+    Trả từng đoạn theo đúng thứ tự ngay khi có: start, chunk*, rồi end hoặc error. Không bao giờ bỏ qua một đoạn:
+    đoạn nào hỏng hẳn thì dừng ở đó với error. Người nghe đóng kết nối thì các lần thử còn lại bị hủy.
+    """
+    job.start()
+    ready = 0
+    try:
+        yield {"type": "start", "chunks": len(job.chunks)}
+        for index, chunk in enumerate(job.chunks):
+            task = job.tasks[chunk]
+            while not task.done():
+                await asyncio.wait([task], timeout=TTS_PING_S)
+                if not task.done():
+                    yield {"type": "ping"}
+            if task.exception():
+                job.log(ready, str(task.exception()) or type(task.exception()).__name__)
+                yield {"type": "error"}
+                return
+            audio, used_voice = task.result()
+            ready += 1
+            yield {"type": "chunk", "index": index, "voice": used_voice, "audio": base64.b64encode(audio).decode("ascii")}
+        job.log(ready)
+        yield {"type": "end"}
+    finally:
+        await job.stop()
