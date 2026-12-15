@@ -657,7 +657,7 @@ export const AdminEscalationsPage: React.FC = () => {
                     <div className="font-semibold text-foreground">Vì sao gửi</div>
                     {selectedPlan.context.farmer_reason && <p>Nông dân: {selectedPlan.context.farmer_reason.text}</p>}
                     {selectedPlan.context.lavi_reasons.map((r) => (
-                      <p key={r.code}>Lavi: {r.text}</p>
+                      <p key={r.code}>{r.text}</p>
                     ))}
                     {selectedPlan.farmer_notes && <p className="break-words">Nói thêm: {selectedPlan.farmer_notes}</p>}
                   </div>

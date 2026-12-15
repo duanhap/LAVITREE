@@ -8,6 +8,7 @@ export function plainText(markdown: string): string {
     .replace(/\*\*(.*?)\*\*/g, '$1')
     .replace(/(^|\s)_([^_\n]+)_(?=\s|$)/g, '$1$2')
     .replace(/^\s*[*-]\s+/gm, '• ')
+    .replace(/(^|[^*])\*([^*\s][^*\n]*)\*(?!\*)/g, '$1$2')
     .replace(/`([^`]+)`/g, '$1')
     .replace(/\n{3,}/g, '\n\n')
     .trim();

@@ -130,7 +130,7 @@ export const ExpertPreviewDialog: React.FC<Props> = ({ target, onClose, onSent }
               </fieldset>
 
               <div className="space-y-1.5">
-                <label htmlFor="expert-request-notes" className="text-xs font-semibold text-foreground">
+                <label htmlFor="expert-request-notes" className="mb-1 block text-xs font-semibold text-foreground">
                   Nói thêm với chuyên gia (không bắt buộc)
                 </label>
                 <Textarea
