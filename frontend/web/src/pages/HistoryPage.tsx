@@ -9,12 +9,12 @@ import ImageCompare from '@/features/diagnose/components/ImageCompare';
 import TreatmentSteps from '@/features/diagnose/components/TreatmentSteps';
 import RecommendedProducts from '@/features/diagnose/components/RecommendedProducts';
 import VerifiedSourcesList from '@/features/diagnose/components/VerifiedSourcesList';
+import ExpertRequestDialog from '@/features/diagnose/components/ExpertRequestDialog';
 import ResultStatusBadge from '@/features/diagnose/components/ResultStatusBadge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
-import { Textarea } from '@/components/ui/textarea';
 import {
   History,
   Calendar,
@@ -33,8 +33,9 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import laviWavingImg from '@/assets/brand/lavi-waving-3d.webp';
-import { getExpertRepliesLastSeen, markExpertRepliesSeen } from '@/features/diagnose/useExpertReplyBadge';
-import { isNewExpertReply } from '@/features/diagnose/expertReplies';
+import ExpertThreadPanel from '@/features/expert/ExpertThreadPanel';
+import { fetchMyThreads } from '@/features/expert/threadApi';
+import { THREADS_CHANGED_EVENT } from '@/features/expert/useUnreadThreads';
 
 export interface HistoryItem {
   id: string;
@@ -69,8 +70,8 @@ export const HistoryPage: React.FC = () => {
   const { user } = useAuth();
 
   const [items, setItems] = useState<HistoryItem[]>([]);
-  // loi-code 06: mốc "đã xem" trước khi mở trang, để đánh dấu "Phản hồi mới" trên các thẻ
-  const [seenBefore] = useState<string | null>(() => getExpertRepliesLastSeen(user?.id));
+  // Ca có tin mới của chuyên gia (mốc đã đọc lưu ở máy chủ)
+  const [unreadCases, setUnreadCases] = useState<ReadonlySet<string>>(new Set());
   const [totalRecords, setTotalRecords] = useState<number>(0);
   const [page, setPage] = useState<number>(1);
   const [pageSize] = useState<number>(9);
@@ -84,8 +85,6 @@ export const HistoryPage: React.FC = () => {
 
   // Modal gửi ca cho Bác sĩ Cây trồng
   const [isExpertModalOpen, setIsExpertModalOpen] = useState<boolean>(false);
-  const [farmerNotesInput, setFarmerNotesInput] = useState<string>('');
-  const [sendingExpert, setSendingExpert] = useState<boolean>(false);
 
   const fetchHistory = async (targetPage: number) => {
     setIsLoading(true);
@@ -96,7 +95,6 @@ export const HistoryPage: React.FC = () => {
       );
       setItems(res.data.items);
       setTotalRecords(res.data.total_records);
-      markExpertRepliesSeen(user?.id);
       setPage(res.data.page);
     } catch (err: unknown) {
       const msg = getErrorMessage(err);
@@ -110,6 +108,16 @@ export const HistoryPage: React.FC = () => {
   useEffect(() => {
     fetchHistory(page);
   }, [page]);
+
+  useEffect(() => {
+    const load = () =>
+      fetchMyThreads(1, 50)
+        .then((list) => setUnreadCases(new Set(list.items.filter((t) => t.unread > 0 && t.diagnosis_id).map((t) => t.diagnosis_id as string))))
+        .catch(() => undefined);
+    void load();
+    window.addEventListener(THREADS_CHANGED_EVENT, load);
+    return () => window.removeEventListener(THREADS_CHANGED_EVENT, load);
+  }, []);
 
   // Nếu URL có id (Route W-08), tự động mở modal chi tiết
   useEffect(() => {
@@ -141,40 +149,15 @@ export const HistoryPage: React.FC = () => {
     }
   };
 
-  const handleSendToExpert = async () => {
-    if (!detailData?.diagnosis_id) return;
-    try {
-      setSendingExpert(true);
-      const res = await apiClient.post<{ farmer_notes?: string | null }>(
-        `/diagnose/${detailData.diagnosis_id}/request-expert`,
-        { farmer_notes: farmerNotesInput.trim() || undefined }
-      );
-      // Server nối mô tả mới vào sau ghi chú lúc khám; hiển thị đúng bản đã lưu
-      const savedNotes = res.data?.farmer_notes ?? null;
-      toast.success('Đã gửi thông tin ca bệnh tới Bác sĩ Cây trồng thành công!');
-      setIsExpertModalOpen(false);
-      setFarmerNotesInput('');
-      setDetailData((prev) =>
-        prev
-          ? {
-              ...prev,
-              requires_expert: true,
-              notes: savedNotes ?? prev.notes,
-            }
-          : null
-      );
-      setItems((prev) =>
-        prev.map((item) =>
-          item.id === detailData.diagnosis_id
-            ? { ...item, requires_expert: true, notes: savedNotes ?? item.notes }
-            : item
-        )
-      );
-    } catch (err) {
-      toast.error(getErrorMessage(err));
-    } finally {
-      setSendingExpert(false);
-    }
+  const handleExpertSent = (savedNotes: string | null) => {
+    const sentId = detailData?.diagnosis_id;
+    // Máy chủ nối mô tả mới vào sau ghi chú lúc khám; hiển thị đúng bản đã lưu
+    setDetailData((prev) => (prev ? { ...prev, requires_expert: true, notes: savedNotes ?? prev.notes } : null));
+    setItems((prev) =>
+      prev.map((item) =>
+        item.id === sentId ? { ...item, requires_expert: true, notes: savedNotes ?? item.notes } : item
+      )
+    );
   };
 
   const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
@@ -304,9 +287,9 @@ export const HistoryPage: React.FC = () => {
                     <CardTitle className="text-base font-bold text-foreground line-clamp-1">
                       {item.expert_disease_name || item.disease_name}
                     </CardTitle>
-                    {isNewExpertReply(item, seenBefore) && (
+                    {unreadCases.has(item.id) && (
                       <span className="inline-flex w-fit items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold text-white">
-                        <UserCheck className="h-3 w-3" /> Chuyên gia vừa trả lời
+                        <UserCheck className="h-3 w-3" /> Chuyên gia vừa nhắn
                       </span>
                     )}
                     {item.expert_disease_name && (
@@ -492,11 +475,16 @@ export const HistoryPage: React.FC = () => {
               {/* Đang chờ Bác sĩ phản hồi */}
               {detailData.requires_expert && !detailData.expert_notes && (
                 <div className="rounded-xl border border-amber-300 bg-amber-50/70 p-3 flex items-center gap-2 dark:bg-amber-950/30 dark:border-amber-800">
-                  <Clock className="w-4 h-4 text-amber-600 animate-spin" />
+                  <Clock className="w-4 h-4 shrink-0 text-amber-600" />
                   <span className="text-xs font-medium text-amber-900 dark:text-amber-200">
                     Ca bệnh đã được chuyển tới Bác sĩ Cây trồng. Đang chờ chuyên gia thẩm định và phản hồi...
                   </span>
                 </div>
+              )}
+
+              {/* TASK-71: trao đổi hai chiều; mọi kết luận cũ đều còn trong khung này */}
+              {detailData.diagnosis_id && (detailData.requires_expert || detailData.expert_notes) && (
+                <ExpertThreadPanel target={{ diagnosisId: detailData.diagnosis_id }} />
               )}
 
               {/* So sánh ảnh gốc & Grad-CAM */}
@@ -576,59 +564,13 @@ export const HistoryPage: React.FC = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Modal gửi ca bệnh cho Bác sĩ Cây trồng */}
-      <Dialog open={isExpertModalOpen} onOpenChange={setIsExpertModalOpen}>
-        <DialogContent className="max-w-md bg-card border-border">
-          <DialogHeader>
-            <DialogTitle className="text-base font-bold flex items-center gap-2 text-foreground">
-              <UserCheck className="w-5 h-5 text-amber-600" />
-              Nhờ Bác sĩ Cây trồng thẩm định ca bệnh
-            </DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground">
-              Thông tin ca bệnh và hình ảnh sẽ được chuyển tới Bác sĩ Cây trồng phụ trách để tư vấn phác đồ xử lý chuyên sâu.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-3 py-2">
-            <label className="text-xs font-semibold text-foreground">
-              Mô tả thêm tình trạng vườn cây (triệu chứng, thời gian phát bệnh, diện tích):
-            </label>
-            <Textarea
-              rows={4}
-              maxLength={2000}
-              placeholder="Ví dụ: Vườn cà chua 500m2 bị đốm lá khoảng 3 ngày nay sau đợt mưa rào. Đã thử tỉa cành nhưng lá non vẫn bị héo..."
-              value={farmerNotesInput}
-              onChange={(e) => setFarmerNotesInput(e.target.value)}
-              className="text-xs resize-none"
-            />
-            <div className="flex justify-between text-[11px] text-muted-foreground">
-              <span>Tối đa 2.000 ký tự</span>
-              <span>{farmerNotesInput.length}/2000</span>
-            </div>
-          </div>
-
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setIsExpertModalOpen(false)}
-              disabled={sendingExpert}
-            >
-              Hủy
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              onClick={handleSendToExpert}
-              disabled={sendingExpert}
-              className="bg-amber-600 hover:bg-amber-700 text-white font-semibold"
-            >
-              {sendingExpert ? 'Đang gửi...' : 'Gửi yêu cầu thẩm định'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ExpertRequestDialog
+        open={isExpertModalOpen}
+        onOpenChange={setIsExpertModalOpen}
+        diagnosisId={detailData?.diagnosis_id}
+        isAuthenticated={Boolean(user)}
+        onSent={handleExpertSent}
+      />
     </div>
   );
 };

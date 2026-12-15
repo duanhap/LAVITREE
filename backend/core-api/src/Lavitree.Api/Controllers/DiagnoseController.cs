@@ -874,7 +874,8 @@ public class DiagnoseController : ControllerBase
         [FromQuery(Name = "predicted_class")] string? predictedClass,
         [FromQuery(Name = "expert_disease_id")] int? expertDiseaseId,
         [FromQuery(Name = "verdict")] string? verdict,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        [FromQuery(Name = "id")] Guid? id = null)
     {
         // TASK-44: lọc theo cặp nhầm lẫn (model đoán → chuyên gia kết luận) từ tab Nhận diện ảnh.
         // Có bộ lọc thì xét mọi ca đã có kết luận, không chỉ ca nông dân yêu cầu chuyên gia.
@@ -884,7 +885,7 @@ public class DiagnoseController : ControllerBase
                 .ThenInclude(d => d.Plant)
             .Include(r => r.User)
             .Where(r => !r.IsDeleted)
-            .Where(r => hasFilter ? r.ExpertVerdict != null : r.RequiresExpert);
+            .Where(r => id != null ? r.Id == id : hasFilter ? r.ExpertVerdict != null : r.RequiresExpert);
         if (!string.IsNullOrWhiteSpace(predictedClass))
         {
             var pc = predictedClass.Trim();
@@ -912,6 +913,8 @@ public class DiagnoseController : ControllerBase
                 PlantName = r.Disease.Plant.Name,
                 ClassCode = r.Disease.ClassCode,
                 r.Confidence,
+                r.IsUncertain,
+                r.Top3Json,
                 r.OriginalImageUrl,
                 r.GradCamImageUrl,
                 r.Notes,
@@ -1002,6 +1005,11 @@ public class DiagnoseController : ControllerBase
             return BadRequest(new { detail = "Bệnh đúng trùng với bệnh model đã đoán. Nếu model đoán đúng, hãy chọn \"Model đúng\"." });
         }
 
+        // TASK-71: lấy cuộc trao đổi TRƯỚC khi ghi đè, để kết luận cũ (nếu có) được chép vào đó và không bao giờ mất
+        var threads = HttpContext.RequestServices.GetRequiredService<ExpertThreadService>();
+        var alreadyCase = record.RequiresExpert || record.ExpertReviewedAt != null;
+        var thread = alreadyCase ? await threads.ForDiagnosisAsync(id, cancellationToken) : null;
+
         // Lưu phản hồi của chuyên gia, bảo toàn nguyên vẹn Notes của nông dân
         record.ExpertNotes = trimmedNotes;
         record.ExpertReviewedAt = DateTime.UtcNow;
@@ -1010,6 +1018,16 @@ public class DiagnoseController : ControllerBase
             // Client cũ không gửi verdict thì giữ nguyên kết luận đã có
             record.ExpertVerdict = verdict;
             record.ExpertDiseaseId = expertDiseaseId;
+        }
+
+        if (thread != null && Guid.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value, out var expertId))
+        {
+            var expertName = await _dbContext.Users.Where(u => u.Id == expertId).Select(u => u.FullName).FirstOrDefaultAsync(cancellationToken);
+            var diseaseName = record.ExpertDiseaseId == null
+                ? null
+                : await _dbContext.Diseases.Where(d => d.Id == record.ExpertDiseaseId).Select(d => d.CommonNameVi).FirstOrDefaultAsync(cancellationToken);
+            threads.Append(thread, expertId, expertName ?? "Chuyên gia Lavitree", ExpertThreadRules.Expert, ExpertThreadRules.Conclusion,
+                ExpertThreadRules.DiagnosisConclusionText(record.ExpertVerdict, diseaseName, record.ExpertNotes));
         }
 
         await _dbContext.SaveChangesAsync(cancellationToken);

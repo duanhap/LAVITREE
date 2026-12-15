@@ -314,6 +314,7 @@ export function useAgentChat(options: UseAgentChatOptions = {}) {
                     trace_id: snapshot.traceId,
                     isStreaming: eventName !== 'final_answer',
                     receivedFinal: snapshot.receivedFinal,
+                    expert_review: snapshot.expertReview,
                   };
                 }
                 return updated;

@@ -1,0 +1,97 @@
+/** TASK-71 phần 2: trao đổi hai chiều trên một ca. Kiểu dữ liệu và hàm thuần (test bằng node --test). */
+
+export type ThreadStatus = 'WAITING' | 'DISCUSSING' | 'CLOSED';
+export type ThreadRole = 'FARMER' | 'EXPERT';
+
+export interface ThreadMessage {
+  id: number;
+  sender_role: ThreadRole;
+  sender_name: string;
+  kind: 'TEXT' | 'CONCLUSION' | 'REOPENED';
+  body: string;
+  image_url?: string | null;
+  client_id?: string | null;
+  created_at: string;
+}
+
+export interface ThreadPage {
+  id: string;
+  kind: 'diagnosis' | 'chat';
+  status: ThreadStatus;
+  my_role: ThreadRole;
+  has_more: boolean;
+  my_last_read_at?: string | null;
+  messages: ThreadMessage[];
+}
+
+export interface ThreadListItem {
+  id: string;
+  kind: 'diagnosis' | 'chat';
+  status: ThreadStatus;
+  unread: number;
+  last_activity_at: string;
+  farmer_name?: string | null;
+  farmer_phone?: string | null;
+  diagnosis_id?: string | null;
+  approval_id?: string | null;
+  title: string;
+  image_url?: string | null;
+  conversation_id?: string | null;
+  trace_id?: string | null;
+  conversation_exists: boolean;
+  last_message?: { sender_role: ThreadRole; kind: string; body: string; has_image: boolean } | null;
+}
+
+export interface ThreadList {
+  total: number;
+  page: number;
+  page_size: number;
+  unread_threads: number;
+  status_counts: { waiting: number; discussing: number; closed: number };
+  items: ThreadListItem[];
+}
+
+export const THREAD_STATUS_LABEL: Record<ThreadStatus, string> = {
+  WAITING: 'Chờ xử lý',
+  DISCUSSING: 'Đang trao đổi',
+  CLOSED: 'Đã chốt',
+};
+
+/** Gộp tin theo mã, cũ trước mới sau; tin tải lại thay tin đang có. */
+export function mergeMessages(
+  current: ReadonlyArray<ThreadMessage>,
+  incoming: ReadonlyArray<ThreadMessage>
+): ThreadMessage[] {
+  const byId = new Map<number, ThreadMessage>();
+  for (const m of current) byId.set(m.id, m);
+  for (const m of incoming) byId.set(m.id, m);
+  return [...byId.values()].sort((a, b) => a.id - b.id);
+}
+
+/** Tin của phía bên kia mà mình chưa đọc. */
+export function unreadFromOther(
+  messages: ReadonlyArray<ThreadMessage>,
+  myRole: ThreadRole,
+  lastReadAt?: string | null
+): number {
+  const read = lastReadAt ? Date.parse(lastReadAt) : Number.NEGATIVE_INFINITY;
+  return messages.filter(
+    (m) => m.sender_role !== myRole && m.kind !== 'REOPENED' && Date.parse(m.created_at) > read
+  ).length;
+}
+
+/** Mở đúng ca khám, hoặc đúng câu trả lời trong chat. null khi nông dân đã xóa cuộc trò chuyện: mở ngay tại trang. */
+export function threadHref(item: ThreadListItem): string | null {
+  if (item.kind === 'diagnosis') return item.diagnosis_id ? `/history/${encodeURIComponent(item.diagnosis_id)}` : null;
+  if (!item.conversation_exists || !item.conversation_id) return null;
+  const q = new URLSearchParams({ conversation: item.conversation_id });
+  if (item.trace_id) q.set('trace', item.trace_id);
+  return `/chat?${q.toString()}`;
+}
+
+export function lastMessageText(item: ThreadListItem, myRole: ThreadRole): string {
+  const last = item.last_message;
+  if (!last) return 'Chưa có trả lời';
+  const who = last.sender_role === myRole ? 'Bạn' : last.sender_role === 'EXPERT' ? 'Chuyên gia' : 'Nông dân';
+  return `${who}: ${last.body || (last.has_image ? 'đã gửi một ảnh' : '')}`;
+}

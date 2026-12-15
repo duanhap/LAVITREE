@@ -1,8 +1,10 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CheckCircle2, Loader2, UserCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
+import { ImageCaseCard } from '@/features/expert/ExpertContextView';
+import type { DiagnoseResponse } from '../types';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -16,15 +18,16 @@ import {
 
 /**
  * loi-code/05: nút "Nhờ chuyên gia thẩm định" trên trang kết quả gửi ca thật vào hàng chờ của chuyên gia
- * (POST /diagnose/{id}/request-expert, cùng API với trang Lịch sử khám). Ảnh, kết quả và ghi chú lúc khám
- * đã nằm trong hồ sơ khám; ở đây chỉ thêm mô tả nếu có.
+ * (POST /diagnose/{id}/request-expert). Dùng chung cho trang kết quả và trang Lịch sử khám.
+ * TASK-71: hiện đúng ảnh, kết quả và ghi chú đã lưu để nông dân xem trước rồi mới gửi.
  */
 interface ExpertRequestDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   diagnosisId: string | null | undefined;
   isAuthenticated: boolean;
-  onSent: () => void;
+  /** savedNotes: ghi chú máy chủ đã lưu (ghi chú lúc khám + mô tả thêm) */
+  onSent: (savedNotes: string | null) => void;
 }
 
 export const ExpertRequestDialog: React.FC<ExpertRequestDialogProps> = ({
@@ -38,18 +41,38 @@ export const ExpertRequestDialog: React.FC<ExpertRequestDialogProps> = ({
   const [notes, setNotes] = useState('');
   const [sending, setSending] = useState(false);
   const inFlight = useRef(false);
+  const [record, setRecord] = useState<DiagnoseResponse | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setRecord(null);
+    setLoadError(null);
+    if (!open || !isAuthenticated || !diagnosisId) return;
+    let cancelled = false;
+    apiClient
+      .get<DiagnoseResponse>(`/diagnose/history/${encodeURIComponent(diagnosisId)}`)
+      .then(res => {
+        if (!cancelled) setRecord(res.data);
+      })
+      .catch(err => {
+        if (!cancelled) setLoadError(getErrorMessage(err));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, isAuthenticated, diagnosisId]);
 
   const send = async () => {
     if (!diagnosisId || inFlight.current) return;
     inFlight.current = true;
     setSending(true);
     try {
-      await apiClient.post(`/diagnose/${encodeURIComponent(diagnosisId)}/request-expert`, {
+      const res = await apiClient.post<{ farmer_notes?: string | null }>(`/diagnose/${encodeURIComponent(diagnosisId)}/request-expert`, {
         farmer_notes: notes.trim() || undefined,
       });
-      toast.success('Đã gửi ca này cho chuyên gia. Bạn xem câu trả lời trong Lịch sử khám.');
+      toast.success('Đã gửi ca này cho chuyên gia. Khi có trả lời, bạn sẽ thấy số đỏ ở góc trên.');
       setNotes('');
-      onSent();
+      onSent(res.data?.farmer_notes ?? null);
       onOpenChange(false);
     } catch (err) {
       toast.error(getErrorMessage(err));
@@ -63,17 +86,42 @@ export const ExpertRequestDialog: React.FC<ExpertRequestDialogProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={v => !sending && onOpenChange(v)}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90dvh] w-[calc(100%-1.5rem)] overflow-y-auto overflow-x-hidden rounded-2xl sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <UserCheck className="h-5 w-5 text-primary" /> Nhờ chuyên gia thẩm định
           </DialogTitle>
           <DialogDescription>
             {canSend
-              ? 'Chuyên gia sẽ xem ảnh lá, kết quả máy đoán và ghi chú của bạn rồi trả lời trong Lịch sử khám.'
+              ? 'Đây là những gì chuyên gia sẽ thấy, kèm tên và số điện thoại trong tài khoản của bạn. Chưa gửi gì cho tới khi bạn bấm Gửi.'
               : 'Ảnh lần này chưa được lưu vì bạn chưa đăng nhập. Đăng nhập rồi khám lại ảnh, sau đó bấm gửi cho chuyên gia.'}
           </DialogDescription>
         </DialogHeader>
+
+        {canSend &&
+          (loadError ? (
+            <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
+              {loadError}
+            </p>
+          ) : !record ? (
+            <div className="flex h-28 items-center justify-center text-muted-foreground" role="status" aria-label="Đang tải">
+              <Loader2 className="h-5 w-5 animate-spin" />
+            </div>
+          ) : (
+            <ImageCaseCard
+              image={{
+                diagnosis_id: diagnosisId ?? '',
+                image_url: record.visual_evidence?.original_image_url ?? '',
+                plant_name: record.result?.plant_name,
+                disease_name: record.result?.disease_name ?? 'Chưa rõ bệnh',
+                class_code: record.result?.class_code ?? '',
+                confidence: record.result?.confidence ?? 0,
+                is_uncertain: Boolean(record.is_uncertain),
+                top3: record.result?.top3,
+                notes: record.notes,
+              }}
+            />
+          ))}
 
         {canSend && (
           <div className="space-y-1.5">
@@ -96,9 +144,9 @@ export const ExpertRequestDialog: React.FC<ExpertRequestDialogProps> = ({
             Để sau
           </Button>
           {canSend ? (
-            <Button type="button" onClick={send} disabled={sending}>
+            <Button type="button" onClick={send} disabled={sending || !record}>
               {sending ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <CheckCircle2 className="h-4 w-4 mr-1.5" />}
-              {sending ? 'Đang gửi...' : 'Gửi cho chuyên gia'}
+              {sending ? 'Đang gửi' : 'Gửi cho chuyên gia'}
             </Button>
           ) : (
             <Button type="button" onClick={() => navigate(`/login?next=${encodeURIComponent('/')}`)}>
