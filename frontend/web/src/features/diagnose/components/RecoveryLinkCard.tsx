@@ -1,13 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, Check, Link2, Loader2, Sprout, X } from 'lucide-react';
+import { AlertTriangle, Activity, Check, Link2, Loader2, Sprout, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { formatDate } from '@/lib/format';
+import { getErrorMessage } from '@/lib/api-client';
 import { fetchCarePlans } from '@/features/carePlans/carePlanApi';
+import type { CarePlanMismatch } from '../types';
 import {
   RECOVERY_STATUS_OPTIONS,
   fetchCarePlanTimeline,
@@ -20,7 +22,10 @@ interface RecoveryLinkCardProps {
   classCode: string;
   carePlanId?: string | null;
   carePlanTitle?: string | null;
+  carePlanWarning?: string | null;
+  carePlanMismatch?: CarePlanMismatch | null;
   recoveryStatus?: string | null;
+  onDismissMismatch?: () => void;
   onUpdated?: (next: {
     care_plan_id: string | null;
     care_plan_title: string | null;
@@ -38,7 +43,10 @@ export const RecoveryLinkCard: React.FC<RecoveryLinkCardProps> = ({
   classCode,
   carePlanId,
   carePlanTitle,
+  carePlanWarning,
+  carePlanMismatch,
   recoveryStatus,
+  onDismissMismatch,
   onUpdated,
 }) => {
   const queryClient = useQueryClient();
@@ -86,8 +94,8 @@ export const RecoveryLinkCard: React.FC<RecoveryLinkCardProps> = ({
       onUpdated?.(res);
       void queryClient.invalidateQueries({ queryKey: ['carePlans'] });
       toast.success(nextPlanId ? 'Đã gắn ca khám vào kế hoạch.' : 'Đã gỡ ca khám khỏi kế hoạch.');
-    } catch {
-      toast.error('Chưa cập nhật được liên kết kế hoạch. Vui lòng thử lại.');
+    } catch (err) {
+      toast.error(getErrorMessage(err) || 'Chưa cập nhật được liên kết kế hoạch. Vui lòng thử lại.');
     } finally {
       setSaving(false);
     }
@@ -180,6 +188,45 @@ export const RecoveryLinkCard: React.FC<RecoveryLinkCardProps> = ({
               Đang gắn với kế hoạch: {carePlanTitle}
             </p>
           )}
+          {carePlanWarning && (
+            <div className="flex items-start gap-2 rounded-xl border border-amber-300/70 bg-amber-50/70 dark:bg-amber-950/20 px-3 py-2 text-[11px] text-amber-900 dark:text-amber-200">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-600" />
+              <span>{carePlanWarning}</span>
+            </div>
+          )}
+          {carePlanMismatch && (
+            <div className="rounded-xl border border-amber-300 bg-amber-50/80 dark:bg-amber-950/25 p-3 space-y-2">
+              <p className="text-xs font-medium text-amber-950 dark:text-amber-100">
+                Ảnh có vẻ là <strong>{carePlanMismatch.detected_plant_name}</strong>, vẫn gắn vào kế hoạch{' '}
+                <strong>{carePlanMismatch.plan_title}</strong> ({carePlanMismatch.plan_plant_name})?
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="default"
+                  disabled={saving}
+                  onClick={async () => {
+                    await handleSelectPlan(carePlanMismatch.plan_id);
+                    onDismissMismatch?.();
+                  }}
+                  className="h-7 px-3 text-xs cursor-pointer"
+                >
+                  Vẫn gắn
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={saving}
+                  onClick={() => onDismissMismatch?.()}
+                  className="h-7 px-3 text-xs cursor-pointer"
+                >
+                  Không gắn
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* 2. Tình trạng do người dùng chọn */}
@@ -201,7 +248,7 @@ export const RecoveryLinkCard: React.FC<RecoveryLinkCardProps> = ({
               )}
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {RECOVERY_STATUS_OPTIONS.map((opt) => {
+              {RECOVERY_STATUS_OPTIONS.filter((opt) => opt !== 'Đang theo dõi' || Boolean(carePlanId)).map((opt) => {
                 const active = recoveryStatus === opt;
                 return (
                   <button
@@ -221,6 +268,11 @@ export const RecoveryLinkCard: React.FC<RecoveryLinkCardProps> = ({
                 );
               })}
             </div>
+            {!carePlanId && (
+              <p className="text-[11px] text-muted-foreground">
+                Gắn vào một kế hoạch để theo dõi.
+              </p>
+            )}
             <p className="text-[11px] text-muted-foreground">
               Gợi ý: chỉ chọn "Đã khỏi" khi quan sát toàn vườn đã hết triệu chứng mới, không kết luận chỉ từ một ảnh lá.
             </p>

@@ -1,7 +1,9 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
 import { useAuth } from '@/context/AuthContext';
+import { fetchCarePlans } from '@/features/carePlans/carePlanApi';
 import { DIAGNOSIS_DISCLAIMER } from '@/features/diagnose/constants';
 import { getHealthyBanner, getResultStatus, severityLabel } from '@/features/diagnose/status';
 import { prepareImageForUpload } from '@/features/diagnose/prepare-image';
@@ -134,6 +136,22 @@ export const DiagnosePage: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadSectionRef = useRef<HTMLDivElement>(null);
 
+  const recheckPlansQuery = useQuery({
+    queryKey: ['carePlans', 'ACTIVE'],
+    queryFn: () => fetchCarePlans('ACTIVE'),
+    enabled: Boolean(recheckPlanId && isAuthenticated),
+    staleTime: 60_000,
+  });
+  const recheckPlan = recheckPlansQuery.data?.find((p) => p.id === recheckPlanId) ?? null;
+
+  useEffect(() => {
+    if (recheckPlanId) {
+      setTimeout(() => {
+        uploadSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 150);
+    }
+  }, [recheckPlanId]);
+
   const scrollToUploadSection = () => {
     setTimeout(() => {
       uploadSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -232,6 +250,14 @@ export const DiagnosePage: React.FC = () => {
       setDiagnoseData(res.data);
       setExpertSent(!!res.data.requires_expert);
       setHarvestChoice(readSavedHarvestChoice(res.data.diagnosis_id || 'khach'));
+      if (recheckPlanId) {
+        const next = new URLSearchParams(searchParams);
+        next.delete('recheck_plan');
+        setSearchParams(next, { replace: true });
+      }
+      if (res.data.care_plan_warning) {
+        toast.warning(res.data.care_plan_warning);
+      }
       if (res.data.is_ood) {
         toast.warning('Ảnh này không giống lá cây Lavi nhận ra được. Bạn chụp lại giúp nhé.');
       } else {
@@ -291,13 +317,13 @@ export const DiagnosePage: React.FC = () => {
         <div className="absolute inset-0 overflow-hidden rounded-3xl">
           <HeroVideoBackground />
         </div>
-        <div className="relative z-10 px-6 py-6 sm:px-10 sm:py-7 md:pr-[22rem] xl:pr-[28rem]">
-          <div className="space-y-3">
+        <div className="relative z-10 px-4 py-4 sm:px-10 sm:py-7 md:pr-[22rem] xl:pr-[28rem]">
+          <div className="space-y-2.5 sm:space-y-3">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-medium backdrop-blur-sm">
               <Sparkles className="h-3.5 w-3.5" />
               Miễn phí · Theo dõi vườn suốt mùa vụ
             </span>
-            <h1 className="text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl lg:text-4xl">
+            <h1 className="text-xl font-extrabold leading-tight tracking-tight sm:text-3xl lg:text-4xl">
               Lá cây có vấn đề?
               <br />
               Chụp một tấm, Lavi xem giúp bạn.
@@ -355,8 +381,8 @@ export const DiagnosePage: React.FC = () => {
 
       {/* KHỐI 1: BỐ CỤC 2 CỘT (CỘT TRÁI: VÍ DỤ GRAD-CAM SLIDER - CỘT PHẢI: KHUNG TẢI ẢNH LÁ CÂY) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        {/* CỘT TRÁI: VÍ DỤ TƯƠNG TÁC GRAD-CAM HEATMAP (Chiếm 6 cột trên màn lớn) */}
-        <div className="lg:col-span-6 flex flex-col">
+        {/* CỘT TRÁI: VÍ DỤ TƯƠNG TÁC GRAD-CAM HEATMAP (Chiếm 6 cột trên màn lớn, xuống sau trên mobile 73-4) */}
+        <div className="order-2 lg:order-1 lg:col-span-6 flex flex-col">
           <Card className="border border-border/80 bg-card shadow-sm overflow-hidden flex flex-col h-full">
             <div className="h-1.5 w-full bg-tech-stripes border-b border-primary/20" />
             <CardHeader className="pb-2 pt-4 px-4 sm:px-5">
@@ -403,8 +429,8 @@ export const DiagnosePage: React.FC = () => {
           </Card>
         </div>
 
-        {/* CỘT PHẢI: KHUNG TẢI ẢNH LÁ CÂY ĐỂ BẮT ĐẦU KHÁM (Chiếm 6 cột trên màn lớn) */}
-        <div ref={uploadSectionRef} className="lg:col-span-6 flex flex-col scroll-mt-20">
+        {/* CỘT PHẢI: KHUNG TẢI ẢNH LÁ CÂY ĐỂ BẮT ĐẦU KHÁM (Chiếm 6 cột trên màn lớn, lên đầu trên mobile 73-4) */}
+        <div ref={uploadSectionRef} className="order-1 lg:order-2 lg:col-span-6 flex flex-col scroll-mt-20">
           <Card className="relative overflow-hidden border border-border/80 bg-card shadow-sm h-full flex flex-col">
             {/* Dải vạch chéo công nghệ xanh ở đỉnh thẻ */}
             <div className="h-1.5 w-full bg-tech-stripes border-b border-primary/20" />
@@ -420,8 +446,10 @@ export const DiagnosePage: React.FC = () => {
             <CardContent className="p-4 pt-1 flex-1 flex flex-col justify-center">
               {recheckPlanId && isAuthenticated && (
                 <div className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-1.5 text-xs">
-                  <span className="font-medium text-foreground">
-                    Đang chụp lại để so sánh vào kế hoạch đã chọn
+                  <span className="font-medium text-foreground truncate">
+                    {recheckPlan
+                      ? `Đang chụp lại để so sánh vào kế hoạch "${recheckPlan.title}"`
+                      : 'Đang chụp lại để so sánh vào kế hoạch đã chọn'}
                   </span>
                   <button
                     type="button"
@@ -1154,6 +1182,7 @@ export const DiagnosePage: React.FC = () => {
                         <HarvestQuestion
                           storageKey={diagnoseData.diagnosis_id || 'khach'}
                           plantName={diagnoseData.result?.plant_name || ''}
+                          preferredPlanId={diagnoseData.care_plan_id}
                           isAuthenticated={isAuthenticated}
                           value={harvestChoice}
                           onChange={setHarvestChoice}
@@ -1168,7 +1197,12 @@ export const DiagnosePage: React.FC = () => {
                         classCode={diagnoseData.result.class_code}
                         carePlanId={diagnoseData.care_plan_id}
                         carePlanTitle={diagnoseData.care_plan_title}
+                        carePlanWarning={diagnoseData.care_plan_warning}
+                        carePlanMismatch={diagnoseData.care_plan_mismatch}
                         recoveryStatus={diagnoseData.recovery_status}
+                        onDismissMismatch={() =>
+                          setDiagnoseData((prev) => (prev ? { ...prev, care_plan_mismatch: null } : prev))
+                        }
                         onUpdated={(next) =>
                           setDiagnoseData((prev) =>
                             prev
@@ -1176,6 +1210,8 @@ export const DiagnosePage: React.FC = () => {
                                   ...prev,
                                   care_plan_id: next.care_plan_id,
                                   care_plan_title: next.care_plan_title,
+                                  care_plan_warning: null,
+                                  care_plan_mismatch: null,
                                   recovery_status: next.recovery_status,
                                 }
                               : prev

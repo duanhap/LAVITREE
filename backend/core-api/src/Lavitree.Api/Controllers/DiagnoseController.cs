@@ -159,18 +159,10 @@ public class DiagnoseController : ControllerBase
 
     private static string? NormalizeDisplayRecoveryStatus(DiagnosisRecord r, string? classCode)
     {
-        if (!string.IsNullOrWhiteSpace(classCode) &&
-            classCode.EndsWith("___healthy", StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-        // Ca cũ trước TASK-73 luôn bị gán "Đang theo dõi" dù chưa gắn kế hoạch (hoặc kế hoạch đã xóa mềm); không gắn nhãn sai
+        var isHealthy = !string.IsNullOrWhiteSpace(classCode) &&
+            classCode.EndsWith("___healthy", StringComparison.OrdinalIgnoreCase);
         var hasActivePlan = r.CarePlanId.HasValue && (r.CarePlan == null || !r.CarePlan.IsDeleted);
-        if (!hasActivePlan && string.Equals(r.RecoveryStatus, "Đang theo dõi", StringComparison.Ordinal))
-        {
-            return null;
-        }
-        return r.RecoveryStatus;
+        return DiagnosisRecoveryRules.NormalizeDisplayRecoveryStatus(isHealthy, hasActivePlan, r.RecoveryStatus);
     }
 
     private async Task<IActionResult> DiagnoseLeafCoreAsync(
@@ -205,6 +197,28 @@ public class DiagnoseController : ControllerBase
             visionLog.Outcome = VisionOutcomes.InvalidImage;
             visionLog.ErrorCode = "NOTES_TOO_LONG";
             return BadRequest(new { detail = "Ghi chú không được vượt quá 1000 ký tự." });
+        }
+
+        // 2.2. Kiểm tra trước care_plan_id (nếu người dùng gửi từ ?recheck_plan) trước khi upload MinIO / gọi AI (73-3)
+        CarePlan? linkedPlan = null;
+        string? carePlanWarning = null;
+        if (carePlanId.HasValue)
+        {
+            if (authenticatedUserId.HasValue)
+            {
+                linkedPlan = await _dbContext.CarePlans
+                    .Include(p => p.Plant)
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(p => p.Id == carePlanId.Value && p.UserId == authenticatedUserId.Value && !p.IsDeleted, cancellationToken);
+                if (linkedPlan == null)
+                {
+                    carePlanWarning = "Kế hoạch vừa chọn không còn tồn tại hoặc đã bị xóa; kết quả khám vẫn được lưu riêng.";
+                }
+            }
+            else
+            {
+                carePlanWarning = "Vui lòng đăng nhập để gắn ca khám vào kế hoạch chăm vườn.";
+            }
         }
 
         AiPredictionResponse aiResult;
@@ -429,19 +443,25 @@ public class DiagnoseController : ControllerBase
             .ToListAsync(cancellationToken);
 
         // 4.4. Lưu vết ca chẩn đoán vào DiagnosisRecords trong PostgreSQL (Chỉ lưu khi đã đăng nhập)
-        CarePlan? linkedPlan = null;
-        if (carePlanId.HasValue)
+        CarePlan? attachedPlan = linkedPlan;
+        CarePlanMismatchDto? carePlanMismatch = null;
+        if (linkedPlan != null && disease != null)
         {
-            if (isGuest || !authenticatedUserId.HasValue)
+            var mismatch = DiagnosisRecoveryRules.CheckPlantMismatch(
+                linkedPlan.PlantId,
+                linkedPlan.Plant?.Name,
+                disease.PlantId,
+                plantName);
+            if (mismatch.IsMismatch)
             {
-                return Unauthorized(new { detail = "Vui lòng đăng nhập để gắn ca khám vào kế hoạch." });
-            }
-            linkedPlan = await _dbContext.CarePlans
-                .AsNoTracking()
-                .FirstOrDefaultAsync(p => p.Id == carePlanId.Value && p.UserId == authenticatedUserId.Value && !p.IsDeleted, cancellationToken);
-            if (linkedPlan == null)
-            {
-                return NotFound(new { detail = "Không tìm thấy kế hoạch chăm vườn." });
+                attachedPlan = null;
+                carePlanMismatch = new CarePlanMismatchDto
+                {
+                    PlanId = linkedPlan.Id,
+                    PlanTitle = linkedPlan.Title,
+                    PlanPlantName = linkedPlan.Plant?.Name ?? "Cây trồng",
+                    DetectedPlantName = plantName
+                };
             }
         }
 
@@ -461,7 +481,7 @@ public class DiagnoseController : ControllerBase
                 Id = diagnosisId.Value,
                 UserId = authenticatedUserId,
                 DiseaseId = disease.Id,
-                CarePlanId = linkedPlan?.Id,
+                CarePlanId = attachedPlan?.Id,
                 OriginalImageUrl = originalImageUrl,
                 GradCamImageUrl = gradCamImageUrl,
                 Confidence = aiResult.Top1?.Confidence ?? 0f,
@@ -510,8 +530,10 @@ public class DiagnoseController : ControllerBase
             IsOod = false,
             IsUncertain = aiResult.IsUncertain,
             Warning = aiResult.WarningMessage ?? aiResult.Top1?.CaptureTip,
-            CarePlanId = linkedPlan?.Id,
-            CarePlanTitle = linkedPlan?.Title,
+            CarePlanId = attachedPlan?.Id,
+            CarePlanTitle = attachedPlan?.Title,
+            CarePlanWarning = carePlanWarning,
+            CarePlanMismatch = carePlanMismatch,
             RecoveryStatus = null,
             Result = new DiagnoseResultDataDto
             {
@@ -838,6 +860,9 @@ public class DiagnoseController : ControllerBase
             return NotFound(new { detail = "Không tìm thấy hồ sơ chẩn đoán yêu cầu." });
         }
 
+        var hadActivePlanBefore = record.CarePlanId.HasValue && (record.CarePlan == null || !record.CarePlan.IsDeleted);
+        var isHealthy = record.Disease?.ClassCode?.EndsWith("___healthy", StringComparison.OrdinalIgnoreCase) == true;
+
         if (dto.ClearCarePlanId)
         {
             record.CarePlanId = null;
@@ -854,6 +879,8 @@ public class DiagnoseController : ControllerBase
             record.CarePlanId = plan.Id;
             record.CarePlan = plan;
         }
+
+        var targetActivePlanId = record.CarePlan != null && !record.CarePlan.IsDeleted ? record.CarePlanId : null;
 
         if (dto.ClearRecoveryStatus)
         {
@@ -873,18 +900,29 @@ public class DiagnoseController : ControllerBase
                     detail = "Tình trạng hồi phục chỉ nhận: Đang theo dõi, Đã đỡ, Đã khỏi hoặc Bị lại."
                 });
             }
+            else if (isHealthy)
+            {
+                return UnprocessableEntity(new
+                {
+                    detail = "Ảnh lá khỏe không dùng tình trạng theo dõi bệnh."
+                });
+            }
             else
             {
-                var isHealthy = record.Disease?.ClassCode?.EndsWith("___healthy", StringComparison.OrdinalIgnoreCase) == true;
-                if (isHealthy)
+                var validation = DiagnosisRecoveryRules.ValidateRecoveryUpdate(isHealthy, targetActivePlanId, trimmed);
+                if (!validation.IsValid)
                 {
-                    return UnprocessableEntity(new
-                    {
-                        detail = "Ảnh lá khỏe không dùng tình trạng theo dõi bệnh."
-                    });
+                    return UnprocessableEntity(new { detail = validation.ErrorMessage });
                 }
                 record.RecoveryStatus = trimmed;
             }
+        }
+        else
+        {
+            record.RecoveryStatus = DiagnosisRecoveryRules.ResolveStatusAfterPlanAttach(
+                hadActivePlanBefore,
+                record.RecoveryStatus,
+                null);
         }
 
         await _dbContext.SaveChangesAsync(cancellationToken);

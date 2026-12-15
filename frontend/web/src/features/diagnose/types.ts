@@ -55,6 +55,13 @@ export interface VerifiedSource {
   url: string;
 }
 
+export interface CarePlanMismatch {
+  plan_id: string;
+  plan_title: string;
+  plan_plant_name: string;
+  detected_plant_name: string;
+}
+
 export interface DiagnoseResponse {
   success: boolean;
   diagnosis_id?: string | null;
@@ -64,6 +71,8 @@ export interface DiagnoseResponse {
   notes?: string | null;
   care_plan_id?: string | null;
   care_plan_title?: string | null;
+  care_plan_warning?: string | null;
+  care_plan_mismatch?: CarePlanMismatch | null;
   recovery_status?: string | null;
   requires_expert?: boolean;
   expert_notes?: string | null;

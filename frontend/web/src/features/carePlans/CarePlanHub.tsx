@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, ClipboardCheck, Eye, EyeOff, History, MapPin, MessageSquarePlus, Plus, Sprout } from 'lucide-react';
+import { AlertTriangle, CalendarDays, ClipboardCheck, Eye, EyeOff, History, MapPin, MessageSquarePlus, Plus, Sprout } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -11,6 +11,7 @@ import { CarePlanCalendar } from './CarePlanCalendar';
 import { CarePlanProposalCard } from './CarePlanActionCards';
 import { RainRecheckList } from './RainRecheckList';
 import { CarePlanTimelineDialog } from '@/features/diagnose/components/CarePlanTimelineDialog';
+import { countOverdueSteps } from '@/features/diagnose/recoveryHelpers';
 import { calendarRange, nextTodoStep, planColorMap } from './calendar';
 import {
   applyCarePlanProposal,
@@ -210,6 +211,18 @@ export const CarePlanHub: React.FC = () => {
         <h2 id="hub-review" className="flex items-center gap-2 text-base font-bold text-foreground">
           <ClipboardCheck className="h-5 w-5 text-primary" /> Cần bạn xem
         </h2>
+        {(() => {
+          const overdueCount = countOverdueSteps(plans, todayIso());
+          if (overdueCount === 0) return null;
+          return (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50/80 dark:bg-amber-950/25 px-3.5 py-2.5 text-xs text-amber-950 dark:text-amber-100">
+              <span className="flex items-center gap-2 font-medium">
+                <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+                <span>{overdueCount} việc quá hạn cần xem hoặc dời lịch sang hôm nay.</span>
+              </span>
+            </div>
+          );
+        })()}
         <RainRecheckList
           refreshKey={proposals.map((p) => p.id).join('|') + plans.map((p) => p.row_version).join('|')}
           onChanged={changed}

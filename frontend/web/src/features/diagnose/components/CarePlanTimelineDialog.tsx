@@ -158,7 +158,13 @@ export const CarePlanTimelineDialog: React.FC<CarePlanTimelineDialogProps> = ({
                         </span>
                       </div>
 
-                      {ev.kind !== 'HARVEST_MILESTONE' && ev.subtitle && (
+                      {ev.kind !== 'HARVEST_MILESTONE' &&
+                        ev.subtitle &&
+                        !(
+                          ev.kind === 'DIAGNOSIS' &&
+                          ev.recovery_status &&
+                          ev.subtitle.trim() === ev.recovery_status.trim()
+                        ) && (
                         <p className="text-[11px] text-muted-foreground leading-relaxed">
                           {ev.subtitle}
                         </p>

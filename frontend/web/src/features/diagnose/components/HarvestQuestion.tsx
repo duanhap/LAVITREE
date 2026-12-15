@@ -64,6 +64,7 @@ interface HarvestQuestionProps {
   /** Khóa lưu câu trả lời trong phiên (mã lần khám) */
   storageKey: string;
   plantName: string;
+  preferredPlanId?: string | null;
   isAuthenticated: boolean;
   value: HarvestChoice | null;
   onChange: (value: HarvestChoice | null) => void;
@@ -72,6 +73,7 @@ interface HarvestQuestionProps {
 export const HarvestQuestion: React.FC<HarvestQuestionProps> = ({
   storageKey,
   plantName,
+  preferredPlanId,
   isAuthenticated,
   value,
   onChange,
@@ -95,7 +97,12 @@ export const HarvestQuestion: React.FC<HarvestQuestionProps> = ({
         if (!alive) return;
         const matching = items.filter(p => samePlant(p.plant_name, plantName));
         setPlans(matching);
-        if (matching.length === 1 && !readSavedHarvestChoice(storageKey)) {
+        const preferred = preferredPlanId ? items.find(p => p.id === preferredPlanId) : undefined;
+        if (preferred && !readSavedHarvestChoice(storageKey)) {
+          const auto = planChoice(preferred, todayIso());
+          saveHarvestChoice(storageKey, auto);
+          onChange(auto);
+        } else if (matching.length === 1 && !readSavedHarvestChoice(storageKey)) {
           const auto = planChoice(matching[0], todayIso());
           saveHarvestChoice(storageKey, auto);
           onChange(auto);
@@ -108,7 +115,7 @@ export const HarvestQuestion: React.FC<HarvestQuestionProps> = ({
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthenticated, plantName, storageKey]);
+  }, [isAuthenticated, plantName, preferredPlanId, storageKey]);
 
   const showForm = !value || editing;
 

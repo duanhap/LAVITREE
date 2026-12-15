@@ -10,12 +10,10 @@ import { fetchCareCalendar } from '@/features/carePlans/carePlanApi';
 import { formatDateDdMm, todayIso } from '@/features/carePlans/scheduleText';
 import { fetchMyThreads } from '@/features/expert/threadApi';
 import { useUnreadThreads } from '@/features/expert/useUnreadThreads';
-
-interface DiseaseSummaryItem {
-  classCode: string;
-  plantName: string;
-  commonNameVi: string;
-}
+import {
+  countOverdueSteps,
+  selectHandbookDiseases,
+} from '../recoveryHelpers';
 
 /**
  * TASK-73 Phần 1: 3 khối tóm tắt gọn trên Trang chủ cho người đã đăng nhập:
@@ -25,17 +23,25 @@ interface DiseaseSummaryItem {
  */
 export const HomeGardenSummary: React.FC = () => {
   const today = todayIso();
+  const thirtyDaysAgo = useMemo(() => {
+    const d = new Date(`${today}T00:00:00`);
+    d.setDate(d.getDate() - 30);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }, [today]);
   const unreadCount = useUnreadThreads();
 
   const calendarQuery = useQuery({
-    queryKey: ['home', 'care-calendar', today],
-    queryFn: () => fetchCareCalendar(today, today),
+    queryKey: ['home', 'care-calendar', thirtyDaysAgo, today],
+    queryFn: () => fetchCareCalendar(thirtyDaysAgo, today),
     staleTime: 60_000,
   });
 
   const threadsQuery = useQuery({
     queryKey: ['home', 'expert-threads'],
-    queryFn: () => fetchMyThreads(1, 20),
+    queryFn: () => fetchMyThreads(1, 1),
     staleTime: 60_000,
   });
 
@@ -93,6 +99,8 @@ export const HomeGardenSummary: React.FC = () => {
     return items.slice(0, 3);
   }, [plans, today]);
 
+  const overdueCount = useMemo(() => countOverdueSteps(plans, today), [plans, today]);
+
   const nearestHarvest = useMemo(() => {
     const withHarvest = plans
       .filter((p) => p.harvest_date && p.days_to_harvest !== null && p.days_to_harvest !== undefined)
@@ -101,29 +109,20 @@ export const HomeGardenSummary: React.FC = () => {
   }, [plans]);
 
   const activeThreads = useMemo(() => threadsQuery.data?.items ?? [], [threadsQuery.data]);
-  const pendingThreadCount = useMemo(
-    () => activeThreads.filter((t) => t.status === 'WAITING' || t.status === 'DISCUSSING').length,
-    [activeThreads]
-  );
+  const totalThreadCount = threadsQuery.data?.total ?? activeThreads.length;
+  const pendingThreadCount =
+    (threadsQuery.data?.status_counts?.waiting ?? 0) +
+    (threadsQuery.data?.status_counts?.discussing ?? 0);
 
-  // 3 bệnh trong Sổ tay đúng cây đang trồng (nếu chưa có cây nào thì lấy 3 bệnh phổ biến)
-  const matchedDiseases = useMemo<DiseaseSummaryItem[]>(() => {
-    const all = diseasesQuery.data ?? [];
-    if (all.length === 0) return [];
-    const plantNames = new Set(
-      plans.map((p) => (p.plant_name || '').trim().toLowerCase()).filter(Boolean)
-    );
-    if (plantNames.size > 0) {
-      const matching = all.filter((d) => plantNames.has(d.plantName.trim().toLowerCase()));
-      if (matching.length >= 3) return matching.slice(0, 3);
-      if (matching.length > 0) {
-        const matchedCodes = new Set(matching.map((m) => m.classCode));
-        const rest = all.filter((d) => !matchedCodes.has(d.classCode));
-        return [...matching, ...rest].slice(0, 3);
-      }
-    }
-    return all.slice(0, 3);
-  }, [diseasesQuery.data, plans]);
+  // 3 bệnh trong Sổ tay đúng cây đang trồng (73-6: không trộn cây khác nếu ít hơn 3)
+  const { hasOwnedPlants, items: matchedDiseases } = useMemo(
+    () =>
+      selectHandbookDiseases(
+        diseasesQuery.data ?? [],
+        plans.map((p) => p.plant_name)
+      ),
+    [diseasesQuery.data, plans]
+  );
 
   return (
     <section aria-labelledby="home-garden-hub" className="space-y-3">
@@ -171,6 +170,11 @@ export const HomeGardenSummary: React.FC = () => {
             ) : (
               <>
                 <div className="space-y-1.5">
+                  {overdueCount > 0 && (
+                    <p className="rounded-lg bg-amber-500/10 border border-amber-500/30 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-200">
+                      {overdueCount} việc quá hạn
+                    </p>
+                  )}
                   {todayTasks.length > 0 ? (
                     <ul className="space-y-1.5">
                       {todayTasks.map((t) => (
@@ -231,7 +235,7 @@ export const HomeGardenSummary: React.FC = () => {
             <div className="space-y-2">
               {threadsQuery.isLoading ? (
                 <div className="h-16 rounded-xl bg-muted/50 animate-pulse" />
-              ) : activeThreads.length === 0 ? (
+              ) : totalThreadCount === 0 ? (
                 <p className="text-muted-foreground leading-relaxed">
                   Chưa có ca nào gửi chuyên gia. Khi ảnh khó nhận diện hoặc cần rà phác đồ, bạn có thể gửi ca để kỹ sư xem xét.
                 </p>
@@ -240,7 +244,7 @@ export const HomeGardenSummary: React.FC = () => {
                   <p className="font-medium text-foreground">
                     {pendingThreadCount > 0
                       ? `${pendingThreadCount} ca đang chờ chuyên gia xem`
-                      : `Đã có ${activeThreads.length} ca trao đổi cùng chuyên gia`}
+                      : `Đã có ${totalThreadCount} ca trao đổi cùng chuyên gia`}
                   </p>
                   {unreadCount > 0 && (
                     <p className="text-[11px] font-semibold text-red-600 dark:text-red-400">
@@ -265,7 +269,7 @@ export const HomeGardenSummary: React.FC = () => {
             <CardTitle className="flex items-center justify-between gap-2 text-sm font-bold">
               <span className="flex items-center gap-2">
                 <BookOpen className="h-4 w-4 text-primary shrink-0" />
-                <span>Sổ tay theo cây của bạn</span>
+                <span>{hasOwnedPlants ? 'Sổ tay theo cây của bạn' : 'Sổ tay bệnh cây'}</span>
               </span>
             </CardTitle>
           </CardHeader>

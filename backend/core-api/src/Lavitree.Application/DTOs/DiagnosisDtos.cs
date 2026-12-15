@@ -128,6 +128,12 @@ public class DiagnoseResponseDto
     [JsonPropertyName("care_plan_title")]
     public string? CarePlanTitle { get; set; }
 
+    [JsonPropertyName("care_plan_warning")]
+    public string? CarePlanWarning { get; set; }
+
+    [JsonPropertyName("care_plan_mismatch")]
+    public CarePlanMismatchDto? CarePlanMismatch { get; set; }
+
     [JsonPropertyName("recovery_status")]
     public string? RecoveryStatus { get; set; }
 
@@ -358,6 +364,21 @@ public class DiagnosisHistoryResponseDto
 
     [JsonPropertyName("items")]
     public List<DiagnosisHistoryItemDto> Items { get; set; } = new();
+}
+
+public class CarePlanMismatchDto
+{
+    [JsonPropertyName("plan_id")]
+    public Guid PlanId { get; set; }
+
+    [JsonPropertyName("plan_title")]
+    public string PlanTitle { get; set; } = string.Empty;
+
+    [JsonPropertyName("plan_plant_name")]
+    public string PlanPlantName { get; set; } = string.Empty;
+
+    [JsonPropertyName("detected_plant_name")]
+    public string DetectedPlantName { get; set; } = string.Empty;
 }
 
 public class UpdateDiagnosisRecoveryRequestDto
