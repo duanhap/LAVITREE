@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import {
@@ -32,7 +32,8 @@ import {
 } from './traceStepText';
 import { splitSafetyBlock } from './safetyBlock';
 import { FollowUpQuestions } from './FollowUpQuestions';
-import { prepareSpeechText, TTS_CLIENT_TIMEOUT_MS, TTS_PLAYBACK_ERROR, ttsFailureMessage } from './ttsText';
+import { prepareSpeechText, TTS_PLAYBACK_ERROR, ttsFailureMessage, ttsPartialMessage } from './ttsText';
+import { createClipPlayer, replay, speak, type SpeechResult } from './ttsStream';
 import { ChatMessage, Citation, PlanApprovalItem } from './types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -70,8 +71,8 @@ interface ChatMessageItemProps {
 }
 
 // Bộ nhớ đệm âm thanh MP3 Neural TTS đã tạo (tránh gọi lại API khi nghe lại)
-const ttsAudioCache = new Map<string, string>();
-let globalPlayingAudio: HTMLAudioElement | null = null;
+const ttsClipCache = new Map<string, Blob[]>();
+let activeSpeech: AbortController | null = null;
 
 interface GroupedCitation {
   key: string;
@@ -145,6 +146,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   const [showExcerpts, setShowExcerpts] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isLoadingAudio, setIsLoadingAudio] = useState(false);
+  const speechRef = useRef<AbortController | null>(null);
   const [ttsError, setTtsError] = useState<string | null>(null);
   const [isSubmittingApproval, setIsSubmittingApproval] = useState(false);
   const [selectedVoice, setSelectedVoice] = useState<'vi-VN-HoaiMyNeural' | 'vi-VN-NamMinhNeural'>('vi-VN-HoaiMyNeural');
@@ -163,91 +165,59 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
 
   // Đọc câu trả lời bằng giọng AI (Microsoft Edge Neural TTS: Hoài My / Nam Minh) qua agent-service.
   // fix/tts-long: không còn đọc tạm bằng giọng của trình duyệt. Lỗi thì báo một dòng nhỏ, bấm lại là thử lại.
-  const stopPlaying = () => {
-    if (globalPlayingAudio) {
-      globalPlayingAudio.pause();
-      globalPlayingAudio.currentTime = 0;
-      globalPlayingAudio = null;
-    }
-  };
-
-  const playAudioUrl = async (url: string, cacheKey: string) => {
-    const audio = new Audio(url);
-    globalPlayingAudio = audio;
-    audio.onplay = () => setIsSpeaking(true);
-    audio.onended = () => {
-      setIsSpeaking(false);
-      if (globalPlayingAudio === audio) globalPlayingAudio = null;
-    };
-    audio.onerror = () => {
-      setIsSpeaking(false);
-      if (globalPlayingAudio === audio) globalPlayingAudio = null;
-      ttsAudioCache.delete(cacheKey);
-      setTtsError(TTS_PLAYBACK_ERROR);
-    };
-    await audio.play();
-  };
-
+  // fix/tts-prod-slow: phát từng đoạn ngay khi có; đang chờ hay đang phát thì bấm lần nữa là dừng.
   const handleToggleSpeak = async () => {
-    // 1. Đang phát -> dừng
-    if (isSpeaking) {
-      stopPlaying();
-      setIsSpeaking(false);
+    if (isSpeaking || isLoadingAudio) {
+      speechRef.current?.abort();
       return;
     }
-    if (isLoadingAudio) return;
-
-    // Dừng âm thanh của tin nhắn khác (nếu có)
-    stopPlaying();
-    setTtsError(null);
-
-    // 2. Làm sạch Markdown để giọng đọc mạch lạc, không đọc ký tự thô
     const cleanSpeech = prepareSpeechText(displayContent);
     if (!cleanSpeech) return;
 
-    const cacheKey = `${selectedVoice}:${cleanSpeech.slice(0, 160)}:${cleanSpeech.length}`;
-    const cachedUrl = ttsAudioCache.get(cacheKey);
-    if (cachedUrl) {
-      try {
-        await playAudioUrl(cachedUrl, cacheKey);
-        return;
-      } catch {
-        ttsAudioCache.delete(cacheKey);
-      }
+    // Dừng tin nhắn khác đang đọc (nếu có)
+    activeSpeech?.abort();
+    const controller = new AbortController();
+    activeSpeech = controller;
+    speechRef.current = controller;
+    setTtsError(null);
+
+    const playClip = createClipPlayer();
+    const cacheKey = `${selectedVoice}:${cleanSpeech}`;
+    const cached = ttsClipCache.get(cacheKey);
+    let result: SpeechResult;
+    if (cached) {
+      setIsSpeaking(true);
+      result = await replay(cached, playClip, controller.signal);
+    } else {
+      setIsLoadingAudio(true);
+      const token = localStorage.getItem('lavitree_token');
+      result = await speak({
+        request: signal =>
+          fetch('/api/v1/agent/tts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+            body: JSON.stringify({ text: cleanSpeech, voice: selectedVoice, stream: true }),
+            signal,
+          }),
+        playClip,
+        signal: controller.signal,
+        onStart: () => {
+          setIsLoadingAudio(false);
+          setIsSpeaking(true);
+        },
+      });
     }
 
-    // 3. Gọi agent-service; máy chủ đọc theo từng đoạn và trả một file MP3, lỗi thì 503
-    setIsLoadingAudio(true);
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), TTS_CLIENT_TIMEOUT_MS);
-    try {
-      const token = localStorage.getItem('lavitree_token');
-      const res = await fetch('/api/v1/agent/tts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ text: cleanSpeech, voice: selectedVoice }),
-        signal: controller.signal,
-      });
-      if (!res.ok) {
-        setTtsError(ttsFailureMessage(res.status));
-        return;
-      }
-      const blob = await res.blob();
-      if (!blob.size) {
-        setTtsError(ttsFailureMessage(null));
-        return;
-      }
-      const audioUrl = URL.createObjectURL(blob);
-      ttsAudioCache.set(cacheKey, audioUrl);
-      setIsLoadingAudio(false);
-      await playAudioUrl(audioUrl, cacheKey);
-    } catch (err) {
-      console.warn('Neural TTS failed:', err);
-      setIsSpeaking(false);
-      setTtsError(ttsFailureMessage(null));
-    } finally {
-      window.clearTimeout(timer);
-      setIsLoadingAudio(false);
+    if (activeSpeech === controller) activeSpeech = null;
+    setIsLoadingAudio(false);
+    setIsSpeaking(false);
+    if (result.status === 'done') {
+      ttsClipCache.set(cacheKey, result.clips);
+    } else if (result.status === 'playback_error') {
+      ttsClipCache.delete(cacheKey);
+      setTtsError(TTS_PLAYBACK_ERROR);
+    } else if (result.status === 'failed') {
+      setTtsError(result.played > 0 ? ttsPartialMessage(displayContent) : ttsFailureMessage(result.http));
     }
   };
 
@@ -344,14 +314,13 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                   variant="ghost"
                   size="sm"
                   onClick={handleToggleSpeak}
-                  disabled={isLoadingAudio}
                   className={cn(
                     "h-6 px-2 text-xs gap-1 rounded-md text-muted-foreground hover:text-foreground transition-colors",
                     isSpeaking && "text-emerald-600 bg-emerald-100/70 dark:bg-emerald-950/50 font-medium",
-                    isLoadingAudio && "cursor-wait opacity-80"
+                    isLoadingAudio && "opacity-80"
                   )}
                   aria-busy={isLoadingAudio}
-                  title={isSpeaking ? "Dừng đọc" : `Nghe đọc câu trả lời bằng giọng AI (${selectedVoice === 'vi-VN-HoaiMyNeural' ? 'Nữ - Hoài My' : 'Nam - Nam Minh'})`}
+                  title={isSpeaking ? "Dừng đọc" : isLoadingAudio ? "Đang tạo giọng đọc, bấm để hủy" : `Nghe đọc câu trả lời bằng giọng AI (${selectedVoice === 'vi-VN-HoaiMyNeural' ? 'Nữ - Hoài My' : 'Nam - Nam Minh'})`}
                 >
                   {isLoadingAudio ? (
                     <>
@@ -376,7 +345,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (isSpeaking) {
+                    if (isSpeaking || isLoadingAudio) {
                       handleToggleSpeak();
                     }
                     setSelectedVoice((prev) =>

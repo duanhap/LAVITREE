@@ -236,7 +236,7 @@ class TestTtsEndpoint:
 
     def test_all_attempts_fail_returns_503(self, client):
         fake, calls = _fake_synth([RuntimeError("NoAudioReceived")])
-        with patch.object(tts_mod, "_synthesize_once", fake):
+        with patch.object(tts_mod, "_synthesize_once", fake), patch.object(tts_mod, "TTS_TOTAL_BUDGET_S", 1):
             res = client.post("/api/v1/agent/tts", json={"text": "Hello ba con"})
         assert res.status_code == 503
         assert res.headers.get("X-Lavi-Tts") == "unavailable"

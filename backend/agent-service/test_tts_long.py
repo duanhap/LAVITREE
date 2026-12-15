@@ -79,7 +79,8 @@ class TestSynthesis:
                 raise RuntimeError("NoAudioReceived")
             return b"ok"
 
-        with patch.object(tts, "_synthesize_once", fake), pytest.raises(tts.TtsUnavailable):
+        with patch.object(tts, "_synthesize_once", fake), patch.object(tts, "TTS_TOTAL_BUDGET_S", 1), \
+                pytest.raises(tts.TtsUnavailable):
             _run(tts.synthesize_speech(LONG))
 
     def test_slow_attempt_is_raced_by_a_second_one(self):
@@ -115,7 +116,7 @@ class TestSynthesis:
                 raise RuntimeError("NoAudioReceived")
             return b"x"
 
-        with patch.object(tts, "_synthesize_once", fake):
+        with patch.object(tts, "_synthesize_once", fake), patch.object(tts, "TTS_TOTAL_BUDGET_S", 1):
             with pytest.raises(tts.TtsUnavailable):
                 _run(tts.synthesize_speech(LONG))
             fail["on"] = False
