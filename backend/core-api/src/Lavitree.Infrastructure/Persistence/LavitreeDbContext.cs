@@ -589,6 +589,12 @@ public class LavitreeDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(e => e.ExpertDiseaseId)
                 .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(e => e.CarePlan)
+                .WithMany()
+                .HasForeignKey(e => e.CarePlanId)
+                .OnDelete(DeleteBehavior.SetNull);
+            entity.HasIndex(e => e.CarePlanId)
+                .HasDatabaseName("IX_DiagnosisRecords_CarePlanId");
         });
     }
 

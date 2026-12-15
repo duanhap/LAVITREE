@@ -79,7 +79,8 @@ public class DiagnoseController : ControllerBase
         [FromForm] IFormFile? image,
         [FromForm] string? notes,
         CancellationToken cancellationToken,
-        [FromForm(Name = "harvest_days_left")] int? harvestDaysLeft = null)
+        [FromForm(Name = "harvest_days_left")] int? harvestDaysLeft = null,
+        [FromForm(Name = "care_plan_id")] Guid? carePlanId = null)
     {
         var stopwatch = Stopwatch.StartNew();
         var receivedAtUtc = DateTime.UtcNow;
@@ -116,7 +117,7 @@ public class DiagnoseController : ControllerBase
         };
         try
         {
-            return await DiagnoseLeafCoreAsync(image, notes, authenticatedUserId, visionLog, cancellationToken, harvestDaysLeft);
+            return await DiagnoseLeafCoreAsync(image, notes, authenticatedUserId, visionLog, cancellationToken, harvestDaysLeft, carePlanId);
         }
         catch (Exception ex)
         {
@@ -148,13 +149,38 @@ public class DiagnoseController : ControllerBase
             : (ai.IsUncertain ? VisionOutcomes.Uncertain : VisionOutcomes.Confident);
     }
 
+    private static readonly HashSet<string> AllowedRecoveryStatuses = new(StringComparer.Ordinal)
+    {
+        "Đang theo dõi",
+        "Đã đỡ",
+        "Đã khỏi",
+        "Bị lại",
+    };
+
+    private static string? NormalizeDisplayRecoveryStatus(DiagnosisRecord r, string? classCode)
+    {
+        if (!string.IsNullOrWhiteSpace(classCode) &&
+            classCode.EndsWith("___healthy", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+        // Ca cũ trước TASK-73 luôn bị gán "Đang theo dõi" dù chưa gắn kế hoạch (hoặc kế hoạch đã xóa mềm); không gắn nhãn sai
+        var hasActivePlan = r.CarePlanId.HasValue && (r.CarePlan == null || !r.CarePlan.IsDeleted);
+        if (!hasActivePlan && string.Equals(r.RecoveryStatus, "Đang theo dõi", StringComparison.Ordinal))
+        {
+            return null;
+        }
+        return r.RecoveryStatus;
+    }
+
     private async Task<IActionResult> DiagnoseLeafCoreAsync(
         IFormFile? image,
         string? notes,
         Guid? authenticatedUserId,
         VisionInferenceLog visionLog,
         CancellationToken cancellationToken,
-        int? harvestDaysLeft = null)
+        int? harvestDaysLeft = null,
+        Guid? carePlanId = null)
     {
         // 1. Kiểm tra sự tồn tại của tệp
         if (image == null || image.Length == 0)
@@ -403,6 +429,22 @@ public class DiagnoseController : ControllerBase
             .ToListAsync(cancellationToken);
 
         // 4.4. Lưu vết ca chẩn đoán vào DiagnosisRecords trong PostgreSQL (Chỉ lưu khi đã đăng nhập)
+        CarePlan? linkedPlan = null;
+        if (carePlanId.HasValue)
+        {
+            if (isGuest || !authenticatedUserId.HasValue)
+            {
+                return Unauthorized(new { detail = "Vui lòng đăng nhập để gắn ca khám vào kế hoạch." });
+            }
+            linkedPlan = await _dbContext.CarePlans
+                .AsNoTracking()
+                .FirstOrDefaultAsync(p => p.Id == carePlanId.Value && p.UserId == authenticatedUserId.Value && !p.IsDeleted, cancellationToken);
+            if (linkedPlan == null)
+            {
+                return NotFound(new { detail = "Không tìm thấy kế hoạch chăm vườn." });
+            }
+        }
+
         if (!isGuest && disease != null && diagnosisId.HasValue)
         {
             var top3Serialized = System.Text.Json.JsonSerializer.Serialize(aiResult.Top3.Select(t => new Top3ItemDto
@@ -419,6 +461,7 @@ public class DiagnoseController : ControllerBase
                 Id = diagnosisId.Value,
                 UserId = authenticatedUserId,
                 DiseaseId = disease.Id,
+                CarePlanId = linkedPlan?.Id,
                 OriginalImageUrl = originalImageUrl,
                 GradCamImageUrl = gradCamImageUrl,
                 Confidence = aiResult.Top1?.Confidence ?? 0f,
@@ -426,7 +469,7 @@ public class DiagnoseController : ControllerBase
                 ConfusionGroup = aiResult.Top1?.ConfusionGroup,
                 Top3Json = top3Serialized,
                 Notes = notes,
-                RecoveryStatus = "Đang theo dõi",
+                RecoveryStatus = null,
                 CreatedAt = DateTime.UtcNow
             };
 
@@ -467,6 +510,9 @@ public class DiagnoseController : ControllerBase
             IsOod = false,
             IsUncertain = aiResult.IsUncertain,
             Warning = aiResult.WarningMessage ?? aiResult.Top1?.CaptureTip,
+            CarePlanId = linkedPlan?.Id,
+            CarePlanTitle = linkedPlan?.Title,
+            RecoveryStatus = null,
             Result = new DiagnoseResultDataDto
             {
                 PlantName = plantName,
@@ -527,6 +573,7 @@ public class DiagnoseController : ControllerBase
             .Include(r => r.Disease)
                 .ThenInclude(d => d.Plant)
             .Include(r => r.ExpertDisease)
+            .Include(r => r.CarePlan)
             .AsNoTracking();
 
         var totalRecords = await query.CountAsync(cancellationToken);
@@ -552,7 +599,9 @@ public class DiagnoseController : ControllerBase
             ExpertReviewedAt = r.ExpertReviewedAt,
             ExpertDiseaseName = ExpertDiseaseLabel(r),
             ExpertClassCode = ExpertDiseaseLabel(r) is null ? null : r.ExpertDisease!.ClassCode,
-            RecoveryStatus = r.RecoveryStatus ?? "Đang theo dõi",
+            RecoveryStatus = NormalizeDisplayRecoveryStatus(r, r.Disease?.ClassCode),
+            CarePlanId = r.CarePlan != null && !r.CarePlan.IsDeleted ? r.CarePlanId : null,
+            CarePlanTitle = r.CarePlan != null && !r.CarePlan.IsDeleted ? r.CarePlan.Title : null,
             Notes = r.Notes,
             OriginalImageUrl = r.OriginalImageUrl,
             GradcamImageUrl = r.GradCamImageUrl
@@ -593,6 +642,7 @@ public class DiagnoseController : ControllerBase
 
         var record = await _dbContext.DiagnosisRecords
             .Include(r => r.ExpertDisease)
+            .Include(r => r.CarePlan)
             .Include(r => r.Disease)
                 .ThenInclude(d => d.Plant)
             .Include(r => r.Disease)
@@ -723,6 +773,9 @@ public class DiagnoseController : ControllerBase
             IsUncertain = record.IsUncertain,
             Warning = warningMessage,
             Notes = record.Notes,
+            CarePlanId = record.CarePlan != null && !record.CarePlan.IsDeleted ? record.CarePlanId : null,
+            CarePlanTitle = record.CarePlan != null && !record.CarePlan.IsDeleted ? record.CarePlan.Title : null,
+            RecoveryStatus = NormalizeDisplayRecoveryStatus(record, predictedClass),
             RequiresExpert = record.RequiresExpert,
             ExpertNotes = record.ExpertNotes,
             ExpertReviewedAt = record.ExpertReviewedAt,
@@ -752,6 +805,97 @@ public class DiagnoseController : ControllerBase
         };
 
         return Ok(response);
+    }
+
+    /// <summary>
+    /// PATCH /api/v1/diagnose/history/{id}/recovery - Gắn/gỡ kế hoạch & cập nhật tình trạng hồi phục do người dùng chọn (TASK-73 Phần 2)
+    /// </summary>
+    [HttpPatch("history/{id:guid}/recovery")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> UpdateHistoryRecovery(
+        Guid id,
+        [FromBody] UpdateDiagnosisRecoveryRequestDto dto,
+        CancellationToken cancellationToken)
+    {
+        var subClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+            ?? User.FindFirst("sub")?.Value;
+        if (string.IsNullOrEmpty(subClaim) || !Guid.TryParse(subClaim, out var userId))
+        {
+            return Unauthorized(new { detail = "Định danh người dùng trong token không hợp lệ." });
+        }
+
+        var record = await _dbContext.DiagnosisRecords
+            .Include(r => r.Disease)
+            .Include(r => r.CarePlan)
+            .FirstOrDefaultAsync(r => r.Id == id && !r.IsDeleted, cancellationToken);
+
+        if (record == null || record.UserId != userId)
+        {
+            return NotFound(new { detail = "Không tìm thấy hồ sơ chẩn đoán yêu cầu." });
+        }
+
+        if (dto.ClearCarePlanId)
+        {
+            record.CarePlanId = null;
+            record.CarePlan = null;
+        }
+        else if (dto.CarePlanId.HasValue)
+        {
+            var plan = await _dbContext.CarePlans
+                .FirstOrDefaultAsync(p => p.Id == dto.CarePlanId.Value && p.UserId == userId && !p.IsDeleted, cancellationToken);
+            if (plan == null)
+            {
+                return NotFound(new { detail = "Không tìm thấy kế hoạch chăm vườn." });
+            }
+            record.CarePlanId = plan.Id;
+            record.CarePlan = plan;
+        }
+
+        if (dto.ClearRecoveryStatus)
+        {
+            record.RecoveryStatus = null;
+        }
+        else if (dto.RecoveryStatus != null)
+        {
+            var trimmed = dto.RecoveryStatus.Trim();
+            if (string.IsNullOrEmpty(trimmed))
+            {
+                record.RecoveryStatus = null;
+            }
+            else if (!AllowedRecoveryStatuses.Contains(trimmed))
+            {
+                return UnprocessableEntity(new
+                {
+                    detail = "Tình trạng hồi phục chỉ nhận: Đang theo dõi, Đã đỡ, Đã khỏi hoặc Bị lại."
+                });
+            }
+            else
+            {
+                var isHealthy = record.Disease?.ClassCode?.EndsWith("___healthy", StringComparison.OrdinalIgnoreCase) == true;
+                if (isHealthy)
+                {
+                    return UnprocessableEntity(new
+                    {
+                        detail = "Ảnh lá khỏe không dùng tình trạng theo dõi bệnh."
+                    });
+                }
+                record.RecoveryStatus = trimmed;
+            }
+        }
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        return Ok(new
+        {
+            id = record.Id,
+            care_plan_id = record.CarePlan != null && !record.CarePlan.IsDeleted ? record.CarePlanId : null,
+            care_plan_title = record.CarePlan != null && !record.CarePlan.IsDeleted ? record.CarePlan.Title : null,
+            recovery_status = NormalizeDisplayRecoveryStatus(record, record.Disease?.ClassCode)
+        });
     }
 
     public class RequestExpertDto

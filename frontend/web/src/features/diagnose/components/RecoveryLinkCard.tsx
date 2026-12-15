@@ -1,0 +1,277 @@
+import React, { useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Activity, Check, Link2, Loader2, Sprout, X } from 'lucide-react';
+import { toast } from 'sonner';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
+import { formatDate } from '@/lib/format';
+import { fetchCarePlans } from '@/features/carePlans/carePlanApi';
+import {
+  RECOVERY_STATUS_OPTIONS,
+  fetchCarePlanTimeline,
+  updateDiagnosisRecovery,
+} from '../recoveryApi';
+
+interface RecoveryLinkCardProps {
+  diagnosisId: string;
+  plantName: string;
+  classCode: string;
+  carePlanId?: string | null;
+  carePlanTitle?: string | null;
+  recoveryStatus?: string | null;
+  onUpdated?: (next: {
+    care_plan_id: string | null;
+    care_plan_title: string | null;
+    recovery_status: string | null;
+  }) => void;
+}
+
+/**
+ * TASK-73 Phần 2: Cho phép người dùng tự gắn ca khám vào kế hoạch (gợi ý cùng loài cây)
+ * và tự chọn tình trạng hồi phục. Không tự kết luận "Đã khỏi" từ 1 ảnh lá khỏe.
+ */
+export const RecoveryLinkCard: React.FC<RecoveryLinkCardProps> = ({
+  diagnosisId,
+  plantName,
+  classCode,
+  carePlanId,
+  carePlanTitle,
+  recoveryStatus,
+  onUpdated,
+}) => {
+  const queryClient = useQueryClient();
+  const [saving, setSaving] = useState(false);
+  const isHealthy = classCode.endsWith('___healthy');
+
+  const plansQuery = useQuery({
+    queryKey: ['carePlans', 'ACTIVE'],
+    queryFn: () => fetchCarePlans('ACTIVE'),
+    staleTime: 60_000,
+  });
+
+  const timelineQuery = useQuery({
+    queryKey: ['carePlans', 'timeline', carePlanId],
+    queryFn: () => fetchCarePlanTimeline(carePlanId as string),
+    enabled: Boolean(carePlanId),
+    staleTime: 30_000,
+  });
+
+  const sortedPlans = useMemo(() => {
+    const all = plansQuery.data ?? [];
+    const target = plantName.trim().toLowerCase();
+    return [...all].sort((a, b) => {
+      const aMatch = (a.plant_name || '').trim().toLowerCase() === target ? 0 : 1;
+      const bMatch = (b.plant_name || '').trim().toLowerCase() === target ? 0 : 1;
+      return aMatch - bMatch;
+    });
+  }, [plansQuery.data, plantName]);
+
+  const firstDiagnosis = timelineQuery.data?.diagnoses?.[0] ?? null;
+  const currentDiagnosis =
+    timelineQuery.data?.diagnoses?.find((d) => d.id === diagnosisId) ?? null;
+  const showBeforeAfter =
+    Boolean(carePlanId) &&
+    Boolean(firstDiagnosis) &&
+    Boolean(currentDiagnosis) &&
+    firstDiagnosis!.id !== currentDiagnosis!.id;
+
+  const handleSelectPlan = async (nextPlanId: string | null) => {
+    setSaving(true);
+    try {
+      const res = await updateDiagnosisRecovery(diagnosisId, {
+        ...(nextPlanId ? { care_plan_id: nextPlanId } : { clear_care_plan_id: true }),
+      });
+      onUpdated?.(res);
+      void queryClient.invalidateQueries({ queryKey: ['carePlans'] });
+      toast.success(nextPlanId ? 'Đã gắn ca khám vào kế hoạch.' : 'Đã gỡ ca khám khỏi kế hoạch.');
+    } catch {
+      toast.error('Chưa cập nhật được liên kết kế hoạch. Vui lòng thử lại.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSelectStatus = async (nextStatus: string | null) => {
+    setSaving(true);
+    try {
+      const res = await updateDiagnosisRecovery(diagnosisId, {
+        ...(nextStatus ? { recovery_status: nextStatus } : { clear_recovery_status: true }),
+      });
+      onUpdated?.(res);
+      void queryClient.invalidateQueries({ queryKey: ['carePlans'] });
+      toast.success('Đã cập nhật tình trạng cây.');
+    } catch {
+      toast.error('Chưa lưu được tình trạng hồi phục. Vui lòng thử lại.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Card className="border-border bg-card shadow-2xs">
+      <CardHeader className="pb-2 pt-4 px-4 sm:px-5">
+        <CardTitle className="flex items-center justify-between gap-2 text-sm font-bold text-foreground">
+          <span className="flex items-center gap-2">
+            <Sprout className="h-4 w-4 text-primary shrink-0" />
+            <span>Theo dõi hồi phục theo kế hoạch</span>
+          </span>
+          {saving && <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />}
+        </CardTitle>
+      </CardHeader>
+
+      <CardContent className="px-4 pb-4 sm:px-5 space-y-4 text-xs">
+        {/* 1. Chọn kế hoạch */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-medium text-muted-foreground">
+              Đây là cây trong kế hoạch nào?
+            </span>
+            {carePlanId && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => handleSelectPlan(null)}
+                className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-destructive cursor-pointer"
+              >
+                <X className="h-3 w-3" /> Gỡ khỏi kế hoạch
+              </button>
+            )}
+          </div>
+
+          {plansQuery.isLoading ? (
+            <div className="h-8 rounded-lg bg-muted/50 animate-pulse" />
+          ) : sortedPlans.length === 0 ? (
+            <p className="text-muted-foreground">
+              Bạn chưa có kế hoạch chăm vườn nào đang chạy. Tạo kế hoạch ở mục <strong>Vườn của tôi</strong> để theo dõi lâu dài.
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-1.5">
+              {sortedPlans.map((p) => {
+                const selected = p.id === carePlanId;
+                const samePlant =
+                  (p.plant_name || '').trim().toLowerCase() === plantName.trim().toLowerCase();
+                return (
+                  <Button
+                    key={p.id}
+                    type="button"
+                    size="sm"
+                    variant={selected ? 'default' : 'outline'}
+                    disabled={saving}
+                    onClick={() => handleSelectPlan(selected ? null : p.id)}
+                    className="h-8 text-xs gap-1.5"
+                  >
+                    {selected ? <Check className="h-3 w-3" /> : <Link2 className="h-3 w-3" />}
+                    <span>{p.title}</span>
+                    {samePlant && !selected && (
+                      <Badge variant="secondary" className="text-[10px] px-1 py-0">
+                        Cùng loại cây
+                      </Badge>
+                    )}
+                  </Button>
+                );
+              })}
+            </div>
+          )}
+
+          {carePlanId && carePlanTitle && (
+            <p className="text-[11px] text-primary font-medium">
+              Đang gắn với kế hoạch: {carePlanTitle}
+            </p>
+          )}
+        </div>
+
+        {/* 2. Tình trạng do người dùng chọn */}
+        {!isHealthy ? (
+          <div className="space-y-2 border-t border-border/60 pt-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium text-muted-foreground">
+                Tình trạng hiện tại (bạn tự đánh giá):
+              </span>
+              {recoveryStatus && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => handleSelectStatus(null)}
+                  className="text-[11px] text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  Bỏ nhãn
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {RECOVERY_STATUS_OPTIONS.map((opt) => {
+                const active = recoveryStatus === opt;
+                return (
+                  <button
+                    key={opt}
+                    type="button"
+                    disabled={saving}
+                    onClick={() => handleSelectStatus(active ? null : opt)}
+                    className={cn(
+                      'rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer',
+                      active
+                        ? 'border-primary bg-primary text-primary-foreground'
+                        : 'border-border bg-background text-foreground hover:bg-muted'
+                    )}
+                  >
+                    {opt}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Gợi ý: chỉ chọn "Đã khỏi" khi quan sát toàn vườn đã hết triệu chứng mới, không kết luận chỉ từ một ảnh lá.
+            </p>
+          </div>
+        ) : (
+          <p className="border-t border-border/60 pt-3 text-[11px] text-muted-foreground">
+            Ảnh lá khỏe — hệ thống không tự đánh dấu cây khỏi bệnh từ một lần chụp.
+          </p>
+        )}
+
+        {/* 3. So sánh ảnh lần đầu & lần này nếu kế hoạch đã có >= 2 lần khám */}
+        {showBeforeAfter && firstDiagnosis && currentDiagnosis && (
+          <div className="space-y-2 border-t border-border/60 pt-3">
+            <div className="flex items-center gap-1.5 font-semibold text-foreground">
+              <Activity className="h-3.5 w-3.5 text-primary" />
+              <span>So sánh ảnh lần đầu và lần này</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="rounded-xl border border-border p-2 space-y-1.5 bg-muted/20">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-semibold text-foreground">Lần đầu</span>
+                  <span className="text-muted-foreground">{formatDate(firstDiagnosis.created_at, false)}</span>
+                </div>
+                <img
+                  src={firstDiagnosis.original_image_url}
+                  alt={`Lần đầu: ${firstDiagnosis.disease_name}`}
+                  className="aspect-4/3 w-full rounded-lg object-cover border border-border"
+                />
+                <p className="text-[11px] font-medium text-foreground truncate">
+                  {firstDiagnosis.disease_name}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-primary/40 p-2 space-y-1.5 bg-primary/5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-semibold text-primary">Lần này</span>
+                  <span className="text-muted-foreground">{formatDate(currentDiagnosis.created_at, false)}</span>
+                </div>
+                <img
+                  src={currentDiagnosis.original_image_url}
+                  alt={`Lần này: ${currentDiagnosis.disease_name}`}
+                  className="aspect-4/3 w-full rounded-lg object-cover border border-border"
+                />
+                <p className="text-[11px] font-medium text-foreground truncate">
+                  {currentDiagnosis.disease_name}
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+};

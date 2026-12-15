@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, ClipboardCheck, Eye, EyeOff, MapPin, MessageSquarePlus, Plus, Sprout } from 'lucide-react';
+import { CalendarDays, ClipboardCheck, Eye, EyeOff, History, MapPin, MessageSquarePlus, Plus, Sprout } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -10,6 +10,7 @@ import { useAuth } from '@/context/AuthContext';
 import { CarePlanCalendar } from './CarePlanCalendar';
 import { CarePlanProposalCard } from './CarePlanActionCards';
 import { RainRecheckList } from './RainRecheckList';
+import { CarePlanTimelineDialog } from '@/features/diagnose/components/CarePlanTimelineDialog';
 import { calendarRange, nextTodoStep, planColorMap } from './calendar';
 import {
   applyCarePlanProposal,
@@ -97,6 +98,7 @@ export const CarePlanHub: React.FC = () => {
   // Thẻ bị ẩn nằm sau nút "Xem thêm" vẫn được đếm và báo ra
   const hiddenBelow = listPlans.slice(PLAN_LIST_PREVIEW).filter((p) => unticked.has(p.id)).length;
   const [rainCount, setRainCount] = useState(0);
+  const [timelinePlan, setTimelinePlan] = useState<{ id: string; title: string } | null>(null);
 
   useEffect(() => {
     if (!calendarQuery.data) return;
@@ -372,6 +374,15 @@ export const CarePlanHub: React.FC = () => {
                           <MessageSquarePlus className="mr-1 h-3.5 w-3.5" /> Hỏi Lavi
                         </Link>
                       </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setTimelinePlan({ id: p.id, title: p.title })}
+                        className="h-8 text-xs"
+                      >
+                        <History className="mr-1 h-3.5 w-3.5" /> Hành trình
+                      </Button>
                     </div>
                   </CardContent>
                 </Card>
@@ -385,6 +396,12 @@ export const CarePlanHub: React.FC = () => {
           </Button>
         )}
       </section>
+      <CarePlanTimelineDialog
+        open={Boolean(timelinePlan)}
+        planId={timelinePlan?.id ?? null}
+        planTitle={timelinePlan?.title}
+        onClose={() => setTimelinePlan(null)}
+      />
     </div>
   );
 };

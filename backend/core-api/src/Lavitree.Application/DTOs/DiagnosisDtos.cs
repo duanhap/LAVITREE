@@ -122,6 +122,15 @@ public class DiagnoseResponseDto
     [JsonPropertyName("notes")]
     public string? Notes { get; set; }
 
+    [JsonPropertyName("care_plan_id")]
+    public Guid? CarePlanId { get; set; }
+
+    [JsonPropertyName("care_plan_title")]
+    public string? CarePlanTitle { get; set; }
+
+    [JsonPropertyName("recovery_status")]
+    public string? RecoveryStatus { get; set; }
+
     [JsonPropertyName("requires_expert")]
     public bool RequiresExpert { get; set; }
 
@@ -318,7 +327,13 @@ public class DiagnosisHistoryItemDto
     public string? ExpertClassCode { get; set; }
 
     [JsonPropertyName("recovery_status")]
-    public string RecoveryStatus { get; set; } = "Đang theo dõi";
+    public string? RecoveryStatus { get; set; }
+
+    [JsonPropertyName("care_plan_id")]
+    public Guid? CarePlanId { get; set; }
+
+    [JsonPropertyName("care_plan_title")]
+    public string? CarePlanTitle { get; set; }
 
     [JsonPropertyName("notes")]
     public string? Notes { get; set; }
@@ -343,6 +358,21 @@ public class DiagnosisHistoryResponseDto
 
     [JsonPropertyName("items")]
     public List<DiagnosisHistoryItemDto> Items { get; set; } = new();
+}
+
+public class UpdateDiagnosisRecoveryRequestDto
+{
+    [JsonPropertyName("care_plan_id")]
+    public Guid? CarePlanId { get; set; }
+
+    [JsonPropertyName("clear_care_plan_id")]
+    public bool ClearCarePlanId { get; set; }
+
+    [JsonPropertyName("recovery_status")]
+    public string? RecoveryStatus { get; set; }
+
+    [JsonPropertyName("clear_recovery_status")]
+    public bool ClearRecoveryStatus { get; set; }
 }
 
 #endregion
