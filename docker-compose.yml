@@ -46,7 +46,7 @@ services:
       - AGENT_RESPONSE_CACHE_ENABLED=${AGENT_RESPONSE_CACHE_ENABLED:-true}
       - AGENT_RESPONSE_CACHE_TTL_SECONDS=${AGENT_RESPONSE_CACHE_TTL_SECONDS:-900}
       - AGENT_REAL_STREAMING=${AGENT_REAL_STREAMING:-false}
-      # Giọng đọc dự phòng "nữ,nam" khi giọng tiếng Việt của Microsoft đang hỏng; trống = tắt
+      # Giọng đọc dự phòng "nữ,nam" khi giọng tiếng Việt của Microsoft đang hỏng; trống = mặc định, off = tắt
       - TTS_BACKUP_VOICE=${TTS_BACKUP_VOICE:-}
       - STREAM_TOKEN_DELAY_SECONDS=${STREAM_TOKEN_DELAY_SECONDS:-0}
       - TRACE_RETENTION_DAYS=${TRACE_RETENTION_DAYS:-30}

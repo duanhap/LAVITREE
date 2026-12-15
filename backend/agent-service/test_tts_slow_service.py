@@ -7,7 +7,9 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import os
 import random
+import subprocess
 import sys
 import types
 from unittest.mock import patch
@@ -21,7 +23,7 @@ from app.main import app
 from test_tts_long import LONG
 
 HOAI_MY, NAM_MINH = tts.VOICES
-BACKUP = "fr-FR-VivienneMultilingualNeural,fr-FR-RemyMultilingualNeural"
+BACKUP = tts.DEFAULT_BACKUP_VOICES
 CHUNKS = tts.split_tts_chunks(tts.clean_tts_text(LONG))
 SCALE = 0.01
 
@@ -31,7 +33,8 @@ def scaled_clock(monkeypatch):
     for name in ("TTS_HEDGE_DELAY_S", "TTS_ATTEMPT_TIMEOUT_S", "TTS_FIRST_AUDIO_TIMEOUT_S", "TTS_RETRY_PAUSE_S"):
         monkeypatch.setattr(tts, name, getattr(tts, name) * SCALE)
     # Giới hạn tối thiểu 1 giây cho mỗi lần thử không ảnh hưởng: dịch vụ giả luôn trả lời nhanh hơn thế
-    monkeypatch.setattr(tts, "TTS_BACKUP_VOICE", "")
+    monkeypatch.setattr(tts, "TTS_STEADY_VOICE_S", 0.6)
+    monkeypatch.setattr(tts, "TTS_BACKUP_VOICE", "off")
     monkeypatch.setattr(tts_limiter, "limit", 30)
 
 
@@ -127,7 +130,7 @@ def test_dead_vietnamese_voice_without_backup_ends_in_an_error_within_the_budget
     assert len(service.calls) < 60 * 2.5
 
 
-@pytest.mark.parametrize("voice,expected", [(HOAI_MY, "Vivienne"), (NAM_MINH, "Remy")])
+@pytest.mark.parametrize("voice,expected", [(HOAI_MY, "Ava"), (NAM_MINH, "Brian")])
 def test_dead_vietnamese_voice_with_backup_reads_everything(monkeypatch, voice, expected):
     monkeypatch.setattr(tts, "TTS_BACKUP_VOICE", BACKUP)
     healthy = tuple(BACKUP.split(","))
@@ -209,6 +212,55 @@ def test_library_does_not_retry_on_its_own():
     with patch.dict(sys.modules, {"edge_tts": types.SimpleNamespace(Communicate=Communicate)}):
         assert asyncio.run(tts._synthesize_once("a", HOAI_MY, "+0%", 1)) == b"x"
     assert seen["max_retries"] == 0
+
+
+def test_backup_is_on_by_default_and_off_disables_it():
+    script = ("import app.agent.tts as t; print(t.backup_voice(t.VOICES[0]), t.backup_voice(t.VOICES[1]))")
+    results = {}
+    for value in (None, "", "off", "en-US-EmmaMultilingualNeural"):
+        env = {k: v for k, v in os.environ.items() if k != "TTS_BACKUP_VOICE"}
+        if value is not None:
+            env["TTS_BACKUP_VOICE"] = value
+        results[value] = subprocess.run([sys.executable, "-c", script], env=env, capture_output=True, text=True).stdout.strip()
+    default = "en-US-AvaMultilingualNeural en-US-BrianMultilingualNeural"
+    assert results[None] == results[""] == default
+    assert results["off"] == "None None"
+    assert results["en-US-EmmaMultilingualNeural"] == "en-US-EmmaMultilingualNeural en-US-EmmaMultilingualNeural"
+
+
+def test_once_the_backup_takes_over_it_stays_for_the_rest(monkeypatch):
+    monkeypatch.setattr(tts, "TTS_BACKUP_VOICE", BACKUP)
+    healthy = tuple(BACKUP.split(","))
+    switched = 0
+    for seed in range(12):
+        tts.audio_cache.clear()
+        tts.voice_health.clear()
+        events, _ = listen(SlowService(reject=0.6, healthy=healthy, seed=seed), budget=200)
+        voices = [e["voice"] for e in events if e["type"] == "chunk"]
+        assert events[-1] == {"type": "end"} and len(voices) == len(CHUNKS)
+        changes = sum(a != b for a, b in zip(voices, voices[1:]))
+        assert changes <= 1, voices
+        assert NAM_MINH not in voices
+        switched += changes
+    assert switched > 0  # có lượt đổi giọng giữa bài thì phép thử này mới có nghĩa
+
+
+def test_old_voice_is_kept_when_the_backup_cannot_redo_a_chunk(monkeypatch):
+    monkeypatch.setattr(tts, "TTS_BACKUP_VOICE", BACKUP)
+
+    async def service(text, voice, rate, first):
+        # Đoạn đầu chỉ đọc được bằng giọng dự phòng, các đoạn sau chỉ bằng giọng chính
+        if (text.startswith(CHUNKS[0][:15])) != ("Ava" in voice):
+            raise RuntimeError("ConnectionClosedBeforeAudio")
+        return b"x"
+
+    events, _ = listen(service, budget=300)
+    assert [e["index"] for e in events if e["type"] == "chunk"] == list(range(len(CHUNKS)))
+
+
+def test_units_are_spelled_out_but_product_names_are_not():
+    clean = tts.clean_tts_text("Pha 30g Ridomil Gold 68WG cho bình 16L nước, hoặc 25 ml. Nhiệt độ 17.4°C.")
+    assert clean == "Pha 30 gam Ridomil Gold 68WG cho bình 16 lít nước, hoặc 25 mi li lít. Nhiệt độ 17.4 độ C."
 
 
 class TestEndpoint:

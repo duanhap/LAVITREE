@@ -19,7 +19,7 @@ MỘT kết nối, trong khi giọng khác gọi xen kẽ cùng lúc vẫn chạ
 - edge-tts 7.4 tự thử lại ngầm 3 lần nên một lần từ chối ~3 giây thành ~12 giây: tắt đi, để vòng thử ở đây quyết định.
 - Thử quay vòng tới hạn chót thay vì bỏ cuộc sau 4 cách.
 - stream_speech trả từng đoạn theo đúng thứ tự ngay khi có, nên người nghe không phải chờ cả bài.
-- TTS_BACKUP_VOICE (mặc định tắt): giọng dự phòng khi giọng tiếng Việt đang hỏng.
+- TTS_BACKUP_VOICE: giọng dự phòng khi giọng tiếng Việt đang hỏng.
 """
 
 from __future__ import annotations
@@ -62,9 +62,14 @@ TTS_PING_S = 10.0
 TTS_RETRY_PAUSE_S = float(os.getenv("TTS_RETRY_PAUSE_S", "1"))
 # Trần kết nối tới dịch vụ giọng đọc của cả tiến trình, dù bao nhiêu người cùng bấm nghe
 TTS_MAX_CONNECTIONS = max(1, int(os.getenv("TTS_MAX_CONNECTIONS", "16")))
-# Giọng dự phòng "nữ" hoặc "nữ,nam", ví dụ "fr-FR-VivienneMultilingualNeural,fr-FR-RemyMultilingualNeural".
-# Trống = tắt. Đây vẫn là giọng AI của Microsoft, đọc được tiếng Việt, không phải giọng của trình duyệt.
-TTS_BACKUP_VOICE = os.getenv("TTS_BACKUP_VOICE", "")
+# Giọng dự phòng "nữ,nam"; trống = dùng mặc định, "off" = tắt. Vẫn là giọng AI của Microsoft, không phải giọng trình duyệt.
+# CHỈ dùng giọng đã nghe thử bằng tiếng Việt: tên "Multilingual" không bảo đảm. Đo 15/12/2026 bằng cách cho máy chép lại:
+# Ava / Emma / Brian (tài liệu Microsoft ghi có vi-VN) đọc đúng; Vivienne / Remy (fr-FR) đọc chữ Việt thành tiếng Pháp vô nghĩa,
+# người nghe mất cả câu "cách ly 7 ngày".
+DEFAULT_BACKUP_VOICES = "en-US-AvaMultilingualNeural,en-US-BrianMultilingualNeural"
+TTS_BACKUP_VOICE = os.getenv("TTS_BACKUP_VOICE", "").strip() or DEFAULT_BACKUP_VOICES
+# Đã đổi sang giọng dự phòng mà đoạn sau lại có bằng giọng cũ: chờ tối đa ngần này giây để đọc lại cho đều giọng
+TTS_STEADY_VOICE_S = float(os.getenv("TTS_STEADY_VOICE_S", "8"))
 # Giọng chính hỏng liên tiếp ngần này lần thì coi là đang hỏng trong TTS_VOICE_DOWN_S giây: dùng thẳng giọng dự phòng
 TTS_VOICE_DOWN_AFTER = 3
 TTS_VOICE_DOWN_S = 300.0
@@ -86,6 +91,8 @@ def normalize_voice(voice: Optional[str]) -> str:
 
 
 def backup_voice(voice: str) -> Optional[str]:
+    if TTS_BACKUP_VOICE.strip().lower() in ("", "off", "none", "0", "false"):
+        return None
     names = [v.strip() for v in TTS_BACKUP_VOICE.split(",") if v.strip()]
     if not names:
         return None
@@ -105,14 +112,15 @@ class _VoiceHealth:
             self._down_until[voice] = time.monotonic() + TTS_VOICE_DOWN_S
 
     def worked(self, voice: str) -> None:
+        # Đang coi là hỏng thì một lần may mắn chưa đủ để đổi lại, kẻo giọng đổi qua đổi lại
         self._fails.pop(voice, None)
-        self._down_until.pop(voice, None)
 
     def is_down(self, voice: str) -> bool:
         until = self._down_until.get(voice)
         if until is not None and time.monotonic() >= until:
             # Hết hạn: cho giọng chính một cơ hội mới
-            self.worked(voice)
+            self._fails.pop(voice, None)
+            self._down_until.pop(voice, None)
             return False
         return until is not None
 
@@ -142,6 +150,8 @@ _MD_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 _URL = re.compile(r"https?://\S+")
 _MD_SYMBOLS = re.compile(r"[#*`_~>|]+")
 _LIST_DASH = re.compile(r"(?m)^\s*[-•+]\s+")
+_UNIT_WORDS = {"g": "gam", "gr": "gam", "kg": "ki lô gam", "l": "lít", "ml": "mi li lít"}
+_UNIT = re.compile(r"(\d)\s?(kg|gr|g|ml|l)(?!\w)", re.IGNORECASE)
 _SENTENCE_END = re.compile(r"[.!?…](?=\s)")
 
 
@@ -157,6 +167,8 @@ def clean_tts_text(text: str, max_chars: int = TTS_MAX_SPEAK_CHARS) -> str:
     """Văn bản đọc được: bỏ nhãn nháp, markdown, đường dẫn, emoji và ký hiệu; quá dài thì cắt ở cuối câu."""
     t = _DRAFT_TAG.sub(" ", text or "")
     t = re.sub(r"\s*°\s*C\b", " độ C", t)
+    # Đơn vị viết tắt hay bị đọc sai ("30g" thành "30 giây"); "68WG" trong tên thuốc không bị đụng tới
+    t = _UNIT.sub(lambda m: f"{m.group(1)} {_UNIT_WORDS[m.group(2).lower()]}", t)
     t = _MD_IMAGE.sub(" ", t)
     t = _MD_LINK.sub(r"\1", t)
     t = _URL.sub(" ", t)
@@ -308,19 +320,28 @@ def _cached_chunk(chunk: str, voice: str, rate: str) -> Optional[Tuple[bytes, st
     return None
 
 
-async def _synthesize_chunk(chunk: str, voice: str, rate: str, deadline: float) -> Tuple[bytes, str]:
+async def _synthesize_chunk(
+    chunk: str, voice: str, rate: str, deadline: float, backup_only: bool = False
+) -> Tuple[bytes, str]:
     """
     Một đoạn. Chạy "đua": bắt đầu cách thử thứ nhất, sau TTS_HEDGE_DELAY_S giây chưa xong thì chạy thêm cách kế tiếp
     song song (tối đa TTS_INFLIGHT_PER_CHUNK lần cùng lúc), lần nào hỏng thì bắt đầu ngay cách kế tiếp. Hết các cách
     thì quay vòng lại, có nghỉ, tới hạn chót: dịch vụ thất thường nên cùng một câu thử lại vẫn có thể được.
-    Có giọng dự phòng và giọng chính đang hỏng thì dùng giọng dự phòng trước.
+    Có giọng dự phòng và giọng chính đang hỏng thì dùng giọng dự phòng trước. backup_only: chỉ dùng giọng dự phòng.
     """
-    cached = _cached_chunk(chunk, voice, rate)
+    backup = backup_voice(voice)
+    if backup_only:
+        audio = audio_cache.get(audio_cache.key(chunk, backup or voice, rate))
+        cached = (audio, backup or voice) if audio else None
+    else:
+        cached = _cached_chunk(chunk, voice, rate)
     if cached:
         return cached
     loop = asyncio.get_running_loop()
     primary = tts_attempts(chunk, voice, rate)
-    backup = backup_voice(voice)
+    if backup:
+        # Đã có giọng dự phòng cùng giới tính thì không nhảy sang giọng Việt còn lại hay giọng tiếng Anh thường
+        primary = [a for a in primary if a[1] == voice]
     primary_used = backup_used = 0
     running: Dict[asyncio.Task, Tuple[str, int]] = {}
     last_error = "no audio"
@@ -328,7 +349,7 @@ async def _synthesize_chunk(chunk: str, voice: str, rate: str, deadline: float) 
 
     def next_attempt() -> Tuple[str, str, str]:
         nonlocal primary_used, backup_used
-        if backup and voice_health.is_down(voice) and backup_used <= primary_used + 2:
+        if backup and (backup_only or (voice_health.is_down(voice) and backup_used <= primary_used + 2)):
             backup_used += 1
             return chunk, backup, rate
         attempt = primary[primary_used % len(primary)]
@@ -448,6 +469,8 @@ async def stream_speech(job: SpeechJob) -> AsyncIterator[Dict[str, Any]]:
     """
     job.start()
     ready = 0
+    backup = backup_voice(job.voice)
+    on_backup = False
     try:
         yield {"type": "start", "chunks": len(job.chunks)}
         for index, chunk in enumerate(job.chunks):
@@ -461,6 +484,14 @@ async def stream_speech(job: SpeechJob) -> AsyncIterator[Dict[str, Any]]:
                 yield {"type": "error"}
                 return
             audio, used_voice = task.result()
+            if on_backup and used_voice != backup:
+                # Đã đổi sang giọng dự phòng thì giữ tới hết bài; không đọc lại kịp thì dùng bản giọng cũ, không bỏ câu
+                try:
+                    until = asyncio.get_running_loop().time() + TTS_STEADY_VOICE_S
+                    audio, used_voice = await _synthesize_chunk(chunk, job.voice, job.rate, until, backup_only=True)
+                except TtsUnavailable:
+                    pass
+            on_backup = on_backup or (backup is not None and used_voice == backup)
             ready += 1
             yield {"type": "chunk", "index": index, "voice": used_voice, "audio": base64.b64encode(audio).decode("ascii")}
         job.log(ready)
