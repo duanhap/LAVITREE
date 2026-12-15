@@ -23,7 +23,14 @@ os.environ.setdefault("PERSISTENT_MEMORY_ENABLED", "false")
 from app.agent.guardrails import post_filter_response
 from app.agent.harvest_text import extract_harvest_days_from_text
 from app.agent.memory import ShortTermMemory
-from app.agent.plan_autoattach import MANY, NONE, PLANT_MATCH, SINGLE, pick_plan_for_message
+from app.agent.plan_autoattach import (
+    MANY,
+    NONE,
+    PLANT_MATCH,
+    SINGLE,
+    message_mentions_other_crop,
+    pick_plan_for_message,
+)
 from app.agent.react_agent import ReActAgent, plan_days_from_tool
 from app.agent.resilience import circuit_breaker
 from app.agent.vn_dates import build_date_context, describe_date, fix_today_mentions, relative_day_label
@@ -202,6 +209,12 @@ class TestPickPlan:
     def test_no_plans(self):
         assert pick_plan_for_message([], "x") == (None, NONE)
         assert pick_plan_for_message(None, "x") == (None, NONE)
+
+    def test_single_plan_skipped_when_message_mentions_other_crop(self):
+        plan, reason = pick_plan_for_message(self._plans("Cà chua"), "Cây anh đào bị phấn trắng xử lý sao?")
+        assert plan is None and reason == NONE
+        assert message_mentions_other_crop("Tomato___Late_blight", "Cây khoai tây bị sương mai") is True
+        assert message_mentions_other_crop("Tomato___Late_blight", "Bệnh mốc sương cà chua phun thuốc gì?") is False
 
     def test_days_from_tools(self):
         assert plan_days_from_tool("get_care_plan", {"plan": {"days_to_harvest": 12}}) == 12

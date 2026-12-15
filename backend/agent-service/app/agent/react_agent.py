@@ -28,7 +28,14 @@ from app.agent.plan_intent import (
     wants_new_plan,
 )
 from app.agent.vn_dates import build_date_context, describe_date, fix_today_mentions
-from app.agent.plan_autoattach import MANY, PLANT_MATCH, SINGLE, fold_text, pick_plan_for_message
+from app.agent.plan_autoattach import (
+    MANY,
+    PLANT_MATCH,
+    SINGLE,
+    fold_text,
+    message_mentions_other_crop,
+    pick_plan_for_message,
+)
 from app.agent.memory import extract_user_id_from_owner, stm_memory
 from app.agent.disease_mentions import disease_from_text, final_disease_code, pick_reference_images
 from app.agent.guardrails import (
@@ -626,9 +633,14 @@ class ReActAgent:
             plan_titles=[str(p.get("title") or "") for p in (active_plans or [])],
             current_title=str(care_plan.get("title") or "") if care_plan else None,
         )
-        if other_lot and not (care_plan is not None and not auto_attached):
+        switched_crop = (
+            not (care_plan is not None and not auto_attached)
+            and not disease_code
+            and message_mentions_other_crop(session_ctx.get("disease_code"), message)
+        )
+        if (other_lot or switched_crop) and not (care_plan is not None and not auto_attached):
             logger.info(
-                f"[ReActAgent] Message refers to another lot; harvest window {effective_harvest_days} -> {text_harvest_days} for this turn."
+                f"[ReActAgent] Message refers to another lot/crop; harvest window {effective_harvest_days} -> {text_harvest_days} for this turn."
             )
             effective_harvest_days = text_harvest_days
 
@@ -639,10 +651,11 @@ class ReActAgent:
             effective_location = plan_location or None
         else:
             effective_location = location or plan_location or session_ctx.get("location")
+        session_disease = None if switched_crop else session_ctx.get("disease_code")
         if auto_attached:
-            effective_disease = disease_code or plan_disease or session_ctx.get("disease_code")
+            effective_disease = disease_code or plan_disease or session_disease
         else:
-            effective_disease = plan_disease or disease_code or session_ctx.get("disease_code")
+            effective_disease = plan_disease or disease_code or session_disease
         # UAT Gemini P0-2: người dùng nêu rõ tên bệnh trong câu ("bị mốc sương thì dùng thuốc gì") thì bệnh đó
         # thắng bệnh đang theo dõi (phiên, kế hoạch, ảnh cũ). Nêu mơ hồ (hai bệnh, phủ định) thì giữ nguyên.
         text_disease = disease_from_text(message, current_code=effective_disease)

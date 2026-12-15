@@ -1,13 +1,12 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
+  AtSign,
   Send,
   Square,
   Plus,
   MessageSquare,
   Trash2,
-  MapPin,
-  Sprout,
   X,
   PanelLeftClose,
   PanelLeft,
@@ -21,6 +20,7 @@ import {
   Image as ImageIcon,
   Loader2,
   Crop,
+  MapPin,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -33,9 +33,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { CarePlanPanel } from '@/features/carePlans/CarePlanPanel';
-import { extractCarePlanError } from '@/features/carePlans/carePlanApi';
 import { useCarePlans } from '@/features/carePlans/useCarePlans';
 import {
   CARE_PLAN_DRAG_MIME,
@@ -49,6 +47,16 @@ import { getResultStatus } from '@/features/diagnose/status';
 import type { DiagnoseResponse } from '@/features/diagnose/types';
 import { useAgentChat } from '@/features/chat/useAgentChat';
 import { ChatMessageItem } from '@/features/chat/ChatMessageItem';
+import {
+  ChatAttachmentChips,
+  ChatMentionPopover,
+  attachmentFromDisease,
+  attachmentFromPlan,
+  attachmentFromStep,
+  filterMentionOptions,
+  findTrailingMentionQuery,
+  mergeChatAttachment,
+} from '@/features/chat/ChatMentionPicker';
 import { ChatDisplaySettings } from '@/features/chat/ChatDisplaySettings';
 import { GardenProfilePanel } from '@/features/chat/GardenProfilePanel';
 import { PanelResizer, usePanelWidth } from '@/features/chat/PanelResizer';
@@ -74,7 +82,15 @@ import {
   fetchMyPlanApprovals,
   submitPlanApproval,
 } from '@/features/chat/planApprovalApi';
-import { ChatSession, ChatMessage, FarmerProfile, ImageContext, ImageDiagnosisInfo, PlanApprovalItem } from '@/features/chat/types';
+import {
+  ChatContextAttachment,
+  ChatSession,
+  ChatMessage,
+  FarmerProfile,
+  ImageContext,
+  ImageDiagnosisInfo,
+  PlanApprovalItem,
+} from '@/features/chat/types';
 import { useAuth } from '@/context/AuthContext';
 import { apiClient } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
@@ -145,17 +161,27 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     max: 760,
   });
   const [chatDisplay, setChatDisplay] = useState(readChatDisplay);
-  // Khung phải gồm 2 tab: Kế hoạch chăm vườn & Ngữ cảnh vườn (thay cho bảng xổ xuống ở header)
-  const [rightPanelTab, setRightPanelTab] = useState<'plans' | 'garden'>('plans');
+  const [isGardenDialogOpen, setIsGardenDialogOpen] = useState(false);
   const [isCarePlanPanelOpen, setIsCarePlanPanelOpen] = useState<boolean>(() => readSavedCarePlanPanelOpen());
   const [isMobilePlanSheetOpen, setIsMobilePlanSheetOpen] = useState(false);
-  const [activePlanId, setActivePlanId] = useState<string | null>(null);
-  const [activeStepId, setActiveStepId] = useState<string | null>(null);
+  // Ngữ cảnh @đính_kèm theo từng tin nhắn (tự xóa sau khi gửi để câu sau không bị dính ngữ cảnh cũ)
+  const [pendingAttachments, setPendingAttachments] = useState<ChatContextAttachment[]>([]);
+  const [mentionState, setMentionState] = useState<{
+    open: boolean;
+    query: string;
+    startIndex: number | null;
+    selectedIndex: number;
+  }>({ open: false, query: '', startIndex: null, selectedIndex: 0 });
+  const pendingUrlPlanRef = useRef<string | null>(null);
   const [isDragOverChat, setIsDragOverChat] = useState(false);
   const dragDepthRef = useRef(0);
 
   const carePlans = useCarePlans(isAuthenticated);
-  const activePlan = carePlans.plans.find(p => p.id === activePlanId) || null;
+  const planAtt = pendingAttachments.find(a => a.kind === 'step' || a.kind === 'plan') || null;
+  const diseaseAtt = pendingAttachments.find(a => a.kind === 'disease') || null;
+  const activePlanId = planAtt?.plan_id || null;
+  const activeStepId = planAtt?.kind === 'step' ? planAtt.step_id || null : null;
+  const activePlan = activePlanId ? carePlans.plans.find(p => p.id === activePlanId) || null : null;
   const activeStep =
     activePlan && activeStepId
       ? activePlan.steps.find(s => s.id === activeStepId) || null
@@ -169,17 +195,16 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     }
   }, [isCarePlanPanelOpen]);
 
-  // Nếu kế hoạch đang chọn bị xóa (từ tab khác hoặc sau khi refresh), tự xóa chip đang chọn
+  // Nếu kế hoạch đang gắn chip bị xóa, tự gỡ khỏi dải đính kèm
   useEffect(() => {
     if (activePlanId && !carePlans.loading && !carePlans.plans.some(p => p.id === activePlanId)) {
-      setActivePlanId(null);
-      setActiveStepId(null);
+      setPendingAttachments(prev => prev.filter(a => a.plan_id !== activePlanId));
     }
   }, [activePlanId, carePlans.loading, carePlans.plans]);
 
   useEffect(() => {
     if (activeStepId && activePlan && !activePlan.steps.some(s => s.id === activeStepId)) {
-      setActiveStepId(null);
+      setPendingAttachments(prev => prev.filter(a => a.step_id !== activeStepId));
     }
   }, [activePlan, activeStepId]);
 
@@ -201,7 +226,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     clearMessages,
     loadSession,
   } = useAgentChat({
-    initialDiseaseCode: classCodeParam,
+    initialDiseaseCode: null,
     initialLocation: readSavedLocation(),
     preferences: farmerProfile,
     onPlanUpdate: () => {
@@ -320,30 +345,52 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     });
   }, [messages, conversationId, activeSessionId, contextParams, activePlanId]);
 
-  // Tra cứu tên bệnh tiếng Việt khi có class_code từ URL (BUG-81)
+  // Tra cứu tên bệnh tiếng Việt khi mở từ Sổ tay / Chẩn đoán (?class_code=...) rồi gắn làm @chip cho lượt đang soạn
   useEffect(() => {
-    if (classCodeParam) {
-      apiClient
-        .get(`/diseases/by-class/${encodeURIComponent(classCodeParam)}`)
-        .then(res => {
-          if (res.data?.common_name_vi) {
-            setDiseaseNameVi(res.data.common_name_vi);
-          } else {
-            setDiseaseNameVi(classCodeParam.replace(/___/g, ' - ').replace(/_/g, ' '));
-          }
-        })
-        .catch(err => {
-          if (err?.response?.status === 404) {
-            setContextParams(prev => ({ ...prev, current_disease_code: null }));
-            setDiseaseNameVi(null);
-            return;
-          }
-          setDiseaseNameVi(classCodeParam.replace(/___/g, ' - ').replace(/_/g, ' '));
-        });
-    } else {
-      setDiseaseNameVi(null);
-    }
-  }, [classCodeParam, setContextParams]);
+    if (!classCodeParam) return;
+    let cancelled = false;
+    apiClient
+      .get(`/diseases/by-class/${encodeURIComponent(classCodeParam)}`)
+      .then(res => {
+        if (cancelled) return;
+        const viName =
+          res.data?.commonNameVi ||
+          res.data?.common_name_vi ||
+          classCodeParam.replace(/___/g, ' - ').replace(/_/g, ' ');
+        const plantName = res.data?.plantName || res.data?.plant_name || null;
+        setDiseaseNameVi(viName);
+        setPendingAttachments(prev =>
+          mergeChatAttachment(prev, attachmentFromDisease(classCodeParam, viName, plantName))
+        );
+      })
+      .catch(err => {
+        if (cancelled) return;
+        if (err?.response?.status === 404) {
+          setDiseaseNameVi(null);
+          return;
+        }
+        const fallbackName = classCodeParam.replace(/___/g, ' - ').replace(/_/g, ' ');
+        setDiseaseNameVi(fallbackName);
+        setPendingAttachments(prev =>
+          mergeChatAttachment(prev, attachmentFromDisease(classCodeParam, fallbackName))
+        );
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setSearchParams(
+            prev => {
+              const next = new URLSearchParams(prev);
+              next.delete('class_code');
+              return next;
+            },
+            { replace: true }
+          );
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [classCodeParam, setSearchParams]);
 
   // Nhớ địa phương người dùng đã nhập cho lần sau
   useEffect(() => {
@@ -378,8 +425,9 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     if (window.innerWidth < 1024) setIsSidebarOpen(false);
     clearMessages();
     setActiveSessionId(null);
-    setActivePlanId(null);
-    setActiveStepId(null);
+    setPendingAttachments([]);
+    setDiseaseNameVi(null);
+    setMentionState({ open: false, query: '', startIndex: null, selectedIndex: 0 });
     setInputMessage('');
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
@@ -428,8 +476,8 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
       if (window.innerWidth < 1024) setIsSidebarOpen(false);
       if (session.id === activeSessionId) return;
       setActiveSessionId(session.id);
-      setActivePlanId(session.activePlanId ?? null);
-      setActiveStepId(null);
+      setPendingAttachments([]);
+      setDiseaseNameVi(null);
 
       if (isAuthenticated && session.fromServer && session.messages.length === 0) {
         try {
@@ -447,19 +495,33 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     [activeSessionId, isAuthenticated, loadSession]
   );
 
-  // TASK-39: Chọn bước cụ thể từ nút "Hỏi về bước này" hoặc kéo thả
+  // TASK-39 & TASK-72: Chọn kế hoạch hoặc bước cụ thể để gắn @chip vào lượt chat đang soạn
+  const handleSelectPlanForChat = useCallback((plan: CarePlan | null) => {
+    if (!plan) {
+      setPendingAttachments(prev => prev.filter(a => a.kind !== 'plan' && a.kind !== 'step'));
+      return;
+    }
+    setPendingAttachments(prev => mergeChatAttachment(prev, attachmentFromPlan(plan)));
+    focusInput();
+  }, []);
+
   const handleSelectStepForChat = useCallback((plan: CarePlan, step: CarePlanStep) => {
-    setActivePlanId(plan.id);
-    setActiveStepId(prev => (prev === step.id && activePlanId === plan.id ? null : step.id));
+    setPendingAttachments(prev => {
+      const already = prev.some(a => a.id === `step:${step.id}`);
+      if (already) return prev.filter(a => a.id !== `step:${step.id}`);
+      return mergeChatAttachment(prev, attachmentFromStep(plan, step));
+    });
     setIsMobilePlanSheetOpen(false);
     focusInput();
-  }, [activePlanId]);
+  }, []);
 
   const handleAskRepropose = useCallback(
     (planId: string | null, summary: string, errorDetail: string) => {
       if (planId) {
-        setActivePlanId(planId);
-        setActiveStepId(null);
+        const plan = carePlans.plans.find(p => p.id === planId);
+        if (plan) {
+          setPendingAttachments(prev => mergeChatAttachment(prev, attachmentFromPlan(plan)));
+        }
       }
       setInputMessage(
         `Đề xuất trước ("${summary}") không áp dụng được vì: ${errorDetail}. Nhờ Lavi kiểm tra kế hoạch hiện tại và đề xuất lại giúp mình nhé.`
@@ -467,7 +529,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
       setIsMobilePlanSheetOpen(false);
       focusInput();
     },
-    []
+    [carePlans.plans]
   );
 
   // TASK-68 E: "Hỏi Lavi về thuốc này" mở /chat?message=...: điền sẵn câu hỏi vào ô nhập, KHÔNG tự gửi.
@@ -511,13 +573,12 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [harvestDaysParam]);
 
-  // TASK-70: trang Tài khoản mở /chat?plan=<id>: chọn kế hoạch đó và mở khung kế hoạch, rồi bỏ tham số
+  // TASK-70: trang Tài khoản mở /chat?plan=<id>: gắn @chip kế hoạch đó, mở khung kế hoạch, rồi bỏ tham số
   const planParam = searchParams.get('plan');
   useEffect(() => {
     if (planParam === null) return;
     if (planParam) {
-      setActivePlanId(planParam);
-      setActiveStepId(null);
+      pendingUrlPlanRef.current = planParam;
       if (window.innerWidth < 1024) setIsMobilePlanSheetOpen(true);
       else setIsCarePlanPanelOpen(true);
     }
@@ -531,6 +592,15 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planParam]);
+
+  useEffect(() => {
+    const pid = pendingUrlPlanRef.current;
+    if (!pid) return;
+    const plan = carePlans.plans.find(p => p.id === pid);
+    if (!plan) return;
+    pendingUrlPlanRef.current = null;
+    setPendingAttachments(prev => mergeChatAttachment(prev, attachmentFromPlan(plan)));
+  }, [carePlans.plans]);
 
   // TASK-39: Kéo thả kế hoạch hoặc từng bước vào khung chat
   const hasCarePlanDrag = (e: React.DragEvent) =>
@@ -567,13 +637,27 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
       if (!raw) return;
       const payload = JSON.parse(raw) as CarePlanDragPayload;
       if (!payload?.planId) return;
-      setActivePlanId(payload.planId);
-      if (payload.kind === 'step' && payload.stepId) {
-        setActiveStepId(payload.stepId);
-        toast.info(`Đã gắn bước "${payload.stepTitle || 'đã chọn'}" vào khung chat.`);
+      const plan = carePlans.plans.find(p => p.id === payload.planId);
+      const step = plan && payload.kind === 'step' && payload.stepId
+        ? plan.steps.find(s => s.id === payload.stepId)
+        : undefined;
+      if (plan && step) {
+        setPendingAttachments(prev => mergeChatAttachment(prev, attachmentFromStep(plan, step)));
+        toast.info(`Đã gắn @${step.title} vào câu hỏi này.`);
+      } else if (plan) {
+        setPendingAttachments(prev => mergeChatAttachment(prev, attachmentFromPlan(plan)));
+        toast.info(`Đã gắn @${plan.title} vào câu hỏi này.`);
       } else {
-        setActiveStepId(null);
-        toast.info(`Đã gắn kế hoạch "${payload.planTitle}" vào khung chat.`);
+        setPendingAttachments(prev =>
+          mergeChatAttachment(prev, {
+            id: payload.stepId ? `step:${payload.stepId}` : `plan:${payload.planId}`,
+            kind: payload.kind === 'step' && payload.stepId ? 'step' : 'plan',
+            label: payload.kind === 'step' && payload.stepTitle ? payload.stepTitle : payload.planTitle,
+            note: payload.kind === 'step' ? payload.planTitle : null,
+            plan_id: payload.planId,
+            step_id: payload.stepId || null,
+          })
+        );
       }
       focusInput();
     } catch {
@@ -701,16 +785,39 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     }
   }, [handleNewChat, isAuthenticated]);
 
-  // Xóa ngữ cảnh bệnh khi bấm nút X
-  const handleClearDiseaseContext = () => {
-    setSearchParams(prev => {
-      const next = new URLSearchParams(prev);
-      next.delete('class_code');
-      return next;
-    });
-    setContextParams(prev => ({ ...prev, current_disease_code: null }));
-    setDiseaseNameVi(null);
-  };
+  const handleRemoveAttachment = useCallback((id: string) => {
+    setPendingAttachments(prev => prev.filter(a => a.id !== id));
+    if (id.startsWith('disease:')) {
+      setDiseaseNameVi(null);
+    }
+  }, []);
+
+  const mentionOptions = useMemo(
+    () =>
+      mentionState.open
+        ? filterMentionOptions(carePlans.plans, carePlans.diseases, mentionState.query)
+        : [],
+    [mentionState.open, mentionState.query, carePlans.plans, carePlans.diseases]
+  );
+
+  const handleSelectMention = useCallback(
+    (attachment: ChatContextAttachment) => {
+      setPendingAttachments(prev => mergeChatAttachment(prev, attachment));
+      if (attachment.kind === 'disease') {
+        setDiseaseNameVi(attachment.label);
+      }
+      if (mentionState.startIndex !== null) {
+        const before = inputMessage.slice(0, mentionState.startIndex);
+        const tailStart = mentionState.startIndex + 1 + mentionState.query.length;
+        const after = inputMessage.slice(tailStart).replace(/^\s+/, '');
+        const nextVal = before && after ? `${before}${after}` : `${before}${after}`;
+        setInputMessage(nextVal);
+      }
+      setMentionState({ open: false, query: '', startIndex: null, selectedIndex: 0 });
+      focusInput();
+    },
+    [inputMessage, mentionState.query, mentionState.startIndex]
+  );
 
   // Nhận diện giọng nói (Speech-to-Text qua Web Speech API & getUserMedia Permission)
   const [isListening, setIsListening] = useState(false);
@@ -992,17 +1099,19 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
           diagnosis_id: diagData.diagnosis_id,
         };
 
-        setContextParams(prev => ({
-          ...prev,
-          current_disease_code: result.class_code || null,
-        }));
-
         // TASK-25 A0: câu mặc định trung tính, không khẳng định bệnh thay cho kết quả nhận diện
         const textToSend =
           typedText || 'Mình vừa gửi ảnh lá cây, Lavi tư vấn giúp mình theo kết quả nhận diện nhé.';
 
+        const turnAttachments = [...pendingAttachments];
+        const turnPlanId = activePlan?.id || planAtt?.plan_id || null;
+        const turnStepId = activeStep?.id || planAtt?.step_id || null;
+
         setAttachedImage(null);
         setInputMessage('');
+        setPendingAttachments([]);
+        setDiseaseNameVi(null);
+        setMentionState({ open: false, query: '', startIndex: null, selectedIndex: 0 });
         setIsAnalyzingImage(false);
         sendMessage(
           textToSend,
@@ -1013,8 +1122,9 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
           storedImageUrl,
           imageContext,
           imageDiagnosis,
-          activePlan?.id || null,
-          activeStep?.id || null
+          turnPlanId,
+          turnStepId,
+          turnAttachments
         );
       } catch (err: any) {
         console.error('Lỗi khi chẩn đoán ảnh trước khi chat:', err);
@@ -1037,18 +1147,28 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     } else {
       // TRƯỜNG HỢP CHAT TEXT BÌNH THƯỜNG
       const textToSend = inputMessage.trim();
-      const planOverride =
-        activePlan && !activePlan.harvest_date ? { harvest_days_left: null } : undefined;
+      const turnAttachments = [...pendingAttachments];
+      const turnPlanId = activePlan?.id || planAtt?.plan_id || null;
+      const turnStepId = activeStep?.id || planAtt?.step_id || null;
+      const turnDiseaseCode = diseaseAtt?.disease_code || null;
+      const turnOverride = {
+        current_disease_code: turnDiseaseCode,
+        ...(activePlan && !activePlan.harvest_date ? { harvest_days_left: null } : {}),
+      };
       sendMessage(
         textToSend,
-        planOverride,
+        turnOverride,
         undefined,
         undefined,
         undefined,
-        activePlan?.id || null,
-        activeStep?.id || null
+        turnPlanId,
+        turnStepId,
+        turnAttachments
       );
       setInputMessage('');
+      setPendingAttachments([]);
+      setDiseaseNameVi(null);
+      setMentionState({ open: false, query: '', startIndex: null, selectedIndex: 0 });
     }
 
     if (textareaRef.current) {
@@ -1059,6 +1179,46 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mentionState.open) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setMentionState(prev => ({
+          ...prev,
+          selectedIndex: mentionOptions.length > 0 ? (prev.selectedIndex + 1) % mentionOptions.length : 0,
+        }));
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setMentionState(prev => ({
+          ...prev,
+          selectedIndex:
+            mentionOptions.length > 0
+              ? (prev.selectedIndex - 1 + mentionOptions.length) % mentionOptions.length
+              : 0,
+        }));
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setMentionState({ open: false, query: '', startIndex: null, selectedIndex: 0 });
+        return;
+      }
+      if (e.key === 'Enter' && !e.shiftKey && mentionOptions.length > 0) {
+        e.preventDefault();
+        const chosen = mentionOptions[mentionState.selectedIndex] || mentionOptions[0];
+        if (chosen) handleSelectMention(chosen.attachment);
+        return;
+      }
+    }
+
+    if (e.key === 'Backspace' && inputMessage === '' && pendingAttachments.length > 0) {
+      e.preventDefault();
+      const last = pendingAttachments[pendingAttachments.length - 1];
+      handleRemoveAttachment(last.id);
+      return;
+    }
+
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleSend();
@@ -1068,17 +1228,26 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
   const handleQuickQuestion = (question: string) => {
     if (isStreaming) return;
     stickToBottomRef.current = true;
-    const planOverride =
-      activePlan && !activePlan.harvest_date ? { harvest_days_left: null } : undefined;
+    const turnAttachments = [...pendingAttachments];
+    const turnPlanId = activePlan?.id || planAtt?.plan_id || null;
+    const turnStepId = activeStep?.id || planAtt?.step_id || null;
+    const turnDiseaseCode = diseaseAtt?.disease_code || null;
+    const turnOverride = {
+      current_disease_code: turnDiseaseCode,
+      ...(activePlan && !activePlan.harvest_date ? { harvest_days_left: null } : {}),
+    };
     sendMessage(
       question,
-      planOverride,
+      turnOverride,
       undefined,
       undefined,
       undefined,
-      activePlan?.id || null,
-      activeStep?.id || null
+      turnPlanId,
+      turnStepId,
+      turnAttachments
     );
+    setPendingAttachments([]);
+    setDiseaseNameVi(null);
     focusInput();
   };
 
@@ -1087,11 +1256,12 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
   const weatherQuestion = location
     ? `Hôm nay ở ${location} có mưa không, tôi phun thuốc được không?`
     : 'Làm sao để thuốc không bị mưa rửa trôi sau khi phun?';
-  const quickQuestions = diseaseNameVi
+  const activeDiseaseLabel = diseaseAtt?.label || diseaseNameVi;
+  const quickQuestions = activeDiseaseLabel
     ? [
-      `Bệnh ${diseaseNameVi} do nấm hay vi khuẩn gây ra, lây lan thế nào?`,
-      `Xử lý ${diseaseNameVi} thế nào khi còn ít ngày nữa là thu hoạch?`,
-      `Có chế phẩm sinh học nào dùng được cho bệnh ${diseaseNameVi} không?`,
+      `Bệnh ${activeDiseaseLabel} do nấm hay vi khuẩn gây ra, lây lan thế nào?`,
+      `Xử lý ${activeDiseaseLabel} thế nào khi còn ít ngày nữa là thu hoạch?`,
+      `Có chế phẩm sinh học nào dùng được cho bệnh ${activeDiseaseLabel} không?`,
       weatherQuestion,
     ]
     : [
@@ -1101,62 +1271,9 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
       weatherQuestion,
     ];
 
-  const gardenPanel = (
-    <GardenProfilePanel
-      isAuthenticated={isAuthenticated}
-      activePlan={activePlan}
-      contextParams={contextParams}
-      onChangeContext={patch => setContextParams(prev => ({ ...prev, ...patch }))}
-      profile={farmerProfile}
-      onChangeProfile={patch => setFarmerProfile(prev => ({ ...prev, ...patch }))}
-      plants={carePlans.plants}
-      saving={isSavingProfile}
-      onSave={handleSaveFarmerProfile}
-      onFillPlanLocation={async (plan, location) => {
-        try {
-          await carePlans.handleUpdate(plan.id, { location, row_version: plan.row_version });
-        } catch (err) {
-          const parsed = extractCarePlanError(err);
-          // 409 đã được báo ở useCarePlans
-          if (parsed.status !== 409) toast.error(parsed.detail);
-        }
-      }}
-    />
-  );
-
-  // Khung phải (desktop) và Sheet (mobile) dùng chung bố cục 2 tab
-  const renderRightPanelTabs = (planContent: React.ReactNode, tabsListClassName = '') => (
-    <Tabs
-      value={rightPanelTab}
-      onValueChange={value => setRightPanelTab(value as 'plans' | 'garden')}
-      className="flex flex-col h-full min-h-0"
-    >
-      <TabsList className={`grid grid-cols-2 m-2.5 mb-0 h-9 shrink-0 rounded-xl ${tabsListClassName}`}>
-        <TabsTrigger value="plans" className="text-xs gap-1.5 rounded-lg">
-          <CalendarCheck2 className="w-3.5 h-3.5" />
-          <span>Kế hoạch</span>
-          {carePlans.proposals.length > 0 && (
-            <span
-              className="ml-0.5 inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-full bg-amber-500 text-[10px] font-bold text-white"
-              title={`${carePlans.proposals.length} đề xuất chờ áp dụng`}
-            >
-              {carePlans.proposals.length}
-            </span>
-          )}
-        </TabsTrigger>
-        <TabsTrigger value="garden" className="text-xs gap-1.5 rounded-lg">
-          <MapPin className="w-3.5 h-3.5" />
-          Vườn của tôi
-        </TabsTrigger>
-      </TabsList>
-      <TabsContent value="plans" forceMount className="flex-1 min-h-0 mt-2 data-[state=inactive]:hidden">
-        {planContent}
-      </TabsContent>
-      <TabsContent value="garden" forceMount className="flex-1 min-h-0 mt-0 overflow-y-auto data-[state=inactive]:hidden">
-        {gardenPanel}
-      </TabsContent>
-    </Tabs>
-  );
+  const gardenSummary =
+    contextParams.location.trim() ||
+    (farmerProfile.is_vietgap ? 'VietGAP' : farmerProfile.is_organic ? 'Hữu cơ' : null);
 
   return (
     <div
@@ -1427,25 +1544,6 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
           </div>
         </header>
 
-        {/* Thanh Ngữ cảnh bệnh đang chọn từ chẩn đoán (nếu có) */}
-        {diseaseNameVi && (
-          <div className="bg-emerald-50/80 dark:bg-emerald-950/30 border-b border-emerald-200/70 dark:border-emerald-800/60 px-4 py-2 flex items-center justify-between text-xs text-emerald-950 dark:text-emerald-200 shrink-0">
-            <div className="flex items-center gap-2 truncate">
-              <Sprout className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span className="truncate">
-                Ngữ cảnh bệnh đang hỏi: <strong className="font-semibold">{diseaseNameVi}</strong>
-              </span>
-            </div>
-            <button
-              onClick={handleClearDiseaseContext}
-              className="text-muted-foreground hover:text-foreground p-1 shrink-0 ml-2"
-              title="Xóa ngữ cảnh bệnh"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
-
         {/* Khu vực Tin nhắn (Cuộn tự do, căn giữa tối ưu tầm nhìn như ChatGPT / Messenger) */}
         <div
           ref={scrollAreaRef}
@@ -1534,47 +1632,19 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
         {/* ========================================================================= */}
         <div className="shrink-0 px-3 pt-2 pb-1.5 bg-background">
           <div className="max-w-3xl sm:max-w-4xl mx-auto w-full">
-            {/* Chip Kế hoạch / Bước chăm vườn đang hỏi (TASK-38 & TASK-39) */}
-            {activePlan && (
-              <div className="mb-2 flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border border-primary/35 bg-primary/8 text-xs text-foreground">
-                <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                  <CalendarCheck2 className="w-3.5 h-3.5 text-primary shrink-0" />
-                  <span className="truncate">
-                    Đang hỏi về: <strong>{activePlan.title}</strong>
-                  </span>
-                  {activeStep ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 text-primary px-2 py-0.5 text-[11px] font-medium max-w-xs truncate">
-                      <span className="truncate">› Bước: {activeStep.title}</span>
-                      <button
-                        type="button"
-                        onClick={() => setActiveStepId(null)}
-                        aria-label="Bỏ chọn bước đang hỏi"
-                        className="hover:text-foreground focus:outline-hidden"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </span>
-                  ) : (
-                    activePlan.last_safe_spray_date && (
-                      <span className="text-[11px] text-muted-foreground">
-                        · Hạn cuối phun: {activePlan.last_safe_spray_date}
-                      </span>
-                    )
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActivePlanId(null);
-                    setActiveStepId(null);
-                  }}
-                  aria-label="Bỏ chọn kế hoạch đang hỏi"
-                  className="p-0.5 rounded text-muted-foreground hover:text-foreground focus:outline-hidden focus:ring-2 focus:ring-ring shrink-0"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
+            <ChatMentionPopover
+              open={mentionState.open}
+              query={mentionState.query}
+              options={mentionOptions}
+              selectedIndex={mentionState.selectedIndex}
+              onSelect={handleSelectMention}
+              onClose={() => setMentionState({ open: false, query: '', startIndex: null, selectedIndex: 0 })}
+            />
+
+            <ChatAttachmentChips
+              attachments={pendingAttachments}
+              onRemove={handleRemoveAttachment}
+            />
 
             {/* Ảnh đính kèm xem trước nếu người dùng vừa chọn ảnh */}
             {attachedImage && (
@@ -1681,12 +1751,44 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
                   )}
                 </Button>
 
+                {/* Nút @ Đính kèm kế hoạch / công việc / bệnh cho câu hỏi này */}
+                <Button
+                  type="button"
+                  variant={mentionState.open ? 'secondary' : 'ghost'}
+                  size="icon"
+                  disabled={isAnalyzingImage}
+                  onClick={() =>
+                    setMentionState(prev =>
+                      prev.open
+                        ? { open: false, query: '', startIndex: null, selectedIndex: 0 }
+                        : { open: true, query: '', startIndex: null, selectedIndex: 0 }
+                    )
+                  }
+                  className="h-8.5 w-8.5 rounded-xl shrink-0 text-muted-foreground hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 disabled:opacity-40"
+                  title="Gắn @ Kế hoạch, việc hoặc bệnh từ Sổ tay cho câu hỏi này"
+                  aria-label="Đính kèm ngữ cảnh bằng @"
+                >
+                  <AtSign className="w-4 h-4" />
+                </Button>
+
                 <textarea
                   ref={textareaRef}
                   rows={1}
                   value={inputMessage}
                   onChange={e => {
-                    setInputMessage(e.target.value);
+                    const nextVal = e.target.value;
+                    setInputMessage(nextVal);
+                    const mention = findTrailingMentionQuery(nextVal, e.target.selectionStart);
+                    if (mention) {
+                      setMentionState(prev => ({
+                        open: true,
+                        query: mention.query,
+                        startIndex: mention.startIndex,
+                        selectedIndex: prev.query === mention.query ? prev.selectedIndex : 0,
+                      }));
+                    } else if (mentionState.startIndex !== null) {
+                      setMentionState({ open: false, query: '', startIndex: null, selectedIndex: 0 });
+                    }
                     const el = e.target;
                     el.style.height = 'auto';
                     const maxH = 160;
@@ -1702,7 +1804,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
                         ? 'Lavi đang phân tích ảnh lá cây…'
                         : isListening
                           ? 'Lavi đang nghe bạn nói... hãy nói câu hỏi...'
-                          : 'Hỏi Lavi về bệnh cây, thời tiết, kế hoạch...'
+                          : 'Hỏi Lavi (gõ @ để gắn ngữ cảnh)...'
                   }
                   maxLength={2000}
                   disabled={isAnalyzingImage}
@@ -1773,7 +1875,6 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
           className="hidden lg:flex flex-col min-w-[300px] h-full bg-card/95"
           style={{ width: planPanel.width }}
         >
-          {renderRightPanelTabs(
           <CarePlanPanel
             isAuthenticated={isAuthenticated}
             plans={carePlans.plans}
@@ -1786,10 +1887,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
             diseases={carePlans.diseases}
             medicines={carePlans.medicines}
             onRefresh={carePlans.refresh}
-            onSelectPlanForChat={plan => {
-              setActivePlanId(plan ? plan.id : null);
-              setActiveStepId(null);
-            }}
+            onSelectPlanForChat={handleSelectPlanForChat}
             onSelectStepForChat={handleSelectStepForChat}
             onCreatePlan={carePlans.handleCreate}
             onUpdatePlan={carePlans.handleUpdate}
@@ -1804,8 +1902,9 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
             onDismissProposal={carePlans.handleDismissProposal}
             onUndoRevision={carePlans.handleUndoRevision}
             onAskRepropose={handleAskRepropose}
+            gardenSummary={gardenSummary}
+            onOpenGardenProfile={() => setIsGardenDialogOpen(true)}
           />
-          )}
         </aside>
         </>
       )}
@@ -1814,45 +1913,74 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
       <Sheet open={isMobilePlanSheetOpen} onOpenChange={setIsMobilePlanSheetOpen}>
         <SheetContent side="bottom" className="h-[82vh] p-0 flex flex-col">
           <SheetHeader className="sr-only">
-            <SheetTitle>Vườn & Kế hoạch</SheetTitle>
+            <SheetTitle>Kế hoạch chăm vườn</SheetTitle>
           </SheetHeader>
-          {renderRightPanelTabs(
-          <CarePlanPanel
-            isAuthenticated={isAuthenticated}
-            plans={carePlans.plans}
-            proposals={carePlans.proposals}
-            loading={carePlans.loading}
-            loaded={carePlans.loaded}
-            activePlanId={activePlanId}
-            activeStepId={activeStepId}
-            plants={carePlans.plants}
-            diseases={carePlans.diseases}
-            medicines={carePlans.medicines}
-            onRefresh={carePlans.refresh}
-            onSelectPlanForChat={plan => {
-              setActivePlanId(plan ? plan.id : null);
-              setActiveStepId(null);
-              if (plan) setIsMobilePlanSheetOpen(false);
-            }}
-            onSelectStepForChat={handleSelectStepForChat}
-            onCreatePlan={carePlans.handleCreate}
-            onUpdatePlan={carePlans.handleUpdate}
-            onDeletePlan={carePlans.handleDelete}
-            onAddStep={carePlans.handleAddStep}
-            onToggleStep={(planId, step) =>
-              carePlans.handleToggleStepStatus(planId, step.id, step.status)
-            }
-            onMoveStep={(planId, stepId, date) => carePlans.handleUpdateStep(planId, stepId, { scheduled_date: date })}
-            onDeleteStep={carePlans.handleDeleteStep}
-            onApplyProposal={carePlans.handleApplyProposal}
-            onDismissProposal={carePlans.handleDismissProposal}
-            onUndoRevision={carePlans.handleUndoRevision}
-            onAskRepropose={handleAskRepropose}
-          />,
-            'mr-12' // chừa chỗ cho nút đóng (X) của Sheet
-          )}
+          <div className="flex-1 min-h-0">
+            <CarePlanPanel
+              headerClassName="pr-10"
+              isAuthenticated={isAuthenticated}
+              plans={carePlans.plans}
+              proposals={carePlans.proposals}
+              loading={carePlans.loading}
+              loaded={carePlans.loaded}
+              activePlanId={activePlanId}
+              activeStepId={activeStepId}
+              plants={carePlans.plants}
+              diseases={carePlans.diseases}
+              medicines={carePlans.medicines}
+              onRefresh={carePlans.refresh}
+              onSelectPlanForChat={plan => {
+                handleSelectPlanForChat(plan);
+                if (plan) setIsMobilePlanSheetOpen(false);
+              }}
+              onSelectStepForChat={handleSelectStepForChat}
+              onCreatePlan={carePlans.handleCreate}
+              onUpdatePlan={carePlans.handleUpdate}
+              onDeletePlan={carePlans.handleDelete}
+              onAddStep={carePlans.handleAddStep}
+              onToggleStep={(planId, step) =>
+                carePlans.handleToggleStepStatus(planId, step.id, step.status)
+              }
+              onMoveStep={(planId, stepId, date) => carePlans.handleUpdateStep(planId, stepId, { scheduled_date: date })}
+              onDeleteStep={carePlans.handleDeleteStep}
+              onApplyProposal={carePlans.handleApplyProposal}
+              onDismissProposal={carePlans.handleDismissProposal}
+              onUndoRevision={carePlans.handleUndoRevision}
+              onAskRepropose={handleAskRepropose}
+              gardenSummary={gardenSummary}
+              onOpenGardenProfile={() => {
+                setIsMobilePlanSheetOpen(false);
+                setIsGardenDialogOpen(true);
+              }}
+            />
+          </div>
         </SheetContent>
       </Sheet>
+
+      {/* DIALOG HỒ SƠ VƯỜN MẶC ĐỊNH (tách khỏi khung Kế hoạch cho thoáng) */}
+      <Dialog open={isGardenDialogOpen} onOpenChange={setIsGardenDialogOpen}>
+        <DialogContent className="max-w-lg max-h-[88vh] overflow-y-auto p-4 sm:p-6">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <MapPin className="w-4 h-4 text-primary" />
+              Hồ sơ vườn mặc định
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Cấu hình dùng chung cho các câu hỏi tự do (khi không gắn @Kế hoạch).
+            </DialogDescription>
+          </DialogHeader>
+          <GardenProfilePanel
+            isAuthenticated={isAuthenticated}
+            contextParams={contextParams}
+            onChangeContext={patch => setContextParams(prev => ({ ...prev, ...patch }))}
+            profile={farmerProfile}
+            onChangeProfile={patch => setFarmerProfile(prev => ({ ...prev, ...patch }))}
+            plants={carePlans.plants}
+            saving={isSavingProfile}
+            onSave={handleSaveFarmerProfile}
+          />
+        </DialogContent>
+      </Dialog>
 
       {/* POPUP CẮT & CĂN CHỈNH ẢNH LÁ (LeafCropper Modal) */}
       <Dialog

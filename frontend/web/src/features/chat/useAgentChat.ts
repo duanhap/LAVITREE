@@ -2,6 +2,7 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import { toast } from 'sonner';
 import {
   ChatMessage,
+  ChatContextAttachment,
   ChatContextParams,
   FarmerProfile,
   ImageContext,
@@ -90,7 +91,8 @@ export function useAgentChat(options: UseAgentChatOptions = {}) {
       imageContext?: ImageContext,
       imageDiagnosis?: ImageDiagnosisInfo,
       planId?: string | null,
-      stepId?: string | null
+      stepId?: string | null,
+      attachments?: ChatContextAttachment[]
     ) => {
       const trimmed = userInput.trim();
       if (!trimmed || isStreaming) return;
@@ -107,6 +109,7 @@ export function useAgentChat(options: UseAgentChatOptions = {}) {
         id: userMessageId,
         role: 'user',
         content: trimmed,
+        ...(attachments && attachments.length > 0 ? { attachments } : {}),
         image_url: imageUrl,
         timestamp: new Date().toISOString(),
       };

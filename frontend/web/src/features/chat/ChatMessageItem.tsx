@@ -261,6 +261,24 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               📷 Đã gửi 1 ảnh (ảnh không được lưu vì không nhận diện được lá cây)
             </p>
           )}
+          {message.attachments && message.attachments.length > 0 && (
+            <div className="mb-1.5 flex flex-wrap gap-1.5">
+              {message.attachments.map((att) => (
+                <span
+                  key={att.id}
+                  title={att.note || att.label}
+                  className="inline-flex max-w-full items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-medium text-emerald-50 ring-1 ring-white/25"
+                >
+                  <span className="truncate max-w-[16rem]">@{att.label}</span>
+                  {att.note && (
+                    <span className="hidden sm:inline text-[10px] text-emerald-100/80 truncate max-w-[12rem]">
+                      · {att.note}
+                    </span>
+                  )}
+                </span>
+              ))}
+            </div>
+          )}
           <p className="whitespace-pre-wrap leading-relaxed text-[length:var(--chat-text,14px)] font-normal">
             {message.content}
           </p>
