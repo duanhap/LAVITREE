@@ -565,6 +565,9 @@ namespace Lavitree.Infrastructure.Migrations
                         .HasColumnType("jsonb")
                         .HasDefaultValue("[]");
 
+                    b.Property<string>("ContextSnapshotJson")
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("ConversationId")
                         .IsRequired()
                         .HasMaxLength(100)

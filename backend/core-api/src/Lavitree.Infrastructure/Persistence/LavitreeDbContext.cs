@@ -322,6 +322,7 @@ public class LavitreeDbContext : DbContext
             entity.Property(e => e.Status).IsRequired().HasMaxLength(20).HasDefaultValue("PENDING");
             entity.Property(e => e.ReviewerNotes).HasColumnType("text");
             entity.Property(e => e.RevisedAnswer).HasColumnType("text");
+            entity.Property(e => e.ContextSnapshotJson).HasColumnType("jsonb");
             entity.Property(e => e.ReviewedByName).HasMaxLength(200);
             entity.Property(e => e.AuditLogJson).IsRequired().HasColumnType("jsonb").HasDefaultValue("[]");
             entity.Property(e => e.RowVersion).IsRowVersion();

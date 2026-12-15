@@ -12,15 +12,18 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Lavitree.Api.Security;
+using Lavitree.Application.DTOs;
+using Lavitree.Application.Services;
 using Lavitree.Domain.Common;
 using Lavitree.Domain.Entities;
 using Lavitree.Infrastructure.Persistence;
+using Lavitree.Infrastructure.Services;
 
 namespace Lavitree.Api.Controllers;
 
 /// <summary>
 /// TASK-36 & TASK-37 (DAY27): Luồng phê duyệt phác đồ dự kiến của Trợ lý AI Lavi bởi Kỹ sư nông nghiệp (HITL + Audit Trail).
-/// - Farmer: Chỉ gửi (conversation_id, trace_id, farmer_notes); Server tự đối chiếu ChatSessions & ChatMessages đã lưu
+/// - Farmer: Chỉ gửi (conversation_id, trace_id, reason_code, farmer_notes); Server tự đối chiếu ChatSessions & ChatMessages đã lưu
 ///   để lấy DraftAnswer, UserQuestion, DiseaseCode, HarvestDaysLeft, Location (chống giả mạo nội dung/PHI — BUG-301).
 /// - Idempotent atomic bằng Unique Index (UserId, ConversationId, TraceId) + xử lý 23505 (BUG-302).
 /// - Chống duyệt đè & ghi đè Audit Trail bằng kiểm tra Status == PENDING + PostgreSQL xmin concurrency token (NIT-304).
@@ -31,18 +34,29 @@ namespace Lavitree.Api.Controllers;
 public class PlanApprovalsController : ControllerBase
 {
     private const int MaxPendingApprovalsPerUser = 20;
-    private const string DraftRecommendationTag = "[DRAFT_RECOMMENDATION]";
 
     private readonly LavitreeDbContext _dbContext;
+    private readonly ExpertContextBuilder _contextBuilder;
+
+    /// <summary>Lý do nông dân chọn sẵn khi gửi. Mã lạ bị từ chối.</summary>
+    public static readonly IReadOnlyDictionary<string, string> FarmerReasons = new Dictionary<string, string>
+    {
+        ["CHECK_MEDICINE"] = "Muốn chắc về thuốc và liều dùng",
+        ["DOUBT_DIAGNOSIS"] = "Thấy cây không giống bệnh Lavi nói",
+        ["NOT_IMPROVING"] = "Đã làm theo mà cây chưa đỡ",
+        ["NEAR_HARVEST"] = "Sắp hái, sợ còn tồn dư thuốc",
+        ["OTHER"] = "Lý do khác"
+    };
 
     private static readonly HashSet<string> ValidReviewStatuses = new(StringComparer.OrdinalIgnoreCase)
     {
         "APPROVED", "MODIFIED", "REJECTED"
     };
 
-    public PlanApprovalsController(LavitreeDbContext dbContext)
+    public PlanApprovalsController(LavitreeDbContext dbContext, ExpertContextBuilder contextBuilder)
     {
         _dbContext = dbContext;
+        _contextBuilder = contextBuilder;
     }
 
     private Guid? GetAuthenticatedUserId()
@@ -71,15 +85,13 @@ public class PlanApprovalsController : ControllerBase
         out string? diseaseCode,
         out string? location,
         out bool hasHarvestDays,
-        out int? harvestDaysLeft,
-        out bool isDraftMetadata)
+        out int? harvestDaysLeft)
     {
         traceId = null;
         diseaseCode = null;
         location = null;
         hasHarvestDays = false;
         harvestDaysLeft = null;
-        isDraftMetadata = false;
 
         if (string.IsNullOrWhiteSpace(metadataJson)) return false;
 
@@ -107,12 +119,6 @@ public class PlanApprovalsController : ControllerBase
                     harvestDaysLeft = null;
             }
 
-            if (root.TryGetProperty("is_draft_recommendation", out var draft)
-                && draft.ValueKind == JsonValueKind.True)
-            {
-                isDraftMetadata = true;
-            }
-
             return true;
         }
         catch
@@ -134,7 +140,20 @@ public class PlanApprovalsController : ControllerBase
         return false;
     }
 
-    private static object MapApprovalResponse(ChatPlanApproval a, string? farmerName = null, string? farmerPhone = null, string? diseaseNameVi = null) => new
+    private static JsonElement? ParseContext(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try
+        {
+            return JsonSerializer.Deserialize<JsonElement>(json);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static object MapApprovalResponse(ChatPlanApproval a, string? farmerName = null, string? farmerPhone = null, string? diseaseNameVi = null, bool includeContext = false) => new
     {
         id = a.Id,
         user_id = a.UserId,
@@ -149,6 +168,7 @@ public class PlanApprovalsController : ControllerBase
         user_question = a.UserQuestion,
         draft_answer = a.DraftAnswer,
         farmer_notes = a.FarmerNotes,
+        context = includeContext ? ParseContext(a.ContextSnapshotJson) : null,
         status = a.Status,
         reviewer_notes = a.ReviewerNotes,
         revised_answer = a.RevisedAnswer,
@@ -159,9 +179,116 @@ public class PlanApprovalsController : ControllerBase
         updated_at = a.UpdatedAt ?? a.CreatedAt
     };
 
+    /// <summary>Câu trả lời đang được gửi, đọc hoàn toàn từ phiên chat đã lưu của chính chủ.</summary>
+    private sealed record ResolvedRequest(
+        ChatSession Session,
+        ChatMessage Answer,
+        ExpertReviewDecision Decision,
+        string Question,
+        string? DiseaseCode,
+        string? Location,
+        int? HarvestDaysLeft);
+
+    private async Task<(ResolvedRequest? Request, IActionResult? Error)> ResolveRequestAsync(
+        Guid userId, string convId, string traceId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(convId) || convId.Length > 100)
+            return (null, BadRequest(new { detail = "Thiếu mã phiên hội thoại hợp lệ." }));
+        if (string.IsNullOrWhiteSpace(traceId) || traceId.Length > 100)
+            return (null, BadRequest(new { detail = "Thiếu mã trace_id của câu trả lời cần xác nhận." }));
+
+        // 1. Đối chiếu phiên hội thoại thuộc chính UserId lấy từ JWT — không tồn tại hoặc của người khác đều trả 404 (chống dò mã phiên)
+        var session = await _dbContext.ChatSessions
+            .AsNoTracking()
+            .Include(s => s.Messages)
+            .FirstOrDefaultAsync(s => !s.IsDeleted && s.ConversationId == convId && s.UserId == userId, ct);
+        if (session == null)
+            return (null, NotFound(new { detail = "Không tìm thấy phiên hội thoại của bạn." }));
+
+        // 2. Tìm tin nhắn assistant trùng trace_id trong lịch sử đã lưu của phiên
+        foreach (var msg in session.Messages.Where(m => !m.IsDeleted && m.Role == "assistant").OrderByDescending(m => m.SequenceNumber))
+        {
+            if (!TryReadMessageMetadata(msg.MetadataJson, out var msgTrace, out var msgDisease, out var msgLocation, out var hasHarvest, out var msgHarvest)
+                || !string.Equals(msgTrace, traceId, StringComparison.Ordinal))
+                continue;
+
+            // 3. Lấy câu hỏi gốc từ tin nhắn user ngay trước theo SequenceNumber
+            var question = session.Messages
+                .Where(m => !m.IsDeleted && m.Role == "user" && m.SequenceNumber < msg.SequenceNumber)
+                .OrderByDescending(m => m.SequenceNumber)
+                .FirstOrDefault()?.Content?.Trim();
+            if (string.IsNullOrWhiteSpace(question)) question = "(Câu hỏi từ phiên trò chuyện với Lavi)";
+            if (question.Length > 2000) question = question[..2000];
+
+            return (new ResolvedRequest(
+                session,
+                msg,
+                ExpertReviewEligibility.Decide(msg.MetadataJson, msg.Content),
+                question,
+                !string.IsNullOrWhiteSpace(msgDisease) ? msgDisease : session.DiseaseCode,
+                !string.IsNullOrWhiteSpace(msgLocation) ? msgLocation : session.Location,
+                hasHarvest ? msgHarvest : HarvestCountdown.Remaining(session.HarvestDaysLeft, session.LastMessageAt, msg.CreatedAt)), null);
+        }
+
+        return (null, NotFound(new { detail = "Câu trả lời chưa được lưu, vui lòng thử lại sau vài giây." }));
+    }
+
     /// <summary>
-    /// POST /api/v1/plan-approvals — Nông dân gửi phác đồ dự kiến của Lavi lên Kỹ sư xác nhận.
-    /// Chỉ tin (conversation_id, trace_id, farmer_notes); nội dung phác đồ và ngữ cảnh PHI lấy hoàn toàn từ ChatSessions/ChatMessages đã lưu.
+    /// TASK-71: chỉ câu có thuốc, cách điều trị hoặc kết quả khám ảnh mới gửi được. Nếu căn cứ duy nhất là ảnh khám
+    /// thì ca khám đó phải có thật và thuộc chính chủ (mã ca do web đưa lên, không tin nếu không tìm thấy).
+    /// </summary>
+    private static bool CanBeSent(ExpertReviewDecision decision, ExpertContextSnapshot context) =>
+        decision.Eligible && (!decision.ImageOnly || context.ImageCase != null);
+
+    private BadRequestObjectResult NotEligible() => BadRequest(new
+    {
+        code = "NOT_ELIGIBLE",
+        detail = "Chỉ gửi chuyên gia được câu trả lời có thuốc, cách điều trị hoặc kết quả khám ảnh."
+    });
+
+    /// <summary>
+    /// GET /api/v1/plan-approvals/preview?conversation_id=..&amp;trace_id=.. — TASK-71: nông dân xem trước đúng hồ sơ sẽ gửi.
+    /// Dùng chung cách dựng với lúc gửi; chưa lưu và chưa gửi gì.
+    /// </summary>
+    [HttpGet("preview")]
+    [Authorize]
+    public async Task<IActionResult> PreviewPlanApproval(
+        [FromQuery(Name = "conversation_id")] string? conversationId,
+        [FromQuery(Name = "trace_id")] string? traceId,
+        CancellationToken ct = default)
+    {
+        var userId = GetAuthenticatedUserId();
+        if (userId == null) return Unauthorized(new { detail = "Không xác định được tài khoản." });
+
+        var (request, error) = await ResolveRequestAsync(userId.Value, (conversationId ?? string.Empty).Trim(), (traceId ?? string.Empty).Trim(), ct);
+        if (request == null) return error!;
+
+        var context = await _contextBuilder.BuildAsync(userId.Value, request.Session, request.Answer, request.DiseaseCode, request.Decision, null, ct);
+        if (!CanBeSent(request.Decision, context)) return NotEligible();
+
+        var user = await _dbContext.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId.Value && !u.IsDeleted, ct);
+        if (user == null) return Unauthorized(new { detail = "Tài khoản không tồn tại." });
+        var diseaseName = string.IsNullOrWhiteSpace(request.DiseaseCode)
+            ? null
+            : await _dbContext.Diseases.AsNoTracking().Where(d => d.ClassCode == request.DiseaseCode).Select(d => d.CommonNameVi).FirstOrDefaultAsync(ct);
+
+        return Ok(new
+        {
+            farmer_name = user.FullName,
+            farmer_phone = user.Phone,
+            user_question = request.Question,
+            draft_answer = request.Answer.Content,
+            disease_name_vi = diseaseName,
+            harvest_days_left = request.HarvestDaysLeft,
+            location = request.Location,
+            context,
+            reason_options = FarmerReasons.Select(r => new { code = r.Key, text = r.Value })
+        });
+    }
+
+    /// <summary>
+    /// POST /api/v1/plan-approvals — Nông dân gửi câu tư vấn của Lavi cho chuyên gia xem.
+    /// Chỉ tin (conversation_id, trace_id, reason_code, farmer_notes); nội dung và ngữ cảnh lấy hoàn toàn từ dữ liệu đã lưu.
     /// </summary>
     [HttpPost]
     [Authorize]
@@ -175,67 +302,19 @@ public class PlanApprovalsController : ControllerBase
 
         var convId = (payload.ConversationId ?? string.Empty).Trim();
         var traceId = (payload.TraceId ?? string.Empty).Trim();
-
-        if (string.IsNullOrWhiteSpace(convId) || convId.Length > 100)
-            return BadRequest(new { detail = "Thiếu mã phiên hội thoại hợp lệ." });
-        if (string.IsNullOrWhiteSpace(traceId) || traceId.Length > 100)
-            return BadRequest(new { detail = "Thiếu mã trace_id của câu trả lời cần xác nhận." });
-
-        // 1. Đối chiếu phiên hội thoại thuộc chính UserId lấy từ JWT — không tồn tại hoặc của người khác đều trả 404 (chống dò mã phiên)
-        var session = await _dbContext.ChatSessions
-            .AsNoTracking()
-            .Include(s => s.Messages)
-            .FirstOrDefaultAsync(s => !s.IsDeleted && s.ConversationId == convId && s.UserId == userId.Value, ct);
-
-        if (session == null)
+        var reasonCode = (payload.ReasonCode ?? string.Empty).Trim().ToUpperInvariant();
+        ExpertReviewReason? farmerReason = null;
+        if (reasonCode.Length > 0)
         {
-            return NotFound(new { detail = "Không tìm thấy phiên hội thoại của bạn." });
+            if (!FarmerReasons.TryGetValue(reasonCode, out var reasonText))
+                return BadRequest(new { detail = "Lý do gửi không hợp lệ." });
+            farmerReason = new ExpertReviewReason(reasonCode, reasonText);
         }
 
-        // 2. Tìm tin nhắn assistant trùng trace_id trong lịch sử đã lưu của phiên
-        ChatMessage? assistantMsg = null;
-        string? msgDiseaseCode = null;
-        string? msgLocation = null;
-        bool msgHasHarvestDays = false;
-        int? msgHarvestDaysLeft = null;
-        bool msgIsDraftMeta = false;
+        var (request, error) = await ResolveRequestAsync(userId.Value, convId, traceId, ct);
+        if (request == null) return error!;
 
-        foreach (var msg in session.Messages.Where(m => !m.IsDeleted && m.Role == "assistant").OrderByDescending(m => m.SequenceNumber))
-        {
-            if (TryReadMessageMetadata(
-                    msg.MetadataJson,
-                    out var candidateTraceId,
-                    out var candidateDisease,
-                    out var candidateLocation,
-                    out var candidateHasHarvest,
-                    out var candidateHarvest,
-                    out var candidateIsDraft)
-                && string.Equals(candidateTraceId, traceId, StringComparison.Ordinal))
-            {
-                assistantMsg = msg;
-                msgDiseaseCode = candidateDisease;
-                msgLocation = candidateLocation;
-                msgHasHarvestDays = candidateHasHarvest;
-                msgHarvestDaysLeft = candidateHarvest;
-                msgIsDraftMeta = candidateIsDraft;
-                break;
-            }
-        }
-
-        if (assistantMsg == null)
-        {
-            return NotFound(new { detail = "Câu trả lời chưa được lưu, vui lòng thử lại sau vài giây." });
-        }
-
-        // 3. Chỉ cho gửi duyệt khi tin nhắn thực sự là phác đồ nháp [DRAFT_RECOMMENDATION]
-        var isDraftMessage = msgIsDraftMeta
-            || assistantMsg.Content.Contains(DraftRecommendationTag, StringComparison.OrdinalIgnoreCase);
-        if (!isDraftMessage)
-        {
-            return BadRequest(new { detail = "Tin nhắn này không phải phác đồ dự kiến cần Kỹ sư xác nhận." });
-        }
-
-        // 4. Chống gửi trùng nhanh (idempotent) trước khi kiểm tra trần PENDING
+        // 4. Chống gửi trùng nhanh (idempotent) trước khi kiểm tra điều kiện và trần PENDING: phiếu cũ vẫn mở được
         var existing = await _dbContext.ChatPlanApprovals
             .AsNoTracking()
             .FirstOrDefaultAsync(
@@ -246,6 +325,9 @@ public class PlanApprovalsController : ControllerBase
             return Ok(MapApprovalResponse(existing));
         }
 
+        var context = await _contextBuilder.BuildAsync(userId.Value, request.Session, request.Answer, request.DiseaseCode, request.Decision, farmerReason, ct);
+        if (!CanBeSent(request.Decision, context)) return NotEligible();
+
         // 5. Giới hạn tối đa 20 phiếu PENDING mỗi user (NIT-306)
         var pendingCount = await _dbContext.ChatPlanApprovals
             .AsNoTracking()
@@ -254,30 +336,15 @@ public class PlanApprovalsController : ControllerBase
         {
             return StatusCode(StatusCodes.Status429TooManyRequests, new
             {
-                detail = $"Bạn đang có {pendingCount} phác đồ chờ Kỹ sư duyệt (tối đa {MaxPendingApprovalsPerUser} phiếu). Vui lòng đợi Kỹ sư xử lý trước khi gửi thêm."
+                detail = $"Bạn đang có {pendingCount} câu chờ chuyên gia trả lời (tối đa {MaxPendingApprovalsPerUser}). Vui lòng đợi chuyên gia xử lý trước khi gửi thêm."
             });
         }
 
         var user = await _dbContext.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId.Value && !u.IsDeleted, ct);
         if (user == null) return Unauthorized(new { detail = "Tài khoản không tồn tại." });
 
-        // 6. Lấy câu hỏi gốc từ tin nhắn user ngay trước assistantMsg theo SequenceNumber
-        var precedingUserMsg = session.Messages
-            .Where(m => !m.IsDeleted && m.Role == "user" && m.SequenceNumber < assistantMsg.SequenceNumber)
-            .OrderByDescending(m => m.SequenceNumber)
-            .FirstOrDefault();
-
-        var resolvedQuestion = string.IsNullOrWhiteSpace(precedingUserMsg?.Content)
-            ? "(Câu hỏi từ phiên trò chuyện với Lavi)"
-            : precedingUserMsg.Content.Trim();
-        if (resolvedQuestion.Length > 2000)
-            resolvedQuestion = resolvedQuestion[..2000];
-
-        var resolvedDisease = !string.IsNullOrWhiteSpace(msgDiseaseCode) ? msgDiseaseCode : session.DiseaseCode;
-        var resolvedLocation = !string.IsNullOrWhiteSpace(msgLocation) ? msgLocation : session.Location;
-        var resolvedHarvestDays = msgHasHarvestDays
-            ? msgHarvestDaysLeft
-            : HarvestCountdown.Remaining(session.HarvestDaysLeft, session.LastMessageAt, assistantMsg.CreatedAt);
+        var resolvedDisease = request.DiseaseCode;
+        var resolvedLocation = request.Location;
 
         var notes = string.IsNullOrWhiteSpace(payload.FarmerNotes)
             ? null
@@ -290,7 +357,7 @@ public class PlanApprovalsController : ControllerBase
                 Action = "SUBMITTED",
                 ActorName = user.FullName,
                 ActorRole = user.Role,
-                Note = notes ?? "Nông dân yêu cầu Kỹ sư xác nhận phác đồ dự kiến của Lavi.",
+                Note = notes ?? farmerReason?.Text ?? "Nông dân yêu cầu Kỹ sư xác nhận phác đồ dự kiến của Lavi.",
                 At = DateTime.UtcNow
             }
         };
@@ -301,10 +368,11 @@ public class PlanApprovalsController : ControllerBase
             ConversationId = convId,
             TraceId = traceId,
             DiseaseCode = string.IsNullOrWhiteSpace(resolvedDisease) ? null : resolvedDisease[..Math.Min(resolvedDisease.Length, 100)],
-            HarvestDaysLeft = resolvedHarvestDays,
+            HarvestDaysLeft = request.HarvestDaysLeft,
             Location = string.IsNullOrWhiteSpace(resolvedLocation) ? null : resolvedLocation[..Math.Min(resolvedLocation.Length, 120)],
-            UserQuestion = resolvedQuestion,
-            DraftAnswer = assistantMsg.Content,
+            UserQuestion = request.Question,
+            DraftAnswer = request.Answer.Content,
+            ContextSnapshotJson = JsonSerializer.Serialize(context),
             FarmerNotes = notes,
             Status = "PENDING",
             AuditLogJson = JsonSerializer.Serialize(initialAudit)
@@ -423,7 +491,8 @@ public class PlanApprovalsController : ControllerBase
                 a,
                 farmerName: a.User?.FullName,
                 farmerPhone: a.User?.Phone,
-                diseaseNameVi: a.DiseaseCode != null && diseaseMap.TryGetValue(a.DiseaseCode, out var vi) ? vi : null
+                diseaseNameVi: a.DiseaseCode != null && diseaseMap.TryGetValue(a.DiseaseCode, out var vi) ? vi : null,
+                includeContext: true
             ))
         });
     }
@@ -507,7 +576,7 @@ public class PlanApprovalsController : ControllerBase
             });
         }
 
-        return Ok(MapApprovalResponse(approval, approval.User?.FullName, approval.User?.Phone));
+        return Ok(MapApprovalResponse(approval, approval.User?.FullName, approval.User?.Phone, includeContext: true));
     }
 }
 
@@ -543,6 +612,10 @@ public class SubmitPlanApprovalDto
 
     [JsonPropertyName("farmer_notes")]
     public string? FarmerNotes { get; set; }
+
+    /// <summary>TASK-71: mã lý do trong danh sách cho sẵn (không bắt buộc).</summary>
+    [JsonPropertyName("reason_code")]
+    public string? ReasonCode { get; set; }
 }
 
 public class ReviewPlanApprovalDto

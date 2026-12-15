@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Lavitree.Application.Services;
 using Lavitree.Domain.Common;
 using Lavitree.Domain.Entities;
 using Lavitree.Api.Security;
@@ -168,6 +169,8 @@ public class ChatHistoryController : ControllerBase
                 role = m.Role,
                 content = m.Content,
                 metadata = ParseMetadataJson(m.MetadataJson),
+                // TASK-71: Core quyết định câu nào có nút gửi chuyên gia (kể cả tin nhắn cũ), web chỉ hiện theo
+                expert_review = m.Role == "assistant" ? ExpertReviewEligibility.Decide(m.MetadataJson, m.Content) : null,
                 sequence_number = m.SequenceNumber,
                 created_at = m.CreatedAt
             })

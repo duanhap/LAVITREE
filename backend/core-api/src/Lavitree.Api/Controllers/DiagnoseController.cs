@@ -912,6 +912,8 @@ public class DiagnoseController : ControllerBase
                 PlantName = r.Disease.Plant.Name,
                 ClassCode = r.Disease.ClassCode,
                 r.Confidence,
+                r.IsUncertain,
+                r.Top3Json,
                 r.OriginalImageUrl,
                 r.GradCamImageUrl,
                 r.Notes,

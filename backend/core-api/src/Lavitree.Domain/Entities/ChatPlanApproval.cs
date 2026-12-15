@@ -23,6 +23,12 @@ public class ChatPlanApproval : BaseEntity
     public string DraftAnswer { get; set; } = string.Empty;
     public string? FarmerNotes { get; set; }
 
+    /// <summary>
+    /// TASK-71: bản chụp ngữ cảnh tại lúc gửi (lý do, các câu trước, ca khám ảnh, kế hoạch) do Core tự dựng.
+    /// Phiếu gửi trước TASK-71 để trống.
+    /// </summary>
+    public string? ContextSnapshotJson { get; set; }
+
     /// <summary>PENDING | APPROVED | MODIFIED | REJECTED</summary>
     public string Status { get; set; } = "PENDING";
 
