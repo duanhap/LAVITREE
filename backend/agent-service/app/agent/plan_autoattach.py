@@ -16,13 +16,44 @@ MANY = "many"
 NONE = "none"
 
 
-_KNOWN_CROPS: Tuple[str, ...] = (
-    "ca chua", "khoai tay", "ngo", "bap", "ot chuong", "ot",
-    "anh dao", "cherry", "tao", "nho", "dao", "cam", "dau tay",
-    "bi ngo", "bi do", "dau tuong", "dau nanh", "viet quat", "mam xoi",
-    "sau rieng", "ca phe", "ho tieu", "thanh long", "xoai", "lua",
-    "hoa hong", "dua leo", "dua chuot", "dua hau", "bap cai", "xa lach",
+_KNOWN_CROP_PAIRS: Tuple[Tuple[str, str], ...] = (
+    ("cà chua", "ca chua"),
+    ("khoai tây", "khoai tay"),
+    ("ngô", "ngo"),
+    ("bắp", "bap"),
+    ("ớt chuông", "ot chuong"),
+    ("ớt", "ot"),
+    ("anh đào", "anh dao"),
+    ("cherry", "cherry"),
+    ("táo", "tao"),
+    ("nho", "nho"),
+    ("đào", "dao"),
+    ("cam", "cam"),
+    ("dâu tây", "dau tay"),
+    ("bí ngô", "bi ngo"),
+    ("bí đỏ", "bi do"),
+    ("đậu tương", "dau tuong"),
+    ("đậu nành", "dau nanh"),
+    ("việt quất", "viet quat"),
+    ("mâm xôi", "mam xoi"),
+    ("sầu riêng", "sau rieng"),
+    ("cà phê", "ca phe"),
+    ("hồ tiêu", "ho tieu"),
+    ("thanh long", "thanh long"),
+    ("xoài", "xoai"),
+    ("lúa", "lua"),
+    ("hoa hồng", "hoa hong"),
+    ("dưa leo", "dua leo"),
+    ("dưa chuột", "dua chuot"),
+    ("dưa hấu", "dua hau"),
+    ("bắp cải", "bap cai"),
+    ("xà lách", "xa lach"),
 )
+
+# Tên cây ngắn không dấu dễ trùng từ thường gặp (nhỏ/nhớ->nho, cảm->cam, tạo->tao, đảo->dao, lứa->lua...)
+_AMBIGUOUS_FOLDED_CROPS = frozenset({"nho", "cam", "tao", "dao", "lua", "ot", "ngo", "bap"})
+_CROP_CONTEXT_PREFIXES = ("cay", "vuon", "ruong", "giong", "trai", "qua")
+_CROP_PREFIX_RE = "|".join(_CROP_CONTEXT_PREFIXES)
 
 _PLANT_PREFIX_NAMES: Dict[str, str] = {
     "Tomato": "Cà chua",
@@ -48,17 +79,54 @@ def fold_text(text: str) -> str:
     return " ".join(t.replace("đ", "d").replace("Đ", "D").lower().split())
 
 
-def _phrase_in(phrase: str, folded_message: str) -> bool:
-    return bool(phrase and re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", folded_message))
+def _norm_keep_accents(text: str) -> str:
+    return " ".join(unicodedata.normalize("NFC", text or "").lower().split())
 
 
-def _plant_in_message(plant_name: str, folded_message: str) -> bool:
+def _phrase_in(phrase: str, text: str) -> bool:
+    return bool(phrase and re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", text))
+
+
+def _crop_in_message(
+    accented_name: str,
+    folded_name: str,
+    norm_message: str,
+    folded_message: str,
+    has_diacritics: bool,
+) -> bool:
+    # Câu có dấu: so tên còn dấu ("nho" != "nhỏ", "cam" != "cảm", "lúa" != "lứa").
+    if has_diacritics:
+        return _phrase_in(accented_name, norm_message)
+    # Câu không dấu: tên cây dễ nhầm chỉ nhận khi đứng ngay sau từ chỉ cây/vườn/trái.
+    if folded_name in _AMBIGUOUS_FOLDED_CROPS:
+        return bool(
+            re.search(
+                rf"(?<!\w)(?:{_CROP_PREFIX_RE})\s+{re.escape(folded_name)}(?!\w)",
+                folded_message,
+            )
+        )
+    return _phrase_in(folded_name, folded_message)
+
+
+def _plant_in_message(
+    plant_name: str,
+    norm_message: str,
+    folded_message: str,
+    has_diacritics: bool,
+) -> bool:
     # "Cà chua" khớp "ca chua nha toi"; tên dạng "Bí đỏ / Bí ngô" thì khớp một trong các tên
     for name in re.split(r"[/,()]", plant_name or ""):
+        accented = _norm_keep_accents(name)
         folded = fold_text(name)
-        if _phrase_in(folded, folded_message):
+        if _crop_in_message(accented, folded, norm_message, folded_message, has_diacritics):
             return True
     return False
+
+
+def _prepare_message(message: str) -> Tuple[str, str, bool]:
+    norm = _norm_keep_accents(message)
+    folded = fold_text(norm)
+    return norm, folded, bool(norm and norm != folded)
 
 
 def message_mentions_other_crop(plant_name_or_code: Optional[str], message: str) -> bool:
@@ -69,10 +137,13 @@ def message_mentions_other_crop(plant_name_or_code: Optional[str], message: str)
     if "___" in plant_label:
         prefix = plant_label.split("___", 1)[0]
         plant_label = _PLANT_PREFIX_NAMES.get(prefix, prefix.replace("_", " "))
-    folded = fold_text(message)
-    if not folded or _plant_in_message(plant_label, folded):
+    norm, folded, has_diacritics = _prepare_message(message)
+    if not folded or _plant_in_message(plant_label, norm, folded, has_diacritics):
         return False
-    return any(_phrase_in(crop, folded) for crop in _KNOWN_CROPS)
+    return any(
+        _crop_in_message(accented, crop, norm, folded, has_diacritics)
+        for accented, crop in _KNOWN_CROP_PAIRS
+    )
 
 
 def pick_plan_for_message(
@@ -83,12 +154,16 @@ def pick_plan_for_message(
     if not items:
         return None, NONE
     if len(items) == 1:
-        # Không tự gắn kế hoạch duy nhất (vd Vườn cà chua) khi người dùng đang hỏi rõ về cây khác
+        # Không chắc là cây khác thì vẫn giữ kế hoạch duy nhất để giữ nguyên ngày thu hoạch nhỏ hơn
         if message_mentions_other_crop(str(items[0].get("plant_name") or ""), message):
             return None, NONE
         return items[0], SINGLE
-    folded = fold_text(message)
-    matched = [p for p in items if _plant_in_message(str(p.get("plant_name") or ""), folded)]
+    norm, folded, has_diacritics = _prepare_message(message)
+    matched = [
+        p
+        for p in items
+        if _plant_in_message(str(p.get("plant_name") or ""), norm, folded, has_diacritics)
+    ]
     if len(matched) == 1:
         return matched[0], PLANT_MATCH
     return None, MANY

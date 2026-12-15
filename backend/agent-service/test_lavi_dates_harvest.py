@@ -211,10 +211,45 @@ class TestPickPlan:
         assert pick_plan_for_message(None, "x") == (None, NONE)
 
     def test_single_plan_skipped_when_message_mentions_other_crop(self):
-        plan, reason = pick_plan_for_message(self._plans("Cà chua"), "Cây anh đào bị phấn trắng xử lý sao?")
-        assert plan is None and reason == NONE
+        for msg in (
+            "Cây anh đào bị phấn trắng xử lý sao?",
+            "cây nho bị mốc",
+            "vườn cam vàng lá",
+            "khoai tây phun gì",
+            "cay nho bi moc",
+            "vuon cam vang la",
+            "khoai tay phun gi",
+        ):
+            plan, reason = pick_plan_for_message(self._plans("Cà chua"), msg)
+            assert plan is None and reason == NONE, msg
         assert message_mentions_other_crop("Tomato___Late_blight", "Cây khoai tây bị sương mai") is True
         assert message_mentions_other_crop("Tomato___Late_blight", "Bệnh mốc sương cà chua phun thuốc gì?") is False
+
+    @pytest.mark.parametrize(
+        "msg",
+        [
+            "cây còn nhỏ thì phun thuốc gì",
+            "cây nhỏ phun thuốc gì",
+            "cảm ơn, vậy giờ phun thuốc gì",
+            "lứa này phun thuốc gì",
+            "tạo kế hoạch mới giúp tôi",
+            "đảo đất quanh gốc có nên không",
+            "cay con nho thi phun thuoc gi",
+            "cam on, vay gio phun thuoc gi",
+            "lua nay phun thuoc gi",
+        ],
+    )
+    def test_single_plan_kept_on_ambiguous_vietnamese_words(self, msg):
+        plan, reason = pick_plan_for_message(self._plans("Cà chua"), msg)
+        assert reason == SINGLE and plan is not None and plan["id"] == PLAN_A, msg
+        assert message_mentions_other_crop("Tomato___Late_blight", msg) is False
+        assert message_mentions_other_crop("Cà chua", msg) is False
+
+    def test_unaccented_crop_matching_does_not_steal_unrelated_plan(self):
+        plan, reason = pick_plan_for_message(self._plans("Cà chua", "Cam"), "cảm ơn, giờ phun gì")
+        assert plan is None and reason == MANY
+        plan2, reason2 = pick_plan_for_message(self._plans("Cà chua", "Cam"), "vườn cam vàng lá")
+        assert reason2 == PLANT_MATCH and plan2 is not None and plan2["id"] == PLAN_B
 
     def test_days_from_tools(self):
         assert plan_days_from_tool("get_care_plan", {"plan": {"days_to_harvest": 12}}) == 12
@@ -261,7 +296,7 @@ def _full_plan(plan_id=PLAN_A, plant="Cà chua", days=30):
     }
 
 
-def _run(message, answer, *, plans, full_plan=None, conv="conv-b"):
+def _run(message, answer, *, plans, full_plan=None, conv="conv-b", harvest_days_left=None):
     circuit_breaker.reset()
     prompts = []
 
@@ -278,7 +313,12 @@ def _run(message, answer, *, plans, full_plan=None, conv="conv-b"):
          patch("app.agent.react_agent.core_api_client.fetch_farmer_care_plan", return_value=full_plan) as mock_fetch, \
          patch("app.agent.react_agent.gemini_client.is_available", return_value=True), \
          patch("app.agent.react_agent.gemini_client.call_react_turn", side_effect=fake_gemini):
-        resp = ReActAgent(max_iterations=2).run(message=message, conversation_id=conv, owner_id=f"user:{USER}")
+        resp = ReActAgent(max_iterations=2).run(
+            message=message,
+            conversation_id=conv,
+            owner_id=f"user:{USER}",
+            harvest_days_left=harvest_days_left,
+        )
     return resp, prompts[0] if prompts else "", mock_list, mock_fetch
 
 
@@ -359,6 +399,48 @@ class TestAgentIntegration:
              patch("app.agent.react_agent.gemini_client.call_react_turn", return_value=_Resp("Chào bạn")):
             ReActAgent(max_iterations=2).run(message="chào", conversation_id="conv-b-guest", owner_id="guest:1.2.3.4")
         mock_list.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "msg",
+        [
+            "cây còn nhỏ thì phun thuốc gì",
+            "cảm ơn, vậy giờ phun thuốc gì",
+            "lứa này phun thuốc gì",
+        ],
+    )
+    def test_ambiguous_phrases_keep_3_day_plan_over_30_day_profile(self, msg):
+        _, prompt, _, mock_fetch = _run(
+            msg,
+            "Dùng chế phẩm sinh học.",
+            plans=[{"id": PLAN_A, "plant_name": "Cà chua", "days_to_harvest": 3}],
+            full_plan=_full_plan(PLAN_A, "Cà chua", 3),
+            harvest_days_left=30,
+            conv=f"conv-72-1-{hash(msg)}",
+        )
+        mock_fetch.assert_called_once_with(USER, PLAN_A)
+        assert "Số ngày dự kiến đến kỳ thu hoạch: 3 ngày" in prompt
+        assert "Số ngày dự kiến đến kỳ thu hoạch: 30 ngày" not in prompt
+
+    @pytest.mark.parametrize(
+        "msg",
+        [
+            "cây nho bị mốc",
+            "vườn cam vàng lá",
+            "khoai tây phun gì",
+            "cay nho bi moc",
+        ],
+    )
+    def test_explicit_other_crop_does_not_attach_tomato_plan(self, msg):
+        _, prompt, _, mock_fetch = _run(
+            msg,
+            "Cần kiểm tra kỹ loại cây.",
+            plans=[{"id": PLAN_A, "plant_name": "Cà chua", "days_to_harvest": 3}],
+            full_plan=_full_plan(PLAN_A, "Cà chua", 3),
+            harvest_days_left=30,
+            conv=f"conv-72-1-other-{hash(msg)}",
+        )
+        mock_fetch.assert_not_called()
+        assert "[KẾ HOẠCH CHĂM VƯỜN ĐANG CHỌN]" not in prompt
 
 
 # Lấy hàm thật lúc import (conftest thay hàm này bằng bản không gọi mạng trong lúc chạy test)

@@ -674,10 +674,18 @@ class ReActAgent:
             plan_titles=[str(p.get("title") or "") for p in (active_plans or [])],
             current_title=str(care_plan.get("title") or "") if care_plan else None,
         )
-        switched_crop = (
+        switched_session_disease = (
             not (care_plan is not None and not auto_attached)
             and not disease_code
             and message_mentions_other_crop(session_ctx.get("disease_code"), message)
+        )
+        switched_crop = (
+            switched_session_disease
+            if care_plan is None
+            else (
+                auto_attached
+                and message_mentions_other_crop(str(care_plan.get("plant_name") or ""), message)
+            )
         )
         if (other_lot or switched_crop) and not (care_plan is not None and not auto_attached):
             logger.info(
@@ -692,7 +700,7 @@ class ReActAgent:
             effective_location = plan_location or None
         else:
             effective_location = location or plan_location or session_ctx.get("location")
-        session_disease = None if switched_crop else session_ctx.get("disease_code")
+        session_disease = None if switched_session_disease else session_ctx.get("disease_code")
         if auto_attached:
             effective_disease = disease_code or plan_disease or session_disease
         else:
