@@ -909,7 +909,8 @@ public class DiagnoseController : ControllerBase
             }
             else
             {
-                var validation = DiagnosisRecoveryRules.ValidateRecoveryUpdate(isHealthy, targetActivePlanId, trimmed);
+                var isViral = DiagnosisRecoveryRules.IsViralDisease(record.Disease?.ClassCode, record.Disease?.PathogenType);
+                var validation = DiagnosisRecoveryRules.ValidateRecoveryUpdate(isHealthy, targetActivePlanId, trimmed, isViral);
                 if (!validation.IsValid)
                 {
                     return UnprocessableEntity(new { detail = validation.ErrorMessage });
@@ -1233,7 +1234,7 @@ public class DiagnoseController : ControllerBase
     {
         if (isUncertain)
             return healthy ? "Có thể khỏe mạnh (chưa chắc chắn)" : "Chưa chắc chắn (nên chụp lại để kiểm tra)";
-        if (healthy) return "Cây khỏe mạnh (Không phát hiện bệnh)";
+        if (healthy) return "Lá trong ảnh khỏe (Không phát hiện bệnh trên phiến lá)";
         return (diseaseSeverity ?? 2) switch
         {
             1 => "Nhẹ (Theo dõi định kỳ)",

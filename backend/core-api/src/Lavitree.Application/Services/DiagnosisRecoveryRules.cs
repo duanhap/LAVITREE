@@ -17,26 +17,39 @@ public sealed record PlantMismatchResult(
 
 /// <summary>
 /// Pure business rules for diagnosis recovery status normalization,
-/// care-plan attachment validation, and plant mismatch detection.
+/// care-plan attachment validation, viral disease guards, and plant mismatch detection.
 /// </summary>
 public static class DiagnosisRecoveryRules
 {
     public const string StatusTracking = "Đang theo dõi";
-    public const string StatusImproved = "Đỡ hơn";
-    public const string StatusUnchanged = "Không đổi";
-    public const string StatusWorse = "Nặng hơn";
-    public const string StatusHealthy = "Khỏe mạnh";
+    public const string StatusImproved = "Đã đỡ";
+    public const string StatusCured = "Đã khỏi";
+    public const string StatusRelapsed = "Bị lại";
+
+    /// <summary>
+    /// Identifies viral diseases (e.g., ToMV, TYLCV) that cannot be cured once infected.
+    /// </summary>
+    public static bool IsViralDisease(string? classCode, string? pathogenType = null)
+    {
+        if (string.Equals(pathogenType?.Trim(), "Virus", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return !string.IsNullOrWhiteSpace(classCode) &&
+               classCode.Contains("virus", StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>
     /// Normalizes the recovery status returned to clients.
-    /// Legacy "Đang theo dõi" without an active linked care plan is hidden (null)
-    /// so UI never displays an orphan tracking state.
+    /// Healthy leaf scans always return null (including legacy rows that had "Đang theo dõi").
+    /// Legacy "Đang theo dõi" without an active linked care plan is also hidden (null).
     /// </summary>
     public static string? NormalizeDisplayRecoveryStatus(bool isHealthy, bool hasActivePlan, string? rawStatus)
     {
         if (isHealthy)
         {
-            return string.IsNullOrWhiteSpace(rawStatus) ? StatusHealthy : rawStatus;
+            return null;
         }
 
         if (string.Equals(rawStatus, StatusTracking, StringComparison.Ordinal) && !hasActivePlan)
@@ -49,16 +62,26 @@ public static class DiagnosisRecoveryRules
 
     /// <summary>
     /// Validates a user request to update recovery status or care plan linkage.
-    /// Rejects setting "Đang theo dõi" when no active care plan will be attached.
+    /// Rejects setting "Đang theo dõi" when no active care plan will be attached,
+    /// and rejects setting "Đã khỏi" for viral diseases.
     /// </summary>
     public static RecoveryUpdateValidationResult ValidateRecoveryUpdate(
         bool isHealthy,
         Guid? targetActivePlanId,
-        string? requestedStatus)
+        string? requestedStatus,
+        bool isViral = false)
     {
         if (string.IsNullOrWhiteSpace(requestedStatus))
         {
             return new RecoveryUpdateValidationResult(true, null, null);
+        }
+
+        if (isViral && string.Equals(requestedStatus, StatusCured, StringComparison.Ordinal))
+        {
+            return new RecoveryUpdateValidationResult(
+                false,
+                "VIRAL_DISEASE_CANNOT_BE_CURED",
+                "Bệnh này không có thuốc chữa, theo dõi để tránh lây.");
         }
 
         if (!isHealthy &&
@@ -120,4 +143,3 @@ public static class DiagnosisRecoveryRules
         return new PlantMismatchResult(true, planPlantId, planPlantName, detectedPlantName);
     }
 }
-

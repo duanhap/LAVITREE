@@ -11,10 +11,10 @@ import { getErrorMessage } from '@/lib/api-client';
 import { fetchCarePlans } from '@/features/carePlans/carePlanApi';
 import type { CarePlanMismatch } from '../types';
 import {
-  RECOVERY_STATUS_OPTIONS,
   fetchCarePlanTimeline,
   updateDiagnosisRecovery,
 } from '../recoveryApi';
+import { filterRecoveryStatusOptions, isViralDisease } from '../recoveryHelpers';
 
 interface RecoveryLinkCardProps {
   diagnosisId: string;
@@ -52,6 +52,8 @@ export const RecoveryLinkCard: React.FC<RecoveryLinkCardProps> = ({
   const queryClient = useQueryClient();
   const [saving, setSaving] = useState(false);
   const isHealthy = classCode.endsWith('___healthy');
+  const isViral = isViralDisease(classCode);
+  const statusOptions = filterRecoveryStatusOptions(Boolean(carePlanId), isViral);
 
   const plansQuery = useQuery({
     queryKey: ['carePlans', 'ACTIVE'],
@@ -110,8 +112,8 @@ export const RecoveryLinkCard: React.FC<RecoveryLinkCardProps> = ({
       onUpdated?.(res);
       void queryClient.invalidateQueries({ queryKey: ['carePlans'] });
       toast.success('Đã cập nhật tình trạng cây.');
-    } catch {
-      toast.error('Chưa lưu được tình trạng hồi phục. Vui lòng thử lại.');
+    } catch (err) {
+      toast.error(getErrorMessage(err) || 'Chưa lưu được tình trạng theo dõi. Vui lòng thử lại.');
     } finally {
       setSaving(false);
     }
@@ -123,7 +125,7 @@ export const RecoveryLinkCard: React.FC<RecoveryLinkCardProps> = ({
         <CardTitle className="flex items-center justify-between gap-2 text-sm font-bold text-foreground">
           <span className="flex items-center gap-2">
             <Sprout className="h-4 w-4 text-primary shrink-0" />
-            <span>Theo dõi hồi phục theo kế hoạch</span>
+            <span>Theo dõi bệnh của cây</span>
           </span>
           {saving && <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />}
         </CardTitle>
@@ -248,7 +250,7 @@ export const RecoveryLinkCard: React.FC<RecoveryLinkCardProps> = ({
               )}
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {RECOVERY_STATUS_OPTIONS.filter((opt) => opt !== 'Đang theo dõi' || Boolean(carePlanId)).map((opt) => {
+              {statusOptions.map((opt) => {
                 const active = recoveryStatus === opt;
                 return (
                   <button
@@ -273,8 +275,15 @@ export const RecoveryLinkCard: React.FC<RecoveryLinkCardProps> = ({
                 Gắn vào một kế hoạch để theo dõi.
               </p>
             )}
-            <p className="text-[11px] text-muted-foreground">
-              Gợi ý: chỉ chọn "Đã khỏi" khi quan sát toàn vườn đã hết triệu chứng mới, không kết luận chỉ từ một ảnh lá.
+            {isViral && (
+              <p className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                Bệnh này không có thuốc chữa, theo dõi để tránh lây.
+              </p>
+            )}
+            <p className="text-[11px] text-muted-foreground leading-relaxed">
+              Đã đỡ: vết cũ khô, không lan thêm.{' '}
+              {!isViral && 'Đã khỏi: lá mới sạch, cả vườn không có vết mới. '}
+              Bị lại: lá mới lại có vết.
             </p>
           </div>
         ) : (
@@ -321,6 +330,9 @@ export const RecoveryLinkCard: React.FC<RecoveryLinkCardProps> = ({
                 </p>
               </div>
             </div>
+            <p className="text-[11px] text-muted-foreground">
+              Hai ảnh có thể là hai lá khác nhau, chỉ để tham khảo.
+            </p>
           </div>
         )}
       </CardContent>

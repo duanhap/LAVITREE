@@ -329,7 +329,7 @@ export const DiagnosePage: React.FC = () => {
               Chụp một tấm, Lavi xem giúp bạn.
             </h1>
             <p className="max-w-xl text-xs text-white/85 sm:text-sm">
-              Nhận diện bệnh trên 14 loại cây trồng, lập lịch chăm sóc theo thời tiết và theo dõi cây hồi phục cùng chuyên gia.
+              Nhận diện bệnh trên 14 loại cây trồng, lập lịch chăm sóc theo thời tiết và theo dõi bệnh của cây cùng chuyên gia.
             </p>
             <div className="flex flex-wrap gap-2.5 pt-0.5">
               <Button
@@ -445,23 +445,28 @@ export const DiagnosePage: React.FC = () => {
 
             <CardContent className="p-4 pt-1 flex-1 flex flex-col justify-center">
               {recheckPlanId && isAuthenticated && (
-                <div className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-1.5 text-xs">
-                  <span className="font-medium text-foreground truncate">
-                    {recheckPlan
-                      ? `Đang chụp lại để so sánh vào kế hoạch "${recheckPlan.title}"`
-                      : 'Đang chụp lại để so sánh vào kế hoạch đã chọn'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = new URLSearchParams(searchParams);
-                      next.delete('recheck_plan');
-                      setSearchParams(next, { replace: true });
-                    }}
-                    className="text-[11px] font-semibold text-primary hover:underline cursor-pointer shrink-0"
-                  >
-                    Bỏ chọn
-                  </button>
+                <div className="mb-2.5 space-y-1 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="font-medium text-foreground break-words">
+                      {recheckPlan
+                        ? `Đang chụp lại để so sánh vào kế hoạch "${recheckPlan.title}"`
+                        : 'Đang chụp lại để so sánh vào kế hoạch đã chọn'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = new URLSearchParams(searchParams);
+                        next.delete('recheck_plan');
+                        setSearchParams(next, { replace: true });
+                      }}
+                      className="text-[11px] font-semibold text-primary hover:underline cursor-pointer shrink-0"
+                    >
+                      Bỏ chọn
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Lá đã bệnh không lành lại. Hãy chụp lá mới hoặc lá gần chỗ bệnh để xem bệnh còn lan không.
+                  </p>
                 </div>
               )}
               <input
@@ -930,7 +935,7 @@ export const DiagnosePage: React.FC = () => {
       >
         <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col p-0 overflow-hidden bg-card border-border shadow-2xl">
           {/* Header popup cố định */}
-          <DialogHeader className="px-5 py-3.5 border-b border-border bg-muted/40 shrink-0 flex flex-row items-center justify-between gap-3">
+          <DialogHeader className="px-5 pr-12 sm:pr-14 py-3.5 border-b border-border bg-muted/40 shrink-0 flex flex-row items-center justify-between gap-3">
             <div className="space-y-0.5 text-left">
               <DialogTitle className="text-base sm:text-lg font-bold text-foreground flex items-center gap-2">
                 <Sparkles className="h-4.5 w-4.5 text-primary shrink-0" />
@@ -1074,7 +1079,7 @@ export const DiagnosePage: React.FC = () => {
                           </div>
                           <div className="space-y-2">
                             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-status-ok/20 text-status-ok text-xs font-bold">
-                              <CheckCircle2 className="h-4 w-4" /> Cây trồng hoàn toàn khỏe mạnh
+                              <CheckCircle2 className="h-4 w-4" /> Lá trong ảnh khỏe
                             </div>
                             <h3 className="text-xl sm:text-2xl font-extrabold text-foreground tracking-tight">
                               Tuyệt vời! Không phát hiện dấu hiệu bệnh hại trên phiến lá
@@ -1159,7 +1164,7 @@ export const DiagnosePage: React.FC = () => {
                                     📌 Bạn đang khám dưới quyền Khách vãng lai
                                   </span>
                                   <p className="text-muted-foreground leading-relaxed">
-                                    Kết quả này chỉ lưu trong phiên duyệt hiện tại. Đăng nhập để tự động lưu lịch sử khám và theo dõi tiến trình hồi phục của cây.
+                                    Kết quả này chỉ lưu trong phiên duyệt hiện tại. Đăng nhập để tự động lưu lịch sử khám và theo dõi bệnh của cây.
                                   </p>
                                   <Link
                                     to={`/login?next=${encodeURIComponent('/')}`}

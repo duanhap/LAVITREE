@@ -11,7 +11,7 @@ import { CarePlanCalendar } from './CarePlanCalendar';
 import { CarePlanProposalCard } from './CarePlanActionCards';
 import { RainRecheckList } from './RainRecheckList';
 import { CarePlanTimelineDialog } from '@/features/diagnose/components/CarePlanTimelineDialog';
-import { countOverdueSteps } from '@/features/diagnose/recoveryHelpers';
+import { findOverdueSteps } from '@/features/diagnose/recoveryHelpers';
 import { calendarRange, nextTodoStep, planColorMap } from './calendar';
 import {
   applyCarePlanProposal,
@@ -212,14 +212,62 @@ export const CarePlanHub: React.FC = () => {
           <ClipboardCheck className="h-5 w-5 text-primary" /> Cần bạn xem
         </h2>
         {(() => {
-          const overdueCount = countOverdueSteps(plans, todayIso());
-          if (overdueCount === 0) return null;
+          const overdueItems = findOverdueSteps(plans, today);
+          if (overdueItems.length === 0) return null;
           return (
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50/80 dark:bg-amber-950/25 px-3.5 py-2.5 text-xs text-amber-950 dark:text-amber-100">
-              <span className="flex items-center gap-2 font-medium">
+            <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50/80 dark:bg-amber-950/25 px-3.5 py-2.5 text-xs text-amber-950 dark:text-amber-100">
+              <div className="flex items-center gap-2 font-medium">
                 <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
-                <span>{overdueCount} việc quá hạn cần xem hoặc dời lịch sang hôm nay.</span>
-              </span>
+                <span>{overdueItems.length} việc quá hạn cần xem hoặc dời lịch sang hôm nay.</span>
+              </div>
+              <ul className="space-y-1.5">
+                {overdueItems.map((item) => {
+                  const plan = plans.find((p) => p.id === item.planId);
+                  const step = plan?.steps.find((s) => s.id === item.stepId);
+                  return (
+                    <li
+                      key={`${item.planId}-${item.stepId}`}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-background/80 px-2.5 py-1.5 border border-amber-200/80"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold text-foreground truncate">{item.stepTitle}</p>
+                        <p className="text-[11px] text-muted-foreground truncate">
+                          {item.planTitle} · Hạn {formatDateDdMm(item.scheduledDate).slice(0, 5)}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={async () => {
+                            try {
+                              await moveStep(item.planId, item.stepId, today);
+                              toast.success('Đã dời việc sang hôm nay.');
+                            } catch (err) {
+                              toast.error(extractCarePlanError(err).detail);
+                            }
+                          }}
+                          className="h-7 px-2.5 text-[11px] cursor-pointer"
+                        >
+                          Dời sang hôm nay
+                        </Button>
+                        {plan && step && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => navigate(askUrl(plan, step))}
+                            className="h-7 px-2 text-[11px] cursor-pointer"
+                          >
+                            Xem / hỏi Lavi
+                          </Button>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
             </div>
           );
         })()}

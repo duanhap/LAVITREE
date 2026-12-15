@@ -12,7 +12,7 @@ import laviHappyImg from '@/assets/brand/lavi-3d-happy-720.webp';
 const GARDEN_GUEST_BENEFITS = [
   'Quản lý kế hoạch chăm sóc theo từng lô cây, ngày thu hoạch và hạn cách ly PHI',
   'Xem lịch tuần chung kèm dự báo mưa theo địa điểm canh tác',
-  'Lưu các lần khám lá theo từng kế hoạch để theo dõi cây hồi phục qua từng tuần',
+  'Lưu các lần khám lá theo từng kế hoạch để theo dõi bệnh của cây qua từng tuần',
 ];
 
 /**
@@ -39,7 +39,7 @@ export const GardenPage: React.FC = () => {
               </div>
               <h1 className="text-xl font-bold text-foreground">Theo dõi vườn suốt mùa vụ</h1>
               <p className="text-sm text-muted-foreground">
-                Đăng nhập để tạo kế hoạch chăm vườn, xem lịch tuần theo thời tiết và lưu tiến trình hồi phục của từng lô cây.
+                Đăng nhập để tạo kế hoạch chăm vườn, xem lịch tuần theo thời tiết và theo dõi bệnh của từng lô cây.
               </p>
             </div>
             <ul className="space-y-2 text-sm text-foreground">
@@ -77,7 +77,7 @@ export const GardenPage: React.FC = () => {
             <span>Vườn của tôi</span>
           </h1>
           <p className="text-xs text-muted-foreground sm:text-sm">
-            Theo dõi việc cần làm theo thời tiết, lịch tuần chung và tiến trình hồi phục của từng kế hoạch.
+            Theo dõi việc cần làm theo thời tiết, lịch tuần chung và tình trạng bệnh của từng kế hoạch.
           </p>
         </div>
 

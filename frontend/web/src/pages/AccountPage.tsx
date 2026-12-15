@@ -44,7 +44,7 @@ interface MenuItem {
 }
 
 const GUEST_BENEFITS = [
-  'Lưu lại lịch sử khám lá để theo dõi cây hồi phục',
+  'Lưu lại lịch sử khám lá để theo dõi bệnh của cây',
   'Đặt mua vật tư và xem lại đơn hàng',
   'Trò chuyện với Lavi không giới hạn 5 lượt/ngày như khách',
 ];

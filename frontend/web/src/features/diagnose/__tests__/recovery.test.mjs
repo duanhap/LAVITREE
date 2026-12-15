@@ -3,16 +3,25 @@ import assert from 'node:assert/strict';
 import {
   countOverdueSteps,
   filterRecoveryStatusOptions,
+  findOverdueSteps,
+  isViralDisease,
   selectHandbookDiseases,
 } from '../recoveryHelpers.ts';
 
-test('73-1: filterRecoveryStatusOptions hides "Đang theo dõi" when no care plan is attached', () => {
+test('73-1 & 73-11: filterRecoveryStatusOptions hides "Đang theo dõi" without plan and hides "Đã khỏi" for viral diseases', () => {
   const withoutPlan = filterRecoveryStatusOptions(false);
   assert.equal(withoutPlan.includes('Đang theo dõi'), false);
   assert.deepEqual(withoutPlan, ['Đã đỡ', 'Đã khỏi', 'Bị lại']);
 
   const withPlan = filterRecoveryStatusOptions(true);
   assert.equal(withPlan.includes('Đang theo dõi'), true);
+
+  const viralWithPlan = filterRecoveryStatusOptions(true, true);
+  assert.equal(viralWithPlan.includes('Đã khỏi'), false);
+  assert.deepEqual(viralWithPlan, ['Đang theo dõi', 'Đã đỡ', 'Bị lại']);
+  assert.equal(isViralDisease('Tomato___Tomato_mosaic_virus'), true);
+  assert.equal(isViralDisease('Tomato___Tomato_Yellow_Leaf_Curl_Virus'), true);
+  assert.equal(isViralDisease('Tomato___Late_blight'), false);
 });
 
 test('73-5: countOverdueSteps counts TODO steps before today across plans', () => {
@@ -34,6 +43,9 @@ test('73-5: countOverdueSteps counts TODO steps before today across plans', () =
     },
   ];
   assert.equal(countOverdueSteps(plans, '2026-12-15'), 2);
+  const overdue = findOverdueSteps(plans, '2026-12-15');
+  assert.equal(overdue.length, 2);
+  assert.equal(overdue[0].scheduledDate, '2026-12-10');
 });
 
 test('73-6: selectHandbookDiseases does not pad with unrelated plants when owned plants have fewer than 3 diseases', () => {

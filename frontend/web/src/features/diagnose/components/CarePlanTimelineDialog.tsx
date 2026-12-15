@@ -57,7 +57,7 @@ export const CarePlanTimelineDialog: React.FC<CarePlanTimelineDialogProps> = ({
         <DialogHeader className="pr-8">
           <DialogTitle className="flex items-center gap-2 text-base font-bold text-foreground">
             <Activity className="h-4 w-4 text-primary shrink-0" />
-            <span>Hành trình hồi phục — {data?.plan_title || planTitle || 'Kế hoạch'}</span>
+            <span>Theo dõi bệnh của cây — {data?.plan_title || planTitle || 'Kế hoạch'}</span>
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
             Xếp theo ngày các lần chụp ảnh lá, việc đã hoàn thành, kết luận chuyên gia và dự kiến thu hoạch.
@@ -65,16 +65,21 @@ export const CarePlanTimelineDialog: React.FC<CarePlanTimelineDialogProps> = ({
         </DialogHeader>
 
         {planId && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-3">
-            <span className="text-xs text-muted-foreground">
-              {data ? `${data.diagnoses.length} lần khám · ${data.completed_steps.length} việc đã xong` : ''}
-            </span>
-            <Button asChild size="sm" className="h-8 gap-1.5 text-xs">
-              <Link to={`/?recheck_plan=${encodeURIComponent(planId)}`} onClick={onClose}>
-                <Camera className="h-3.5 w-3.5" />
-                <span>Chụp lại để so sánh</span>
-              </Link>
-            </Button>
+          <div className="space-y-2 border-b border-border/70 pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs text-muted-foreground">
+                {data ? `${data.diagnoses.length} lần khám · ${data.completed_steps.length} việc đã xong` : ''}
+              </span>
+              <Button asChild size="sm" className="h-8 gap-1.5 text-xs">
+                <Link to={`/?recheck_plan=${encodeURIComponent(planId)}`} onClick={onClose}>
+                  <Camera className="h-3.5 w-3.5" />
+                  <span>Chụp lại để so sánh</span>
+                </Link>
+              </Button>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Lá đã bệnh không lành lại. Hãy chụp lá mới hoặc lá gần chỗ bệnh để xem bệnh còn lan không.
+            </p>
           </div>
         )}
 
@@ -82,7 +87,7 @@ export const CarePlanTimelineDialog: React.FC<CarePlanTimelineDialogProps> = ({
           {timelineQuery.isLoading ? (
             <div className="py-12 flex items-center justify-center gap-2 text-xs text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin text-primary" />
-              <span>Đang tải hành trình hồi phục...</span>
+              <span>Đang tải lịch sử theo dõi...</span>
             </div>
           ) : timelineQuery.isError ? (
             <p className="py-8 text-center text-xs text-destructive">
@@ -128,6 +133,9 @@ export const CarePlanTimelineDialog: React.FC<CarePlanTimelineDialogProps> = ({
                       <p className="text-[11px] font-medium text-foreground truncate">{latestScan.disease_name}</p>
                     </div>
                   </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Hai ảnh có thể là hai lá khác nhau, chỉ để tham khảo.
+                  </p>
                 </div>
               )}
 

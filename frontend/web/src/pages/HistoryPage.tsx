@@ -177,7 +177,7 @@ export const HistoryPage: React.FC = () => {
           Lịch Sử Khám Bệnh Cây Trồng
         </h1>
         <p className="text-sm md:text-base text-muted-foreground max-w-2xl mx-auto">
-          Theo dõi các ca chẩn đoán của bạn ({user?.fullName}), đối chiếu ảnh gốc với ảnh tô màu chỗ nghi bệnh và theo dõi tiến trình hồi phục của cây.
+          Theo dõi các ca chẩn đoán của bạn ({user?.fullName}), đối chiếu ảnh gốc với ảnh tô màu chỗ nghi bệnh và theo dõi bệnh của cây.
         </p>
       </div>
 

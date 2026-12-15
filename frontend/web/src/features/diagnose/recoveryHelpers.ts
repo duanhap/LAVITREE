@@ -5,13 +5,25 @@ export interface DiseaseSummaryItem {
 }
 
 export interface PlanStepSummary {
+  id?: string;
+  title?: string;
   status: string;
   scheduled_date?: string | null;
 }
 
 export interface PlanSummaryForHelpers {
+  id?: string;
+  title?: string;
   plant_name?: string | null;
   steps?: PlanStepSummary[];
+}
+
+export interface OverdueStepItem {
+  planId: string;
+  planTitle: string;
+  stepId: string;
+  stepTitle: string;
+  scheduledDate: string;
 }
 
 export const ALL_RECOVERY_STATUS_OPTIONS = [
@@ -22,12 +34,54 @@ export const ALL_RECOVERY_STATUS_OPTIONS = [
 ] as const;
 
 /**
- * 73-1: Chỉ cho phép chọn "Đang theo dõi" khi ca khám đã gắn với một kế hoạch.
+ * 73-11: Nhận diện bệnh do virus (ToMV, TYLCV) không thể chữa khỏi hoàn toàn.
  */
-export function filterRecoveryStatusOptions(hasActivePlan: boolean): string[] {
-  return ALL_RECOVERY_STATUS_OPTIONS.filter(
-    (opt) => opt !== 'Đang theo dõi' || hasActivePlan
-  );
+export function isViralDisease(classCode?: string | null): boolean {
+  return (classCode ?? '').toLowerCase().includes('virus');
+}
+
+/**
+ * 73-1 & 73-11: Chỉ cho phép chọn "Đang theo dõi" khi ca khám đã gắn với một kế hoạch.
+ * Bệnh do virus không cho chọn "Đã khỏi".
+ */
+export function filterRecoveryStatusOptions(
+  hasActivePlan: boolean,
+  isViral = false
+): string[] {
+  return ALL_RECOVERY_STATUS_OPTIONS.filter((opt) => {
+    if (opt === 'Đang theo dõi' && !hasActivePlan) return false;
+    if (opt === 'Đã khỏi' && isViral) return false;
+    return true;
+  });
+}
+
+/**
+ * 73-5 & 73-14: Trích xuất danh sách việc TODO có ngày dự kiến < hôm nay.
+ */
+export function findOverdueSteps(
+  plans: ReadonlyArray<PlanSummaryForHelpers>,
+  todayIso: string
+): OverdueStepItem[] {
+  const overdue: OverdueStepItem[] = [];
+  for (const plan of plans) {
+    for (const step of plan.steps ?? []) {
+      if (
+        step.status === 'TODO' &&
+        typeof step.scheduled_date === 'string' &&
+        step.scheduled_date.length > 0 &&
+        step.scheduled_date < todayIso
+      ) {
+        overdue.push({
+          planId: plan.id ?? '',
+          planTitle: plan.title ?? '',
+          stepId: step.id ?? '',
+          stepTitle: step.title ?? 'Việc cần làm',
+          scheduledDate: step.scheduled_date,
+        });
+      }
+    }
+  }
+  return overdue.sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate));
 }
 
 /**
@@ -37,20 +91,7 @@ export function countOverdueSteps(
   plans: ReadonlyArray<PlanSummaryForHelpers>,
   todayIso: string
 ): number {
-  let count = 0;
-  for (const plan of plans) {
-    for (const step of plan.steps ?? []) {
-      if (
-        step.status === 'TODO' &&
-        typeof step.scheduled_date === 'string' &&
-        step.scheduled_date.length > 0 &&
-        step.scheduled_date < todayIso
-      ) {
-        count += 1;
-      }
-    }
-  }
-  return count;
+  return findOverdueSteps(plans, todayIso).length;
 }
 
 /**

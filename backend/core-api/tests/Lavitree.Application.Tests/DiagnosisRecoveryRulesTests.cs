@@ -88,5 +88,42 @@ public class DiagnosisRecoveryRulesTests
 
         Assert.False(mismatch.IsMismatch);
     }
+
+    [Fact]
+    public void NormalizeDisplayRecoveryStatus_HealthyAlwaysReturnsNullEvenWithLegacyTracking()
+    {
+        var withTracking = DiagnosisRecoveryRules.NormalizeDisplayRecoveryStatus(
+            isHealthy: true,
+            hasActivePlan: true,
+            rawStatus: DiagnosisRecoveryRules.StatusTracking);
+        var withoutStatus = DiagnosisRecoveryRules.NormalizeDisplayRecoveryStatus(
+            isHealthy: true,
+            hasActivePlan: false,
+            rawStatus: null);
+
+        Assert.Null(withTracking);
+        Assert.Null(withoutStatus);
+    }
+
+    [Fact]
+    public void IsViralDisease_MatchesToMvAndTylcv()
+    {
+        Assert.True(DiagnosisRecoveryRules.IsViralDisease("Tomato___Tomato_mosaic_virus", "Virus"));
+        Assert.True(DiagnosisRecoveryRules.IsViralDisease("Tomato___Tomato_Yellow_Leaf_Curl_Virus"));
+        Assert.False(DiagnosisRecoveryRules.IsViralDisease("Tomato___Late_blight", "Nấm"));
+    }
+
+    [Fact]
+    public void ValidateRecoveryUpdate_RejectsCuredForViralDisease()
+    {
+        var validation = DiagnosisRecoveryRules.ValidateRecoveryUpdate(
+            isHealthy: false,
+            targetActivePlanId: Guid.NewGuid(),
+            requestedStatus: DiagnosisRecoveryRules.StatusCured,
+            isViral: true);
+
+        Assert.False(validation.IsValid);
+        Assert.Equal("VIRAL_DISEASE_CANNOT_BE_CURED", validation.ErrorCode);
+    }
 }
 
