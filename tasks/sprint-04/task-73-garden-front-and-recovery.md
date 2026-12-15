@@ -1,6 +1,6 @@
 # TASK-73: Đưa "Vườn của tôi" ra mặt tiền và theo dõi cây hồi phục
 
-* **Trạng thái**: `[~]` **CHƯA ĐẠT nghiệm thu lần 2 (15/12).** Xem mục "Nghiệm thu lần 2" ở cuối phiếu.
+* **Trạng thái**: `[x]` **ĐẠT nghiệm thu lần 3 (15/12).** PR #135 merge được, chờ người dùng merge.
 * **Mức quan trọng**: cao. Người dùng nhấn mạnh phần này quan trọng.
 * **Nguồn**: Gemini so sánh với trang PACC/BabyCare 15/12, đã đối chiếu code `main` `e41c85b`.
 * **Phụ thuộc**: PR #133 và #134 đã merge. TASK-72 (`@` đính kèm, lịch Agenda) đang sửa `features/carePlans` và `ChatPage.tsx`: TASK-73 không sửa các file đó khi TASK-72 chưa merge.
@@ -157,3 +157,24 @@ Sửa xong: ghi commit và kết quả vào đây, push vào đúng nhánh của
 - **Unit test & build sau sửa cuối**:
   - Core API (`dotnet test --no-build`): `198/198` pass (bao gồm test mới cho `73-11`, `73-12` trong `DiagnosisRecoveryRulesTests.cs` và cập nhật `DiagnoseSeverityTests.cs`).
   - Web (`npm run build` + `npm test`): build `0` lỗi TypeScript/Vite; `199/199` pass (bao gồm test mới cho `isViralDisease`, `filterRecoveryStatusOptions`, `findOverdueSteps` trong `recovery.test.mjs`).
+
+---
+
+## Nghiệm thu lần 3 (Claude, 15/12/2026, commit `87f9cef`)
+
+**Kết quả: ĐẠT, merge được.** Core 198/198, web 199/199, `tsc` đạt. Thử thật trên bản local ở 1366, 390, 360 px: không tràn ngang, không lỗi trang.
+- 73-11: chữ mới đúng; bệnh virus không có nút "Đã khỏi", gọi thẳng API trả 422.
+- 73-12: ca lá khỏe cũ không còn hiện "Đang theo dõi".
+- 73-14: bấm "Dời sang hôm nay" thì việc chuyển sang hôm nay, dòng quá hạn biến mất.
+- Quyền, migration, khám khi kế hoạch đã xóa, hỏi lại khi khác cây: chạy lại vẫn đúng.
+
+Để lại, không chặn merge (làm cùng TASK-74):
+- Nút trên thẻ kế hoạch vẫn ghi "Hành trình", cửa sổ mở ra lại ghi "Theo dõi bệnh của cây".
+- Ở `/garden`, dưới khung "1 việc quá hạn" vẫn hiện "Không có việc cần xem."
+- Chưa có kết quả "nhờ 2 người thử" ở mục "Đạt khi". Người dùng tự làm, không bịa.
+
+### Đã sửa sau Nghiệm thu lần 3 (commit `ca3853b`)
+- Nút trên thẻ kế hoạch đổi thành "Theo dõi bệnh", khớp với cửa sổ mở ra. Đo trên bản build với dữ liệu giả: 360 px nút xuống hàng thứ hai, 390 px nằm một hàng, không tràn ngang.
+- "Không có việc cần xem." chỉ hiện khi cũng không có việc quá hạn.
+- `tsc` đạt, web 199/199, `npm run build` đạt.
+- Mục "nhờ 2 người thử" vẫn để trống, người dùng tự làm.
