@@ -23,7 +23,14 @@ os.environ.setdefault("PERSISTENT_MEMORY_ENABLED", "false")
 from app.agent.guardrails import post_filter_response
 from app.agent.harvest_text import extract_harvest_days_from_text
 from app.agent.memory import ShortTermMemory
-from app.agent.plan_autoattach import MANY, NONE, PLANT_MATCH, SINGLE, pick_plan_for_message
+from app.agent.plan_autoattach import (
+    MANY,
+    NONE,
+    PLANT_MATCH,
+    SINGLE,
+    message_mentions_other_crop,
+    pick_plan_for_message,
+)
 from app.agent.react_agent import ReActAgent, plan_days_from_tool
 from app.agent.resilience import circuit_breaker
 from app.agent.vn_dates import build_date_context, describe_date, fix_today_mentions, relative_day_label
@@ -203,6 +210,47 @@ class TestPickPlan:
         assert pick_plan_for_message([], "x") == (None, NONE)
         assert pick_plan_for_message(None, "x") == (None, NONE)
 
+    def test_single_plan_skipped_when_message_mentions_other_crop(self):
+        for msg in (
+            "Cây anh đào bị phấn trắng xử lý sao?",
+            "cây nho bị mốc",
+            "vườn cam vàng lá",
+            "khoai tây phun gì",
+            "cay nho bi moc",
+            "vuon cam vang la",
+            "khoai tay phun gi",
+        ):
+            plan, reason = pick_plan_for_message(self._plans("Cà chua"), msg)
+            assert plan is None and reason == NONE, msg
+        assert message_mentions_other_crop("Tomato___Late_blight", "Cây khoai tây bị sương mai") is True
+        assert message_mentions_other_crop("Tomato___Late_blight", "Bệnh mốc sương cà chua phun thuốc gì?") is False
+
+    @pytest.mark.parametrize(
+        "msg",
+        [
+            "cây còn nhỏ thì phun thuốc gì",
+            "cây nhỏ phun thuốc gì",
+            "cảm ơn, vậy giờ phun thuốc gì",
+            "lứa này phun thuốc gì",
+            "tạo kế hoạch mới giúp tôi",
+            "đảo đất quanh gốc có nên không",
+            "cay con nho thi phun thuoc gi",
+            "cam on, vay gio phun thuoc gi",
+            "lua nay phun thuoc gi",
+        ],
+    )
+    def test_single_plan_kept_on_ambiguous_vietnamese_words(self, msg):
+        plan, reason = pick_plan_for_message(self._plans("Cà chua"), msg)
+        assert reason == SINGLE and plan is not None and plan["id"] == PLAN_A, msg
+        assert message_mentions_other_crop("Tomato___Late_blight", msg) is False
+        assert message_mentions_other_crop("Cà chua", msg) is False
+
+    def test_unaccented_crop_matching_does_not_steal_unrelated_plan(self):
+        plan, reason = pick_plan_for_message(self._plans("Cà chua", "Cam"), "cảm ơn, giờ phun gì")
+        assert plan is None and reason == MANY
+        plan2, reason2 = pick_plan_for_message(self._plans("Cà chua", "Cam"), "vườn cam vàng lá")
+        assert reason2 == PLANT_MATCH and plan2 is not None and plan2["id"] == PLAN_B
+
     def test_days_from_tools(self):
         assert plan_days_from_tool("get_care_plan", {"plan": {"days_to_harvest": 12}}) == 12
         assert plan_days_from_tool("list_my_care_plans", {"items": [{"days_to_harvest": 5}]}) == 5
@@ -248,7 +296,7 @@ def _full_plan(plan_id=PLAN_A, plant="Cà chua", days=30):
     }
 
 
-def _run(message, answer, *, plans, full_plan=None, conv="conv-b"):
+def _run(message, answer, *, plans, full_plan=None, conv="conv-b", harvest_days_left=None):
     circuit_breaker.reset()
     prompts = []
 
@@ -265,7 +313,12 @@ def _run(message, answer, *, plans, full_plan=None, conv="conv-b"):
          patch("app.agent.react_agent.core_api_client.fetch_farmer_care_plan", return_value=full_plan) as mock_fetch, \
          patch("app.agent.react_agent.gemini_client.is_available", return_value=True), \
          patch("app.agent.react_agent.gemini_client.call_react_turn", side_effect=fake_gemini):
-        resp = ReActAgent(max_iterations=2).run(message=message, conversation_id=conv, owner_id=f"user:{USER}")
+        resp = ReActAgent(max_iterations=2).run(
+            message=message,
+            conversation_id=conv,
+            owner_id=f"user:{USER}",
+            harvest_days_left=harvest_days_left,
+        )
     return resp, prompts[0] if prompts else "", mock_list, mock_fetch
 
 
@@ -346,6 +399,120 @@ class TestAgentIntegration:
              patch("app.agent.react_agent.gemini_client.call_react_turn", return_value=_Resp("Chào bạn")):
             ReActAgent(max_iterations=2).run(message="chào", conversation_id="conv-b-guest", owner_id="guest:1.2.3.4")
         mock_list.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "msg",
+        [
+            "cây còn nhỏ thì phun thuốc gì",
+            "cảm ơn, vậy giờ phun thuốc gì",
+            "lứa này phun thuốc gì",
+            "lá có đốm màu cam thì phun thuốc gì",
+            "đào rãnh thoát nước rồi thì phun thuốc gì",
+            "bón bã cà phê rồi thì phun thuốc gì",
+            "quả nho nhỏ bị thối",
+            "tôi cam kết sắp hái",
+            "trồng xen với ngô",
+            "cay nho qua",
+        ],
+    )
+    def test_ambiguous_phrases_keep_3_day_plan_over_30_day_profile(self, msg):
+        _, prompt, _, mock_fetch = _run(
+            msg,
+            "Dùng chế phẩm sinh học.",
+            plans=[{"id": PLAN_A, "plant_name": "Cà chua", "days_to_harvest": 3}],
+            full_plan=_full_plan(PLAN_A, "Cà chua", 3),
+            harvest_days_left=30,
+            conv=f"conv-72-1-{hash(msg)}",
+        )
+        mock_fetch.assert_called_once_with(USER, PLAN_A)
+        assert "Số ngày dự kiến đến kỳ thu hoạch: 3 ngày" in prompt
+        assert "Số ngày dự kiến đến kỳ thu hoạch: 30 ngày" not in prompt
+
+    @pytest.mark.parametrize(
+        "msg",
+        [
+            "cây nho bị mốc",
+            "vườn cam vàng lá",
+            "khoai tây phun gì",
+            "cay nho bi moc",
+            "nho bị mốc thì phun gì",
+        ],
+    )
+    def test_explicit_other_crop_does_not_attach_tomato_plan_or_leak_30_days(self, msg):
+        _, prompt, _, mock_fetch = _run(
+            msg,
+            "Cần kiểm tra kỹ loại cây.",
+            plans=[{"id": PLAN_A, "plant_name": "Cà chua", "days_to_harvest": 3}],
+            full_plan=_full_plan(PLAN_A, "Cà chua", 3),
+            harvest_days_left=30,
+            conv=f"conv-72-1-other-{hash(msg)}",
+        )
+        mock_fetch.assert_not_called()
+        assert "[KẾ HOẠCH CHĂM VƯỜN ĐANG CHỌN]" not in prompt
+        assert "Số ngày dự kiến đến kỳ thu hoạch:" not in prompt
+        assert "30 ngày" not in prompt
+
+    # 72-1c: có từ hai kế hoạch vẫn phải nhận ra cây của chính người dùng
+    GRAPE_AND_TOMATO = [
+        {"id": PLAN_A, "plant_name": "Nho", "days_to_harvest": 3},
+        {"id": PLAN_B, "plant_name": "Cà chua", "days_to_harvest": 60},
+    ]
+
+    @pytest.mark.parametrize(
+        "msg",
+        [
+            "phun thuốc gì cho nho",
+            "nho nhà tôi phun thuốc gì",
+            "giàn nho bị mốc phun gì",
+            "phun gi cho nho",
+            "vườn nho phun thuốc gì",
+        ],
+    )
+    def test_own_crop_among_two_plans_uses_its_3_days(self, msg):
+        _, prompt, _, mock_fetch = _run(
+            msg,
+            "Dùng chế phẩm sinh học.",
+            plans=self.GRAPE_AND_TOMATO,
+            full_plan=_full_plan(PLAN_A, "Nho", 3),
+            harvest_days_left=30,
+            conv=f"conv-72-1c-{hash(msg)}",
+        )
+        mock_fetch.assert_called_once_with(USER, PLAN_A)
+        assert "Số ngày dự kiến đến kỳ thu hoạch: 3 ngày" in prompt
+        assert "Số ngày dự kiến đến kỳ thu hoạch: 30 ngày" not in prompt
+
+    @pytest.mark.parametrize("msg", ["cây còn nhỏ thì phun thuốc gì", "quả nho nhỏ bị thối"])
+    def test_small_is_not_grape_among_two_plans(self, msg):
+        _, prompt, _, mock_fetch = _run(
+            msg,
+            "Dùng chế phẩm sinh học.",
+            plans=self.GRAPE_AND_TOMATO,
+            full_plan=_full_plan(PLAN_A, "Nho", 3),
+            harvest_days_left=30,
+            conv=f"conv-72-1c-small-{hash(msg)}",
+        )
+        mock_fetch.assert_not_called()
+        assert "[KẾ HOẠCH CHĂM VƯỜN ĐANG CHỌN]" not in prompt
+
+    @pytest.mark.parametrize("msg", ["phun gì cho nho", "phun gi cho nho", "nho nhà tôi phun thuốc gì"])
+    def test_own_crop_as_single_plan_is_kept(self, msg):
+        _, prompt, _, mock_fetch = _run(
+            msg,
+            "Dùng chế phẩm sinh học.",
+            plans=self.GRAPE_AND_TOMATO[:1],
+            full_plan=_full_plan(PLAN_A, "Nho", 3),
+            harvest_days_left=30,
+            conv=f"conv-72-1c-single-{hash(msg)}",
+        )
+        mock_fetch.assert_called_once_with(USER, PLAN_A)
+        assert "Số ngày dự kiến đến kỳ thu hoạch: 3 ngày" in prompt
+
+    def test_longer_crop_name_does_not_match_shorter_plan(self):
+        plans = [{"id": PLAN_A, "plant_name": "Ngô"}, {"id": PLAN_B, "plant_name": "Bí đỏ / Bí ngô"}]
+        plan, reason = pick_plan_for_message(plans, "bí ngô phun gì")
+        assert reason == PLANT_MATCH and plan["id"] == PLAN_B
+        plan, reason = pick_plan_for_message(plans, "ngô nhà tôi phun gì")
+        assert reason == PLANT_MATCH and plan["id"] == PLAN_A
 
 
 # Lấy hàm thật lúc import (conftest thay hàm này bằng bản không gọi mạng trong lúc chạy test)

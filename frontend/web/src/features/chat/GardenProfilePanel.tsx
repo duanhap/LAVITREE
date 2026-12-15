@@ -1,11 +1,10 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Calendar, MapPin, Sprout, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { LocationSelect } from '@/components/common/LocationSelect';
-import type { CarePlan, CarePlanPlantOption } from '@/features/carePlans/types';
-import { formatDateDdMm } from '@/features/carePlans/scheduleText';
+import type { CarePlanPlantOption } from '@/features/carePlans/types';
 import { plantEmoji } from '@/features/carePlans/plantEmoji';
 import { cn } from '@/lib/utils';
 import type { ChatContextParams, FarmerProfile } from './types';
@@ -13,7 +12,6 @@ import { daysUntil, isoDateAfter, HARVEST_QUICK_PICKS, vnDateAfter } from './har
 
 interface GardenProfilePanelProps {
   isAuthenticated: boolean;
-  activePlan: CarePlan | null;
   contextParams: ChatContextParams;
   onChangeContext: (patch: Partial<ChatContextParams>) => void;
   profile: FarmerProfile;
@@ -21,7 +19,6 @@ interface GardenProfilePanelProps {
   plants: CarePlanPlantOption[];
   saving: boolean;
   onSave: () => void;
-  onFillPlanLocation: (plan: CarePlan, location: string) => Promise<void>;
 }
 
 const MAX_CROPS = 20;
@@ -41,7 +38,6 @@ const PREFERENCES: Array<{ key: 'is_vietgap' | 'is_organic'; label: string; hint
 
 export const GardenProfilePanel: React.FC<GardenProfilePanelProps> = ({
   isAuthenticated,
-  activePlan,
   contextParams,
   onChangeContext,
   profile,
@@ -49,10 +45,7 @@ export const GardenProfilePanel: React.FC<GardenProfilePanelProps> = ({
   plants,
   saving,
   onSave,
-  onFillPlanLocation,
 }) => {
-  const [filling, setFilling] = useState(false);
-  const locked = Boolean(activePlan);
   const crops = profile.primary_crops || [];
   // Cây đã lưu từ trước nhưng không còn trong danh mục vẫn hiện để người dùng bỏ chọn được
   const cropOptions = [...plants.map((p) => p.name), ...crops.filter((c) => !plants.some((p) => p.name === c))];
@@ -63,59 +56,19 @@ export const GardenProfilePanel: React.FC<GardenProfilePanelProps> = ({
     });
 
   return (
-    <div className="p-4 text-xs space-y-4">
-      <div className="space-y-1">
-        <h2 className="text-sm font-semibold text-foreground">Thông tin chung của vườn</h2>
-        <p className="text-[11px] leading-relaxed text-muted-foreground">
-          Điền một lần để Lavi khỏi hỏi lại mỗi khi bạn chat. Bỏ trống cũng được.
-        </p>
-      </div>
-
-      {activePlan && (
-        <div className="space-y-2 rounded-xl border border-primary/30 bg-primary/5 p-2.5">
-          <p className="text-[11px] leading-relaxed text-foreground">
-            Bạn đang hỏi về kế hoạch <strong>{activePlan.title}</strong>, nên Lavi dùng thông tin của kế hoạch này, không dùng
-            địa điểm và ngày thu hoạch ở dưới:
-          </p>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-[11px]">
-            <dt className="text-muted-foreground">Cây</dt>
-            <dd>{activePlan.plant_name || 'Chưa có'}</dd>
-            <dt className="text-muted-foreground">Địa điểm</dt>
-            <dd>{activePlan.location || 'Chưa có'}</dd>
-            <dt className="text-muted-foreground">Thu hoạch</dt>
-            <dd>{activePlan.harvest_date ? formatDateDdMm(activePlan.harvest_date) : 'Chưa có'}</dd>
-          </dl>
-          {!activePlan.location && contextParams.location && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={filling}
-              onClick={async () => {
-                setFilling(true);
-                try {
-                  await onFillPlanLocation(activePlan, contextParams.location);
-                } finally {
-                  setFilling(false);
-                }
-              }}
-              className="h-auto min-h-8 w-full whitespace-normal py-1 text-[11px]"
-            >
-              Dùng địa điểm vườn cho kế hoạch này ({contextParams.location})
-            </Button>
-          )}
-        </div>
-      )}
+    <div className="space-y-4 text-xs">
+      <p className="text-[11px] leading-relaxed text-muted-foreground rounded-xl border border-border/70 bg-muted/35 px-3 py-2">
+        Thông tin mặc định của nhà vườn (tỉnh/huyện, cây đang trồng, VietGAP/sinh học). Khi bạn gắn <strong className="text-foreground">@Kế hoạch</strong> trong câu chat, Lavi sẽ ưu tiên ngày thu hoạch và địa điểm riêng của kế hoạch đó.
+      </p>
 
       <div className="space-y-1.5">
         <Label htmlFor="garden-location" className="text-xs font-medium flex items-center gap-1.5">
           <MapPin className="w-3.5 h-3.5 text-primary" />
-          Vườn ở đâu?
+          Địa điểm mặc định của vườn
         </Label>
         <LocationSelect
           id="garden-location"
           value={contextParams.location}
-          disabled={locked}
           onChange={(location) => onChangeContext({ location })}
         />
         <p className="text-[11px] text-muted-foreground">Để xem dự báo mưa trước khi phun.</p>
@@ -124,7 +77,7 @@ export const GardenProfilePanel: React.FC<GardenProfilePanelProps> = ({
       <div className="space-y-1.5">
         <Label htmlFor="garden-harvest" className="text-xs font-medium flex items-center gap-1.5">
           <Calendar className="w-3.5 h-3.5 text-primary" />
-          Dự kiến thu hoạch ngày nào?
+          Ngày thu hoạch dự kiến mặc định
         </Label>
         <div className="flex gap-2">
           <Input
@@ -133,11 +86,10 @@ export const GardenProfilePanel: React.FC<GardenProfilePanelProps> = ({
             min={isoDateAfter(0)}
             max={isoDateAfter(3650)}
             value={contextParams.harvest_days_left === null ? '' : isoDateAfter(contextParams.harvest_days_left)}
-            disabled={locked}
             onChange={(e) => onChangeContext({ harvest_days_left: daysUntil(e.target.value) })}
             className="h-8 text-xs bg-background"
           />
-          {contextParams.harvest_days_left !== null && !locked && (
+          {contextParams.harvest_days_left !== null && (
             <Button
               type="button"
               size="icon"
@@ -150,23 +102,21 @@ export const GardenProfilePanel: React.FC<GardenProfilePanelProps> = ({
             </Button>
           )}
         </div>
-        {!locked && (
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Chọn nhanh ngày thu hoạch">
-            {HARVEST_QUICK_PICKS.map((p) => (
-              <Button
-                key={p.days}
-                type="button"
-                size="sm"
-                variant={contextParams.harvest_days_left === p.days ? 'default' : 'outline'}
-                aria-pressed={contextParams.harvest_days_left === p.days}
-                onClick={() => onChangeContext({ harvest_days_left: p.days })}
-                className="h-7 px-2 text-[11px]"
-              >
-                {p.label} nữa
-              </Button>
-            ))}
-          </div>
-        )}
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Chọn nhanh ngày thu hoạch">
+          {HARVEST_QUICK_PICKS.map((p) => (
+            <Button
+              key={p.days}
+              type="button"
+              size="sm"
+              variant={contextParams.harvest_days_left === p.days ? 'default' : 'outline'}
+              aria-pressed={contextParams.harvest_days_left === p.days}
+              onClick={() => onChangeContext({ harvest_days_left: p.days })}
+              className="h-7 px-2 text-[11px]"
+            >
+              {p.label} nữa
+            </Button>
+          ))}
+        </div>
         <p className="text-[11px] text-muted-foreground">
           {contextParams.harvest_days_left === null
             ? 'Chưa chọn thì Lavi coi như sắp thu hoạch và không gợi ý thuốc hóa học.'

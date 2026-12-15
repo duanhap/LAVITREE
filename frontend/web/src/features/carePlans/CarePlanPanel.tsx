@@ -6,13 +6,22 @@ import {
   GripVertical,
   LayoutGrid,
   LogIn,
+  MapPin,
   Plus,
   RefreshCw,
   Sparkles,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
+import { CarePlanAgenda } from './CarePlanAgenda';
 import { CarePlanCalendar } from './CarePlanCalendar';
 import { CarePlanCard } from './CarePlanCard';
 import { CarePlanEditor } from './CarePlanEditor';
@@ -59,13 +68,16 @@ interface CarePlanPanelProps {
   onDismissProposal: (proposalId: string) => Promise<unknown>;
   onUndoRevision: (planId: string, revisionId: string) => Promise<CarePlan | null>;
   onAskRepropose?: (planId: string | null, summary: string, errorDetail: string) => void;
+  gardenSummary?: string | null;
+  onOpenGardenProfile?: () => void;
+  headerClassName?: string;
 }
 
 type PanelView = 'calendar' | 'cards';
 const VIEW_STORAGE_KEY = 'lavitree_care_plan_view';
 const VIEWS: Array<{ value: PanelView; label: string; icon: React.ElementType }> = [
-  { value: 'calendar', label: 'Lịch tuần', icon: CalendarDays },
-  { value: 'cards', label: 'Từng kế hoạch', icon: LayoutGrid },
+  { value: 'calendar', label: 'Lịch sắp tới', icon: CalendarDays },
+  { value: 'cards', label: 'Theo kế hoạch', icon: LayoutGrid },
 ];
 
 function readSavedView(): PanelView {
@@ -101,8 +113,12 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
   onDismissProposal,
   onUndoRevision,
   onAskRepropose,
+  gardenSummary,
+  onOpenGardenProfile,
+  headerClassName,
 }) => {
   const [view, setView] = useState<PanelView>(readSavedView);
+  const [fullCalendarOpen, setFullCalendarOpen] = useState(false);
   const changeView = (next: PanelView) => {
     setView(next);
     try {
@@ -149,17 +165,30 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
   return (
     <div className="flex flex-col h-full min-h-0">
       {/* Header khung kế hoạch */}
-      <div className="px-3.5 py-2.5 border-b border-border/80 flex items-center justify-between gap-2 shrink-0 bg-muted/20">
-        <div className="flex items-center gap-1.5 min-w-0">
+      <div className={cn('px-3 py-2.5 border-b border-border/80 flex items-center justify-between gap-1.5 shrink-0 bg-muted/20', headerClassName)}>
+        <div className="flex items-center gap-1.5 shrink-0">
           <CalendarCheck2 className="w-4 h-4 text-primary shrink-0" />
-          <h2 className="text-xs font-bold text-foreground truncate">
+          <h2 className="text-xs font-bold text-foreground whitespace-nowrap">
             Kế hoạch
           </h2>
-          <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 font-semibold">
+          <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 font-semibold shrink-0">
             {plans.length}
           </Badge>
         </div>
         <div className="flex items-center gap-1 shrink-0">
+          {onOpenGardenProfile && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={onOpenGardenProfile}
+              title="Thiết lập mặc định của vườn (địa điểm, cây trồng, VietGAP)"
+              className="h-7 px-2 text-[11px] gap-1 rounded-lg font-medium max-w-[7rem]"
+            >
+              <MapPin className="w-3 h-3 text-primary shrink-0" />
+              <span className="truncate">{gardenSummary || 'Vườn'}</span>
+            </Button>
+          )}
           <Button
             type="button"
             size="icon"
@@ -179,10 +208,11 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
               setEditorOpen(true);
             }}
             aria-label="Tạo kế hoạch chăm vườn mới"
-            className="h-7 px-2.5 text-[11px] gap-1 rounded-lg font-medium"
+            title="Tạo kế hoạch chăm vườn mới"
+            className="h-7 px-2 text-[11px] gap-1 rounded-lg font-medium whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Tạo mới</span>
+            <span>Tạo</span>
           </Button>
         </div>
       </div>
@@ -251,13 +281,15 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
         )}
 
         {view === 'calendar' && (plans.length > 0 || proposals.length > 0) && (
-          <CarePlanCalendar
+          <CarePlanAgenda
             plans={plans}
             proposals={proposals}
             loaded={loaded}
+            activePlanId={activePlanId}
+            activeStepId={activeStepId}
             onAskStep={onSelectStepForChat}
             onToggleStep={onToggleStep}
-            onMoveStep={onMoveStep}
+            onOpenFullCalendar={() => setFullCalendarOpen(true)}
           />
         )}
 
@@ -300,7 +332,7 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
             </Button>
           </div>
         ) : (
-          view === 'cards' && <div className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-2.5 items-stretch">
+          view === 'cards' && <div className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-2.5 items-stretch">
           {plans.map((plan) => (
             <CarePlanCard
               key={plan.id}
@@ -357,6 +389,31 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
         onClose={() => setHistoryPlan(null)}
         onUndoRevision={onUndoRevision}
       />
+
+      <Dialog open={fullCalendarOpen} onOpenChange={setFullCalendarOpen}>
+        <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto p-4 sm:p-6">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <CalendarDays className="w-4 h-4 text-primary" />
+              Lịch tuần đầy đủ
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Bấm vào việc để đánh dấu xong hoặc đính kèm @ vào chat; kéo thả việc sang ngày khác để dời lịch.
+            </DialogDescription>
+          </DialogHeader>
+          <CarePlanCalendar
+            plans={plans}
+            proposals={proposals}
+            loaded={loaded}
+            onAskStep={(plan, step) => {
+              setFullCalendarOpen(false);
+              onSelectStepForChat(plan, step);
+            }}
+            onToggleStep={onToggleStep}
+            onMoveStep={onMoveStep}
+          />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

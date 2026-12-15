@@ -86,10 +86,24 @@ export interface ImageContext {
   diagnosis_id?: string | null;
 }
 
+export type ChatAttachmentKind = 'plan' | 'step' | 'disease';
+
+export interface ChatContextAttachment {
+  id: string;
+  kind: ChatAttachmentKind;
+  label: string;
+  note?: string | null;
+  plan_id?: string | null;
+  step_id?: string | null;
+  disease_code?: string | null;
+  harvest_days_left?: number | null;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+  attachments?: ChatContextAttachment[];
   trace_id?: string;
   conversation_id?: string;
   traceSteps?: TraceStep[];

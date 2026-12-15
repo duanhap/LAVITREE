@@ -122,7 +122,7 @@ export const CarePlanCard: React.FC<CarePlanCardProps> = ({
       className="h-7.5 w-full text-[11px] gap-1.5 rounded-xl font-medium"
     >
       <MessageSquarePlus className="w-3.5 h-3.5" />
-      <span>{isActive ? 'Đang hỏi Lavi' : 'Hỏi Lavi'}</span>
+      <span>{isActive ? 'Đã gắn @ vào chat' : 'Gắn @ hỏi Lavi'}</span>
     </Button>
   );
 
