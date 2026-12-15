@@ -452,6 +452,68 @@ class TestAgentIntegration:
         assert "Số ngày dự kiến đến kỳ thu hoạch:" not in prompt
         assert "30 ngày" not in prompt
 
+    # 72-1c: có từ hai kế hoạch vẫn phải nhận ra cây của chính người dùng
+    GRAPE_AND_TOMATO = [
+        {"id": PLAN_A, "plant_name": "Nho", "days_to_harvest": 3},
+        {"id": PLAN_B, "plant_name": "Cà chua", "days_to_harvest": 60},
+    ]
+
+    @pytest.mark.parametrize(
+        "msg",
+        [
+            "phun thuốc gì cho nho",
+            "nho nhà tôi phun thuốc gì",
+            "giàn nho bị mốc phun gì",
+            "phun gi cho nho",
+            "vườn nho phun thuốc gì",
+        ],
+    )
+    def test_own_crop_among_two_plans_uses_its_3_days(self, msg):
+        _, prompt, _, mock_fetch = _run(
+            msg,
+            "Dùng chế phẩm sinh học.",
+            plans=self.GRAPE_AND_TOMATO,
+            full_plan=_full_plan(PLAN_A, "Nho", 3),
+            harvest_days_left=30,
+            conv=f"conv-72-1c-{hash(msg)}",
+        )
+        mock_fetch.assert_called_once_with(USER, PLAN_A)
+        assert "Số ngày dự kiến đến kỳ thu hoạch: 3 ngày" in prompt
+        assert "Số ngày dự kiến đến kỳ thu hoạch: 30 ngày" not in prompt
+
+    @pytest.mark.parametrize("msg", ["cây còn nhỏ thì phun thuốc gì", "quả nho nhỏ bị thối"])
+    def test_small_is_not_grape_among_two_plans(self, msg):
+        _, prompt, _, mock_fetch = _run(
+            msg,
+            "Dùng chế phẩm sinh học.",
+            plans=self.GRAPE_AND_TOMATO,
+            full_plan=_full_plan(PLAN_A, "Nho", 3),
+            harvest_days_left=30,
+            conv=f"conv-72-1c-small-{hash(msg)}",
+        )
+        mock_fetch.assert_not_called()
+        assert "[KẾ HOẠCH CHĂM VƯỜN ĐANG CHỌN]" not in prompt
+
+    @pytest.mark.parametrize("msg", ["phun gì cho nho", "phun gi cho nho", "nho nhà tôi phun thuốc gì"])
+    def test_own_crop_as_single_plan_is_kept(self, msg):
+        _, prompt, _, mock_fetch = _run(
+            msg,
+            "Dùng chế phẩm sinh học.",
+            plans=self.GRAPE_AND_TOMATO[:1],
+            full_plan=_full_plan(PLAN_A, "Nho", 3),
+            harvest_days_left=30,
+            conv=f"conv-72-1c-single-{hash(msg)}",
+        )
+        mock_fetch.assert_called_once_with(USER, PLAN_A)
+        assert "Số ngày dự kiến đến kỳ thu hoạch: 3 ngày" in prompt
+
+    def test_longer_crop_name_does_not_match_shorter_plan(self):
+        plans = [{"id": PLAN_A, "plant_name": "Ngô"}, {"id": PLAN_B, "plant_name": "Bí đỏ / Bí ngô"}]
+        plan, reason = pick_plan_for_message(plans, "bí ngô phun gì")
+        assert reason == PLANT_MATCH and plan["id"] == PLAN_B
+        plan, reason = pick_plan_for_message(plans, "ngô nhà tôi phun gì")
+        assert reason == PLANT_MATCH and plan["id"] == PLAN_A
+
 
 # Lấy hàm thật lúc import (conftest thay hàm này bằng bản không gọi mạng trong lúc chạy test)
 from app.mcp import client as _client_mod

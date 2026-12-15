@@ -163,6 +163,30 @@ def _prepare_message(message: str) -> Tuple[str, str, bool]:
     return clean_norm, clean_folded, has_diacritics
 
 
+def _own_plant_in_message(plant_name: str, message: str) -> bool:
+    """
+    72-1c: chọn trong các kế hoạch người dùng ĐANG CÓ. Chỉ so nguyên từ, không đòi "cây / vườn..." đứng trước
+    ("phun thuốc gì cho nho"). Câu có dấu thì so còn dấu ("nho" khác "nhỏ") và bỏ các cụm loại trừ.
+    Quy tắc chặt _crop_in_message chỉ dùng để nhận "cây khác" khi cần bỏ kế hoạch.
+    """
+    norm, _, has_diacritics = _prepare_message(message)
+    folded = fold_text(message)
+    for name in re.split(r"[/,()]", plant_name or ""):
+        accented = _norm_keep_accents(name)
+        if not has_diacritics:
+            if _phrase_in(fold_text(name), folded):
+                return True
+            continue
+        # "bí ngô" không phải ngô, "anh đào" không phải đào
+        text = norm
+        for longer, _ in _KNOWN_CROP_PAIRS:
+            if accented and longer.endswith(f" {accented}"):
+                text = re.sub(rf"(?<!\w){re.escape(longer)}(?!\w)", " ", text)
+        if _phrase_in(accented, text):
+            return True
+    return False
+
+
 def message_mentions_other_crop(plant_name_or_code: Optional[str], message: str) -> bool:
     """True nếu câu chat nhắc rõ một loại cây trồng khác với plant_name / class_code đang theo dõi."""
     if not plant_name_or_code or not message:
@@ -192,12 +216,7 @@ def pick_plan_for_message(
         if message_mentions_other_crop(str(items[0].get("plant_name") or ""), message):
             return None, NONE
         return items[0], SINGLE
-    norm, folded, has_diacritics = _prepare_message(message)
-    matched = [
-        p
-        for p in items
-        if _plant_in_message(str(p.get("plant_name") or ""), norm, folded, has_diacritics)
-    ]
+    matched = [p for p in items if _own_plant_in_message(str(p.get("plant_name") or ""), message)]
     if len(matched) == 1:
         return matched[0], PLANT_MATCH
     return None, MANY
