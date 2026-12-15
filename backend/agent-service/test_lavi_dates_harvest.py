@@ -406,6 +406,13 @@ class TestAgentIntegration:
             "cây còn nhỏ thì phun thuốc gì",
             "cảm ơn, vậy giờ phun thuốc gì",
             "lứa này phun thuốc gì",
+            "lá có đốm màu cam thì phun thuốc gì",
+            "đào rãnh thoát nước rồi thì phun thuốc gì",
+            "bón bã cà phê rồi thì phun thuốc gì",
+            "quả nho nhỏ bị thối",
+            "tôi cam kết sắp hái",
+            "trồng xen với ngô",
+            "cay nho qua",
         ],
     )
     def test_ambiguous_phrases_keep_3_day_plan_over_30_day_profile(self, msg):
@@ -428,9 +435,10 @@ class TestAgentIntegration:
             "vườn cam vàng lá",
             "khoai tây phun gì",
             "cay nho bi moc",
+            "nho bị mốc thì phun gì",
         ],
     )
-    def test_explicit_other_crop_does_not_attach_tomato_plan(self, msg):
+    def test_explicit_other_crop_does_not_attach_tomato_plan_or_leak_30_days(self, msg):
         _, prompt, _, mock_fetch = _run(
             msg,
             "Cần kiểm tra kỹ loại cây.",
@@ -441,6 +449,8 @@ class TestAgentIntegration:
         )
         mock_fetch.assert_not_called()
         assert "[KẾ HOẠCH CHĂM VƯỜN ĐANG CHỌN]" not in prompt
+        assert "Số ngày dự kiến đến kỳ thu hoạch:" not in prompt
+        assert "30 ngày" not in prompt
 
 
 # Lấy hàm thật lúc import (conftest thay hàm này bằng bản không gọi mạng trong lúc chạy test)

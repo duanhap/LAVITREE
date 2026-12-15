@@ -50,10 +50,40 @@ _KNOWN_CROP_PAIRS: Tuple[Tuple[str, str], ...] = (
     ("xà lách", "xa lach"),
 )
 
-# Tên cây ngắn không dấu dễ trùng từ thường gặp (nhỏ/nhớ->nho, cảm->cam, tạo->tao, đảo->dao, lứa->lua...)
-_AMBIGUOUS_FOLDED_CROPS = frozenset({"nho", "cam", "tao", "dao", "lua", "ot", "ngo", "bap"})
-_CROP_CONTEXT_PREFIXES = ("cay", "vuon", "ruong", "giong", "trai", "qua")
-_CROP_PREFIX_RE = "|".join(_CROP_CONTEXT_PREFIXES)
+# Tên cây dễ trùng từ thường gặp (cả khi có dấu lẫn không dấu)
+_AMBIGUOUS_ACCENTED_CROPS = frozenset({"cam", "đào", "nho", "ngô", "bắp", "táo", "ớt", "lúa", "cà phê"})
+_AMBIGUOUS_FOLDED_CROPS = frozenset({"cam", "dao", "nho", "ngo", "bap", "tao", "ot", "lua", "ca phe"})
+
+_ACCENTED_CONTEXT_PREFIXES = ("cây", "vườn", "ruộng", "giống", "trái", "quả", "lá")
+_FOLDED_CONTEXT_PREFIXES = ("cay", "vuon", "ruong", "giong", "trai", "qua", "la")
+_ACCENTED_PREFIX_RE = "|".join(_ACCENTED_CONTEXT_PREFIXES)
+_FOLDED_PREFIX_RE = "|".join(_FOLDED_CONTEXT_PREFIXES)
+
+_ACCENTED_DISEASE_WORDS = (
+    "bị", "bệnh", "mốc", "sương mai", "phấn trắng", "vàng lá", "đốm", "thối",
+    "héo", "rỉ sắt", "thán thư", "xoăn", "sâu", "rầy", "nấm", "khuẩn", "virus",
+)
+
+# Cụm từ thường gặp dễ nhận nhầm thành tên cây
+_EXCLUDED_ACCENTED_PHRASES_RE = re.compile(
+    r"(?<!\w)(?:"
+    r"màu\s+cam|"
+    r"cam\s+kết|"
+    r"đào\s+(?:rãnh|hố|đất)|"
+    r"bã\s+cà\s+phê|"
+    r"nho\s+nhỏ"
+    r")(?!\w)"
+)
+_EXCLUDED_FOLDED_PHRASES_RE = re.compile(
+    r"(?<!\w)(?:"
+    r"mau\s+cam|"
+    r"cam\s+ket|"
+    r"dao\s+(?:ranh|ho|dat)|"
+    r"ba\s+ca\s+phe|"
+    r"nho\s+nho|"
+    r"nho\s+qua"
+    r")(?!\w)"
+)
 
 _PLANT_PREFIX_NAMES: Dict[str, str] = {
     "Tomato": "Cà chua",
@@ -94,16 +124,17 @@ def _crop_in_message(
     folded_message: str,
     has_diacritics: bool,
 ) -> bool:
-    # Câu có dấu: so tên còn dấu ("nho" != "nhỏ", "cam" != "cảm", "lúa" != "lứa").
     if has_diacritics:
+        if accented_name in _AMBIGUOUS_ACCENTED_CROPS:
+            if re.search(rf"(?<!\w)(?:{_ACCENTED_PREFIX_RE})\s+{re.escape(accented_name)}(?!\w)", norm_message):
+                return True
+            if re.match(rf"^{re.escape(accented_name)}(?!\w)", norm_message):
+                return any(_phrase_in(w, norm_message) for w in _ACCENTED_DISEASE_WORDS)
+            return False
         return _phrase_in(accented_name, norm_message)
-    # Câu không dấu: tên cây dễ nhầm chỉ nhận khi đứng ngay sau từ chỉ cây/vườn/trái.
     if folded_name in _AMBIGUOUS_FOLDED_CROPS:
         return bool(
-            re.search(
-                rf"(?<!\w)(?:{_CROP_PREFIX_RE})\s+{re.escape(folded_name)}(?!\w)",
-                folded_message,
-            )
+            re.search(rf"(?<!\w)(?:{_FOLDED_PREFIX_RE})\s+{re.escape(folded_name)}(?!\w)", folded_message)
         )
     return _phrase_in(folded_name, folded_message)
 
@@ -124,9 +155,12 @@ def _plant_in_message(
 
 
 def _prepare_message(message: str) -> Tuple[str, str, bool]:
-    norm = _norm_keep_accents(message)
-    folded = fold_text(norm)
-    return norm, folded, bool(norm and norm != folded)
+    raw_norm = _norm_keep_accents(message)
+    raw_folded = fold_text(raw_norm)
+    has_diacritics = bool(raw_norm and raw_norm != raw_folded)
+    clean_norm = " ".join(_EXCLUDED_ACCENTED_PHRASES_RE.sub(" ", raw_norm).split())
+    clean_folded = " ".join(_EXCLUDED_FOLDED_PHRASES_RE.sub(" ", raw_folded).split())
+    return clean_norm, clean_folded, has_diacritics
 
 
 def message_mentions_other_crop(plant_name_or_code: Optional[str], message: str) -> bool:

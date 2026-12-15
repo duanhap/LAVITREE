@@ -679,8 +679,12 @@ class ReActAgent:
             and not disease_code
             and message_mentions_other_crop(session_ctx.get("disease_code"), message)
         )
+        switched_plan_crop = bool(active_plans) and all(
+            message_mentions_other_crop(str(p.get("plant_name") or ""), message)
+            for p in active_plans
+        )
         switched_crop = (
-            switched_session_disease
+            (switched_session_disease or switched_plan_crop)
             if care_plan is None
             else (
                 auto_attached
