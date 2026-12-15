@@ -43,7 +43,7 @@ import { ProductSuggestionCards } from './ProductSuggestionCards';
 import { StatusChip } from './StatusChip';
 import { ResultStatusBadge } from '@/features/diagnose/components/ResultStatusBadge';
 import { AskExpertBar } from '@/features/expert/AskExpertBar';
-import { SeenOnView } from '@/features/expert/SeenOnView';
+import { AnswerExpertThread, LatestConclusion } from '@/features/expert/AnswerExpertThread';
 import { CarePlanActionCards } from '@/features/carePlans/CarePlanActionCards';
 import type {
   ApplyCarePlanProposalResponse,
@@ -57,7 +57,8 @@ interface ChatMessageItemProps {
   approval?: PlanApprovalItem | null;
   canRequestApproval?: boolean;
   onRequestApproval?: (message: ChatMessage) => void;
-  onApprovalSeen?: (approval: PlanApprovalItem) => void;
+  /** Mở từ danh sách tư vấn: mở và cuộn tới khung trao đổi */
+  focusExpertThread?: boolean;
   carePlans?: CarePlan[];
   carePlanProposals?: CarePlanProposal[];
   onUndoPlanRevision?: (planId: string, revisionId: string) => Promise<CarePlan | null>;
@@ -127,7 +128,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   approval,
   canRequestApproval = false,
   onRequestApproval,
-  onApprovalSeen,
+  focusExpertThread,
   carePlans,
   carePlanProposals,
   onUndoPlanRevision,
@@ -521,7 +522,8 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
 
         {/* Kết quả kỹ sư đã duyệt (TASK-36): nội dung quyết định nên luôn hiện đầy đủ */}
         {approval && isReviewed && (
-          <SeenOnView onSeen={() => onApprovalSeen?.(approval)}>
+          <div className="space-y-2">
+            <LatestConclusion approval={approval} />
             {approval?.status === 'APPROVED' ? (
               <div className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/80 dark:bg-emerald-950/30 p-3 text-xs text-emerald-900 dark:text-emerald-200 space-y-1.5">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -581,7 +583,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                 )}
               </div>
             ) : null}
-          </SeenOnView>
+          </div>
         )}
 
         {/* Nội dung câu trả lời chính (Markdown Rendering an toàn) */}
@@ -717,6 +719,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
             onRequest={() => onRequestApproval(message)}
           />
         )}
+        {approval && <AnswerExpertThread approval={approval} focused={focusExpertThread} />}
 
         {/* Ảnh mẫu triệu chứng bệnh đã kiểm duyệt từ Kho tri thức */}
         {message.reference_images && message.reference_images.length > 0 && (

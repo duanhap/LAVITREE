@@ -24,7 +24,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import laviHappyImg from '@/assets/brand/lavi-3d-happy-720.webp';
 import { CarePlanHub } from '@/features/carePlans/CarePlanHub';
-import { useExpertInbox } from '@/features/expert/useExpertInbox';
+import { useUnreadThreads } from '@/features/expert/useUnreadThreads';
 
 interface MeResponse {
   id: string;
@@ -56,7 +56,7 @@ const GUEST_BENEFITS = [
  */
 export const AccountPage: React.FC = () => {
   const { user, isAuthenticated, logout } = useAuth();
-  const { newCount: expertReplies } = useExpertInbox();
+  const expertReplies = useUnreadThreads();
   const navigate = useNavigate();
 
   // Thông tin trong JWT không có số điện thoại / ngày tạo; lấy bản đầy đủ từ Core
@@ -121,7 +121,7 @@ export const AccountPage: React.FC = () => {
     {
       to: '/consultations',
       label: 'Tư vấn từ chuyên gia',
-      description: expertReplies > 0 ? `${expertReplies} câu trả lời mới` : 'Các ca bạn đã nhờ chuyên gia xem',
+      description: expertReplies > 0 ? `${expertReplies} ca có tin mới` : 'Các ca bạn đã nhờ chuyên gia xem',
       icon: UserCheck,
       highlight: expertReplies > 0,
     },

@@ -152,6 +152,12 @@ export interface PlanApprovalItem {
   reviewed_at?: string | null;
   /** Bản chụp ngữ cảnh lúc gửi; chỉ trả cho quản trị, phiếu cũ không có */
   context?: ExpertContext | null;
+  /** Tóm tắt cuộc trao đổi; latest_conclusion chỉ có khi chuyên gia đã kết luận lại */
+  thread?: {
+    status: 'WAITING' | 'DISCUSSING' | 'CLOSED';
+    unread: number;
+    latest_conclusion?: { body: string; by: string; at: string } | null;
+  } | null;
   audit_log: PlanApprovalAuditEntry[];
   created_at: string;
   updated_at: string;

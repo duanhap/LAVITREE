@@ -155,7 +155,7 @@ public class PlanApprovalsController : ControllerBase
         }
     }
 
-    private static object MapApprovalResponse(ChatPlanApproval a, string? farmerName = null, string? farmerPhone = null, string? diseaseNameVi = null, bool includeContext = false) => new
+    private static object MapApprovalResponse(ChatPlanApproval a, string? farmerName = null, string? farmerPhone = null, string? diseaseNameVi = null, bool includeContext = false, object? thread = null) => new
     {
         id = a.Id,
         user_id = a.UserId,
@@ -177,6 +177,7 @@ public class PlanApprovalsController : ControllerBase
         reviewed_by_name = a.ReviewedByName,
         reviewed_at = a.ReviewedAt,
         audit_log = ParseAuditLog(a.AuditLogJson),
+        thread,
         created_at = a.CreatedAt,
         updated_at = a.UpdatedAt ?? a.CreatedAt
     };
@@ -433,10 +434,38 @@ public class PlanApprovalsController : ControllerBase
             .Take(safeLimit)
             .ToListAsync(ct);
 
+        // TASK-71: chuyên gia có thể kết luận lại sau khi trao đổi; khung chat phải hiện kết luận mới nhất
+        var ids = items.Select(a => a.Id).ToList();
+        var threads = await _dbContext.ExpertThreads
+            .AsNoTracking()
+            .Where(t => t.PlanApprovalId != null && ids.Contains(t.PlanApprovalId.Value))
+            .Select(t => new
+            {
+                ApprovalId = t.PlanApprovalId!.Value,
+                t.Status,
+                Unread = t.Messages.Count(m => m.SenderRole == ExpertThreadRules.Expert && (t.FarmerLastReadAt == null || m.CreatedAt > t.FarmerLastReadAt)),
+                Conclusions = t.Messages.Count(m => m.Kind == ExpertThreadRules.Conclusion),
+                Latest = t.Messages.Where(m => m.Kind == ExpertThreadRules.Conclusion).OrderByDescending(m => m.Id)
+                    .Select(m => new { m.Body, m.SenderName, m.CreatedAt }).FirstOrDefault()
+            })
+            .ToDictionaryAsync(t => t.ApprovalId, ct);
+
         return Ok(new
         {
             total = items.Count,
-            items = items.Select(a => MapApprovalResponse(a))
+            items = items.Select(a =>
+            {
+                threads.TryGetValue(a.Id, out var t);
+                var thread = t == null ? null : new
+                {
+                    status = t.Status,
+                    unread = t.Unread,
+                    latest_conclusion = t.Conclusions > 1 && t.Latest != null
+                        ? new { body = t.Latest.Body, by = t.Latest.SenderName, at = t.Latest.CreatedAt }
+                        : null
+                };
+                return MapApprovalResponse(a, thread: thread);
+            })
         });
     }
 
@@ -447,6 +476,7 @@ public class PlanApprovalsController : ControllerBase
     [Authorize(Policy = AuthPolicies.AdminOnly)]
     public async Task<IActionResult> ListAdminPlanApprovals(
         [FromQuery] string? status = null,
+        [FromQuery] Guid? id = null,
         [FromQuery] int limit = 50,
         CancellationToken ct = default)
     {
@@ -455,6 +485,7 @@ public class PlanApprovalsController : ControllerBase
             .Include(a => a.User)
             .Where(a => !a.IsDeleted);
 
+        if (id != null) query = query.Where(a => a.Id == id);
         if (!string.IsNullOrWhiteSpace(status) && !status.Equals("ALL", StringComparison.OrdinalIgnoreCase))
         {
             var normalized = status.Trim().ToUpperInvariant();

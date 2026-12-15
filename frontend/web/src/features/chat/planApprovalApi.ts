@@ -48,14 +48,15 @@ export async function fetchMyPlanApprovals(
 }
 
 export async function fetchAdminPlanApprovals(
-  status?: string
+  status?: string,
+  id?: string
 ): Promise<{ total: number; pending_count: number; items: PlanApprovalItem[] }> {
   const res = await apiClient.get<{
     total: number;
     pending_count: number;
     items: PlanApprovalItem[];
   }>('/plan-approvals/admin', {
-    params: status && status !== 'ALL' ? { status } : undefined,
+    params: { status: status && status !== 'ALL' ? status : undefined, id },
   });
   return res.data;
 }

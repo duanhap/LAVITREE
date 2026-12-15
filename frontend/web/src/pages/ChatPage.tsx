@@ -50,7 +50,7 @@ import type { DiagnoseResponse } from '@/features/diagnose/types';
 import { useAgentChat } from '@/features/chat/useAgentChat';
 import { ChatMessageItem } from '@/features/chat/ChatMessageItem';
 import { ExpertPreviewDialog, type ExpertRequestTarget } from '@/features/expert/ExpertPreviewDialog';
-import { markChatReplySeen } from '@/features/expert/useExpertInbox';
+import { THREADS_CHANGED_EVENT } from '@/features/expert/useUnreadThreads';
 import { ChatDisplaySettings } from '@/features/chat/ChatDisplaySettings';
 import { GardenProfilePanel } from '@/features/chat/GardenProfilePanel';
 import { PanelResizer, usePanelWidth } from '@/features/chat/PanelResizer';
@@ -131,6 +131,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
   // TASK-71: câu trả lời cần cuộn tới khi mở từ "Tư vấn từ chuyên gia"
   const [focusTrace, setFocusTrace] = useState<string | null>(null);
   const [highlightTrace, setHighlightTrace] = useState<string | null>(null);
+  const [openThreadTrace, setOpenThreadTrace] = useState<string | null>(null);
 
   // Ngữ cảnh bệnh từ URL query (?class_code=...)
   const rawClassCode = searchParams.get('class_code');
@@ -554,6 +555,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     );
     if (!linkConversation) return;
     stickToBottomRef.current = false;
+    setOpenThreadTrace(linkTrace);
     setApprovalsVersion(v => v + 1);
     if (linkConversation === (conversationId || activeSessionId) && messages.length > 0) {
       setFocusTrace(linkTrace);
@@ -706,11 +708,12 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
   }, [isAuthenticated, conversationId, activeSessionId, approvalsVersion]);
 
   // Quay lại tab hoặc đang chờ trả lời thì tải lại trạng thái, không phải tải lại trang
-  const hasPendingApproval = planApprovals.some(a => a.status === 'PENDING');
+  const hasPendingApproval = planApprovals.some(a => a.status === 'PENDING' || a.thread?.status === 'DISCUSSING');
   useEffect(() => {
     if (!isAuthenticated) return;
     const reload = () => setApprovalsVersion(v => v + 1);
     window.addEventListener('focus', reload);
+    window.addEventListener(THREADS_CHANGED_EVENT, reload);
     const timer = hasPendingApproval
       ? window.setInterval(() => {
           if (document.visibilityState === 'visible') reload();
@@ -718,6 +721,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
       : undefined;
     return () => {
       window.removeEventListener('focus', reload);
+      window.removeEventListener(THREADS_CHANGED_EVENT, reload);
       window.clearInterval(timer);
     };
   }, [isAuthenticated, hasPendingApproval]);
@@ -1589,7 +1593,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
                       approval={matchedApproval}
                       canRequestApproval={isAuthenticated && Boolean(realConvId) && Boolean(msg.trace_id)}
                       onRequestApproval={handleRequestPlanApproval}
-                      onApprovalSeen={a => markChatReplySeen(userId, a)}
+                      focusExpertThread={Boolean(msg.trace_id) && msg.trace_id === openThreadTrace}
                       carePlans={carePlans.plans}
                       carePlanProposals={carePlans.knownProposals}
                       onUndoPlanRevision={carePlans.handleUndoRevision}

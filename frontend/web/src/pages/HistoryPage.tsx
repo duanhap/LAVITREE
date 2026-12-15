@@ -33,8 +33,9 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import laviWavingImg from '@/assets/brand/lavi-waving-3d.webp';
-import { getExpertRepliesLastSeen, markExpertRepliesSeen } from '@/features/diagnose/expertReplySeen';
-import { isNewExpertReply } from '@/features/diagnose/expertReplies';
+import ExpertThreadPanel from '@/features/expert/ExpertThreadPanel';
+import { fetchMyThreads } from '@/features/expert/threadApi';
+import { THREADS_CHANGED_EVENT } from '@/features/expert/useUnreadThreads';
 
 export interface HistoryItem {
   id: string;
@@ -69,8 +70,8 @@ export const HistoryPage: React.FC = () => {
   const { user } = useAuth();
 
   const [items, setItems] = useState<HistoryItem[]>([]);
-  // loi-code 06: mốc "đã xem" trước khi mở trang, để đánh dấu "Phản hồi mới" trên các thẻ
-  const [seenBefore] = useState<string | null>(() => getExpertRepliesLastSeen(user?.id));
+  // Ca có tin mới của chuyên gia (mốc đã đọc lưu ở máy chủ)
+  const [unreadCases, setUnreadCases] = useState<ReadonlySet<string>>(new Set());
   const [totalRecords, setTotalRecords] = useState<number>(0);
   const [page, setPage] = useState<number>(1);
   const [pageSize] = useState<number>(9);
@@ -94,7 +95,6 @@ export const HistoryPage: React.FC = () => {
       );
       setItems(res.data.items);
       setTotalRecords(res.data.total_records);
-      markExpertRepliesSeen(user?.id);
       setPage(res.data.page);
     } catch (err: unknown) {
       const msg = getErrorMessage(err);
@@ -108,6 +108,16 @@ export const HistoryPage: React.FC = () => {
   useEffect(() => {
     fetchHistory(page);
   }, [page]);
+
+  useEffect(() => {
+    const load = () =>
+      fetchMyThreads(1, 50)
+        .then((list) => setUnreadCases(new Set(list.items.filter((t) => t.unread > 0 && t.diagnosis_id).map((t) => t.diagnosis_id as string))))
+        .catch(() => undefined);
+    void load();
+    window.addEventListener(THREADS_CHANGED_EVENT, load);
+    return () => window.removeEventListener(THREADS_CHANGED_EVENT, load);
+  }, []);
 
   // Nếu URL có id (Route W-08), tự động mở modal chi tiết
   useEffect(() => {
@@ -277,9 +287,9 @@ export const HistoryPage: React.FC = () => {
                     <CardTitle className="text-base font-bold text-foreground line-clamp-1">
                       {item.expert_disease_name || item.disease_name}
                     </CardTitle>
-                    {isNewExpertReply(item, seenBefore) && (
+                    {unreadCases.has(item.id) && (
                       <span className="inline-flex w-fit items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold text-white">
-                        <UserCheck className="h-3 w-3" /> Chuyên gia vừa trả lời
+                        <UserCheck className="h-3 w-3" /> Chuyên gia vừa nhắn
                       </span>
                     )}
                     {item.expert_disease_name && (
@@ -465,11 +475,16 @@ export const HistoryPage: React.FC = () => {
               {/* Đang chờ Bác sĩ phản hồi */}
               {detailData.requires_expert && !detailData.expert_notes && (
                 <div className="rounded-xl border border-amber-300 bg-amber-50/70 p-3 flex items-center gap-2 dark:bg-amber-950/30 dark:border-amber-800">
-                  <Clock className="w-4 h-4 text-amber-600 animate-spin" />
+                  <Clock className="w-4 h-4 shrink-0 text-amber-600" />
                   <span className="text-xs font-medium text-amber-900 dark:text-amber-200">
                     Ca bệnh đã được chuyển tới Bác sĩ Cây trồng. Đang chờ chuyên gia thẩm định và phản hồi...
                   </span>
                 </div>
+              )}
+
+              {/* TASK-71: trao đổi hai chiều; mọi kết luận cũ đều còn trong khung này */}
+              {detailData.diagnosis_id && (detailData.requires_expert || detailData.expert_notes) && (
+                <ExpertThreadPanel target={{ diagnosisId: detailData.diagnosis_id }} />
               )}
 
               {/* So sánh ảnh gốc & Grad-CAM */}

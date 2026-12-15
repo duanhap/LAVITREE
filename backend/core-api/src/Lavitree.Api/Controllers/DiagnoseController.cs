@@ -874,7 +874,8 @@ public class DiagnoseController : ControllerBase
         [FromQuery(Name = "predicted_class")] string? predictedClass,
         [FromQuery(Name = "expert_disease_id")] int? expertDiseaseId,
         [FromQuery(Name = "verdict")] string? verdict,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        [FromQuery(Name = "id")] Guid? id = null)
     {
         // TASK-44: lọc theo cặp nhầm lẫn (model đoán → chuyên gia kết luận) từ tab Nhận diện ảnh.
         // Có bộ lọc thì xét mọi ca đã có kết luận, không chỉ ca nông dân yêu cầu chuyên gia.
@@ -884,7 +885,7 @@ public class DiagnoseController : ControllerBase
                 .ThenInclude(d => d.Plant)
             .Include(r => r.User)
             .Where(r => !r.IsDeleted)
-            .Where(r => hasFilter ? r.ExpertVerdict != null : r.RequiresExpert);
+            .Where(r => id != null ? r.Id == id : hasFilter ? r.ExpertVerdict != null : r.RequiresExpert);
         if (!string.IsNullOrWhiteSpace(predictedClass))
         {
             var pc = predictedClass.Trim();

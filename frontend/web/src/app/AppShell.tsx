@@ -44,7 +44,7 @@ const navItems: NavItem[] = [
 ];
 
 import { useAuth } from '@/context/AuthContext';
-import { useExpertInbox } from '@/features/expert/useExpertInbox';
+import { useUnreadThreads } from '@/features/expert/useUnreadThreads';
 import { badgeText } from '@/features/diagnose/expertReplies';
 
 export const AppShell: React.FC = () => {
@@ -59,7 +59,7 @@ export const AppShell: React.FC = () => {
 
   const isChatRoute = location.pathname.startsWith('/chat');
   // Báo trong ứng dụng khi chuyên gia đã trả lời ca khám ảnh hoặc câu hỏi trong chat (TASK-71)
-  const { newCount: expertReplies } = useExpertInbox();
+  const expertReplies = useUnreadThreads();
   const expertBadge = badgeText(expertReplies);
 
   return (
@@ -155,7 +155,7 @@ export const AppShell: React.FC = () => {
                       </Avatar>
                       {expertBadge && (
                       <span
-                        aria-label={`${expertReplies} phản hồi mới của chuyên gia`}
+                        aria-label={`${expertReplies} ca có tin mới của chuyên gia`}
                         className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold leading-4 text-center"
                       >
                         {expertBadge}
@@ -240,7 +240,7 @@ export const AppShell: React.FC = () => {
                   </Avatar>
                   {expertBadge && (
                       <span
-                        aria-label={`${expertReplies} phản hồi mới của chuyên gia`}
+                        aria-label={`${expertReplies} ca có tin mới của chuyên gia`}
                         className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold leading-4 text-center"
                       >
                         {expertBadge}
@@ -309,7 +309,7 @@ export const AppShell: React.FC = () => {
                   <span className="mt-0.5 tracking-tight">
                     {item.name}
                     {item.to === '/account' && expertBadge && (
-                      <span className="ml-1 inline-block h-2 w-2 rounded-full bg-red-600 align-middle" aria-label="Có phản hồi mới của chuyên gia" />
+                      <span className="ml-1 inline-block h-2 w-2 rounded-full bg-red-600 align-middle" aria-label="Có tin mới của chuyên gia" />
                     )}
                   </span>
                 </>

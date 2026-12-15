@@ -20,7 +20,11 @@ import type { PlanApprovalItem, PlanApprovalStatus } from '@/features/chat/types
 import { fetchAdminPlanApprovals, reviewPlanApproval } from '@/features/chat/planApprovalApi';
 import { cn } from '@/lib/utils';
 import { ClampedText, ExpertContextView, ImageCaseCard } from '@/features/expert/ExpertContextView';
-import { parseTop3 } from '@/features/expert/consultations';
+import ExpertThreadPanel from '@/features/expert/ExpertThreadPanel';
+import type { ThreadListItem } from '@/features/expert/thread';
+import { parseTop3 } from '@/features/expert/top3';
+import { THREADS_CHANGED_EVENT } from '@/features/expert/useUnreadThreads';
+import ExpertThreadsTab from '@/features/admin/escalations/ExpertThreadsTab';
 import { plainText } from '@/features/expert/plainText';
 import ExpertVerdictPicker, { type ExpertVerdict } from '@/features/admin/escalations/ExpertVerdictPicker';
 
@@ -30,7 +34,7 @@ const VERDICT_BADGE: Record<ExpertVerdict, { label: string; className: string }>
   INCONCLUSIVE: { label: 'Chưa kết luận', className: 'border-status-confusion/40 bg-status-confusion-bg text-status-confusion' },
 };
 
-type AdminEscalationsTab = 'diagnoses' | 'plan_approvals';
+type AdminEscalationsTab = 'threads' | 'diagnoses' | 'plan_approvals';
 type PlanFilter = 'ALL' | 'PENDING' | 'APPROVED' | 'MODIFIED' | 'REJECTED';
 
 function statusBadgeMeta(status: PlanApprovalStatus): { label: string; className: string } {
@@ -47,13 +51,15 @@ function statusBadgeMeta(status: PlanApprovalStatus): { label: string; className
 }
 
 export const AdminEscalationsPage: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<AdminEscalationsTab>('diagnoses');
+  const [activeTabState, setActiveTab] = useState<AdminEscalationsTab | null>(null);
   // TASK-44: lọc theo cặp nhầm lẫn từ tab Nhận diện ảnh (?predicted_class=..&expert_disease_id=..&verdict=..)
   const [searchParams, setSearchParams] = useSearchParams();
   const filterPredicted = searchParams.get('predicted_class');
   const filterExpertDisease = searchParams.get('expert_disease_id');
   const filterVerdict = searchParams.get('verdict');
   const hasCaseFilter = !!(filterPredicted || filterExpertDisease || filterVerdict);
+  // Mở từ tab Nhận diện ảnh kèm bộ lọc thì vào thẳng danh sách ca khám
+  const activeTab = activeTabState ?? (hasCaseFilter ? 'diagnoses' : 'threads');
 
   // Tab 1: Ca khám ảnh cần thẩm định (DiagnosisRecords)
   const [escalations, setEscalations] = useState<EscalationItem[]>([]);
@@ -151,11 +157,35 @@ export const AdminEscalationsPage: React.FC = () => {
 
       setSelectedEscalation(null);
       setExpertNoteInput('');
+      window.dispatchEvent(new Event(THREADS_CHANGED_EVENT));
       toast.success('Đã gửi phản hồi phác đồ điều trị của chuyên gia tới nông dân.');
     } catch (err) {
       toast.error(getErrorMessage(err));
     } finally {
       setReviewSubmitting(false);
+    }
+  };
+
+  const openEscalation = (item: EscalationItem) => {
+    setSelectedEscalation(item);
+    setExpertNoteInput(item.expertNotes || '');
+    setVerdictInput(item.expertVerdict ?? null);
+    setVerdictDiseaseId(item.expertDiseaseId ?? null);
+    setVerdictError(null);
+  };
+
+  /** Mở ca từ danh sách chung: tải lại đúng ca đó để chắc chắn là bản mới nhất. */
+  const openThread = async (item: ThreadListItem) => {
+    try {
+      if (item.diagnosis_id) {
+        const res = await apiClient.get<EscalationItem[]>('/diagnose/escalations', { params: { id: item.diagnosis_id } });
+        if (res.data[0]) openEscalation(res.data[0]);
+      } else if (item.approval_id) {
+        const res = await fetchAdminPlanApprovals(undefined, item.approval_id);
+        if (res.items[0]) handleOpenPlanModal(res.items[0]);
+      }
+    } catch (err) {
+      toast.error(getErrorMessage(err));
     }
   };
 
@@ -191,6 +221,7 @@ export const AdminEscalationsPage: React.FC = () => {
         setPendingPlanCount((c) => Math.max(0, c - 1));
       }
       setSelectedPlan(null);
+      window.dispatchEvent(new Event(THREADS_CHANGED_EVENT));
       toast.success('Đã lưu quyết định thẩm định HITL và cập nhật ngay tới nông dân.');
     } catch (err) {
       toast.error(getErrorMessage(err));
@@ -234,6 +265,15 @@ export const AdminEscalationsPage: React.FC = () => {
         <Button
           type="button"
           size="sm"
+          variant={activeTab === 'threads' ? 'default' : 'outline'}
+          onClick={() => setActiveTab('threads')}
+          className="text-xs"
+        >
+          Tất cả ca tư vấn
+        </Button>
+        <Button
+          type="button"
+          size="sm"
           variant={activeTab === 'diagnoses' ? 'default' : 'outline'}
           onClick={() => setActiveTab('diagnoses')}
           className="text-xs gap-2"
@@ -263,6 +303,8 @@ export const AdminEscalationsPage: React.FC = () => {
           </Badge>
         </Button>
       </div>
+
+      {activeTab === 'threads' && <ExpertThreadsTab onOpen={openThread} />}
 
       {/* TAB 1: CA KHÁM ẢNH */}
       {activeTab === 'diagnoses' && (
@@ -387,13 +429,7 @@ export const AdminEscalationsPage: React.FC = () => {
                     <Button
                       size="sm"
                       className="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs mt-2"
-                      onClick={() => {
-                        setSelectedEscalation(item);
-                        setExpertNoteInput(item.expertNotes || '');
-                        setVerdictInput(item.expertVerdict ?? null);
-                        setVerdictDiseaseId(item.expertDiseaseId ?? null);
-                        setVerdictError(null);
-                      }}
+                      onClick={() => openEscalation(item)}
                     >
                       {item.expertNotes ? 'Cập nhật phác đồ điều trị' : 'Thẩm định & Viết phác đồ'}
                     </Button>
@@ -574,6 +610,8 @@ export const AdminEscalationsPage: React.FC = () => {
                 }}
               />
 
+              <ExpertThreadPanel target={{ diagnosisId: selectedEscalation.id }} />
+
               <ExpertVerdictPicker
                 predictedClassCode={selectedEscalation.classCode}
                 predictedLabel={`${selectedEscalation.diseaseName} · ${(selectedEscalation.confidence * 100).toFixed(1)}%`}
@@ -675,6 +713,8 @@ export const AdminEscalationsPage: React.FC = () => {
                 <ClampedText text={plainText(selectedPlan.draft_answer)} />
               </div>
 
+              <ExpertThreadPanel target={{ approvalId: selectedPlan.id }} allowConclusion={selectedPlan.status !== 'PENDING'} />
+
               {selectedPlan.status === 'PENDING' ? (
                 <>
                   {/* Chọn hành động HITL */}
@@ -754,7 +794,7 @@ export const AdminEscalationsPage: React.FC = () => {
               ) : (
                 <div className="rounded-lg border border-border bg-muted/30 p-3 space-y-2">
                   <div className="font-semibold text-foreground">
-                    Kết quả thẩm định (đã chốt — không thể ghi đè): {selectedPlan.status}
+                    Quyết định đầu tiên (giữ nguyên, muốn đổi thì gửi kết luận mới ở khung trao đổi): {selectedPlan.status}
                   </div>
                   {selectedPlan.revised_answer && (
                     <div className="rounded bg-card border border-border p-2.5 whitespace-pre-wrap leading-relaxed">
