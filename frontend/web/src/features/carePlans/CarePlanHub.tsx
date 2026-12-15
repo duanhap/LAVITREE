@@ -84,6 +84,7 @@ export const CarePlanHub: React.FC = () => {
   const plans = useMemo(() => calendarQuery.data?.plans ?? [], [calendarQuery.data]);
   const proposals = useMemo(() => proposalsQuery.data ?? [], [proposalsQuery.data]);
   const otherProposals = proposals.filter((p) => !isRainRecheck(p));
+  const overdueItems = findOverdueSteps(plans, today);
   const colors = useMemo(() => planColorMap(plans), [plans]);
 
   // Bộ lọc 2 cấp: địa điểm → tích từng kế hoạch. Ghi nhớ theo người dùng; lưu danh sách BỎ tích nên kế hoạch mới mặc định hiện.
@@ -212,7 +213,6 @@ export const CarePlanHub: React.FC = () => {
           <ClipboardCheck className="h-5 w-5 text-primary" /> Cần bạn xem
         </h2>
         {(() => {
-          const overdueItems = findOverdueSteps(plans, today);
           if (overdueItems.length === 0) return null;
           return (
             <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50/80 dark:bg-amber-950/25 px-3.5 py-2.5 text-xs text-amber-950 dark:text-amber-100">
@@ -292,7 +292,7 @@ export const CarePlanHub: React.FC = () => {
             onDismiss={dismissProposal}
           />
         ))}
-        {rainCount === 0 && otherProposals.length === 0 && (
+        {overdueItems.length === 0 && rainCount === 0 && otherProposals.length === 0 && (
           <p className="rounded-xl border border-border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">Không có việc cần xem.</p>
         )}
       </section>
@@ -442,7 +442,7 @@ export const CarePlanHub: React.FC = () => {
                         onClick={() => setTimelinePlan({ id: p.id, title: p.title })}
                         className="h-8 text-xs"
                       >
-                        <History className="mr-1 h-3.5 w-3.5" /> Hành trình
+                        <History className="mr-1 h-3.5 w-3.5" /> Theo dõi bệnh
                       </Button>
                     </div>
                   </CardContent>
