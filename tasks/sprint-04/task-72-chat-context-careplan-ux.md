@@ -1,6 +1,6 @@
 # TASK-72: Đính kèm ngữ cảnh `@` theo từng tin nhắn, gọn Hồ sơ vườn và Lịch Agenda dễ đọc
 
-* **Trạng thái**: `[~]` **Đã sửa xong 72-1 → 72-6 (chờ nghiệm thu lại; chưa push, chưa mở PR).**
+* **Trạng thái**: `[~]` **CHƯA ĐẠT nghiệm thu lần 2 (15/12).** Xem mục "Nghiệm thu lần 2" ở cuối phiếu.
 * **Nhánh Git**: `feat/task-72-chat-context-careplan-ux` (từ `origin/main` `aefb63c`)
 * **Worktree**: `D:\PTIT Do An\LAVITREE` (chạy Docker cô lập `-p lavi72` tại `http://localhost:3172`, không đụng worktree Claude `LAVITREE-expert` / `LAVITREE-fix-plan`)
 * **Bằng chứng UI**: `tasks/sprint-04/evidence/task-72/`
@@ -93,3 +93,32 @@ Sáu bộ này mất khoảng 30 giây. Hai lỗi có sẵn trên `main`, bỏ q
 - `frontend/web` (`npx tsc --noEmit` & `npm run build`): **0 lỗi** (`✓ built in 29.09s`).
 - `backend/core-api` (`dotnet test Lavitree.sln -v minimal`): **188 passed, 0 failed, 0 skipped**.
 - Chưa push, chưa mở PR.
+
+---
+
+## Nghiệm thu lần 2 (Claude, 15/12/2026, commit `2e0d0af`)
+
+**Kết quả: CHƯA ĐẠT. 72-1 mới sửa đúng các câu mẫu, lỗi an toàn vẫn còn với câu khác.** Đã đạt: 72-2, 72-3, 72-4, 72-5. Claude chạy lại: 194/194 test Lavi.
+
+**72-1b (P0, an toàn, phải sửa).** Đo lại: 1 kế hoạch cà chua còn 3 ngày hái, hồ sơ vườn ghi 30 ngày.
+
+| Câu | Lavi tính | Đúng |
+|---|---|---|
+| cây còn nhỏ thì phun thuốc gì | 3 | 3 |
+| lá có đốm **màu cam** thì phun thuốc gì | **30** | 3 |
+| **đào** rãnh thoát nước rồi thì phun thuốc gì | **30** | 3 |
+| bón **bã cà phê** rồi thì phun thuốc gì | **30** | 3 |
+
+"Đốm màu cam" là cách tả triệu chứng rất thường gặp, nên người dùng thật sẽ gặp. Các câu "quả nho nhỏ bị thối", "tôi cam kết sắp hái", "trồng xen với ngô", "cay nho qua" (cây nhỏ quá) cũng làm mất kế hoạch.
+
+Cách sửa, làm cả hai:
+1. **Chặn hậu quả trước, đây là phần bắt buộc.** Khi cho rằng câu hỏi nói về cây khác mà câu không nêu số ngày, đặt số ngày hái là **không rõ** (`None`, Lavi không gợi ý thuốc hóa học). Không được lấy 30 ngày từ hồ sơ vườn. Hiện khi không gắn kế hoạch và phiên chưa có bệnh thì `switched_crop` là `False`, nên số 30 lọt qua. Sửa xong phần này thì nhận nhầm cây vẫn an toàn.
+2. **Giảm nhận nhầm.** Với tên dễ nhầm (cam, đào, nho, ngô, bắp, táo, ớt, lúa, cà phê), câu có dấu cũng chỉ tính là cây khi đứng sau "cây, vườn, ruộng, giống, trái, quả, lá", hoặc đứng đầu câu kèm từ chỉ bệnh. Loại riêng "màu cam", "cam kết", "đào + rãnh/hố/đất", "bã cà phê", "nho nhỏ".
+
+Test phải thêm: mọi câu ở trên, kiểm tra **số ngày trong prompt** (3 hoặc không rõ, không bao giờ 30), không chỉ kiểm tra hàm chọn kế hoạch.
+
+**72-7 (P2).** Nhánh này và PR #135 nay xung đột ở `frontend/web/package.json` (dòng liệt kê test). PR vào sau: giữ test của **cả hai** nhánh.
+
+**72-8 (P2).** Chưa có ảnh trong `evidence/task-72/` (1366, 390, 360 px). Báo cáo cần ảnh này.
+
+Sửa xong: ghi commit và kết quả vào đây, chưa push, chưa mở PR.
