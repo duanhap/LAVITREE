@@ -97,6 +97,8 @@ export interface ChatMessage {
   draft_order?: DraftOrder | null;
   reference_images?: ReferenceImage[];
   suggested_products?: SuggestedProduct[];
+  /** 4 câu hỏi gợi ý dưới câu trả lời; tin cũ không có trường này thì không hiện gì */
+  follow_up_questions?: string[];
   plan_updates?: PlanUpdateEvent[];
   plan_proposals?: PlanProposalEvent[];
   image_status?: 'uploading' | 'done' | 'not_stored' | 'error';

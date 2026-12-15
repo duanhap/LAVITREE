@@ -16,6 +16,7 @@ export interface SseStreamState {
   citations?: Citation[];
   referenceImages: ReferenceImage[];
   suggestedProducts: SuggestedProduct[];
+  followUpQuestions: string[];
   planUpdates: PlanUpdateEvent[];
   planProposals: PlanProposalEvent[];
   guardrailTriggered: string | null;
@@ -38,6 +39,7 @@ export function createInitialSseStreamState(): SseStreamState {
     citations: undefined,
     referenceImages: [],
     suggestedProducts: [],
+    followUpQuestions: [],
     planUpdates: [],
     planProposals: [],
     guardrailTriggered: null,
@@ -179,6 +181,7 @@ export function applySseEvent(
         citations: data.citations as Citation[] | undefined,
         referenceImages: (data.reference_images as ReferenceImage[] | undefined) || [],
         suggestedProducts: (data.suggested_products as SuggestedProduct[] | undefined) || [],
+        followUpQuestions: Array.isArray(data.follow_up_questions) ? (data.follow_up_questions as string[]) : [],
         planUpdates:
           Array.isArray(data.plan_updates) && data.plan_updates.length > 0
             ? (data.plan_updates as PlanUpdateEvent[])

@@ -59,6 +59,7 @@ from app.agent.trace_logger import trace_logger, clean_payload_for_client
 from app.agent.trace_explain import build_thought, clean_model_thought, describe_action, summarize_observation
 from app.agent.expert_review import assess_expert_review, image_case_metadata
 from app.agent.product_cards import build_suggested_products
+from app.agent.follow_up import build_follow_ups, offered_memory
 from app.mcp.client import CoreApiClient
 from app.mcp.server import mcp_server
 from app.mcp.schema import MCPCallResponse
@@ -208,6 +209,7 @@ class AgentResponse:
     citations: List[Dict[str, Any]] = field(default_factory=list)
     reference_images: List[Dict[str, Any]] = field(default_factory=list)
     suggested_products: List[Dict[str, Any]] = field(default_factory=list)
+    follow_up_questions: List[str] = field(default_factory=list)
     plan_updates: List[Dict[str, Any]] = field(default_factory=list)
     plan_proposals: List[Dict[str, Any]] = field(default_factory=list)
     is_offline_fallback: bool = False
@@ -230,6 +232,7 @@ class AgentResponse:
             ],
             "reference_images": self.reference_images,
             "suggested_products": self.suggested_products,
+            "follow_up_questions": self.follow_up_questions,
             "plan_updates": self.plan_updates,
             "plan_proposals": self.plan_proposals,
             "guardrail_triggered": self.guardrail_triggered,
@@ -366,6 +369,38 @@ def _explain_context(
         "allowed_medicines": list(allowed_medicines),
         "blocked_medicines": list(blocked_medicines),
     }
+
+
+def _follow_ups(context: Dict[str, Any], response: "AgentResponse", **facts: Any) -> List[str]:
+    """4 câu hỏi gợi ý cho mọi đường trả lời (mô hình, bộ nhớ đệm, ngoại tuyến). Lỗi ở đây không được làm hỏng câu trả lời."""
+    try:
+        image = context.get("image_context") or {}
+        key = f"{context.get('owner_id')}|{context['conv_id']}"
+        args = dict(
+            message=context["message"] or "",
+            answer=response.final_answer,
+            disease_code=context.get("disease_code"),
+            location=resolve_weather_location(None, context.get("location")),
+            harvest_days=context.get("harvest_days"),
+            logged_in=bool(context.get("auth_user_id")),
+            care_plan=context.get("care_plan"),
+            plan_count=int(context.get("unselected_plan_count") or 0),
+            plan_card_shown=bool(response.plan_proposals or response.plan_updates),
+            suggested_products=response.suggested_products,
+            guardrail_triggered=bool(response.guardrail_triggered),
+            has_image=bool(image),
+            image_uncertain=bool(image.get("is_uncertain")),
+            is_organic=bool(context.get("is_organic")),
+            banned_asked=bool(find_banned_substances(context["message"] or "")),
+            history=(context.get("session_ctx") or {}).get("history"),
+            already_offered=offered_memory.get(key),
+        )
+        questions = build_follow_ups(**{**args, **facts})
+        offered_memory.add(key, questions)
+        return questions
+    except Exception:
+        logger.exception("[ReActAgent] Could not build follow-up questions; using the general ones.")
+        return build_follow_ups(message="")
 
 
 def tool_unavailable_hint(fn_name: str) -> str:
@@ -510,6 +545,7 @@ class ReActAgent:
             "citations": response.to_dict()["citations"],
             "reference_images": response.reference_images,
             "suggested_products": response.suggested_products,
+            "follow_up_questions": response.follow_up_questions,
             "plan_updates": response.plan_updates,
             "plan_proposals": response.plan_proposals,
             "total_latency_ms": int(response.latency_ms)
@@ -687,6 +723,7 @@ class ReActAgent:
             step_id=step_id,
             cache_key=None if wants_plan or farming_preferences else cache_key,
             farming_preferences=farming_preferences,
+            is_organic=is_organic,
             wants_new_plan=wants_plan and bool(auth_user_id),
             plan_needs_login=wants_plan and not auth_user_id,
             prompt_version=active_prompt.version,
@@ -784,6 +821,7 @@ class ReActAgent:
             trace_id=context["trace_id"],
             expert_review=cached.expert_review,
         )
+        response.follow_up_questions = _follow_ups(context, response)
         self._log_trace(
             context,
             response,
@@ -881,6 +919,7 @@ class ReActAgent:
             trace_id=context["trace_id"],
             expert_review=expert_review,
         )
+        response.follow_up_questions = _follow_ups(context, response)
         self._log_trace(
             context,
             response,
@@ -1923,6 +1962,17 @@ class ReActAgent:
             latency_ms=total_latency_ms,
             trace_id=context["trace_id"],
             expert_review=expert_review,
+        )
+        response.follow_up_questions = _follow_ups(
+            context,
+            response,
+            disease_code=concluded_disease,
+            disease_names=disease_names,
+            harvest_days=effective_harvest_days,
+            tools_called=tools_called_in_turn,
+            allowed_medicines=allowed_medicines,
+            blocked_medicines=blocked_medicines,
+            weather=observed_weather_info,
         )
         self._log_trace(
             context,

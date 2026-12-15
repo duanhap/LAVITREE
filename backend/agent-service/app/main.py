@@ -21,7 +21,7 @@ from app.mcp import mcp_router
 from app.agent.prompts import AGRI_AGENT_SYSTEM_PROMPT
 from app.agent.react_agent import react_agent
 from app.agent.auth import enforce_guest_quota, enforce_tts_quota, get_user_context, validate_conversation_owner
-from app.agent.tts import TTS_MAX_INPUT_CHARS, TtsUnavailable, synthesize_speech
+from app.agent.tts import TTS_MAX_INPUT_CHARS, TTS_STREAM_BUDGET_S, SpeechJob, TtsUnavailable, stream_speech, synthesize_speech
 from app.agent.gemini_client import gemini_client
 from app.agent.trace_logger import trace_logger
 from app.observability import monitoring
@@ -469,6 +469,8 @@ class TtsRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=TTS_MAX_INPUT_CHARS)
     voice: Optional[str] = Field("vi-VN-HoaiMyNeural", max_length=64)
     rate: Optional[str] = Field("+0%", max_length=16)
+    # true: trả từng đoạn (mỗi dòng một JSON) để web phát ngay đoạn đầu; false: một file MP3 cả bài
+    stream: bool = False
 
 
 TTS_UNAVAILABLE_HEADER = "X-Lavi-Tts"
@@ -480,8 +482,25 @@ async def text_to_speech(payload: TtsRequest, request: Request):
     POST /api/v1/agent/tts: đọc câu trả lời bằng giọng AI (edge-tts), giọng vi-VN-HoaiMyNeural / vi-VN-NamMinhNeural.
     Không bắt buộc đăng nhập (khách cũng nghe được), giới hạn theo tài khoản hoặc IP (TTS_LIMIT / TTS_WINDOW_SECONDS).
     Dịch vụ giọng đọc từ chối hoặc không trả âm thanh sau mọi cách thử -> 503 để web báo "chưa đọc được".
+    stream=true: 200 với application/x-ndjson, mỗi dòng một sự kiện start / chunk / ping / end / error; một lần bấm
+    nghe vẫn chỉ là một yêu cầu nên chỉ tính một lượt.
     """
     enforce_tts_quota(get_user_context(request))
+    if payload.stream:
+        try:
+            job = SpeechJob(payload.text, payload.voice, payload.rate, TTS_STREAM_BUDGET_S)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Không có nội dung đọc được")
+
+        async def lines():
+            async for event in stream_speech(job):
+                yield json.dumps(event) + "\n"
+
+        # X-Accel-Buffering: nginx không giữ lại, đoạn nào xong là tới trình duyệt ngay
+        return StreamingResponse(
+            lines(), media_type="application/x-ndjson",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
     try:
         audio, used_voice = await synthesize_speech(payload.text, payload.voice, payload.rate)
     except ValueError:

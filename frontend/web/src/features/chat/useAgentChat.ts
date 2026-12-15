@@ -305,6 +305,7 @@ export function useAgentChat(options: UseAgentChatOptions = {}) {
                     citations: snapshot.citations,
                     reference_images: snapshot.referenceImages,
                     suggested_products: snapshot.suggestedProducts,
+                    follow_up_questions: snapshot.followUpQuestions,
                     plan_updates: snapshot.planUpdates,
                     plan_proposals: snapshot.planProposals,
                     guardrail_triggered: snapshot.guardrailTriggered,
