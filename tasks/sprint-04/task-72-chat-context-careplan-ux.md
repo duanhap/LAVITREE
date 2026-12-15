@@ -1,6 +1,6 @@
 # TASK-72: Đính kèm ngữ cảnh `@` theo từng tin nhắn, gọn Hồ sơ vườn và Lịch Agenda dễ đọc
 
-* **Trạng thái**: `[~]` **CHƯA ĐẠT nghiệm thu lần 2 (15/12).** Xem mục "Nghiệm thu lần 2" ở cuối phiếu.
+* **Trạng thái**: `[~]` **Đã sửa xong mục Nghiệm thu lần 2 (`72-1b`, `72-8`; chờ nghiệm thu lại; chưa push, chưa mở PR).**
 * **Nhánh Git**: `feat/task-72-chat-context-careplan-ux` (từ `origin/main` `aefb63c`)
 * **Worktree**: `D:\PTIT Do An\LAVITREE` (chạy Docker cô lập `-p lavi72` tại `http://localhost:3172`, không đụng worktree Claude `LAVITREE-expert` / `LAVITREE-fix-plan`)
 * **Bằng chứng UI**: `tasks/sprint-04/evidence/task-72/`
@@ -122,3 +122,17 @@ Test phải thêm: mọi câu ở trên, kiểm tra **số ngày trong prompt** 
 **72-8 (P2).** Chưa có ảnh trong `evidence/task-72/` (1366, 390, 360 px). Báo cáo cần ảnh này.
 
 Sửa xong: ghi commit và kết quả vào đây, chưa push, chưa mở PR.
+
+### Sửa xong sau Nghiệm thu lần 2
+- **72-1b (P0, an toàn)** — commit `c0d8e4e`:
+  - **Bước 1 (chặn hậu quả bắt buộc)** trong `backend/agent-service/app/agent/react_agent.py`: khi `care_plan is None` mà có `active_plans` và `all(message_mentions_other_crop(...))` là `True` (`switched_plan_crop`), đặt `switched_crop = True` để xóa `effective_harvest_days` về `text_harvest_days` (`None` nếu câu không nêu ngày hái), tuyệt đối không để lọt `30 ngày` của hồ sơ vườn vào prompt.
+  - **Bước 2 (giảm nhận nhầm)** trong `backend/agent-service/app/agent/plan_autoattach.py`: nhóm tên cây dễ nhầm (`cam`, `đào`, `nho`, `ngô`, `bắp`, `táo`, `ớt`, `lúa`, `cà phê`) kể cả câu có dấu cũng chỉ nhận khi đứng sau `"cây, vườn, ruộng, giống, trái, quả, lá"` hoặc đứng đầu câu kèm từ chỉ bệnh (chỉ áp dụng đầu câu cho câu có dấu); loại riêng các cụm `"màu cam"`, `"cam kết"`, `"đào + rãnh/hố/đất"`, `"bã cà phê"`, `"nho nhỏ"`, `"nho qua"`.
+  - **Test đã thêm** trong `backend/agent-service/test_lavi_dates_harvest.py`: kiểm tra trực tiếp **số ngày trong prompt** (giữ `3 ngày`, không bao giờ `30 ngày`) cho toàn bộ câu *"lá có đốm màu cam thì phun thuốc gì"*, *"đào rãnh thoát nước rồi thì phun thuốc gì"*, *"bón bã cà phê rồi thì phun thuốc gì"*, *"quả nho nhỏ bị thối"*, *"tôi cam kết sắp hái"*, *"trồng xen với ngô"*, *"cay nho qua"*, *"cây còn nhỏ thì phun thuốc gì"*, *"cảm ơn, vậy giờ phun thuốc gì"*, *"lứa này phun thuốc gì"*; và kiểm tra khi đúng là cây khác (*"cây nho bị mốc"*, *"vườn cam vàng lá"*, *"khoai tây phun gì"*, *"cay nho bi moc"*, *"nho bị mốc thì phun gì"*) thì không gắn kế hoạch cà chua và prompt không chứa `30 ngày`.
+- **72-8 (P2)** — commit `7f5d30b`:
+  - Bổ sung 3 ảnh chụp ở độ rộng `360px` (`10-chat-360px.png`, `11-agenda-360px.png`, `12-mention-picker-360px.png`, `0 page_errors`, `0 overflow`) vào `tasks/sprint-04/evidence/task-72/` bên cạnh bộ `1366px` (`01`–`07`) và `390px` (`08`–`09`) đã có.
+- **72-7 (lưu ý khi mở PR)**: khi merge sau PR #135, giữ cả 2 test mới ở dòng `"test"` trong `frontend/web/package.json`.
+
+### Kết quả kiểm thử sau Nghiệm thu lần 2
+- `backend/agent-service` (`python -m pytest -q test_lavi_dates_harvest.py test_task38_care_plan_context.py test_plan_intent.py test_task71_expert_review.py test_tts_long.py test_follow_up_questions.py`): **202 passed** (22.01s).
+- `frontend/web` (`npm test` 199 passed, `tsc --noEmit` & `npm run build` 0 lỗi) và `backend/core-api` (`dotnet test` 188 passed) không thay đổi mã nguồn kể từ lần chạy đạt trước đó.
+- Chưa push, chưa mở PR.
