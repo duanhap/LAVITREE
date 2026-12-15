@@ -57,6 +57,7 @@ from app.agent.response_cache import (
 from app.agent.gemini_client import gemini_client
 from app.agent.trace_logger import trace_logger, clean_payload_for_client
 from app.agent.trace_explain import build_thought, clean_model_thought, describe_action, summarize_observation
+from app.agent.expert_review import assess_expert_review, image_case_metadata
 from app.agent.product_cards import build_suggested_products
 from app.mcp.client import CoreApiClient
 from app.mcp.server import mcp_server
@@ -213,6 +214,8 @@ class AgentResponse:
     guardrail_triggered: Optional[str] = None
     latency_ms: float = 0.0
     trace_id: Optional[str] = None
+    # TASK-71: câu này có được gửi chuyên gia không, Lavi có đề nghị không và vì sao
+    expert_review: Optional[Dict[str, Any]] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -230,6 +233,7 @@ class AgentResponse:
             "plan_updates": self.plan_updates,
             "plan_proposals": self.plan_proposals,
             "guardrail_triggered": self.guardrail_triggered,
+            "expert_review": self.expert_review,
             "is_offline_fallback": self.is_offline_fallback,
             "latency_ms": round(self.latency_ms, 2)
         }
@@ -501,6 +505,7 @@ class ReActAgent:
             "answer": response.final_answer,
             "draft_order": None,
             "guardrail_triggered": response.guardrail_triggered,
+            "expert_review": response.expert_review,
             "is_offline_fallback": response.is_offline_fallback,
             "citations": response.to_dict()["citations"],
             "reference_images": response.reference_images,
@@ -761,6 +766,7 @@ class ReActAgent:
                 "reference_images": cached.reference_images,
                 "suggested_products": cached.suggested_products,
                 "guardrail_triggered": cached.guardrail_triggered,
+                "expert_review": cached.expert_review,
                 "is_offline_fallback": False,
                 "cache_hit": True,
             },
@@ -776,6 +782,7 @@ class ReActAgent:
             guardrail_triggered=cached.guardrail_triggered,
             latency_ms=elapsed_ms,
             trace_id=context["trace_id"],
+            expert_review=cached.expert_review,
         )
         self._log_trace(
             context,
@@ -821,6 +828,14 @@ class ReActAgent:
         plan_note = PLAN_OFFLINE_NOTE if context.get("wants_new_plan") else PLAN_LOGIN_NOTE if context.get("plan_needs_login") else None
         if plan_note:
             offline_result = {**offline_result, "final_answer": f"{offline_result['final_answer']}\n\n{plan_note}"}
+        expert_review = assess_expert_review(
+            question=context["message"],
+            answer=offline_result["final_answer"],
+            citations=offline_result.get("citations", []),
+            image_context=context.get("image_context"),
+            harvest_days_left=context["harvest_days"],
+            had_phi_violation=offline_result.get("guardrail_triggered") is not None,
+        )
         stm_memory.record_turn(
             context["conv_id"],
             context["message"],
@@ -839,6 +854,8 @@ class ReActAgent:
                 "is_draft_recommendation": offline_result["final_answer"].startswith(DRAFT_RECOMMENDATION_TAG),
                 "citations": offline_result.get("citations", []),
                 "guardrail_triggered": offline_result.get("guardrail_triggered"),
+                "expert_review": expert_review,
+                "image_case": image_case_metadata(context.get("image_context")),
                 "is_offline_fallback": True,
             },
         )
@@ -861,7 +878,8 @@ class ReActAgent:
             is_offline_fallback=True,
             guardrail_triggered=offline_result.get("guardrail_triggered"),
             latency_ms=elapsed_ms,
-            trace_id=context["trace_id"]
+            trace_id=context["trace_id"],
+            expert_review=expert_review,
         )
         self._log_trace(
             context,
@@ -1817,6 +1835,21 @@ class ReActAgent:
             {key: value for key, value in citation.items() if key != "full_text"}
             for citation in collected_citations.values()
         ]
+        # TASK-71: chỉ câu có thuốc, cách điều trị hoặc kết quả khám ảnh mới được gửi chuyên gia
+        expert_review = assess_expert_review(
+            question=message,
+            answer=final_answer_text,
+            tools_called=tools_called_in_turn,
+            failed_tools=failed_tools,
+            allowed_medicines=allowed_medicines,
+            blocked_medicines=blocked_medicines,
+            suggested_products=suggested_products,
+            citations=client_citations,
+            plan_proposals=collected_plan_proposals,
+            image_context=img_ctx,
+            harvest_days_left=effective_harvest_days,
+            had_phi_violation=had_phi_violation,
+        )
         stm_memory.record_turn(
             conv_id,
             message,
@@ -1839,6 +1872,8 @@ class ReActAgent:
                 "plan_updates": collected_plan_updates,
                 "plan_proposals": collected_plan_proposals,
                 "guardrail_triggered": guardrail_code,
+                "expert_review": expert_review,
+                "image_case": image_case_metadata(img_ctx),
                 "is_offline_fallback": False,
             },
         )
@@ -1860,6 +1895,7 @@ class ReActAgent:
                 suggested_products=suggested_products,
                 guardrail_triggered=guardrail_code,
                 rag_diagnostics=rag_diagnostics,
+                expert_review=expert_review,
             )
 
         # Ghi nhận thành công sau cả lượt: Gemini sống nhưng Core sập vẫn phải làm Circuit Breaker mở
@@ -1885,7 +1921,8 @@ class ReActAgent:
             is_offline_fallback=False,
             guardrail_triggered=HARVEST_BEFORE_PHI_VIOLATION if PHI_WARNING_TITLE in final_answer_text else None,
             latency_ms=total_latency_ms,
-            trace_id=context["trace_id"]
+            trace_id=context["trace_id"],
+            expert_review=expert_review,
         )
         self._log_trace(
             context,
