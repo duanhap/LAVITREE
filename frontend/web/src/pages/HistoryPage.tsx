@@ -172,24 +172,18 @@ export const HistoryPage: React.FC = () => {
   const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
 
   return (
-    <div className="container mx-auto px-4 py-6 md:py-10 max-w-6xl space-y-8">
+    <div className="space-y-5">
       {/* Header */}
-      <div className="text-center space-y-2">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-secondary text-primary text-xs font-semibold">
-          <History className="h-3.5 w-3.5" />
-          <span>Hồ Sơ Nhật Ký Bệnh Vườn</span>
-        </div>
-        <h1 className="text-2xl md:text-3xl font-extrabold text-foreground tracking-tight">
-          Lịch Sử Khám Bệnh Cây Trồng
-        </h1>
-        <p className="text-sm md:text-base text-muted-foreground max-w-2xl mx-auto">
-          Theo dõi các ca chẩn đoán của bạn ({user?.fullName}), đối chiếu ảnh gốc với ảnh tô màu chỗ nghi bệnh và theo dõi bệnh của cây.
+      <div>
+        <h1 className="text-xl font-bold text-foreground sm:text-2xl">Lịch sử khám</h1>
+        <p className="text-xs text-muted-foreground sm:text-sm">
+          Các lần khám lá của bạn, kèm ảnh gốc và ảnh tô màu chỗ nghi bệnh.
         </p>
       </div>
 
       {/* DANH SÁCH BẢN GHI LỊCH SỬ */}
       {isLoading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
           {Array.from({ length: 6 }).map((_, i) => (
             <div key={i} className="h-80 rounded-2xl border border-border bg-card p-4 animate-pulse space-y-3">
               <div className="h-44 w-full bg-muted rounded-xl" />
@@ -247,7 +241,7 @@ export const HistoryPage: React.FC = () => {
             <span>Trang {page} / {totalPages}</span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
             {items.map((item) => {
               const isHealthy = item.class_code.endsWith('___healthy');
               return (

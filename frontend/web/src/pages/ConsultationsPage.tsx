@@ -28,6 +28,7 @@ import ExpertThreadPanel from '@/features/expert/ExpertThreadPanel';
 import Pager from '@/features/expert/Pager';
 import ThreadListRow from '@/features/expert/ThreadListRow';
 import {
+  CONSULTATION_THREAD_ACTIVE_EVENT,
   consultationThreadHref,
   formatThreadLabels,
   threadHref,
@@ -47,8 +48,6 @@ interface HistoryPickerItem {
   original_image_url: string;
   requires_expert: boolean;
 }
-
-export const CONSULTATION_THREAD_ACTIVE_EVENT = 'lavitree:consultation-thread-active';
 
 /**
  * TASK-74 Phần 1: Gom toàn bộ trao đổi với chuyên gia về một hộp chat duy nhất (/consultations).
@@ -349,7 +348,8 @@ export const ConsultationsPage: React.FC = () => {
                       to={detailLink}
                       className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline shrink-0 whitespace-nowrap"
                     >
-                      <span>Xem hồ sơ ca này</span>
+                      <span className="sm:hidden">Hồ sơ</span>
+                      <span className="hidden sm:inline">Xem hồ sơ ca này</span>
                       <ExternalLink className="h-3 w-3" />
                     </Link>
                   )}

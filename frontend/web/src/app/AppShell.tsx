@@ -46,6 +46,8 @@ const navItems: NavItem[] = [
 
 import { useAuth } from '@/context/AuthContext';
 import { useUnreadThreads } from '@/features/expert/useUnreadThreads';
+import { CONSULTATION_THREAD_ACTIVE_EVENT } from '@/features/expert/thread';
+import { isGardenPath } from '@/features/garden/gardenNav';
 import { badgeText } from '@/features/diagnose/expertReplies';
 
 export const AppShell: React.FC = () => {
@@ -61,6 +63,9 @@ export const AppShell: React.FC = () => {
   const isChatRoute = location.pathname.startsWith('/chat');
   const isConsultationsRoute = location.pathname.startsWith('/consultations');
   const isFullHeightRoute = isChatRoute || isConsultationsRoute;
+  // TASK-75: lịch sử khám và chat chuyên gia cũng nằm trong "Vườn của tôi"; khung GardenLayout tự lo lề
+  const isGardenRoute = isGardenPath(location.pathname);
+  const inGarden = (to: string) => to === '/garden' && isGardenRoute;
   const [isConsultationsThreadMobile, setIsConsultationsThreadMobile] = React.useState(false);
 
   React.useEffect(() => {
@@ -68,8 +73,8 @@ export const AppShell: React.FC = () => {
       const active = Boolean((ev as CustomEvent<{ active?: boolean }>).detail?.active);
       setIsConsultationsThreadMobile(active);
     };
-    window.addEventListener('lavitree:consultation-thread-active', onThreadActive);
-    return () => window.removeEventListener('lavitree:consultation-thread-active', onThreadActive);
+    window.addEventListener(CONSULTATION_THREAD_ACTIVE_EVENT, onThreadActive);
+    return () => window.removeEventListener(CONSULTATION_THREAD_ACTIVE_EVENT, onThreadActive);
   }, []);
   // Báo trong ứng dụng khi chuyên gia đã trả lời ca khám ảnh hoặc câu hỏi trong chat (TASK-71)
   const expertReplies = useUnreadThreads();
@@ -138,7 +143,7 @@ export const AppShell: React.FC = () => {
                   className={({ isActive }) =>
                     cn(
                       'flex items-center space-x-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                      isActive
+                      isActive || inGarden(item.to)
                         ? 'bg-secondary text-primary shadow-2xs font-semibold'
                         : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
                     )
@@ -289,7 +294,9 @@ export const AppShell: React.FC = () => {
                 "flex-1 min-h-0 p-0 m-0 max-w-none overflow-hidden md:pb-0",
                 isConsultationsThreadMobile ? "pb-0" : "pb-16"
               )
-            : "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6"
+            : isGardenRoute
+              ? 'max-w-none'
+              : "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6"
         )}
       >
         <ErrorBoundary resetKey={location.pathname}>
@@ -298,7 +305,8 @@ export const AppShell: React.FC = () => {
       </main>
 
       {/* ================= CHÂN TRANG (FOOTER) ================= */}
-      {!isFullHeightRoute && <AppFooter />}
+      {/* Trong "Vườn của tôi" (đã đăng nhập) không hiện chân trang, giống trang quản trị */}
+      {!isFullHeightRoute && !(isGardenRoute && isAuthenticated) && <AppFooter />}
 
       {/* ================= MOBILE BOTTOM TAB BAR (< 768px) ================= */}
       {/* Fixed at bottom, 5 items matching screens.md section 3; ẩn khi đang mở đoạn chat chuyên gia để ô nhập không bị che */}
@@ -318,7 +326,7 @@ export const AppShell: React.FC = () => {
               className={({ isActive }) =>
                 cn(
                   'flex flex-col items-center justify-center flex-1 min-w-0 h-full py-1 px-0.5 text-[10.5px] font-medium transition-colors select-none focus-visible:outline-none',
-                  isActive
+                  isActive || inGarden(item.to)
                     ? 'text-primary font-semibold'
                     : 'text-muted-foreground hover:text-foreground'
                 )
@@ -329,7 +337,7 @@ export const AppShell: React.FC = () => {
                   <div
                     className={cn(
                       'relative p-1 rounded-full transition-transform',
-                      isActive ? 'bg-secondary text-primary scale-105' : ''
+                      isActive || inGarden(item.to) ? 'bg-secondary text-primary scale-105' : ''
                     )}
                   >
                     <Icon className="w-4.5 h-4.5" />
