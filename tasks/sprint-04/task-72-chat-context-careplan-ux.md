@@ -1,6 +1,6 @@
 # TASK-72: Đính kèm ngữ cảnh `@` theo từng tin nhắn, gọn Hồ sơ vườn và Lịch Agenda dễ đọc
 
-* **Trạng thái**: `[~]` **Đã sửa xong mục Nghiệm thu lần 2 (`72-1b`, `72-8`; chờ nghiệm thu lại; chưa push, chưa mở PR).**
+* **Trạng thái**: `[~]` **Nghiệm thu lần 3 (15/12): còn đúng 1 lỗi an toàn, 72-1c.** Xem cuối phiếu.
 * **Nhánh Git**: `feat/task-72-chat-context-careplan-ux` (từ `origin/main` `aefb63c`)
 * **Worktree**: `D:\PTIT Do An\LAVITREE` (chạy Docker cô lập `-p lavi72` tại `http://localhost:3172`, không đụng worktree Claude `LAVITREE-expert` / `LAVITREE-fix-plan`)
 * **Bằng chứng UI**: `tasks/sprint-04/evidence/task-72/`
@@ -136,3 +136,35 @@ Sửa xong: ghi commit và kết quả vào đây, chưa push, chưa mở PR.
 - `backend/agent-service` (`python -m pytest -q test_lavi_dates_harvest.py test_task38_care_plan_context.py test_plan_intent.py test_task71_expert_review.py test_tts_long.py test_follow_up_questions.py`): **202 passed** (22.01s).
 - `frontend/web` (`npm test` 199 passed, `tsc --noEmit` & `npm run build` 0 lỗi) và `backend/core-api` (`dotnet test` 188 passed) không thay đổi mã nguồn kể từ lần chạy đạt trước đó.
 - Chưa push, chưa mở PR.
+
+---
+
+## Nghiệm thu lần 3 (Claude, 15/12/2026, commit `7dea1bb`)
+
+**Kết quả: CHƯA ĐẠT, còn đúng 1 lỗi.** Đã đạt: 72-1b khi có một kế hoạch (thử 16 câu, không câu nào ra 30 ngày), 72-8. Test Lavi 202/202.
+
+**72-1c (P0, an toàn, lỗi mới do lần sửa này). Có từ hai kế hoạch thì không nhận ra cây của chính người dùng.** Thử: kế hoạch Nho còn 3 ngày hái, kế hoạch Cà chua còn 60 ngày, hồ sơ vườn ghi 30 ngày.
+
+| Câu | `main` | Nhánh này |
+|---|---|---|
+| phun thuốc gì cho nho | 3 | **30** |
+| nho nhà tôi phun thuốc gì | 3 | **30** |
+| giàn nho bị mốc phun gì | 3 | **30** |
+| phun gi cho nho | 3 | **30** |
+| vườn nho phun thuốc gì | 3 | 3 |
+
+- Nguyên nhân: `pick_plan_for_message` dùng chung `_crop_in_message` với phần nhận "cây khác". Quy tắc chặt (phải có "cây, vườn..." đứng trước) đúng cho việc **bỏ** kế hoạch, nhưng sai cho việc **chọn** kế hoạch người dùng đang có.
+- Sửa: tách hai quy tắc.
+  - Chọn trong các kế hoạch đang có: so nguyên từ, còn dấu nếu câu có dấu ("nho" khác "nhỏ"), bỏ các cụm loại trừ ("màu cam", "nho nhỏ"...). Không đòi từ đứng trước. Câu không dấu: như `main`.
+  - Nhận "cây khác" để bỏ kế hoạch: giữ quy tắc chặt hiện nay.
+- Test phải thêm: 5 câu trên với hai kế hoạch, kiểm tra prompt ghi 3 ngày. Thêm "cây còn nhỏ thì phun thuốc gì" với hai kế hoạch Nho và Cà chua: không được chọn Nho.
+
+Không sửa gì khác. Xong thì gộp `origin/main` (sau khi PR #135 đã merge), giữ test của cả hai bên ở `frontend/web/package.json`, chạy lại test. Commit, chưa push, chưa mở PR.
+
+### Đã sửa 72-1c (commit `5ccb3e0`, nhánh `fix/task-72-1c`)
+- Tách hai quy tắc trong `plan_autoattach.py`:
+  - Chọn trong các kế hoạch đang có: so nguyên từ, không đòi từ đứng trước; câu có dấu so còn dấu và bỏ cụm loại trừ; "bí ngô" không tính là ngô, "anh đào" không tính là đào. Câu không dấu: như `main`.
+  - Nhận "cây khác" để bỏ kế hoạch: giữ nguyên quy tắc chặt.
+- Hai kế hoạch Nho (3 ngày) và Cà chua (60 ngày), hồ sơ vườn 30 ngày: cả 5 câu đều ghi 3 ngày trong prompt. "cây còn nhỏ thì phun thuốc gì" không chọn Nho. Chỉ có kế hoạch Nho, câu "phun gì cho nho": vẫn giữ kế hoạch, 3 ngày.
+- Sáu file pytest: 213 passed (trước đó 202). Bỏ phần sửa thì 5 test mới đỏ.
+- Còn lại, như `main`: có nhiều kế hoạch mà câu không nêu cây nào thì prompt vẫn dùng số ngày của hồ sơ vườn (30), dù có kế hoạch còn 3 ngày.
