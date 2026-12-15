@@ -732,6 +732,9 @@ namespace Lavitree.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("CarePlanId")
+                        .HasColumnType("uuid");
+
                     b.Property<float>("Confidence")
                         .HasColumnType("real");
 
@@ -789,6 +792,9 @@ namespace Lavitree.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CarePlanId")
+                        .HasDatabaseName("IX_DiagnosisRecords_CarePlanId");
 
                     b.HasIndex("DiseaseId");
 
@@ -1910,6 +1916,11 @@ namespace Lavitree.Infrastructure.Migrations
 
             modelBuilder.Entity("Lavitree.Domain.Entities.DiagnosisRecord", b =>
                 {
+                    b.HasOne("Lavitree.Domain.Entities.CarePlan", "CarePlan")
+                        .WithMany()
+                        .HasForeignKey("CarePlanId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Lavitree.Domain.Entities.Disease", "Disease")
                         .WithMany("DiagnosisRecords")
                         .HasForeignKey("DiseaseId")
@@ -1924,6 +1935,8 @@ namespace Lavitree.Infrastructure.Migrations
                     b.HasOne("Lavitree.Domain.Entities.User", "User")
                         .WithMany("DiagnosisRecords")
                         .HasForeignKey("UserId");
+
+                    b.Navigation("CarePlan");
 
                     b.Navigation("Disease");
 

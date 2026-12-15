@@ -18,7 +18,11 @@ public class DiagnosisRecord : BaseEntity
     public float Confidence { get; set; }
     public bool IsUncertain { get; set; }
     public string? Notes { get; set; }
-    public string? RecoveryStatus { get; set; } // "Đang theo dõi", "Đã phục hồi", "Tái phát"
+    public string? RecoveryStatus { get; set; } // "Đang theo dõi", "Đã đỡ", "Đã khỏi", "Bị lại"
+
+    // TASK-73: Liên kết tùy chọn vào Kế hoạch chăm vườn (xóa kế hoạch vẫn giữ ca khám)
+    public Guid? CarePlanId { get; set; }
+    public CarePlan? CarePlan { get; set; }
 
     // TASK-A03 / BUG-52 / BUG-53: Lưu Top-3, Nhóm nhầm lẫn & Chuyển giao Chuyên gia
     public string? Top3Json { get; set; }

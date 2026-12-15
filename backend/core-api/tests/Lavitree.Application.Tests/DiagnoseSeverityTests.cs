@@ -29,7 +29,7 @@ public class DiagnoseSeverityTests
     [Fact]
     public void Confident_KeepsExistingLevels()
     {
-        Assert.Equal("Cây khỏe mạnh (Không phát hiện bệnh)", DiagnoseController.SeverityText(true, 3, false));
+        Assert.Equal("Lá trong ảnh khỏe (Không phát hiện bệnh trên phiến lá)", DiagnoseController.SeverityText(true, 3, false));
         Assert.Equal("Nhẹ (Theo dõi định kỳ)", DiagnoseController.SeverityText(false, 1, false));
         Assert.Equal("Nghiêm trọng (Cần xử lý trong 24-48h)", DiagnoseController.SeverityText(false, null, false));
         Assert.Equal("Khẩn cấp (Cần xử lý ngay lập tức)", DiagnoseController.SeverityText(false, 3, false));

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, ClipboardCheck, Eye, EyeOff, MapPin, MessageSquarePlus, Plus, Sprout } from 'lucide-react';
+import { AlertTriangle, CalendarDays, ClipboardCheck, Eye, EyeOff, History, MapPin, MessageSquarePlus, Plus, Sprout } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -10,6 +10,8 @@ import { useAuth } from '@/context/AuthContext';
 import { CarePlanCalendar } from './CarePlanCalendar';
 import { CarePlanProposalCard } from './CarePlanActionCards';
 import { RainRecheckList } from './RainRecheckList';
+import { CarePlanTimelineDialog } from '@/features/diagnose/components/CarePlanTimelineDialog';
+import { findOverdueSteps } from '@/features/diagnose/recoveryHelpers';
 import { calendarRange, nextTodoStep, planColorMap } from './calendar';
 import {
   applyCarePlanProposal,
@@ -82,6 +84,7 @@ export const CarePlanHub: React.FC = () => {
   const plans = useMemo(() => calendarQuery.data?.plans ?? [], [calendarQuery.data]);
   const proposals = useMemo(() => proposalsQuery.data ?? [], [proposalsQuery.data]);
   const otherProposals = proposals.filter((p) => !isRainRecheck(p));
+  const overdueItems = findOverdueSteps(plans, today);
   const colors = useMemo(() => planColorMap(plans), [plans]);
 
   // Bộ lọc 2 cấp: địa điểm → tích từng kế hoạch. Ghi nhớ theo người dùng; lưu danh sách BỎ tích nên kế hoạch mới mặc định hiện.
@@ -97,6 +100,7 @@ export const CarePlanHub: React.FC = () => {
   // Thẻ bị ẩn nằm sau nút "Xem thêm" vẫn được đếm và báo ra
   const hiddenBelow = listPlans.slice(PLAN_LIST_PREVIEW).filter((p) => unticked.has(p.id)).length;
   const [rainCount, setRainCount] = useState(0);
+  const [timelinePlan, setTimelinePlan] = useState<{ id: string; title: string } | null>(null);
 
   useEffect(() => {
     if (!calendarQuery.data) return;
@@ -208,6 +212,65 @@ export const CarePlanHub: React.FC = () => {
         <h2 id="hub-review" className="flex items-center gap-2 text-base font-bold text-foreground">
           <ClipboardCheck className="h-5 w-5 text-primary" /> Cần bạn xem
         </h2>
+        {(() => {
+          if (overdueItems.length === 0) return null;
+          return (
+            <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50/80 dark:bg-amber-950/25 px-3.5 py-2.5 text-xs text-amber-950 dark:text-amber-100">
+              <div className="flex items-center gap-2 font-medium">
+                <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+                <span>{overdueItems.length} việc quá hạn cần xem hoặc dời lịch sang hôm nay.</span>
+              </div>
+              <ul className="space-y-1.5">
+                {overdueItems.map((item) => {
+                  const plan = plans.find((p) => p.id === item.planId);
+                  const step = plan?.steps.find((s) => s.id === item.stepId);
+                  return (
+                    <li
+                      key={`${item.planId}-${item.stepId}`}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-background/80 px-2.5 py-1.5 border border-amber-200/80"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold text-foreground truncate">{item.stepTitle}</p>
+                        <p className="text-[11px] text-muted-foreground truncate">
+                          {item.planTitle} · Hạn {formatDateDdMm(item.scheduledDate).slice(0, 5)}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={async () => {
+                            try {
+                              await moveStep(item.planId, item.stepId, today);
+                              toast.success('Đã dời việc sang hôm nay.');
+                            } catch (err) {
+                              toast.error(extractCarePlanError(err).detail);
+                            }
+                          }}
+                          className="h-7 px-2.5 text-[11px] cursor-pointer"
+                        >
+                          Dời sang hôm nay
+                        </Button>
+                        {plan && step && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => navigate(askUrl(plan, step))}
+                            className="h-7 px-2 text-[11px] cursor-pointer"
+                          >
+                            Xem / hỏi Lavi
+                          </Button>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        })()}
         <RainRecheckList
           refreshKey={proposals.map((p) => p.id).join('|') + plans.map((p) => p.row_version).join('|')}
           onChanged={changed}
@@ -229,7 +292,7 @@ export const CarePlanHub: React.FC = () => {
             onDismiss={dismissProposal}
           />
         ))}
-        {rainCount === 0 && otherProposals.length === 0 && (
+        {overdueItems.length === 0 && rainCount === 0 && otherProposals.length === 0 && (
           <p className="rounded-xl border border-border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">Không có việc cần xem.</p>
         )}
       </section>
@@ -372,6 +435,15 @@ export const CarePlanHub: React.FC = () => {
                           <MessageSquarePlus className="mr-1 h-3.5 w-3.5" /> Hỏi Lavi
                         </Link>
                       </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setTimelinePlan({ id: p.id, title: p.title })}
+                        className="h-8 text-xs"
+                      >
+                        <History className="mr-1 h-3.5 w-3.5" /> Theo dõi bệnh
+                      </Button>
                     </div>
                   </CardContent>
                 </Card>
@@ -385,6 +457,12 @@ export const CarePlanHub: React.FC = () => {
           </Button>
         )}
       </section>
+      <CarePlanTimelineDialog
+        open={Boolean(timelinePlan)}
+        planId={timelinePlan?.id ?? null}
+        planTitle={timelinePlan?.title}
+        onClose={() => setTimelinePlan(null)}
+      />
     </div>
   );
 };
