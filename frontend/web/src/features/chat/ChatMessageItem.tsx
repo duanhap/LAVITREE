@@ -31,6 +31,7 @@ import {
   orderTraceForDisplay,
 } from './traceStepText';
 import { splitSafetyBlock } from './safetyBlock';
+import { FollowUpQuestions } from './FollowUpQuestions';
 import { prepareSpeechText, TTS_CLIENT_TIMEOUT_MS, TTS_PLAYBACK_ERROR, ttsFailureMessage } from './ttsText';
 import { ChatMessage, Citation, PlanApprovalItem } from './types';
 import { Badge } from '@/components/ui/badge';
@@ -61,6 +62,11 @@ interface ChatMessageItemProps {
   onApplyPlanProposal?: (proposalId: string) => Promise<ApplyCarePlanProposalResponse>;
   onDismissPlanProposal?: (proposalId: string) => Promise<unknown>;
   onAskRepropose?: (planId: string | null, summary: string, errorDetail: string) => void;
+  /** Tin cuối cùng của cuộc trò chuyện: hiện sẵn câu hỏi gợi ý */
+  isLatest?: boolean;
+  /** Đang trả lời hoặc đang phân tích ảnh: khóa câu hỏi gợi ý */
+  isChatBusy?: boolean;
+  onAskFollowUp?: (question: string) => void;
 }
 
 // Bộ nhớ đệm âm thanh MP3 Neural TTS đã tạo (tránh gọi lại API khi nghe lại)
@@ -130,6 +136,9 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   onApplyPlanProposal,
   onDismissPlanProposal,
   onAskRepropose,
+  isLatest = false,
+  isChatBusy = false,
+  onAskFollowUp,
 }) => {
   const isUser = message.role === 'user';
   const [isStepsOpen, setIsStepsOpen] = useState(false);
@@ -849,6 +858,10 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               </Link>
             </Button>
           </div>
+        )}
+
+        {onAskFollowUp && (
+          <FollowUpQuestions message={message} isLatest={isLatest} disabled={isChatBusy} onAsk={onAskFollowUp} />
         )}
       </div>
     </div>

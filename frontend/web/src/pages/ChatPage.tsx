@@ -1066,7 +1066,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
   };
 
   const handleQuickQuestion = (question: string) => {
-    if (isStreaming) return;
+    if (isStreaming || isAnalyzingImage) return;
     stickToBottomRef.current = true;
     const planOverride =
       activePlan && !activePlan.harvest_date ? { harvest_days_left: null } : undefined;
@@ -1495,7 +1495,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
                 </div>
               </div>
             ) : (
-              messages.map(msg => {
+              messages.map((msg, msgIdx) => {
                 const realConvId =
                   msg.conversation_id ||
                   conversationId ||
@@ -1522,6 +1522,9 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
                     onApplyPlanProposal={carePlans.handleApplyProposal}
                     onDismissPlanProposal={carePlans.handleDismissProposal}
                     onAskRepropose={handleAskRepropose}
+                    isLatest={msgIdx === messages.length - 1}
+                    isChatBusy={isStreaming || isAnalyzingImage}
+                    onAskFollowUp={handleQuickQuestion}
                   />
                 );
               })
