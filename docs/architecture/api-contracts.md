@@ -1534,6 +1534,12 @@ Runbook ở `docs/runbooks/vision-*.md`; gốc link đổi bằng env `VISION_RU
         "image_url": "http://localhost:9000/lavitree-images/ridomil.jpg"
       }
     ],
+    "follow_up_questions": [
+      "Sắp hái rồi thì trị mốc sương thế nào cho an toàn?",
+      "Làm sao để mốc sương không lây sang cây khác?",
+      "Mưa xong cần làm gì để cây ít bị bệnh?",
+      "Có cách nào không dùng thuốc hóa học?"
+    ],
     "citations": [
       {
         "source_id": "0f801a5b-9ad7-40fa-ba30-efe06296910f",
@@ -1558,6 +1564,12 @@ Runbook ở `docs/runbooks/vision-*.md`; gốc link đổi bằng env `VISION_RU
     - Không dùng tri thức RAG nào → `citations: []`; giao diện hiển thị "Không có tài liệu tham khảo".
     - `is_verbatim = true`: giao diện hiển thị `excerpt` trong dấu ngoặc kép (trích nguyên văn). `false`: hiển thị là "Tóm tắt" (không đặt trong ngoặc kép).
     - Chế độ offline: `citations` lấy từ trường nguồn được kết xuất sẵn trong `offline_ipm_cache.json`.
+  - **Quy tắc `follow_up_questions`** (có trong `final_answer` và trong phản hồi của `POST /api/v1/agent/run`):
+    - Luôn đúng 4 câu, không trùng, mỗi câu tối đa 60 ký tự, viết như lời nông dân. Agent chọn bằng mẫu từ ngữ cảnh của lượt (cây, bệnh, địa điểm, ngày hái, công cụ đã gọi, sản phẩm, kế hoạch), không gọi thêm mô hình. Đường trả lời từ bộ nhớ đệm và ngoại tuyến cũng có.
+    - Câu trả lời (hoặc thẻ sản phẩm đi kèm) đã nói tới chủ đề nào thì bỏ gợi ý về chủ đề đó. Câu hỏi khác nhau về cùng một bệnh nhận gợi ý khác nhau.
+    - Không hỏi lại điều vừa hỏi; câu đã gợi ý trong phiên xếp xuống cuối (nhớ trong tiến trình, mất khi khởi động lại). Chào hỏi hoặc ngoài chủ đề: 4 câu mở đầu chung.
+    - Không có liều, không nêu tên thuốc. Chưa rõ ngày hái, sắp hái, hoặc lượt bị chốt chặn thì không gợi ý thuốc hóa học. Gợi ý về kế hoạch và lịch sử khám lá chỉ dành cho người đã đăng nhập.
+    - Không lưu vào `ChatMessages`: mở lại phiên từ máy chủ thì tin cũ không có trường này. Client coi trường thiếu hoặc rỗng là bình thường và không hiện gì. Bấm một câu thì gửi như tin nhắn thường (tính hạn mức như thường).
   - **Quy tắc `draft_order` (chốt 08/11/2026, BUG-106)**:
     - **Sprint 2 và đến khi xong BUG-51: Agent luôn trả `draft_order: null`.** Cả 4 thuốc trong kho vẫn ghi "CHƯA ĐỐI CHIẾU" (tình trạng lưu hành, PHI, liều dùng), nên Lavi không được tạo giỏ hàng gợi ý. Lavi vẫn có thể nhắc tên thuốc trong `answer` khi đã qua Guardrail.
     - Client (Web Chat, Android) phải coi `null` là trạng thái bình thường: không hiện nút "Thêm vào giỏ" trong khung chat. Nông dân mua qua trang Cửa hàng, nơi Core kiểm `is_allowed` và tồn kho.

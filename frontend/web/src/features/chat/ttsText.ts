@@ -31,5 +31,13 @@ export function ttsFailureMessage(status: number | null): string {
 }
 
 export const TTS_PLAYBACK_ERROR = 'Không phát được âm thanh, bạn bấm thử lại nhé.';
-/** Chờ tối đa (máy chủ tự dừng ở ~25 giây và trả 503) */
-export const TTS_CLIENT_TIMEOUT_MS = 40_000;
+
+/**
+ * fix/tts-prod-slow: đã đọc được một phần rồi mới hỏng. Phải nói rõ là chưa đọc hết, và nếu câu trả lời có cảnh báo
+ * (⛔ / ⚠) thì nhắc xem phần chữ, vì phần chưa đọc có thể chính là câu "không nên phun".
+ */
+export function ttsPartialMessage(markdown: string): string {
+  return /[⛔⚠]/u.test(markdown)
+    ? 'Mới đọc được một phần. Câu trả lời có cảnh báo an toàn, bạn xem hết phần chữ bên dưới nhé.'
+    : 'Mới đọc được một phần, phần còn lại bạn xem chữ bên dưới nhé.';
+}

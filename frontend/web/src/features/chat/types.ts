@@ -5,6 +5,7 @@
 
 import { ResultStatusType } from '../diagnose/status';
 import type { PlanProposalEvent, PlanUpdateEvent } from '../carePlans/types';
+import type { ExpertContext, ExpertReviewInfo } from '../expert/types';
 
 export interface Citation {
   source_title: string;
@@ -81,6 +82,8 @@ export interface ImageContext {
   is_uncertain: boolean;
   confusion_group?: string | null;
   top3: ImageContextTop[];
+  /** TASK-71: để hồ sơ gửi chuyên gia kèm đúng ca khám ảnh */
+  diagnosis_id?: string | null;
 }
 
 export type ChatAttachmentKind = 'plan' | 'step' | 'disease';
@@ -108,6 +111,8 @@ export interface ChatMessage {
   draft_order?: DraftOrder | null;
   reference_images?: ReferenceImage[];
   suggested_products?: SuggestedProduct[];
+  /** 4 câu hỏi gợi ý dưới câu trả lời; tin cũ không có trường này thì không hiện gì */
+  follow_up_questions?: string[];
   plan_updates?: PlanUpdateEvent[];
   plan_proposals?: PlanProposalEvent[];
   image_status?: 'uploading' | 'done' | 'not_stored' | 'error';
@@ -122,6 +127,8 @@ export interface ChatMessage {
   quota_notice?: { kind: 'guest-daily' | 'user-daily' | 'rate'; needsLogin: boolean };
   /** true khi đã nhận sự kiện final_answer (câu trả lời hoàn tất, không phải tin báo lỗi) */
   receivedFinal?: boolean;
+  /** TASK-71: câu này có gửi chuyên gia được không, Lavi có đề nghị không */
+  expert_review?: ExpertReviewInfo | null;
 }
 
 export interface ChatContextParams {
@@ -159,6 +166,14 @@ export interface PlanApprovalItem {
   revised_answer?: string | null;
   reviewed_by_name?: string | null;
   reviewed_at?: string | null;
+  /** Bản chụp ngữ cảnh lúc gửi; chỉ trả cho quản trị, phiếu cũ không có */
+  context?: ExpertContext | null;
+  /** Tóm tắt cuộc trao đổi; latest_conclusion chỉ có khi chuyên gia đã kết luận lại */
+  thread?: {
+    status: 'WAITING' | 'DISCUSSING' | 'CLOSED';
+    unread: number;
+    latest_conclusion?: { body: string; by: string; at: string } | null;
+  } | null;
   audit_log: PlanApprovalAuditEntry[];
   created_at: string;
   updated_at: string;

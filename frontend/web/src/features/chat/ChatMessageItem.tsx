@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import {
@@ -31,7 +31,9 @@ import {
   orderTraceForDisplay,
 } from './traceStepText';
 import { splitSafetyBlock } from './safetyBlock';
-import { prepareSpeechText, TTS_CLIENT_TIMEOUT_MS, TTS_PLAYBACK_ERROR, ttsFailureMessage } from './ttsText';
+import { FollowUpQuestions } from './FollowUpQuestions';
+import { prepareSpeechText, TTS_PLAYBACK_ERROR, ttsFailureMessage, ttsPartialMessage } from './ttsText';
+import { createClipPlayer, replay, speak, type SpeechResult } from './ttsStream';
 import { ChatMessage, Citation, PlanApprovalItem } from './types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -42,6 +44,8 @@ import { ReferenceImageGallery } from './ReferenceImageGallery';
 import { ProductSuggestionCards } from './ProductSuggestionCards';
 import { StatusChip } from './StatusChip';
 import { ResultStatusBadge } from '@/features/diagnose/components/ResultStatusBadge';
+import { AskExpertBar } from '@/features/expert/AskExpertBar';
+import { AnswerExpertThread, LatestConclusion } from '@/features/expert/AnswerExpertThread';
 import { CarePlanActionCards } from '@/features/carePlans/CarePlanActionCards';
 import type {
   ApplyCarePlanProposalResponse,
@@ -54,18 +58,25 @@ interface ChatMessageItemProps {
   diseaseCode?: string | null;
   approval?: PlanApprovalItem | null;
   canRequestApproval?: boolean;
-  onRequestApproval?: (message: ChatMessage) => Promise<void>;
+  onRequestApproval?: (message: ChatMessage) => void;
+  /** Mở từ danh sách tư vấn: mở và cuộn tới khung trao đổi */
+  focusExpertThread?: boolean;
   carePlans?: CarePlan[];
   carePlanProposals?: CarePlanProposal[];
   onUndoPlanRevision?: (planId: string, revisionId: string) => Promise<CarePlan | null>;
   onApplyPlanProposal?: (proposalId: string) => Promise<ApplyCarePlanProposalResponse>;
   onDismissPlanProposal?: (proposalId: string) => Promise<unknown>;
   onAskRepropose?: (planId: string | null, summary: string, errorDetail: string) => void;
+  /** Tin cuối cùng của cuộc trò chuyện: hiện sẵn câu hỏi gợi ý */
+  isLatest?: boolean;
+  /** Đang trả lời hoặc đang phân tích ảnh: khóa câu hỏi gợi ý */
+  isChatBusy?: boolean;
+  onAskFollowUp?: (question: string) => void;
 }
 
 // Bộ nhớ đệm âm thanh MP3 Neural TTS đã tạo (tránh gọi lại API khi nghe lại)
-const ttsAudioCache = new Map<string, string>();
-let globalPlayingAudio: HTMLAudioElement | null = null;
+const ttsClipCache = new Map<string, Blob[]>();
+let activeSpeech: AbortController | null = null;
 
 interface GroupedCitation {
   key: string;
@@ -124,20 +135,24 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   approval,
   canRequestApproval = false,
   onRequestApproval,
+  focusExpertThread,
   carePlans,
   carePlanProposals,
   onUndoPlanRevision,
   onApplyPlanProposal,
   onDismissPlanProposal,
   onAskRepropose,
+  isLatest = false,
+  isChatBusy = false,
+  onAskFollowUp,
 }) => {
   const isUser = message.role === 'user';
   const [isStepsOpen, setIsStepsOpen] = useState(false);
   const [showExcerpts, setShowExcerpts] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isLoadingAudio, setIsLoadingAudio] = useState(false);
+  const speechRef = useRef<AbortController | null>(null);
   const [ttsError, setTtsError] = useState<string | null>(null);
-  const [isSubmittingApproval, setIsSubmittingApproval] = useState(false);
   const [selectedVoice, setSelectedVoice] = useState<'vi-VN-HoaiMyNeural' | 'vi-VN-NamMinhNeural'>('vi-VN-HoaiMyNeural');
 
   const groupedCitations = useMemo(() => groupCitations(message.citations), [message.citations]);
@@ -154,91 +169,59 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
 
   // Đọc câu trả lời bằng giọng AI (Microsoft Edge Neural TTS: Hoài My / Nam Minh) qua agent-service.
   // fix/tts-long: không còn đọc tạm bằng giọng của trình duyệt. Lỗi thì báo một dòng nhỏ, bấm lại là thử lại.
-  const stopPlaying = () => {
-    if (globalPlayingAudio) {
-      globalPlayingAudio.pause();
-      globalPlayingAudio.currentTime = 0;
-      globalPlayingAudio = null;
-    }
-  };
-
-  const playAudioUrl = async (url: string, cacheKey: string) => {
-    const audio = new Audio(url);
-    globalPlayingAudio = audio;
-    audio.onplay = () => setIsSpeaking(true);
-    audio.onended = () => {
-      setIsSpeaking(false);
-      if (globalPlayingAudio === audio) globalPlayingAudio = null;
-    };
-    audio.onerror = () => {
-      setIsSpeaking(false);
-      if (globalPlayingAudio === audio) globalPlayingAudio = null;
-      ttsAudioCache.delete(cacheKey);
-      setTtsError(TTS_PLAYBACK_ERROR);
-    };
-    await audio.play();
-  };
-
+  // fix/tts-prod-slow: phát từng đoạn ngay khi có; đang chờ hay đang phát thì bấm lần nữa là dừng.
   const handleToggleSpeak = async () => {
-    // 1. Đang phát -> dừng
-    if (isSpeaking) {
-      stopPlaying();
-      setIsSpeaking(false);
+    if (isSpeaking || isLoadingAudio) {
+      speechRef.current?.abort();
       return;
     }
-    if (isLoadingAudio) return;
-
-    // Dừng âm thanh của tin nhắn khác (nếu có)
-    stopPlaying();
-    setTtsError(null);
-
-    // 2. Làm sạch Markdown để giọng đọc mạch lạc, không đọc ký tự thô
     const cleanSpeech = prepareSpeechText(displayContent);
     if (!cleanSpeech) return;
 
-    const cacheKey = `${selectedVoice}:${cleanSpeech.slice(0, 160)}:${cleanSpeech.length}`;
-    const cachedUrl = ttsAudioCache.get(cacheKey);
-    if (cachedUrl) {
-      try {
-        await playAudioUrl(cachedUrl, cacheKey);
-        return;
-      } catch {
-        ttsAudioCache.delete(cacheKey);
-      }
+    // Dừng tin nhắn khác đang đọc (nếu có)
+    activeSpeech?.abort();
+    const controller = new AbortController();
+    activeSpeech = controller;
+    speechRef.current = controller;
+    setTtsError(null);
+
+    const playClip = createClipPlayer();
+    const cacheKey = `${selectedVoice}:${cleanSpeech}`;
+    const cached = ttsClipCache.get(cacheKey);
+    let result: SpeechResult;
+    if (cached) {
+      setIsSpeaking(true);
+      result = await replay(cached, playClip, controller.signal);
+    } else {
+      setIsLoadingAudio(true);
+      const token = localStorage.getItem('lavitree_token');
+      result = await speak({
+        request: signal =>
+          fetch('/api/v1/agent/tts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+            body: JSON.stringify({ text: cleanSpeech, voice: selectedVoice, stream: true }),
+            signal,
+          }),
+        playClip,
+        signal: controller.signal,
+        onStart: () => {
+          setIsLoadingAudio(false);
+          setIsSpeaking(true);
+        },
+      });
     }
 
-    // 3. Gọi agent-service; máy chủ đọc theo từng đoạn và trả một file MP3, lỗi thì 503
-    setIsLoadingAudio(true);
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), TTS_CLIENT_TIMEOUT_MS);
-    try {
-      const token = localStorage.getItem('lavitree_token');
-      const res = await fetch('/api/v1/agent/tts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify({ text: cleanSpeech, voice: selectedVoice }),
-        signal: controller.signal,
-      });
-      if (!res.ok) {
-        setTtsError(ttsFailureMessage(res.status));
-        return;
-      }
-      const blob = await res.blob();
-      if (!blob.size) {
-        setTtsError(ttsFailureMessage(null));
-        return;
-      }
-      const audioUrl = URL.createObjectURL(blob);
-      ttsAudioCache.set(cacheKey, audioUrl);
-      setIsLoadingAudio(false);
-      await playAudioUrl(audioUrl, cacheKey);
-    } catch (err) {
-      console.warn('Neural TTS failed:', err);
-      setIsSpeaking(false);
-      setTtsError(ttsFailureMessage(null));
-    } finally {
-      window.clearTimeout(timer);
-      setIsLoadingAudio(false);
+    if (activeSpeech === controller) activeSpeech = null;
+    setIsLoadingAudio(false);
+    setIsSpeaking(false);
+    if (result.status === 'done') {
+      ttsClipCache.set(cacheKey, result.clips);
+    } else if (result.status === 'playback_error') {
+      ttsClipCache.delete(cacheKey);
+      setTtsError(TTS_PLAYBACK_ERROR);
+    } else if (result.status === 'failed') {
+      setTtsError(result.played > 0 ? ttsPartialMessage(displayContent) : ttsFailureMessage(result.http));
     }
   };
 
@@ -302,8 +285,12 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
     Boolean(message.guardrail_triggered) ||
     message.content.includes(DRAFT_TAG) ||
     message.content.toLowerCase().includes('bản nháp');
-  // Chưa có quyết định của kỹ sư thì chỉ hiện nhãn nhỏ
-  const showDraftChip = isDraft && (!approval || approval.status === 'PENDING');
+  // TASK-71: tin lưu ở máy từ bản cũ chưa có quyết định thì theo nhãn bản nháp; máy chủ vẫn kiểm tra lại khi gửi
+  const expertReview = message.expert_review ?? (isDraft ? { eligible: true, suggested: false, reasons: [] } : null);
+  const isReviewed = Boolean(approval && approval.status !== 'PENDING');
+  // Chưa có quyết định của kỹ sư thì chỉ hiện nhãn nhỏ; câu không có tư vấn (chào hỏi, thời tiết) thì không cần nhãn
+  const showDraftChip =
+    isDraft && !isReviewed && (expertReview?.eligible !== false || Boolean(message.guardrail_triggered));
   // Token kỹ thuật được thay bằng nhãn "Bản nháp" phía trên;
   // Loại bỏ câu khuyến cáo lặp lại ở cuối vì đã chuyển thành thanh ghi chú cố định bên dưới khung chat
   const displayContent = stripDraftTag(message.content)
@@ -353,14 +340,13 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                   variant="ghost"
                   size="sm"
                   onClick={handleToggleSpeak}
-                  disabled={isLoadingAudio}
                   className={cn(
                     "h-6 px-2 text-xs gap-1 rounded-md text-muted-foreground hover:text-foreground transition-colors",
                     isSpeaking && "text-emerald-600 bg-emerald-100/70 dark:bg-emerald-950/50 font-medium",
-                    isLoadingAudio && "cursor-wait opacity-80"
+                    isLoadingAudio && "opacity-80"
                   )}
                   aria-busy={isLoadingAudio}
-                  title={isSpeaking ? "Dừng đọc" : `Nghe đọc câu trả lời bằng giọng AI (${selectedVoice === 'vi-VN-HoaiMyNeural' ? 'Nữ - Hoài My' : 'Nam - Nam Minh'})`}
+                  title={isSpeaking ? "Dừng đọc" : isLoadingAudio ? "Đang tạo giọng đọc, bấm để hủy" : `Nghe đọc câu trả lời bằng giọng AI (${selectedVoice === 'vi-VN-HoaiMyNeural' ? 'Nữ - Hoài My' : 'Nam - Nam Minh'})`}
                 >
                   {isLoadingAudio ? (
                     <>
@@ -385,7 +371,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (isSpeaking) {
+                    if (isSpeaking || isLoadingAudio) {
                       handleToggleSpeak();
                     }
                     setSelectedVoice((prev) =>
@@ -478,35 +464,9 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                 label={approval?.status === 'PENDING' ? 'Chờ kỹ sư duyệt' : 'Chưa có kỹ sư duyệt'}
                 tone="warning"
               >
-                {approval?.status === 'PENDING' ? (
-                  'Đã gửi cho kỹ sư nông nghiệp. Kết quả sẽ hiện ngay tại tin nhắn này.'
-                ) : (
-                  <>
-                    Đây là gợi ý của AI. Trước khi phun thuốc, hãy hỏi kỹ sư hoặc cán bộ khuyến nông.
-                    {canRequestApproval &&
-                      onRequestApproval &&
-                      Boolean(message.trace_id) &&
-                      !message.isStreaming &&
-                      message.receivedFinal !== false && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          disabled={isSubmittingApproval}
-                          onClick={async () => {
-                            try {
-                              setIsSubmittingApproval(true);
-                              await onRequestApproval(message);
-                            } finally {
-                              setIsSubmittingApproval(false);
-                            }
-                          }}
-                          className="mt-2 h-7 w-full text-[11px]"
-                        >
-                          {isSubmittingApproval ? 'Đang gửi...' : 'Gửi kỹ sư xác nhận'}
-                        </Button>
-                      )}
-                  </>
-                )}
+                {approval?.status === 'PENDING'
+                  ? 'Đã gửi cho kỹ sư nông nghiệp. Kết quả sẽ hiện ngay tại tin nhắn này.'
+                  : 'Đây là gợi ý của AI. Trước khi phun thuốc, hãy hỏi kỹ sư hoặc cán bộ khuyến nông.'}
               </StatusChip>
             )}
             {hasTraceSteps && (
@@ -557,8 +517,9 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
         )}
 
         {/* Kết quả kỹ sư đã duyệt (TASK-36): nội dung quyết định nên luôn hiện đầy đủ */}
-        {isDraft && !showDraftChip && (
+        {approval && isReviewed && (
           <div className="space-y-2">
+            <LatestConclusion approval={approval} />
             {approval?.status === 'APPROVED' ? (
               <div className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/80 dark:bg-emerald-950/30 p-3 text-xs text-emerald-900 dark:text-emerald-200 space-y-1.5">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -745,6 +706,17 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
           />
         )}
 
+        {/* TASK-71: hỏi chuyên gia. Xem trước nội dung rồi mới gửi */}
+        {!message.isStreaming && message.receivedFinal !== false && onRequestApproval && (
+          <AskExpertBar
+            review={expertReview}
+            approval={approval}
+            canRequest={Boolean(canRequestApproval)}
+            onRequest={() => onRequestApproval(message)}
+          />
+        )}
+        {approval && <AnswerExpertThread approval={approval} focused={focusExpertThread} />}
+
         {/* Ảnh mẫu triệu chứng bệnh đã kiểm duyệt từ Kho tri thức */}
         {message.reference_images && message.reference_images.length > 0 && (
           <ReferenceImageGallery images={message.reference_images} diseaseCode={effectiveDiseaseCode} />
@@ -867,6 +839,10 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               </Link>
             </Button>
           </div>
+        )}
+
+        {onAskFollowUp && (
+          <FollowUpQuestions message={message} isLatest={isLatest} disabled={isChatBusy} onAsk={onAskFollowUp} />
         )}
       </div>
     </div>

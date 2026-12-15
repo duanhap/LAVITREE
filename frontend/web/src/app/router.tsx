@@ -35,6 +35,7 @@ const ProductDetailPage = React.lazy(() => import('@/pages/ProductDetailPage'));
 const OrderDetailPage = React.lazy(() => import('@/pages/OrderDetailPage'));
 const OrdersPage = React.lazy(() => import('@/pages/OrdersPage'));
 const ChatPage = React.lazy(() => import('@/pages/ChatPage'));
+const ConsultationsPage = React.lazy(() => import('@/pages/ConsultationsPage'));
 const AccountPage = React.lazy(() => import('@/pages/AccountPage'));
 
 // Styleguide (Chỉ nạp và hiển thị trong môi trường DEV)
@@ -114,6 +115,17 @@ export const AppRouter: React.FC = () => {
             <RequireRole allowedRoles={['FARMER', 'ADMIN']}>
               <Suspense fallback={<PageSkeleton variant="detail" />}>
                 <HistoryPage />
+              </Suspense>
+            </RequireRole>
+          }
+        />
+        {/* TASK-71: Tư vấn từ chuyên gia */}
+        <Route
+          path="/consultations"
+          element={
+            <RequireRole allowedRoles={['FARMER', 'ADMIN']}>
+              <Suspense fallback={<PageSkeleton variant="cards" />}>
+                <ConsultationsPage />
               </Suspense>
             </RequireRole>
           }

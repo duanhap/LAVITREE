@@ -126,6 +126,8 @@ builder.Services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
 builder.Services.AddSingleton<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<CarePlanValidator>();
 builder.Services.AddScoped<CarePlanService>();
+builder.Services.AddScoped<ExpertContextBuilder>(); // TASK-71: hồ sơ gửi kèm phiếu hỏi chuyên gia
+builder.Services.AddScoped<ExpertThreadService>(); // TASK-71: trao đổi hai chiều với chuyên gia
 builder.Services.AddScoped<AdminStatsService>(); // TASK-42: thống kê trang Tổng quan Admin
 builder.Services.AddScoped<VisionStatsService>(); // TASK-44: giám sát nhận diện ảnh
 builder.Services.AddSingleton<IVisionInferenceLogWriter, VisionInferenceLogWriter>(); // TASK-44: log suy luận
@@ -282,6 +284,23 @@ builder.Services.AddRateLimiter(options =>
         {
             Window = TimeSpan.FromMinutes(10),
             PermitLimit = planApprovalRateLimit,
+            QueueLimit = 0
+        });
+    });
+
+    // TASK-71: tin nhắn trong cuộc trao đổi với chuyên gia (30 tin / 5 phút / user)
+    var expertMessageRateLimit = int.TryParse(Environment.GetEnvironmentVariable("EXPERT_MESSAGE_RATE_LIMIT_PER_5M"), out var emLimit) ? emLimit : 30;
+    options.AddPolicy("expert_message_policy", httpContext =>
+    {
+        var userId = httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+            ?? httpContext.User.FindFirst("sub")?.Value;
+        var partitionKey = !string.IsNullOrEmpty(userId)
+            ? $"expert-msg-user:{userId}"
+            : $"expert-msg-ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown_client"}";
+        return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
+        {
+            Window = TimeSpan.FromMinutes(5),
+            PermitLimit = expertMessageRateLimit,
             QueueLimit = 0
         });
     });

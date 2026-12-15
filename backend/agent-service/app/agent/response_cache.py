@@ -124,6 +124,7 @@ class CachedAgentPayload:
     rag_diagnostics: List[Dict[str, Any]]
     created_at: float
     expires_at: float
+    expert_review: Optional[Dict[str, Any]] = None
 
 
 class PhiSafeResponseCache:
@@ -163,6 +164,7 @@ class PhiSafeResponseCache:
         guardrail_triggered: Optional[str],
         rag_diagnostics: List[Dict[str, Any]],
         ttl_seconds: Optional[float] = None,
+        expert_review: Optional[Dict[str, Any]] = None,
     ) -> None:
         if not is_response_cache_enabled():
             return
@@ -178,6 +180,7 @@ class PhiSafeResponseCache:
             rag_diagnostics=copy.deepcopy(rag_diagnostics),
             created_at=now,
             expires_at=now + ttl,
+            expert_review=copy.deepcopy(expert_review),
         )
         with self._lock:
             self._entries[key] = payload

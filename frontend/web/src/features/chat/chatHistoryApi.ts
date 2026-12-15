@@ -28,6 +28,7 @@ interface ServerMessageDto {
     guardrail_triggered?: string | null;
     is_offline_fallback?: boolean;
   } | null;
+  expert_review?: ChatMessage['expert_review'];
   sequence_number: number;
   created_at: string;
 }
@@ -73,6 +74,7 @@ function mapServerMessage(dto: ServerMessageDto, conversationId: string): ChatMe
     is_offline_fallback: Boolean(meta.is_offline_fallback),
     timestamp: dto.created_at,
     receivedFinal: dto.role === 'assistant',
+    expert_review: dto.expert_review ?? null,
   };
 }
 

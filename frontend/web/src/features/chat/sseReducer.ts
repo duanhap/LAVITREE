@@ -6,6 +6,7 @@ import type {
   TraceStep,
 } from './types';
 import type { PlanProposalEvent, PlanUpdateEvent } from '../carePlans/types';
+import type { ExpertReviewInfo } from '../expert/types';
 
 export interface SseStreamState {
   conversationId: string | null;
@@ -15,6 +16,7 @@ export interface SseStreamState {
   citations?: Citation[];
   referenceImages: ReferenceImage[];
   suggestedProducts: SuggestedProduct[];
+  followUpQuestions: string[];
   planUpdates: PlanUpdateEvent[];
   planProposals: PlanProposalEvent[];
   guardrailTriggered: string | null;
@@ -22,6 +24,7 @@ export interface SseStreamState {
   draftOrder: DraftOrder | null;
   totalLatencyMs?: number;
   traceId?: string;
+  expertReview?: ExpertReviewInfo | null;
   /** Sự kiện SSE "error" (ví dụ hết hạn mức giữa chừng): mã và câu báo của máy chủ */
   errorCode?: string | null;
   errorMessage?: string | null;
@@ -36,6 +39,7 @@ export function createInitialSseStreamState(): SseStreamState {
     citations: undefined,
     referenceImages: [],
     suggestedProducts: [],
+    followUpQuestions: [],
     planUpdates: [],
     planProposals: [],
     guardrailTriggered: null,
@@ -177,6 +181,7 @@ export function applySseEvent(
         citations: data.citations as Citation[] | undefined,
         referenceImages: (data.reference_images as ReferenceImage[] | undefined) || [],
         suggestedProducts: (data.suggested_products as SuggestedProduct[] | undefined) || [],
+        followUpQuestions: Array.isArray(data.follow_up_questions) ? (data.follow_up_questions as string[]) : [],
         planUpdates:
           Array.isArray(data.plan_updates) && data.plan_updates.length > 0
             ? (data.plan_updates as PlanUpdateEvent[])
@@ -190,6 +195,7 @@ export function applySseEvent(
         draftOrder: (data.draft_order as DraftOrder | null | undefined) || null,
         totalLatencyMs: typeof data.total_latency_ms === 'number' ? data.total_latency_ms : state.totalLatencyMs,
         traceId: data.trace_id ? String(data.trace_id) : state.traceId,
+        expertReview: (data.expert_review as ExpertReviewInfo | null | undefined) ?? null,
       };
 
     case 'error':

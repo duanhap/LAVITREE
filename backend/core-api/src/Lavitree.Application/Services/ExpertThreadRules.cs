@@ -1,0 +1,74 @@
+namespace Lavitree.Application.Services;
+
+/// <summary>TASK-71 phần 2: trạng thái của một ca hỏi chuyên gia. Hàm thuần để kiểm thử.</summary>
+public static class ExpertThreadRules
+{
+    public const string Waiting = "WAITING";
+    public const string Discussing = "DISCUSSING";
+    public const string Closed = "CLOSED";
+
+    public const string Farmer = "FARMER";
+    public const string Expert = "EXPERT";
+
+    public const string Text = "TEXT";
+    public const string Conclusion = "CONCLUSION";
+    public const string Reopened = "REOPENED";
+
+    public const int MaxBodyLength = 2000;
+    public const int MaxPageSize = 50;
+
+    /// <summary>Trả lời cũ hơn mốc này lúc tạo cuộc trao đổi thì coi như nông dân đã xem (trước đó mốc xem nằm ở từng máy).</summary>
+    public static readonly TimeSpan BackfillUnreadWindow = TimeSpan.FromDays(7);
+
+    public static bool IsStatus(string? value) => value is Waiting or Discussing or Closed;
+
+    /// <summary>
+    /// Nông dân hỏi lại sau khi đã chốt thì mở lại ca. Chuyên gia nhắn thường thì chuyển sang đang trao đổi,
+    /// riêng ca đã chốt thì nhắn thêm không tự mở lại. Kết luận luôn chốt ca.
+    /// </summary>
+    public static string NextStatus(string current, string senderRole, string kind)
+    {
+        if (kind == Conclusion) return Closed;
+        if (senderRole == Farmer) return current == Closed ? Discussing : current;
+        return current == Waiting ? Discussing : current;
+    }
+
+    public static bool Reopens(string current, string senderRole, string kind) =>
+        current == Closed && senderRole == Farmer && kind != Conclusion;
+
+    public static string? ValidateBody(string? body, bool hasImage)
+    {
+        var text = (body ?? string.Empty).Trim();
+        if (text.Length == 0 && !hasImage) return "Bạn chưa nhập nội dung.";
+        if (text.Length > MaxBodyLength) return $"Tin nhắn dài tối đa {MaxBodyLength} ký tự.";
+        return null;
+    }
+
+    /// <summary>Nội dung kết luận của một phiếu chat, đủ để đọc mà không cần mở phiếu.</summary>
+    public static string PlanConclusionText(string status, string? revisedAnswer, string? reviewerNotes)
+    {
+        var lead = status switch
+        {
+            "MODIFIED" => string.IsNullOrWhiteSpace(revisedAnswer) ? "Đã sửa lại câu trả lời của Lavi." : revisedAnswer.Trim(),
+            "REJECTED" => "Không nên làm theo câu trả lời này của Lavi.",
+            _ => "Đồng ý với câu trả lời của Lavi."
+        };
+        return string.IsNullOrWhiteSpace(reviewerNotes) ? lead : $"{lead}\n\n{reviewerNotes.Trim()}";
+    }
+
+    public static string DiagnosisConclusionText(string? verdict, string? expertDiseaseName, string? notes)
+    {
+        var lead = verdict switch
+        {
+            "CORRECT" => "Lavi đoán đúng bệnh.",
+            "INCORRECT" => string.IsNullOrWhiteSpace(expertDiseaseName)
+                ? "Lavi đoán chưa đúng bệnh."
+                : $"Lavi đoán chưa đúng. Bệnh theo chuyên gia: {expertDiseaseName.Trim()}.",
+            "INCONCLUSIVE" => "Chưa kết luận được từ ảnh này.",
+            _ => null
+        };
+        var body = (notes ?? string.Empty).Trim();
+        if (lead == null) return body;
+        return body.Length == 0 ? lead : $"{lead}\n\n{body}";
+    }
+}

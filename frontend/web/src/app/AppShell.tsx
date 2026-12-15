@@ -11,6 +11,7 @@ import {
   Shield,
   History,
   Package,
+  UserCheck,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useCurrentUser } from './RequireRole';
@@ -43,7 +44,7 @@ const navItems: NavItem[] = [
 ];
 
 import { useAuth } from '@/context/AuthContext';
-import { useExpertReplyBadge } from '@/features/diagnose/useExpertReplyBadge';
+import { useUnreadThreads } from '@/features/expert/useUnreadThreads';
 import { badgeText } from '@/features/diagnose/expertReplies';
 
 export const AppShell: React.FC = () => {
@@ -57,8 +58,8 @@ export const AppShell: React.FC = () => {
   };
 
   const isChatRoute = location.pathname.startsWith('/chat');
-  // loi-code 06: báo trong ứng dụng khi chuyên gia đã trả lời ca khám
-  const expertReplies = useExpertReplyBadge();
+  // Báo trong ứng dụng khi chuyên gia đã trả lời ca khám ảnh hoặc câu hỏi trong chat (TASK-71)
+  const expertReplies = useUnreadThreads();
   const expertBadge = badgeText(expertReplies);
 
   return (
@@ -154,7 +155,7 @@ export const AppShell: React.FC = () => {
                       </Avatar>
                       {expertBadge && (
                       <span
-                        aria-label={`${expertReplies} phản hồi mới của chuyên gia`}
+                        aria-label={`${expertReplies} ca có tin mới của chuyên gia`}
                         className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold leading-4 text-center"
                       >
                         {expertBadge}
@@ -184,9 +185,13 @@ export const AppShell: React.FC = () => {
                   <DropdownMenuItem onClick={() => navigate('/history')}>
                     <History className="mr-2 h-4 w-4" />
                     <span>Lịch sử khám</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => navigate('/consultations')}>
+                    <UserCheck className="mr-2 h-4 w-4" />
+                    <span>Tư vấn chuyên gia</span>
                     {expertBadge && (
-                      <span className="ml-auto rounded-full bg-red-600 px-1.5 text-[10px] font-bold text-white">
-                        {expertBadge} phản hồi mới
+                      <span className="ml-auto whitespace-nowrap rounded-full bg-red-600 px-1.5 text-[10px] font-bold text-white">
+                        {expertBadge} mới
                       </span>
                     )}
                   </DropdownMenuItem>
@@ -225,7 +230,7 @@ export const AppShell: React.FC = () => {
                 variant="ghost"
                 size="icon"
                 className="rounded-full h-9 w-9"
-                onClick={() => navigate('/account')}
+                onClick={() => navigate(expertBadge ? '/consultations' : '/account')}
               >
                 <span className="relative">
                   <Avatar className="h-7 w-7 border border-border">
@@ -235,7 +240,7 @@ export const AppShell: React.FC = () => {
                   </Avatar>
                   {expertBadge && (
                       <span
-                        aria-label={`${expertReplies} phản hồi mới của chuyên gia`}
+                        aria-label={`${expertReplies} ca có tin mới của chuyên gia`}
                         className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold leading-4 text-center"
                       >
                         {expertBadge}
@@ -304,7 +309,7 @@ export const AppShell: React.FC = () => {
                   <span className="mt-0.5 tracking-tight">
                     {item.name}
                     {item.to === '/account' && expertBadge && (
-                      <span className="ml-1 inline-block h-2 w-2 rounded-full bg-red-600 align-middle" aria-label="Có phản hồi mới của chuyên gia" />
+                      <span className="ml-1 inline-block h-2 w-2 rounded-full bg-red-600 align-middle" aria-label="Có tin mới của chuyên gia" />
                     )}
                   </span>
                 </>

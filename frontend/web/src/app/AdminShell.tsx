@@ -1,3 +1,5 @@
+import { badgeText } from '@/features/diagnose/expertReplies';
+import { useUnreadThreads } from '@/features/expert/useUnreadThreads';
 import React, { useState, useEffect } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -49,6 +51,7 @@ const adminNavItems: AdminNavItem[] = [
 ];
 
 export const AdminShell: React.FC = () => {
+  const expertUnread = useUnreadThreads('expert');
   const { user } = useCurrentUser();
   const navigate = useNavigate();
   const location = useLocation();
@@ -136,6 +139,14 @@ export const AdminShell: React.FC = () => {
                 <Icon className="w-4 h-4 shrink-0" />
                 {!isMini && <span className="truncate">{item.name}</span>}
                 {item.to === '/admin/traces' && <AiAlertDot mini={isMini} />}
+                {item.to === '/admin/escalations' && expertUnread > 0 && (
+                  <span
+                    aria-label={`${expertUnread} ca có tin mới của nông dân`}
+                    className="!ml-auto min-w-4 rounded-full bg-red-600 px-1.5 text-center text-[10px] font-bold leading-4 text-white"
+                  >
+                    {badgeText(expertUnread)}
+                  </span>
+                )}
               </NavLink>
             );
           })}

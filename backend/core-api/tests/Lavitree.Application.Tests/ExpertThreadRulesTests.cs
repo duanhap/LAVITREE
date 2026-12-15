@@ -1,0 +1,45 @@
+using Lavitree.Application.Services;
+using Xunit;
+
+namespace Lavitree.Application.Tests;
+
+public class ExpertThreadRulesTests
+{
+    [Theory]
+    // Nông dân bổ sung khi đang chờ: vẫn chờ. Hỏi lại sau khi chốt: mở lại.
+    [InlineData("WAITING", "FARMER", "TEXT", "WAITING")]
+    [InlineData("DISCUSSING", "FARMER", "TEXT", "DISCUSSING")]
+    [InlineData("CLOSED", "FARMER", "TEXT", "DISCUSSING")]
+    [InlineData("WAITING", "EXPERT", "TEXT", "DISCUSSING")]
+    [InlineData("CLOSED", "EXPERT", "TEXT", "CLOSED")]
+    [InlineData("WAITING", "EXPERT", "CONCLUSION", "CLOSED")]
+    [InlineData("DISCUSSING", "EXPERT", "CONCLUSION", "CLOSED")]
+    public void Next_status(string current, string role, string kind, string expected) =>
+        Assert.Equal(expected, ExpertThreadRules.NextStatus(current, role, kind));
+
+    [Fact]
+    public void Only_the_farmer_reopens_a_closed_case()
+    {
+        Assert.True(ExpertThreadRules.Reopens("CLOSED", "FARMER", "TEXT"));
+        Assert.False(ExpertThreadRules.Reopens("CLOSED", "EXPERT", "TEXT"));
+        Assert.False(ExpertThreadRules.Reopens("DISCUSSING", "FARMER", "TEXT"));
+    }
+
+    [Fact]
+    public void Body_is_required_unless_there_is_an_image_and_has_a_limit()
+    {
+        Assert.NotNull(ExpertThreadRules.ValidateBody("   ", false));
+        Assert.Null(ExpertThreadRules.ValidateBody(null, true));
+        Assert.Null(ExpertThreadRules.ValidateBody(new string('a', ExpertThreadRules.MaxBodyLength), false));
+        Assert.NotNull(ExpertThreadRules.ValidateBody(new string('a', ExpertThreadRules.MaxBodyLength + 1), false));
+    }
+
+    [Fact]
+    public void Conclusion_text_stands_on_its_own()
+    {
+        Assert.StartsWith("Không nên làm theo", ExpertThreadRules.PlanConclusionText("REJECTED", null, "Sắp hái."));
+        Assert.Equal("Dùng Trichoderma.\n\nSắp hái.", ExpertThreadRules.PlanConclusionText("MODIFIED", " Dùng Trichoderma. ", "Sắp hái."));
+        Assert.Contains("Đốm vòng", ExpertThreadRules.DiagnosisConclusionText("INCORRECT", "Đốm vòng", "Cắt lá."));
+        Assert.Equal("Cắt lá.", ExpertThreadRules.DiagnosisConclusionText(null, null, "Cắt lá."));
+    }
+}

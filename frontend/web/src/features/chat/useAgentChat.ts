@@ -308,6 +308,7 @@ export function useAgentChat(options: UseAgentChatOptions = {}) {
                     citations: snapshot.citations,
                     reference_images: snapshot.referenceImages,
                     suggested_products: snapshot.suggestedProducts,
+                    follow_up_questions: snapshot.followUpQuestions,
                     plan_updates: snapshot.planUpdates,
                     plan_proposals: snapshot.planProposals,
                     guardrail_triggered: snapshot.guardrailTriggered,
@@ -317,6 +318,7 @@ export function useAgentChat(options: UseAgentChatOptions = {}) {
                     trace_id: snapshot.traceId,
                     isStreaming: eventName !== 'final_answer',
                     receivedFinal: snapshot.receivedFinal,
+                    expert_review: snapshot.expertReview,
                   };
                 }
                 return updated;
