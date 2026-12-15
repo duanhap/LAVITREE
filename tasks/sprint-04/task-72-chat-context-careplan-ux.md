@@ -1,6 +1,6 @@
 # TASK-72: Đính kèm ngữ cảnh `@` theo từng tin nhắn, gọn Hồ sơ vườn và Lịch Agenda dễ đọc
 
-* **Trạng thái**: `[~]` **Nghiệm thu lần 3 (15/12): còn đúng 1 lỗi an toàn, 72-1c.** Xem cuối phiếu.
+* **Trạng thái**: `[x]` **ĐẠT nghiệm thu (15/12/2026).** Nhánh `fix/task-72-1c`, chờ người dùng đồng ý mở PR.
 * **Nhánh Git**: `feat/task-72-chat-context-careplan-ux` (từ `origin/main` `aefb63c`)
 * **Worktree**: `D:\PTIT Do An\LAVITREE` (chạy Docker cô lập `-p lavi72` tại `http://localhost:3172`, không đụng worktree Claude `LAVITREE-expert` / `LAVITREE-fix-plan`)
 * **Bằng chứng UI**: `tasks/sprint-04/evidence/task-72/`
@@ -168,3 +168,7 @@ Không sửa gì khác. Xong thì gộp `origin/main` (sau khi PR #135 đã merg
 - Hai kế hoạch Nho (3 ngày) và Cà chua (60 ngày), hồ sơ vườn 30 ngày: cả 5 câu đều ghi 3 ngày trong prompt. "cây còn nhỏ thì phun thuốc gì" không chọn Nho. Chỉ có kế hoạch Nho, câu "phun gì cho nho": vẫn giữ kế hoạch, 3 ngày.
 - Sáu file pytest: 213 passed (trước đó 202). Bỏ phần sửa thì 5 test mới đỏ.
 - Còn lại, như `main`: có nhiều kế hoạch mà câu không nêu cây nào thì prompt vẫn dùng số ngày của hồ sơ vườn (30), dù có kế hoạch còn 3 ngày.
+
+### Sau khi gộp `main` (TASK-73), commit `565b11e`
+Web 202/202, `tsc` và build đạt; Core 198/198; toàn bộ test Lavi 625 đạt, 1 lỗi có sẵn trên `main` (`test_task34_eval_contracts`, danh sách nguồn).
+Giới hạn có sẵn trên `main`, chưa sửa: có nhiều kế hoạch mà câu hỏi không nêu cây thì Lavi lấy số ngày ở hồ sơ vườn, không lấy kế hoạch gần ngày hái nhất.
