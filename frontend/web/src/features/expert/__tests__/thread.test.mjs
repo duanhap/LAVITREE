@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { lastMessageText, mergeMessages, threadHref, unreadFromOther } from '../thread.ts';
+import { parseTop3 } from '../top3.ts';
+import { plainText } from '../plainText.ts';
+
+const msg = (id, over = {}) => ({
+  id, sender_role: 'EXPERT', sender_name: 'CG', kind: 'TEXT', body: `t${id}`, created_at: `2026-12-15T00:00:0${id}Z`, ...over,
+});
+const item = (over = {}) => ({
+  id: 't', kind: 'chat', status: 'WAITING', unread: 0, last_activity_at: '', title: '',
+  conversation_id: 'conv-1', trace_id: 'tr-9', conversation_exists: true, ...over,
+});
+
+test('gộp tin: không trùng, đúng thứ tự', () => {
+  assert.deepEqual(mergeMessages([msg(2), msg(3)], [msg(3), msg(1), msg(4)]).map((m) => m.id), [1, 2, 3, 4]);
+});
+
+test('tin chưa đọc chỉ tính phía bên kia, bỏ dòng mở lại ca', () => {
+  const list = [msg(1), msg(2, { sender_role: 'FARMER' }), msg(3, { kind: 'REOPENED' }), msg(4)];
+  assert.equal(unreadFromOther(list, 'FARMER', null), 2);
+  assert.equal(unreadFromOther(list, 'FARMER', '2026-12-15T00:00:01Z'), 1);
+  assert.equal(unreadFromOther(list, 'EXPERT', null), 1);
+});
+
+test('bấm vào ca mở đúng chỗ; cuộc trò chuyện đã xóa thì mở tại trang', () => {
+  assert.equal(threadHref(item()), '/chat?conversation=conv-1&trace=tr-9');
+  assert.equal(threadHref(item({ conversation_exists: false })), null);
+  assert.equal(threadHref(item({ kind: 'diagnosis', diagnosis_id: 'd1' })), '/history/d1');
+});
+
+test('dòng tin cuối nói rõ ai nhắn', () => {
+  const last = (sender_role, body, has_image = false) => item({ last_message: { sender_role, kind: 'TEXT', body, has_image } });
+  assert.equal(lastMessageText(item(), 'FARMER'), 'Chưa có trả lời');
+  assert.equal(lastMessageText(last('EXPERT', 'Cắt lá'), 'FARMER'), 'Chuyên gia: Cắt lá');
+  assert.equal(lastMessageText(last('FARMER', '', true), 'FARMER'), 'Bạn: đã gửi một ảnh');
+  assert.equal(lastMessageText(last('FARMER', 'Hỏi thêm'), 'EXPERT'), 'Nông dân: Hỏi thêm');
+});
+
+test('parseTop3: dữ liệu hỏng thì trả danh sách rỗng', () => {
+  assert.deepEqual(parseTop3('[{"class_code":"a","disease_name":"A","confidence":0.4}]'), [
+    { class_code: 'a', disease_name: 'A', confidence: 0.4 },
+  ]);
+  assert.deepEqual(parseTop3('{hỏng'), []);
+  assert.deepEqual(parseTop3(null), []);
+});
+
+test('plainText bỏ dấu Markdown, giữ dấu nhân', () => {
+  assert.equal(plainText('[DRAFT_RECOMMENDATION] **A** do *Alternaria* gây\n* 2 * 3'), 'A do Alternaria gây\n• 2 * 3');
+});

@@ -117,3 +117,11 @@ test('action giữ label, observation giữ summary và tên công cụ cho khun
   assert.equal(state.traceSteps[1].tool, 'check_weather_risk');
   assert.deepEqual(state.traceSteps[1].observation, { is_rain: false });
 });
+
+test('TASK-71: final_answer mang theo quyết định hỏi chuyên gia; bản agent cũ không gửi thì là null', () => {
+  const review = { eligible: true, suggested: true, reasons: [{ code: 'NO_SOURCES', text: 'x' }] };
+  const withReview = applySseEvent(createInitialSseStreamState(), 'final_answer', { answer: 'a', expert_review: review });
+  assert.deepEqual(withReview.expertReview, review);
+  const without = applySseEvent(createInitialSseStreamState(), 'final_answer', { answer: 'a' });
+  assert.equal(without.expertReview, null);
+});

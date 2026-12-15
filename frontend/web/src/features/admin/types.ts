@@ -108,6 +108,9 @@ export interface EscalationItem {
   expertDiseaseId?: number | null;
   expertDiseaseName?: string | null;
   expertClassCode?: string | null;
+  /** TASK-71: máy có chắc không và các khả năng khác (JSON đã lưu lúc khám) */
+  isUncertain?: boolean;
+  top3Json?: string | null;
   createdAt: string;
 }
 

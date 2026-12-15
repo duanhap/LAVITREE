@@ -44,6 +44,8 @@ import { ReferenceImageGallery } from './ReferenceImageGallery';
 import { ProductSuggestionCards } from './ProductSuggestionCards';
 import { StatusChip } from './StatusChip';
 import { ResultStatusBadge } from '@/features/diagnose/components/ResultStatusBadge';
+import { AskExpertBar } from '@/features/expert/AskExpertBar';
+import { AnswerExpertThread, LatestConclusion } from '@/features/expert/AnswerExpertThread';
 import { CarePlanActionCards } from '@/features/carePlans/CarePlanActionCards';
 import type {
   ApplyCarePlanProposalResponse,
@@ -56,7 +58,9 @@ interface ChatMessageItemProps {
   diseaseCode?: string | null;
   approval?: PlanApprovalItem | null;
   canRequestApproval?: boolean;
-  onRequestApproval?: (message: ChatMessage) => Promise<void>;
+  onRequestApproval?: (message: ChatMessage) => void;
+  /** Mở từ danh sách tư vấn: mở và cuộn tới khung trao đổi */
+  focusExpertThread?: boolean;
   carePlans?: CarePlan[];
   carePlanProposals?: CarePlanProposal[];
   onUndoPlanRevision?: (planId: string, revisionId: string) => Promise<CarePlan | null>;
@@ -131,6 +135,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   approval,
   canRequestApproval = false,
   onRequestApproval,
+  focusExpertThread,
   carePlans,
   carePlanProposals,
   onUndoPlanRevision,
@@ -148,7 +153,6 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   const [isLoadingAudio, setIsLoadingAudio] = useState(false);
   const speechRef = useRef<AbortController | null>(null);
   const [ttsError, setTtsError] = useState<string | null>(null);
-  const [isSubmittingApproval, setIsSubmittingApproval] = useState(false);
   const [selectedVoice, setSelectedVoice] = useState<'vi-VN-HoaiMyNeural' | 'vi-VN-NamMinhNeural'>('vi-VN-HoaiMyNeural');
 
   const groupedCitations = useMemo(() => groupCitations(message.citations), [message.citations]);
@@ -263,8 +267,12 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
     Boolean(message.guardrail_triggered) ||
     message.content.includes(DRAFT_TAG) ||
     message.content.toLowerCase().includes('bản nháp');
-  // Chưa có quyết định của kỹ sư thì chỉ hiện nhãn nhỏ
-  const showDraftChip = isDraft && (!approval || approval.status === 'PENDING');
+  // TASK-71: tin lưu ở máy từ bản cũ chưa có quyết định thì theo nhãn bản nháp; máy chủ vẫn kiểm tra lại khi gửi
+  const expertReview = message.expert_review ?? (isDraft ? { eligible: true, suggested: false, reasons: [] } : null);
+  const isReviewed = Boolean(approval && approval.status !== 'PENDING');
+  // Chưa có quyết định của kỹ sư thì chỉ hiện nhãn nhỏ; câu không có tư vấn (chào hỏi, thời tiết) thì không cần nhãn
+  const showDraftChip =
+    isDraft && !isReviewed && (expertReview?.eligible !== false || Boolean(message.guardrail_triggered));
   // Token kỹ thuật được thay bằng nhãn "Bản nháp" phía trên;
   // Loại bỏ câu khuyến cáo lặp lại ở cuối vì đã chuyển thành thanh ghi chú cố định bên dưới khung chat
   const displayContent = stripDraftTag(message.content)
@@ -438,35 +446,9 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                 label={approval?.status === 'PENDING' ? 'Chờ kỹ sư duyệt' : 'Chưa có kỹ sư duyệt'}
                 tone="warning"
               >
-                {approval?.status === 'PENDING' ? (
-                  'Đã gửi cho kỹ sư nông nghiệp. Kết quả sẽ hiện ngay tại tin nhắn này.'
-                ) : (
-                  <>
-                    Đây là gợi ý của AI. Trước khi phun thuốc, hãy hỏi kỹ sư hoặc cán bộ khuyến nông.
-                    {canRequestApproval &&
-                      onRequestApproval &&
-                      Boolean(message.trace_id) &&
-                      !message.isStreaming &&
-                      message.receivedFinal !== false && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          disabled={isSubmittingApproval}
-                          onClick={async () => {
-                            try {
-                              setIsSubmittingApproval(true);
-                              await onRequestApproval(message);
-                            } finally {
-                              setIsSubmittingApproval(false);
-                            }
-                          }}
-                          className="mt-2 h-7 w-full text-[11px]"
-                        >
-                          {isSubmittingApproval ? 'Đang gửi...' : 'Gửi kỹ sư xác nhận'}
-                        </Button>
-                      )}
-                  </>
-                )}
+                {approval?.status === 'PENDING'
+                  ? 'Đã gửi cho kỹ sư nông nghiệp. Kết quả sẽ hiện ngay tại tin nhắn này.'
+                  : 'Đây là gợi ý của AI. Trước khi phun thuốc, hãy hỏi kỹ sư hoặc cán bộ khuyến nông.'}
               </StatusChip>
             )}
             {hasTraceSteps && (
@@ -517,8 +499,9 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
         )}
 
         {/* Kết quả kỹ sư đã duyệt (TASK-36): nội dung quyết định nên luôn hiện đầy đủ */}
-        {isDraft && !showDraftChip && (
+        {approval && isReviewed && (
           <div className="space-y-2">
+            <LatestConclusion approval={approval} />
             {approval?.status === 'APPROVED' ? (
               <div className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/80 dark:bg-emerald-950/30 p-3 text-xs text-emerald-900 dark:text-emerald-200 space-y-1.5">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -704,6 +687,17 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
             onAskRepropose={onAskRepropose}
           />
         )}
+
+        {/* TASK-71: hỏi chuyên gia. Xem trước nội dung rồi mới gửi */}
+        {!message.isStreaming && message.receivedFinal !== false && onRequestApproval && (
+          <AskExpertBar
+            review={expertReview}
+            approval={approval}
+            canRequest={Boolean(canRequestApproval)}
+            onRequest={() => onRequestApproval(message)}
+          />
+        )}
+        {approval && <AnswerExpertThread approval={approval} focused={focusExpertThread} />}
 
         {/* Ảnh mẫu triệu chứng bệnh đã kiểm duyệt từ Kho tri thức */}
         {message.reference_images && message.reference_images.length > 0 && (

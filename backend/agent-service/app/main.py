@@ -91,6 +91,12 @@ class ImageContext(BaseModel):
     is_uncertain: bool = False
     confusion_group: Optional[str] = Field(None, max_length=100)
     top3: List[ImageContextTop] = Field(default_factory=list, max_length=3)
+    # TASK-71: mã ca khám ảnh, để Core đính kèm đúng ca khi nông dân gửi câu trả lời cho chuyên gia
+    diagnosis_id: Optional[str] = Field(
+        None,
+        max_length=64,
+        pattern=r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    )
 
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=2000)
