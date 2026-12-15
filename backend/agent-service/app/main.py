@@ -459,7 +459,7 @@ def list_observability_prompts(_: bool = Depends(require_admin_or_internal)):
 
 
 class TtsRequest(BaseModel):
-    # UAT2 P1-2: trần nhận vào giảm từ 5000 xuống 3000 ký tự; chỉ đọc tối đa 2000 ký tự đã làm sạch
+    # UAT2 P1-2: trần nhận vào giảm từ 5000 xuống 3000 ký tự; fix/tts-long: đọc cả bài theo từng đoạn
     text: str = Field(..., min_length=1, max_length=TTS_MAX_INPUT_CHARS)
     voice: Optional[str] = Field("vi-VN-HoaiMyNeural", max_length=64)
     rate: Optional[str] = Field("+0%", max_length=16)
