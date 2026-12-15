@@ -4,6 +4,8 @@ import {
   consultationThreadHref,
   expertWaitBannerText,
   formatExpertSenderName,
+  formatThreadLabels,
+  formatThreadTime,
   lastMessageText,
   mergeMessages,
   threadHref,
@@ -68,4 +70,31 @@ test('TASK-74: consultationThreadHref và expertWaitBannerText', () => {
   assert.equal(consultationThreadHref('abc-123'), '/consultations?thread=abc-123');
   assert.equal(expertWaitBannerText(true), 'Chuyên gia đang trao đổi với bạn');
   assert.match(expertWaitBannerText(false), /Đang chờ chuyên gia/);
+});
+
+test('74-2: formatThreadLabels gọn theo vai trò EXPERT và FARMER', () => {
+  assert.deepEqual(
+    formatThreadLabels({ kind: 'diagnosis', title: 'Cà chua · Bệnh đốm vi khuẩn', farmer_name: 'Bác Hai' }, 'EXPERT'),
+    { primary: 'Bác Hai', secondary: 'Cà chua · Bệnh đốm vi khuẩn' }
+  );
+  assert.deepEqual(
+    formatThreadLabels({ kind: 'chat', title: 'Phun lúc nào mát?', farmer_name: '' }, 'EXPERT'),
+    { primary: 'Nông dân', secondary: 'Hỏi Lavi: Phun lúc nào mát?' }
+  );
+  assert.deepEqual(
+    formatThreadLabels({ kind: 'diagnosis', title: 'Cà chua · Bệnh đốm vi khuẩn', farmer_name: 'Bác Hai' }, 'FARMER'),
+    { primary: 'Cà chua · Bệnh đốm vi khuẩn', secondary: null }
+  );
+  assert.deepEqual(
+    formatThreadLabels({ kind: 'chat', title: 'Phun lúc nào mát?', farmer_name: 'Bác Hai' }, 'FARMER'),
+    { primary: 'Hỏi về câu trả lời của Lavi', secondary: 'Phun lúc nào mát?' }
+  );
+});
+
+test('74-2: formatThreadTime chỉ ghi giờ nếu trong ngày', () => {
+  const now = new Date(2026, 11, 15, 20, 0, 0);
+  const sameDay = new Date(2026, 11, 15, 9, 5, 0).toISOString();
+  const prevDay = new Date(2026, 11, 14, 18, 30, 0).toISOString();
+  assert.equal(formatThreadTime(sameDay, now), '09:05');
+  assert.equal(formatThreadTime(prevDay, now), '14/12 18:30');
 });

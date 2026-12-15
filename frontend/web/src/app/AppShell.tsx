@@ -61,8 +61,16 @@ export const AppShell: React.FC = () => {
   const isChatRoute = location.pathname.startsWith('/chat');
   const isConsultationsRoute = location.pathname.startsWith('/consultations');
   const isFullHeightRoute = isChatRoute || isConsultationsRoute;
-  const isConsultationsThreadMobile =
-    isConsultationsRoute && Boolean(new URLSearchParams(location.search).get('thread'));
+  const [isConsultationsThreadMobile, setIsConsultationsThreadMobile] = React.useState(false);
+
+  React.useEffect(() => {
+    const onThreadActive = (ev: Event) => {
+      const active = Boolean((ev as CustomEvent<{ active?: boolean }>).detail?.active);
+      setIsConsultationsThreadMobile(active);
+    };
+    window.addEventListener('lavitree:consultation-thread-active', onThreadActive);
+    return () => window.removeEventListener('lavitree:consultation-thread-active', onThreadActive);
+  }, []);
   // Báo trong ứng dụng khi chuyên gia đã trả lời ca khám ảnh hoặc câu hỏi trong chat (TASK-71)
   const expertReplies = useUnreadThreads();
   const expertBadge = badgeText(expertReplies);

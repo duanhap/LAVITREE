@@ -18,6 +18,12 @@ import { useExpertThread } from './useExpertThread';
 
 const MAX_LENGTH = 2000;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+/** TASK-74 (Mục 3): Lưu nháp đang gõ theo từng ca khi chuyển qua lại. */
+const threadDraftCache = new Map<string, string>();
+
+function threadDraftKey(target: ThreadCase): string {
+  return 'diagnosisId' in target ? `d:${target.diagnosisId}` : `a:${target.approvalId}`;
+}
 
 const STATUS_STYLE: Record<ThreadStatus, string> = {
   WAITING: 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
@@ -68,7 +74,9 @@ const MessageRow: React.FC<{ message: ThreadMessage; myRole: ThreadRole; onImage
           </span>
           <time dateTime={message.created_at}>{formatDate(message.created_at)}</time>
         </p>
-        {message.body && <p className="whitespace-pre-wrap break-words leading-relaxed">{message.body}</p>}
+        {message.body && (
+          <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">{message.body}</p>
+        )}
         {message.image_url && (
           <a href={message.image_url} target="_blank" rel="noopener noreferrer" title="Mở ảnh lớn" className="block">
             <img
@@ -110,14 +118,19 @@ export const ExpertThreadPanel: React.FC<Props> = ({
   const list = useRef<HTMLOListElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [visible, setVisible] = useState(false);
+  const draftKey = threadDraftKey(target);
   const { page, error, loadingOlder, reload, loadOlder, send } = useExpertThread(target, visible);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => threadDraftCache.get(draftKey) ?? '');
   const [image, setImage] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [sending, setSending] = useState<'message' | 'conclusion' | null>(null);
   const inFlight = useRef(false);
   // Giữ mã cho tới khi gửi được: bấm lại sau lỗi mạng không tạo tin thứ hai
   const clientId = useRef<string | null>(null);
+
+  useEffect(() => {
+    setText(threadDraftCache.get(draftKey) ?? '');
+  }, [draftKey]);
 
   useEffect(() => {
     const el = root.current;
@@ -181,6 +194,7 @@ export const ExpertThreadPanel: React.FC<Props> = ({
     try {
       await send(body, clientId.current, image, conclude);
       clientId.current = null;
+      threadDraftCache.delete(draftKey);
       setText('');
       setImage(null);
     } catch (err) {
@@ -228,7 +242,7 @@ export const ExpertThreadPanel: React.FC<Props> = ({
             ref={list}
             aria-live="polite"
             className={cn(
-              'space-y-2 overflow-y-auto overflow-x-hidden p-3',
+              'min-w-0 w-full space-y-2 overflow-y-auto overflow-x-hidden p-3',
               fillHeight ? 'flex-1 min-h-0' : 'max-h-80'
             )}
           >
@@ -261,7 +275,7 @@ export const ExpertThreadPanel: React.FC<Props> = ({
               e.preventDefault();
               void submit(false);
             }}
-            className={cn('space-y-2 border-t border-border p-3', fillHeight && 'shrink-0 bg-card')}
+            className={cn('min-w-0 w-full space-y-2 border-t border-border p-3', fillHeight && 'shrink-0 bg-card')}
           >
             {!expert && page.status === 'CLOSED' && (
               <p className="text-[11px] text-muted-foreground">Ca này đã chốt. Nhắn thêm thì ca được mở lại.</p>
@@ -285,11 +299,17 @@ export const ExpertThreadPanel: React.FC<Props> = ({
               value={text}
               onChange={(e) => {
                 clientId.current = null;
-                setText(e.target.value);
+                const val = e.target.value;
+                if (val) {
+                  threadDraftCache.set(draftKey, val);
+                } else {
+                  threadDraftCache.delete(draftKey);
+                }
+                setText(val);
               }}
               aria-label="Nội dung tin nhắn"
               placeholder={expert ? 'Nhắn cho nông dân' : 'Nhắn cho chuyên gia'}
-              className="min-h-[3.25rem] text-sm"
+              className="min-h-[3.25rem] min-w-0 w-full text-sm"
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
               <input

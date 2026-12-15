@@ -124,3 +124,49 @@ export function expertWaitBannerText(hasExpertReply: boolean): string {
     ? 'Chuyên gia đang trao đổi với bạn'
     : 'Ca bệnh đã được chuyển tới Bác sĩ Cây trồng. Đang chờ chuyên gia thẩm định và phản hồi...';
 }
+
+/**
+ * TASK-74 (Mục 2): Tên gọn kiểu ứng dụng nhắn tin cho danh sách & đầu đoạn chat.
+ * - Màn admin (EXPERT): dòng đậm là tên nông dân ("Nông dân" nếu trống); dòng phụ là bệnh hoặc "Hỏi Lavi: ...".
+ * - Màn nông dân (FARMER): dòng đậm là tên cây/bệnh hoặc "Hỏi về câu trả lời của Lavi"; dòng phụ là câu hỏi.
+ */
+export function formatThreadLabels(
+  item: Pick<ThreadListItem, 'kind' | 'title' | 'farmer_name'>,
+  role: ThreadRole
+): { primary: string; secondary: string | null } {
+  const title = (item.title || '').trim();
+  if (role === 'EXPERT') {
+    const farmer = (item.farmer_name || '').trim() || 'Nông dân';
+    const secondary = item.kind === 'chat' ? (title ? `Hỏi Lavi: ${title}` : 'Hỏi Lavi') : title || 'Ca khám ảnh';
+    return { primary: farmer, secondary };
+  }
+
+  if (item.kind === 'chat') {
+    return {
+      primary: 'Hỏi về câu trả lời của Lavi',
+      secondary: title || null,
+    };
+  }
+
+  return {
+    primary: title || 'Ca khám ảnh',
+    secondary: null,
+  };
+}
+
+/** TASK-74 (Mục 2): Tin trong ngày chỉ ghi giờ (HH:mm); ngày khác ghi dd/MM HH:mm. */
+export function formatThreadTime(dateInput: string | null | undefined, now: Date = new Date()): string {
+  if (!dateInput) return '—';
+  const d = new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return '—';
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  if (sameDay) return `${hh}:${mm}`;
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mo = String(d.getMonth() + 1).padStart(2, '0');
+  return `${dd}/${mo} ${hh}:${mm}`;
+}

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Camera,
@@ -23,11 +23,17 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
+import { ClampedText } from '@/features/expert/ExpertContextView';
 import ExpertThreadPanel from '@/features/expert/ExpertThreadPanel';
 import Pager from '@/features/expert/Pager';
 import ThreadListRow from '@/features/expert/ThreadListRow';
-import { threadHref, type ThreadListItem } from '@/features/expert/thread';
-import { fetchMyThreads } from '@/features/expert/threadApi';
+import {
+  consultationThreadHref,
+  formatThreadLabels,
+  threadHref,
+  type ThreadListItem,
+} from '@/features/expert/thread';
+import { fetchMyThreads, fetchThreadByCase } from '@/features/expert/threadApi';
 import { useThreadList } from '@/features/expert/useThreadList';
 import { THREADS_CHANGED_EVENT } from '@/features/expert/useUnreadThreads';
 
@@ -42,15 +48,21 @@ interface HistoryPickerItem {
   requires_expert: boolean;
 }
 
+export const CONSULTATION_THREAD_ACTIVE_EVENT = 'lavitree:consultation-thread-active';
+
 /**
  * TASK-74 Phần 1: Gom toàn bộ trao đổi với chuyên gia về một hộp chat duy nhất (/consultations).
  * - Máy tính: danh sách ca bên trái, đoạn chat (ExpertThreadPanel) bên phải.
  * - Điện thoại: danh sách, bấm vào mở chat toàn màn hình, có nút Quay lại, ô nhập ghim ở đáy.
  */
 export const ConsultationsPage: React.FC = () => {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const threadParam = searchParams.get('thread');
   const { data, failed, page, pages, setPage, refresh } = useThreadList(loadMine);
+
+  const [resolvedItem, setResolvedItem] = useState<ThreadListItem | null>(null);
+  const [resolvingThread, setResolvingThread] = useState(false);
 
   const [askOpen, setAskOpen] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -68,22 +80,83 @@ export const ConsultationsPage: React.FC = () => {
 
   const items = useMemo(() => data?.items ?? [], [data]);
 
-  const selectedItem = useMemo<ThreadListItem | null>(() => {
-    if (items.length === 0) return null;
-    if (threadParam) {
-      return items.find((it) => it.id === threadParam) ?? null;
+  // 74-3: Trên màn rộng (>= 768px), nếu chưa có ?thread= thì gắn ca đầu vào URL một lần (replace) để không nhảy ca khi danh sách đổi thứ tự
+  useEffect(() => {
+    if (threadParam || items.length === 0) return;
+    if (typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches) {
+      navigate(consultationThreadHref(items[0].id), { replace: true });
     }
-    return null;
+  }, [threadParam, items, navigate]);
+
+  const inCurrentPage = useMemo<ThreadListItem | null>(() => {
+    if (!threadParam) return null;
+    return items.find((it) => it.id === threadParam) ?? null;
   }, [items, threadParam]);
 
-  // Trên máy tính (>= 768px), nếu chưa chọn ca nào và danh sách có dữ liệu thì mở sẵn ca đầu tiên
-  const desktopFallbackItem = !threadParam && items.length > 0 ? items[0] : null;
-  const activeItem = selectedItem ?? desktopFallbackItem;
+  // 74-4: Nếu ?thread=<id> không nằm trong trang danh sách hiện tại, dò lần lượt các trang /expert-threads/mine
+  useEffect(() => {
+    if (!threadParam) {
+      setResolvedItem(null);
+      setResolvingThread(false);
+      return;
+    }
+    if (inCurrentPage) {
+      setResolvedItem(inCurrentPage);
+      setResolvingThread(false);
+      return;
+    }
+    if (resolvedItem && resolvedItem.id === threadParam) {
+      setResolvingThread(false);
+      return;
+    }
+
+    let cancelled = false;
+    setResolvingThread(true);
+    (async () => {
+      try {
+        let p = 1;
+        let totalPages = 1;
+        while (p <= totalPages && !cancelled) {
+          const res = await fetchMyThreads(p);
+          if (cancelled) return;
+          const found = res.items.find((it) => it.id === threadParam);
+          if (found) {
+            setResolvedItem(found);
+            return;
+          }
+          totalPages = Math.max(1, Math.ceil(res.total / Math.max(1, res.page_size)));
+          p += 1;
+        }
+        if (!cancelled) setResolvedItem(null);
+      } catch {
+        if (!cancelled) setResolvedItem(null);
+      } finally {
+        if (!cancelled) setResolvingThread(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [threadParam, inCurrentPage, resolvedItem]);
+
+  const activeItem = inCurrentPage ?? (resolvedItem?.id === threadParam ? resolvedItem : null);
+  const mobileThreadOpen = Boolean(threadParam && activeItem);
+
+  // 74-4: Thông báo cho AppShell chỉ ẩn menu dưới khi đang mở thật một đoạn chat hợp lệ (tránh mất menu khi 404)
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent(CONSULTATION_THREAD_ACTIVE_EVENT, { detail: { active: mobileThreadOpen } })
+    );
+    return () => {
+      window.dispatchEvent(
+        new CustomEvent(CONSULTATION_THREAD_ACTIVE_EVENT, { detail: { active: false } })
+      );
+    };
+  }, [mobileThreadOpen]);
 
   const openThread = (id: string) => {
-    const next = new URLSearchParams(searchParams);
-    next.set('thread', id);
-    setSearchParams(next);
+    navigate(consultationThreadHref(id));
   };
 
   const closeThreadMobile = () => {
@@ -114,8 +187,21 @@ export const ConsultationsPage: React.FC = () => {
     const chosen = historyItems.find((h) => h.id === pickedId);
     if (chosen?.requires_expert) {
       const existing = items.find((t) => t.diagnosis_id === chosen.id);
-      setAskOpen(false);
-      if (existing) openThread(existing.id);
+      if (existing) {
+        setAskOpen(false);
+        openThread(existing.id);
+        return;
+      }
+      setSubmittingAsk(true);
+      try {
+        const threadPage = await fetchThreadByCase({ diagnosisId: chosen.id });
+        setAskOpen(false);
+        openThread(threadPage.id);
+      } catch (err) {
+        toast.error(getErrorMessage(err));
+      } finally {
+        setSubmittingAsk(false);
+      }
       return;
     }
     setSubmittingAsk(true);
@@ -126,10 +212,9 @@ export const ConsultationsPage: React.FC = () => {
       toast.success('Đã gửi ca tới chuyên gia Lavitree.');
       setAskOpen(false);
       window.dispatchEvent(new Event(THREADS_CHANGED_EVENT));
-      const fresh = await fetchMyThreads(1);
+      const threadPage = await fetchThreadByCase({ diagnosisId: pickedId });
       await refresh();
-      const created = fresh.items.find((t) => t.diagnosis_id === pickedId);
-      if (created) openThread(created.id);
+      openThread(threadPage.id);
     } catch (err) {
       toast.error(getErrorMessage(err));
     } finally {
@@ -145,23 +230,24 @@ export const ConsultationsPage: React.FC = () => {
         : null
     : null;
 
+  const activeLabels = activeItem ? formatThreadLabels(activeItem, 'FARMER') : null;
   const detailLink = activeItem ? threadHref(activeItem) : null;
-  const mobileThreadOpen = Boolean(threadParam && selectedItem);
+  const threadNotFound = Boolean(threadParam && !resolvingThread && !activeItem);
 
   return (
-    <div className="mx-auto flex h-full min-h-0 w-full max-w-7xl flex-col md:flex-row md:border-x md:border-border bg-card/60">
+    <div className="mx-auto flex h-full min-h-0 min-w-0 w-full max-w-7xl flex-col overflow-hidden md:flex-row md:border-x md:border-border bg-card/60">
       {/* CỘT TRÁI: DANH SÁCH CA CHAT */}
       <aside
         aria-label="Danh sách ca chat với chuyên gia"
         className={cn(
-          'flex min-h-0 flex-col border-border bg-card md:w-80 lg:w-96 md:shrink-0 md:border-r',
-          mobileThreadOpen ? 'hidden md:flex' : 'flex flex-1 md:flex-initial'
+          'flex min-h-0 min-w-0 flex-col border-border bg-card md:w-80 lg:w-96 md:shrink-0 md:border-r',
+          mobileThreadOpen || threadNotFound ? 'hidden md:flex' : 'flex flex-1 md:flex-initial'
         )}
       >
         <div className="shrink-0 space-y-2 border-b border-border px-4 py-3">
           <div className="flex items-center justify-between gap-2">
             <h1 className="text-lg font-bold tracking-tight text-foreground">Chat với chuyên gia</h1>
-            <Button type="button" size="sm" onClick={() => void openAskDialog()} className="h-8 gap-1.5 text-xs cursor-pointer">
+            <Button type="button" size="sm" onClick={() => void openAskDialog()} className="h-8 gap-1.5 text-xs cursor-pointer shrink-0">
               <MessageSquarePlus className="h-3.5 w-3.5" />
               <span>Hỏi chuyên gia</span>
             </Button>
@@ -182,7 +268,7 @@ export const ConsultationsPage: React.FC = () => {
           ) : !data ? (
             <div className="space-y-2.5" role="status" aria-label="Đang tải">
               {[1, 2, 3].map((i) => (
-                <div key={i} className="h-24 animate-pulse rounded-xl border border-border bg-muted/40" />
+                <div key={i} className="h-20 animate-pulse rounded-xl border border-border bg-muted/40" />
               ))}
             </div>
           ) : data.total === 0 ? (
@@ -216,17 +302,21 @@ export const ConsultationsPage: React.FC = () => {
         </div>
       </aside>
 
-      {/* CỘT PHẢI: ĐOẠN CHAT HIỆN TẠI (Dùng lại ExpertThreadPanel) */}
+      {/* CỘT PHẢI: ĐOẠN CHAT HIỆN TẠI (74-1: min-w-0 overflow-hidden chống tràn ngang khi tên/câu dài) */}
       <section
         aria-label="Nội dung đoạn chat với chuyên gia"
         className={cn(
-          'flex min-h-0 flex-1 flex-col bg-background',
-          mobileThreadOpen ? 'flex' : 'hidden md:flex'
+          'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background',
+          mobileThreadOpen || threadNotFound ? 'flex' : 'hidden md:flex'
         )}
       >
-        {activeItem && activeTarget ? (
+        {resolvingThread && !activeItem ? (
+          <div className="flex flex-1 items-center justify-center p-6 text-muted-foreground" role="status" aria-label="Đang tìm đoạn chat">
+            <Loader2 className="h-6 w-6 animate-spin text-primary" />
+          </div>
+        ) : activeItem && activeTarget && activeLabels ? (
           <>
-            <header className="flex shrink-0 items-center gap-3 border-b border-border bg-card px-3 py-2.5 sm:px-4">
+            <header className="flex min-w-0 shrink-0 items-center gap-3 border-b border-border bg-card px-3 py-2.5 sm:px-4">
               <Button
                 type="button"
                 variant="ghost"
@@ -242,7 +332,7 @@ export const ConsultationsPage: React.FC = () => {
               {activeItem.image_url ? (
                 <img
                   src={activeItem.image_url}
-                  alt={activeItem.title}
+                  alt={activeLabels.primary}
                   className="h-10 w-10 shrink-0 rounded-lg border border-border object-cover"
                 />
               ) : (
@@ -256,23 +346,33 @@ export const ConsultationsPage: React.FC = () => {
               )}
 
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="truncate text-sm font-bold text-foreground">{activeItem.title}</h2>
+                <div className="flex min-w-0 items-center justify-between gap-2">
+                  <h2 className="min-w-0 flex-1 truncate text-sm font-bold text-foreground">
+                    {activeLabels.primary}
+                  </h2>
                   {detailLink && (
                     <Link
                       to={detailLink}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline shrink-0"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline shrink-0 whitespace-nowrap"
                     >
                       <span>Xem hồ sơ ca này</span>
                       <ExternalLink className="h-3 w-3" />
                     </Link>
                   )}
                 </div>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="truncate text-[11px] text-muted-foreground">
                   Chuyên gia trả lời khi có mặt, không phải hỗ trợ khẩn cấp.
                 </p>
               </div>
             </header>
+
+            {/* 74-2: Câu hỏi đầy đủ hiện thành khối đầu tiên trong đoạn chat, dài thì có "Xem hết" */}
+            {activeItem.kind === 'chat' && activeItem.title && (
+              <div className="min-w-0 shrink-0 border-b border-border/70 bg-muted/35 px-3 py-2 text-xs sm:px-4">
+                <p className="mb-0.5 text-[11px] font-semibold text-muted-foreground">Câu hỏi gốc của bạn:</p>
+                <ClampedText text={activeItem.title} className="text-foreground [overflow-wrap:anywhere]" />
+              </div>
+            )}
 
             <ExpertThreadPanel
               key={activeItem.id}
@@ -281,13 +381,22 @@ export const ConsultationsPage: React.FC = () => {
               className="rounded-none border-0 bg-muted/20"
             />
           </>
+        ) : threadNotFound ? (
+          <div className="flex flex-1 flex-col items-center justify-center p-6 text-center space-y-3">
+            <UserCheck className="h-10 w-10 text-muted-foreground" />
+            <p className="text-sm font-semibold text-foreground">Không tìm thấy đoạn chat này</p>
+            <p className="text-xs text-muted-foreground max-w-sm">
+              Ca tư vấn có thể đã bị xóa hoặc bạn không có quyền xem đoạn chat này.
+            </p>
+            <Button type="button" size="sm" variant="outline" onClick={closeThreadMobile} className="cursor-pointer">
+              Về danh sách
+            </Button>
+          </div>
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center p-6 text-center space-y-3">
             <UserCheck className="h-10 w-10 text-primary/70" />
             <p className="text-sm font-medium text-foreground">
-              {threadParam
-                ? 'Không tìm thấy đoạn chat yêu cầu trong danh sách hiện tại.'
-                : 'Chọn một ca bên trái để bắt đầu chat với chuyên gia.'}
+              Chọn một ca bên trái để bắt đầu chat với chuyên gia.
             </p>
             <Button type="button" size="sm" variant="outline" onClick={() => void openAskDialog()} className="cursor-pointer">
               Hỏi chuyên gia
