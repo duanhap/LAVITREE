@@ -59,6 +59,18 @@ export const AppShell: React.FC = () => {
   };
 
   const isChatRoute = location.pathname.startsWith('/chat');
+  const isConsultationsRoute = location.pathname.startsWith('/consultations');
+  const isFullHeightRoute = isChatRoute || isConsultationsRoute;
+  const [isConsultationsThreadMobile, setIsConsultationsThreadMobile] = React.useState(false);
+
+  React.useEffect(() => {
+    const onThreadActive = (ev: Event) => {
+      const active = Boolean((ev as CustomEvent<{ active?: boolean }>).detail?.active);
+      setIsConsultationsThreadMobile(active);
+    };
+    window.addEventListener('lavitree:consultation-thread-active', onThreadActive);
+    return () => window.removeEventListener('lavitree:consultation-thread-active', onThreadActive);
+  }, []);
   // Báo trong ứng dụng khi chuyên gia đã trả lời ca khám ảnh hoặc câu hỏi trong chat (TASK-71)
   const expertReplies = useUnreadThreads();
   const expertBadge = badgeText(expertReplies);
@@ -67,7 +79,7 @@ export const AppShell: React.FC = () => {
     <div
       className={cn(
         'flex flex-col bg-background text-foreground antialiased selection:bg-brand-mint/40 selection:text-primary relative isolate',
-        isChatRoute ? 'h-dvh overflow-clip' : 'min-h-screen'
+        isFullHeightRoute ? 'h-dvh overflow-clip' : 'min-h-screen'
       )}
     >
       {/* ================= BACKGROUND TECH PATTERN & AMBIENT DECOR: NẰM DƯỚI ĐÁY TẤT CẢ PHẦN TỬ UI (-z-10) ================= */}
@@ -197,7 +209,7 @@ export const AppShell: React.FC = () => {
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => navigate('/consultations')}>
                     <UserCheck className="mr-2 h-4 w-4" />
-                    <span>Tư vấn chuyên gia</span>
+                    <span>Chat với chuyên gia</span>
                     {expertBadge && (
                       <span className="ml-auto whitespace-nowrap rounded-full bg-red-600 px-1.5 text-[10px] font-bold text-white">
                         {expertBadge} mới
@@ -272,8 +284,11 @@ export const AppShell: React.FC = () => {
       <main
         className={cn(
           "relative z-10 flex-1 w-full",
-          isChatRoute
-            ? "flex-1 min-h-0 p-0 m-0 max-w-none overflow-hidden pb-16 md:pb-0"
+          isFullHeightRoute
+            ? cn(
+                "flex-1 min-h-0 p-0 m-0 max-w-none overflow-hidden md:pb-0",
+                isConsultationsThreadMobile ? "pb-0" : "pb-16"
+              )
             : "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6"
         )}
       >
@@ -283,13 +298,16 @@ export const AppShell: React.FC = () => {
       </main>
 
       {/* ================= CHÂN TRANG (FOOTER) ================= */}
-      {!isChatRoute && <AppFooter />}
+      {!isFullHeightRoute && <AppFooter />}
 
       {/* ================= MOBILE BOTTOM TAB BAR (< 768px) ================= */}
-      {/* Fixed at bottom, 5 items matching screens.md section 3 */}
+      {/* Fixed at bottom, 5 items matching screens.md section 3; ẩn khi đang mở đoạn chat chuyên gia để ô nhập không bị che */}
       <nav
         aria-label="Điều hướng chính di động"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-card/95 backdrop-blur-md border-t border-border flex items-center justify-around px-1 shadow-lg"
+        className={cn(
+          "md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-card/95 backdrop-blur-md border-t border-border flex items-center justify-around px-1 shadow-lg",
+          isConsultationsThreadMobile && "hidden"
+        )}
       >
         {navItems.map((item) => {
           const Icon = item.icon;

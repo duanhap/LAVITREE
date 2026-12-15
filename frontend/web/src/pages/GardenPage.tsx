@@ -96,7 +96,7 @@ export const GardenPage: React.FC = () => {
           >
             <Link to="/consultations">
               <UserCheck className="h-3.5 w-3.5" />
-              <span>Tư vấn từ chuyên gia</span>
+              <span>Chat với chuyên gia</span>
               {expertBadge && (
                 <span className="ml-0.5 rounded-full bg-red-600 px-1.5 py-0 text-[10px] font-bold text-white">
                   {expertBadge} mới

@@ -95,3 +95,78 @@ export function lastMessageText(item: ThreadListItem, myRole: ThreadRole): strin
   const who = last.sender_role === myRole ? 'Bạn' : last.sender_role === 'EXPERT' ? 'Chuyên gia' : 'Nông dân';
   return `${who}: ${last.body || (last.has_image ? 'đã gửi một ảnh' : '')}`;
 }
+
+/** TASK-74 (Mục 8): Tài khoản hệ thống hiển thị là "Chuyên gia Lavitree", không bịa tên kỹ sư. */
+export function formatExpertSenderName(
+  senderRole: ThreadRole,
+  senderName: string,
+  myRole: ThreadRole
+): string {
+  if (senderRole === myRole) return 'Bạn';
+  const trimmed = (senderName || '').trim();
+  if (
+    senderRole === 'EXPERT' &&
+    (!trimmed || trimmed === 'Hệ thống Quản trị LAVITREE')
+  ) {
+    return 'Chuyên gia Lavitree';
+  }
+  return trimmed || 'Chuyên gia Lavitree';
+}
+
+/** TASK-74 (Mục 4): Link mở đúng đoạn chat ngay trong /consultations. */
+export function consultationThreadHref(threadId: string): string {
+  return `/consultations?thread=${encodeURIComponent(threadId)}`;
+}
+
+/** TASK-74 (Mục 7): Đổi câu chờ khi chuyên gia đã nhắn trong ca. */
+export function expertWaitBannerText(hasExpertReply: boolean): string {
+  return hasExpertReply
+    ? 'Chuyên gia đang trao đổi với bạn'
+    : 'Ca bệnh đã được chuyển tới Bác sĩ Cây trồng. Đang chờ chuyên gia thẩm định và phản hồi...';
+}
+
+/**
+ * TASK-74 (Mục 2): Tên gọn kiểu ứng dụng nhắn tin cho danh sách & đầu đoạn chat.
+ * - Màn admin (EXPERT): dòng đậm là tên nông dân ("Nông dân" nếu trống); dòng phụ là bệnh hoặc "Hỏi Lavi: ...".
+ * - Màn nông dân (FARMER): dòng đậm là tên cây/bệnh hoặc "Hỏi về câu trả lời của Lavi"; dòng phụ là câu hỏi.
+ */
+export function formatThreadLabels(
+  item: Pick<ThreadListItem, 'kind' | 'title' | 'farmer_name'>,
+  role: ThreadRole
+): { primary: string; secondary: string | null } {
+  const title = (item.title || '').trim();
+  if (role === 'EXPERT') {
+    const farmer = (item.farmer_name || '').trim() || 'Nông dân';
+    const secondary = item.kind === 'chat' ? (title ? `Hỏi Lavi: ${title}` : 'Hỏi Lavi') : title || 'Ca khám ảnh';
+    return { primary: farmer, secondary };
+  }
+
+  if (item.kind === 'chat') {
+    return {
+      primary: 'Hỏi về câu trả lời của Lavi',
+      secondary: title || null,
+    };
+  }
+
+  return {
+    primary: title || 'Ca khám ảnh',
+    secondary: null,
+  };
+}
+
+/** TASK-74 (Mục 2): Tin trong ngày chỉ ghi giờ (HH:mm); ngày khác ghi dd/MM HH:mm. */
+export function formatThreadTime(dateInput: string | null | undefined, now: Date = new Date()): string {
+  if (!dateInput) return '—';
+  const d = new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return '—';
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  if (sameDay) return `${hh}:${mm}`;
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mo = String(d.getMonth() + 1).padStart(2, '0');
+  return `${dd}/${mo} ${hh}:${mm}`;
+}

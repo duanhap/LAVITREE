@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   AtSign,
   Send,
@@ -1561,6 +1561,23 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
                 <Badge className="@max-[560px]:hidden bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border-none text-[10px] px-1.5 py-0">
                   AI Khuyến nông
                 </Badge>
+              </div>
+              <div
+                role="navigation"
+                aria-label="Chuyển đổi trợ lý"
+                className="mt-1 inline-flex items-center rounded-lg border border-border bg-muted/60 p-0.5 text-[11px] whitespace-nowrap"
+              >
+                <span className="rounded-md bg-card px-2 py-0.5 font-semibold text-foreground shadow-2xs whitespace-nowrap">
+                  <span className="sm:hidden">Lavi</span>
+                  <span className="hidden sm:inline">Lavi (AI)</span>
+                </span>
+                <Link
+                  to="/consultations"
+                  className="rounded-md px-2 py-0.5 font-medium text-muted-foreground hover:text-foreground transition-colors whitespace-nowrap"
+                >
+                  <span className="sm:hidden">Chuyên gia</span>
+                  <span className="hidden sm:inline">Chuyên gia (người thật)</span>
+                </Link>
               </div>
             </div>
           </div>

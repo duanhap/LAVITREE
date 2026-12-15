@@ -120,7 +120,7 @@ export const AccountPage: React.FC = () => {
     },
     {
       to: '/consultations',
-      label: 'Tư vấn từ chuyên gia',
+      label: 'Chat với chuyên gia',
       description: expertReplies > 0 ? `${expertReplies} ca có tin mới` : 'Các ca bạn đã nhờ chuyên gia xem',
       icon: UserCheck,
       highlight: expertReplies > 0,

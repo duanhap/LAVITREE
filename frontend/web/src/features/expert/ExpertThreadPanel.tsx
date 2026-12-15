@@ -4,14 +4,28 @@ import { toast } from 'sonner';
 import { getErrorMessage } from '@/lib/api-client';
 import { formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { THREAD_STATUS_LABEL, type ThreadMessage, type ThreadRole, type ThreadStatus } from './thread';
+import {
+  formatExpertSenderName,
+  THREAD_STATUS_LABEL,
+  type ThreadMessage,
+  type ThreadRole,
+  type ThreadStatus,
+} from './thread';
 import type { ThreadCase } from './threadApi';
 import { useExpertThread } from './useExpertThread';
 
 const MAX_LENGTH = 2000;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+/** TASK-74 (Mục 3): Lưu nháp đang gõ theo tài khoản và từng ca: đổi tài khoản trên cùng máy không thấy nháp của người trước. */
+const threadDraftCache = new Map<string, string>();
+
+function threadDraftKey(userId: string | undefined, target: ThreadCase): string {
+  const caseKey = 'diagnosisId' in target ? `d:${target.diagnosisId}` : `a:${target.approvalId}`;
+  return `${userId ?? ''}|${caseKey}`;
+}
 
 const STATUS_STYLE: Record<ThreadStatus, string> = {
   WAITING: 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
@@ -57,15 +71,19 @@ const MessageRow: React.FC<{ message: ThreadMessage; myRole: ThreadRole; onImage
               <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" /> Kết luận
             </span>
           )}
-          <span className="font-semibold text-foreground">{mine ? 'Bạn' : message.sender_name}</span>
+          <span className="font-semibold text-foreground">
+            {formatExpertSenderName(message.sender_role, message.sender_name, myRole)}
+          </span>
           <time dateTime={message.created_at}>{formatDate(message.created_at)}</time>
         </p>
-        {message.body && <p className="whitespace-pre-wrap break-words leading-relaxed">{message.body}</p>}
+        {message.body && (
+          <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">{message.body}</p>
+        )}
         {message.image_url && (
           <a href={message.image_url} target="_blank" rel="noopener noreferrer" title="Mở ảnh lớn" className="block">
             <img
               src={message.image_url}
-              alt={`Ảnh ${mine ? 'bạn' : message.sender_name} gửi`}
+              alt={`Ảnh ${formatExpertSenderName(message.sender_role, message.sender_name, myRole)} gửi`}
               onLoad={onImageLoad}
               className="max-h-44 max-w-full rounded-lg border border-border object-contain"
             />
@@ -82,23 +100,40 @@ interface Props {
   scrollOnLoad?: boolean;
   /** Phiếu chat đã có quyết định đầu tiên: chuyên gia được chốt lại ngay trong khung này */
   allowConclusion?: boolean;
+  /** TASK-74: Bung chiều cao hết khung chứa (hộp chat /consultations) để ghim ô nhập ở đáy màn hình */
+  fillHeight?: boolean;
+  /** TASK-74 (Mục 7): Báo cho component cha biết chuyên gia đã nhắn trong ca hay chưa */
+  onStatusChange?: (info: { status: ThreadStatus; hasExpertReply: boolean }) => void;
   className?: string;
 }
 
 /** TASK-71: khung nhắn tin giữa nông dân và chuyên gia trên một ca. Dùng chung cho cả hai bên. */
-export const ExpertThreadPanel: React.FC<Props> = ({ target, scrollOnLoad, allowConclusion, className }) => {
+export const ExpertThreadPanel: React.FC<Props> = ({
+  target,
+  scrollOnLoad,
+  allowConclusion,
+  fillHeight,
+  onStatusChange,
+  className,
+}) => {
   const root = useRef<HTMLElement>(null);
   const list = useRef<HTMLOListElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [visible, setVisible] = useState(false);
+  const { user } = useAuth();
+  const draftKey = threadDraftKey(user?.id, target);
   const { page, error, loadingOlder, reload, loadOlder, send } = useExpertThread(target, visible);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => threadDraftCache.get(draftKey) ?? '');
   const [image, setImage] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [sending, setSending] = useState<'message' | 'conclusion' | null>(null);
   const inFlight = useRef(false);
   // Giữ mã cho tới khi gửi được: bấm lại sau lỗi mạng không tạo tin thứ hai
   const clientId = useRef<string | null>(null);
+
+  useEffect(() => {
+    setText(threadDraftCache.get(draftKey) ?? '');
+  }, [draftKey]);
 
   useEffect(() => {
     const el = root.current;
@@ -117,6 +152,14 @@ export const ExpertThreadPanel: React.FC<Props> = ({ target, scrollOnLoad, allow
   useEffect(() => {
     if (loaded && scrollOnLoad) root.current?.scrollIntoView({ block: 'center' });
   }, [loaded, scrollOnLoad]);
+
+  useEffect(() => {
+    if (!page || !onStatusChange) return;
+    const hasExpertReply =
+      page.status === 'DISCUSSING' ||
+      page.messages.some((m) => m.sender_role === 'EXPERT' && m.kind !== 'REOPENED');
+    onStatusChange({ status: page.status, hasExpertReply });
+  }, [page, onStatusChange]);
 
   // Tin mới ở cuối thì cuộn xuống; tải tin cũ thì giữ nguyên chỗ đang đọc
   const lastId = page?.messages[page.messages.length - 1]?.id;
@@ -154,6 +197,7 @@ export const ExpertThreadPanel: React.FC<Props> = ({ target, scrollOnLoad, allow
     try {
       await send(body, clientId.current, image, conclude);
       clientId.current = null;
+      threadDraftCache.delete(draftKey);
       setText('');
       setImage(null);
     } catch (err) {
@@ -169,13 +213,17 @@ export const ExpertThreadPanel: React.FC<Props> = ({ target, scrollOnLoad, allow
     <section
       ref={root}
       data-testid="expert-thread"
-      aria-label="Trao đổi với chuyên gia"
-      className={cn('min-w-0 rounded-xl border border-border bg-muted/30', className)}
+      aria-label="Chat với chuyên gia"
+      className={cn(
+        'min-w-0 rounded-xl border border-border bg-muted/30',
+        fillHeight && 'flex flex-1 min-h-0 flex-col',
+        className
+      )}
     >
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2">
         <h4 className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
           <MessagesSquare className="h-4 w-4 text-primary" aria-hidden="true" />
-          {expert ? 'Trao đổi với nông dân' : 'Trao đổi với chuyên gia'}
+          {expert ? 'Trao đổi với nông dân' : 'Chat với chuyên gia'}
         </h4>
         {page && <ThreadStatusBadge status={page.status} />}
       </header>
@@ -193,7 +241,14 @@ export const ExpertThreadPanel: React.FC<Props> = ({ target, scrollOnLoad, allow
         </div>
       ) : (
         <>
-          <ol ref={list} aria-live="polite" className="max-h-80 space-y-2 overflow-y-auto overflow-x-hidden p-3">
+          <ol
+            ref={list}
+            aria-live="polite"
+            className={cn(
+              'min-w-0 w-full space-y-2 overflow-y-auto overflow-x-hidden p-3',
+              fillHeight ? 'flex-1 min-h-0' : 'max-h-80'
+            )}
+          >
             {page.has_more && (
               <li className="text-center">
                 <button
@@ -223,7 +278,7 @@ export const ExpertThreadPanel: React.FC<Props> = ({ target, scrollOnLoad, allow
               e.preventDefault();
               void submit(false);
             }}
-            className="space-y-2 border-t border-border p-3"
+            className={cn('min-w-0 w-full space-y-2 border-t border-border p-3', fillHeight && 'shrink-0 bg-card')}
           >
             {!expert && page.status === 'CLOSED' && (
               <p className="text-[11px] text-muted-foreground">Ca này đã chốt. Nhắn thêm thì ca được mở lại.</p>
@@ -247,11 +302,17 @@ export const ExpertThreadPanel: React.FC<Props> = ({ target, scrollOnLoad, allow
               value={text}
               onChange={(e) => {
                 clientId.current = null;
-                setText(e.target.value);
+                const val = e.target.value;
+                if (val) {
+                  threadDraftCache.set(draftKey, val);
+                } else {
+                  threadDraftCache.delete(draftKey);
+                }
+                setText(val);
               }}
               aria-label="Nội dung tin nhắn"
               placeholder={expert ? 'Nhắn cho nông dân' : 'Nhắn cho chuyên gia'}
-              className="min-h-[3.25rem] text-sm"
+              className="min-h-[3.25rem] min-w-0 w-full text-sm"
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
               <input

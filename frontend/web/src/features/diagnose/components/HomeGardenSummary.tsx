@@ -258,7 +258,7 @@ export const HomeGardenSummary: React.FC = () => {
               </p>
             </div>
             <Button asChild size="sm" variant={unreadCount > 0 ? 'default' : 'outline'} className="h-8 text-xs w-full">
-              <Link to="/consultations">Xem tư vấn chuyên gia</Link>
+              <Link to="/consultations">Chat với chuyên gia</Link>
             </Button>
           </CardContent>
         </Card>
