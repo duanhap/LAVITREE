@@ -62,7 +62,9 @@ export const ConsultationsPage: React.FC = () => {
   const { data, failed, page, pages, setPage, refresh } = useThreadList(loadMine);
 
   const [resolvedItem, setResolvedItem] = useState<ThreadListItem | null>(null);
-  const [resolvingThread, setResolvingThread] = useState(false);
+  // Kết quả dò ca, gắn với đúng mã đã dò: 'missing' = đã xem hết danh sách mà không có, 'failed' = lỗi mạng
+  const [lookup, setLookup] = useState<{ id: string; result: 'missing' | 'failed' } | null>(null);
+  const [lookupTry, setLookupTry] = useState(0);
 
   const [askOpen, setAskOpen] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -70,13 +72,6 @@ export const ConsultationsPage: React.FC = () => {
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [farmerNotes, setFarmerNotes] = useState('');
   const [submittingAsk, setSubmittingAsk] = useState(false);
-
-  // Làm mới danh sách khi vừa đọc hoặc gửi tin để cập nhật số tin mới ngay
-  useEffect(() => {
-    const onChanged = () => void refresh();
-    window.addEventListener(THREADS_CHANGED_EVENT, onChanged);
-    return () => window.removeEventListener(THREADS_CHANGED_EVENT, onChanged);
-  }, [refresh]);
 
   const items = useMemo(() => data?.items ?? [], [data]);
 
@@ -93,25 +88,24 @@ export const ConsultationsPage: React.FC = () => {
     return items.find((it) => it.id === threadParam) ?? null;
   }, [items, threadParam]);
 
+  const listSettled = Boolean(data) || failed;
+
   // 74-4: Nếu ?thread=<id> không nằm trong trang danh sách hiện tại, dò lần lượt các trang /expert-threads/mine
   useEffect(() => {
     if (!threadParam) {
       setResolvedItem(null);
-      setResolvingThread(false);
       return;
     }
     if (inCurrentPage) {
       setResolvedItem(inCurrentPage);
-      setResolvingThread(false);
       return;
     }
-    if (resolvedItem && resolvedItem.id === threadParam) {
-      setResolvingThread(false);
-      return;
-    }
+    if (resolvedItem && resolvedItem.id === threadParam) return;
+    // Chờ danh sách tải xong: phần lớn trường hợp ca nằm ngay trong đó
+    if (!listSettled) return;
 
     let cancelled = false;
-    setResolvingThread(true);
+    setLookup(null);
     (async () => {
       try {
         let p = 1;
@@ -127,18 +121,16 @@ export const ConsultationsPage: React.FC = () => {
           totalPages = Math.max(1, Math.ceil(res.total / Math.max(1, res.page_size)));
           p += 1;
         }
-        if (!cancelled) setResolvedItem(null);
+        if (!cancelled) setLookup({ id: threadParam, result: 'missing' });
       } catch {
-        if (!cancelled) setResolvedItem(null);
-      } finally {
-        if (!cancelled) setResolvingThread(false);
+        if (!cancelled) setLookup({ id: threadParam, result: 'failed' });
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [threadParam, inCurrentPage, resolvedItem]);
+  }, [threadParam, inCurrentPage, resolvedItem, listSettled, lookupTry]);
 
   const activeItem = inCurrentPage ?? (resolvedItem?.id === threadParam ? resolvedItem : null);
   const mobileThreadOpen = Boolean(threadParam && activeItem);
@@ -162,7 +154,8 @@ export const ConsultationsPage: React.FC = () => {
   const closeThreadMobile = () => {
     const next = new URLSearchParams(searchParams);
     next.delete('thread');
-    setSearchParams(next);
+    // replace: bấm Back của điện thoại không mở lại đoạn chat vừa thoát
+    setSearchParams(next, { replace: true });
   };
 
   const openAskDialog = async () => {
@@ -232,7 +225,8 @@ export const ConsultationsPage: React.FC = () => {
 
   const activeLabels = activeItem ? formatThreadLabels(activeItem, 'FARMER') : null;
   const detailLink = activeItem ? threadHref(activeItem) : null;
-  const threadNotFound = Boolean(threadParam && !resolvingThread && !activeItem);
+  const lookupResult = threadParam && !activeItem && lookup?.id === threadParam ? lookup.result : null;
+  const threadLoading = Boolean(threadParam && !activeItem && !lookupResult);
 
   return (
     <div className="mx-auto flex h-full min-h-0 min-w-0 w-full max-w-7xl flex-col overflow-hidden md:flex-row md:border-x md:border-border bg-card/60">
@@ -241,7 +235,7 @@ export const ConsultationsPage: React.FC = () => {
         aria-label="Danh sách ca chat với chuyên gia"
         className={cn(
           'flex min-h-0 min-w-0 flex-col border-border bg-card md:w-80 lg:w-96 md:shrink-0 md:border-r',
-          mobileThreadOpen || threadNotFound ? 'hidden md:flex' : 'flex flex-1 md:flex-initial'
+          threadParam ? 'hidden md:flex' : 'flex flex-1 md:flex-initial'
         )}
       >
         <div className="shrink-0 space-y-2 border-b border-border px-4 py-3">
@@ -307,10 +301,10 @@ export const ConsultationsPage: React.FC = () => {
         aria-label="Nội dung đoạn chat với chuyên gia"
         className={cn(
           'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background',
-          mobileThreadOpen || threadNotFound ? 'flex' : 'hidden md:flex'
+          threadParam ? 'flex' : 'hidden md:flex'
         )}
       >
-        {resolvingThread && !activeItem ? (
+        {threadLoading ? (
           <div className="flex flex-1 items-center justify-center p-6 text-muted-foreground" role="status" aria-label="Đang tìm đoạn chat">
             <Loader2 className="h-6 w-6 animate-spin text-primary" />
           </div>
@@ -368,7 +362,7 @@ export const ConsultationsPage: React.FC = () => {
 
             {/* 74-2: Câu hỏi đầy đủ hiện thành khối đầu tiên trong đoạn chat, dài thì có "Xem hết" */}
             {activeItem.kind === 'chat' && activeItem.title && (
-              <div className="min-w-0 shrink-0 border-b border-border/70 bg-muted/35 px-3 py-2 text-xs sm:px-4">
+              <div className="max-h-[30dvh] min-w-0 shrink-0 overflow-y-auto border-b border-border/70 bg-muted/35 px-3 py-2 text-xs sm:px-4">
                 <p className="mb-0.5 text-[11px] font-semibold text-muted-foreground">Câu hỏi gốc của bạn:</p>
                 <ClampedText text={activeItem.title} className="text-foreground [overflow-wrap:anywhere]" />
               </div>
@@ -381,7 +375,19 @@ export const ConsultationsPage: React.FC = () => {
               className="rounded-none border-0 bg-muted/20"
             />
           </>
-        ) : threadNotFound ? (
+        ) : lookupResult === 'failed' ? (
+          <div className="flex flex-1 flex-col items-center justify-center p-6 text-center space-y-3">
+            <p className="text-sm text-foreground">Chưa mở được đoạn chat. Bạn kiểm tra mạng rồi thử lại.</p>
+            <div className="flex gap-2">
+              <Button type="button" size="sm" onClick={() => setLookupTry((n) => n + 1)} className="cursor-pointer">
+                Thử lại
+              </Button>
+              <Button type="button" size="sm" variant="outline" onClick={closeThreadMobile} className="cursor-pointer">
+                Về danh sách
+              </Button>
+            </div>
+          </div>
+        ) : lookupResult === 'missing' ? (
           <div className="flex flex-1 flex-col items-center justify-center p-6 text-center space-y-3">
             <UserCheck className="h-10 w-10 text-muted-foreground" />
             <p className="text-sm font-semibold text-foreground">Không tìm thấy đoạn chat này</p>

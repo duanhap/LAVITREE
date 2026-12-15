@@ -1,6 +1,6 @@
 # TASK-74: Một nơi duy nhất để chat với chuyên gia
 
-* **Trạng thái**: `[~]` **CHƯA ĐẠT nghiệm thu lần 1 (15/12).** Phần 1 đã làm ở `398ba80`, còn 74-1 đến 74-5. Xem cuối phiếu. Phần 2 chưa duyệt, không làm.
+* **Trạng thái**: `[x]` **Phần 1 ĐẠT nghiệm thu lần 2 (16/12).** Chưa push, chưa mở PR. Phần 2 chưa duyệt, không làm.
 * **Nguồn**: góp ý của người dùng 15/12, Claude đã thử thật trên bản local cả hai phía.
 * **Nhánh**: tạo mới từ `main` **sau khi PR #135 đã merge**, tên `feat/task-74-expert-inbox`.
 * **Hạn**: Phần 1 trước 17/12 nếu kịp. Phần 2 sau khi nộp.
@@ -103,3 +103,20 @@ Sửa xong: gộp `origin/main` mới nhất (đã có TASK-72), chạy lại `n
 - **Kiểm thử sau gộp `origin/main`**:
   - `npm run build` (`tsc && vite build`): `0` lỗi.
   - `npm test`: `206/206` pass (bao gồm test mới cho `formatThreadLabels` và `formatThreadTime` trong `src/features/expert/__tests__/thread.test.mjs`).
+
+---
+
+## Nghiệm thu lần 2 (Claude, 16/12/2026)
+
+**Kết quả: ĐẠT.** 74-1 đến 74-6 đã đúng khi chạy thật trên bản local, ở 1366x768, 390x844 và 360x800. Riêng 74-7 chưa đúng: ảnh 360 và 390 vẫn là cùng một file. Claude đã thay bằng ảnh chụp đúng cỡ.
+
+Claude tìm thêm và sửa luôn:
+- **74-8**: bấm "Xem hết" với câu hỏi rất dài có thể đẩy ô nhập ra ngoài. Khối câu hỏi giờ cao tối đa 30% màn hình và cuộn được. Thử câu 2.025 ký tự, kể cả màn 360x560: nút Gửi vẫn nằm trọn.
+- **74-9**: lỗi mạng bị báo nhầm "Không tìm thấy đoạn chat này". Giờ báo lỗi mạng, có nút "Thử lại".
+- **74-10**: trên điện thoại, bấm "Quay lại" rồi bấm Back thì đoạn chat vừa thoát mở lại. Đã sửa.
+- **74-11**: chữ đang gõ lưu theo ca mà không theo tài khoản, đổi tài khoản trên cùng máy có thể thấy nháp của người trước. Giờ lưu theo cả tài khoản. Chưa bấm thử đổi tài khoản, mới kiểm tra qua code.
+- Bỏ một lần tải danh sách thừa sau mỗi tin, và bỏ việc báo "Không tìm thấy" nháy lên lúc đang tải.
+
+Kiểm tra: web 206/206, `tsc` và build đạt. Tài khoản khác nhận 404. Ca nằm ở trang 2 mở được. Không nhảy ca và không mất chữ khi ca khác có tin mới. Danh sách chỉ ghi tên gọn. Phần này chỉ sửa web, không đổi máy chủ và cơ sở dữ liệu.
+
+`before-long-1366.png` là lỗi tên dài ở nghiệm thu lần 1. Chưa có ảnh trang này từ trước TASK-74.

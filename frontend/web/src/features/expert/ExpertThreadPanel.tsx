@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { getErrorMessage } from '@/lib/api-client';
 import { formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -18,11 +19,12 @@ import { useExpertThread } from './useExpertThread';
 
 const MAX_LENGTH = 2000;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
-/** TASK-74 (Mục 3): Lưu nháp đang gõ theo từng ca khi chuyển qua lại. */
+/** TASK-74 (Mục 3): Lưu nháp đang gõ theo tài khoản và từng ca: đổi tài khoản trên cùng máy không thấy nháp của người trước. */
 const threadDraftCache = new Map<string, string>();
 
-function threadDraftKey(target: ThreadCase): string {
-  return 'diagnosisId' in target ? `d:${target.diagnosisId}` : `a:${target.approvalId}`;
+function threadDraftKey(userId: string | undefined, target: ThreadCase): string {
+  const caseKey = 'diagnosisId' in target ? `d:${target.diagnosisId}` : `a:${target.approvalId}`;
+  return `${userId ?? ''}|${caseKey}`;
 }
 
 const STATUS_STYLE: Record<ThreadStatus, string> = {
@@ -118,7 +120,8 @@ export const ExpertThreadPanel: React.FC<Props> = ({
   const list = useRef<HTMLOListElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [visible, setVisible] = useState(false);
-  const draftKey = threadDraftKey(target);
+  const { user } = useAuth();
+  const draftKey = threadDraftKey(user?.id, target);
   const { page, error, loadingOlder, reload, loadOlder, send } = useExpertThread(target, visible);
   const [text, setText] = useState(() => threadDraftCache.get(draftKey) ?? '');
   const [image, setImage] = useState<File | null>(null);
