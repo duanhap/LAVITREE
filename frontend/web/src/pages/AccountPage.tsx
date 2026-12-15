@@ -12,6 +12,7 @@ import {
   Phone,
   CalendarDays,
   Shield,
+  Sprout,
   UserCheck,
   UserPlus,
   ShoppingBag,
@@ -23,7 +24,6 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import laviHappyImg from '@/assets/brand/lavi-3d-happy-720.webp';
-import { CarePlanHub } from '@/features/carePlans/CarePlanHub';
 import { useUnreadThreads } from '@/features/expert/useUnreadThreads';
 
 interface MeResponse {
@@ -44,7 +44,7 @@ interface MenuItem {
 }
 
 const GUEST_BENEFITS = [
-  'Lưu lại lịch sử khám lá để theo dõi cây hồi phục',
+  'Lưu lại lịch sử khám lá để theo dõi bệnh của cây',
   'Đặt mua vật tư và xem lại đơn hàng',
   'Trò chuyện với Lavi không giới hạn 5 lượt/ngày như khách',
 ];
@@ -140,11 +140,17 @@ export const AccountPage: React.FC = () => {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 py-2">
-      <h1 className="text-xl font-bold text-foreground">Chào {fullName}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-bold text-foreground">Chào {fullName}</h1>
+        <Button asChild size="sm" variant="outline" className="gap-1.5 text-xs">
+          <Link to="/garden">
+            <Sprout className="h-3.5 w-3.5 text-primary" />
+            <span>Mở Vườn của tôi &amp; Lịch tuần</span>
+          </Link>
+        </Button>
+      </div>
 
-      <CarePlanHub />
-
-      {/* 4. Hồ sơ và lối tắt: giữ chức năng cũ, gọn lại */}
+      {/* Hồ sơ và lối tắt */}
       <section aria-labelledby="hub-profile" className="space-y-2">
         <h2 id="hub-profile" className="text-base font-bold text-foreground">Tài khoản và đơn hàng</h2>
         <Card className="border-border shadow-sm">

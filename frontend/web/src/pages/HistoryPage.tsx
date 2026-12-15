@@ -36,6 +36,7 @@ import laviWavingImg from '@/assets/brand/lavi-waving-3d.webp';
 import ExpertThreadPanel from '@/features/expert/ExpertThreadPanel';
 import { fetchMyThreads } from '@/features/expert/threadApi';
 import { THREADS_CHANGED_EVENT } from '@/features/expert/useUnreadThreads';
+import { RecoveryLinkCard } from '@/features/diagnose/components/RecoveryLinkCard';
 
 export interface HistoryItem {
   id: string;
@@ -51,7 +52,9 @@ export interface HistoryItem {
   expert_reviewed_at?: string | null;
   expert_disease_name?: string | null;
   expert_class_code?: string | null;
-  recovery_status: string;
+  recovery_status?: string | null;
+  care_plan_id?: string | null;
+  care_plan_title?: string | null;
   notes?: string | null;
   original_image_url: string;
   gradcam_image_url?: string | null;
@@ -174,7 +177,7 @@ export const HistoryPage: React.FC = () => {
           Lịch Sử Khám Bệnh Cây Trồng
         </h1>
         <p className="text-sm md:text-base text-muted-foreground max-w-2xl mx-auto">
-          Theo dõi các ca chẩn đoán của bạn ({user?.fullName}), đối chiếu ảnh gốc với ảnh tô màu chỗ nghi bệnh và theo dõi tiến trình hồi phục của cây.
+          Theo dõi các ca chẩn đoán của bạn ({user?.fullName}), đối chiếu ảnh gốc với ảnh tô màu chỗ nghi bệnh và theo dõi bệnh của cây.
         </p>
       </div>
 
@@ -315,12 +318,22 @@ export const HistoryPage: React.FC = () => {
 
                     <div className="pt-3 border-t border-border/50 flex items-center justify-between">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <Badge
-                          variant="outline"
-                          className="text-[11px] font-medium border-border text-muted-foreground"
-                        >
-                          {item.recovery_status || 'Đang theo dõi'}
-                        </Badge>
+                        {!isHealthy && item.recovery_status && (
+                          <Badge
+                            variant="outline"
+                            className="text-[11px] font-medium border-border text-muted-foreground"
+                          >
+                            {item.recovery_status}
+                          </Badge>
+                        )}
+                        {item.care_plan_title && (
+                          <Badge
+                            variant="secondary"
+                            className="text-[10px] font-medium max-w-[140px] truncate"
+                          >
+                            {item.care_plan_title}
+                          </Badge>
+                        )}
                         {item.expert_notes ? (
                           <Badge className="bg-emerald-100 text-emerald-800 border-emerald-300 text-[10px] font-semibold dark:bg-emerald-950 dark:text-emerald-200">
                             Bác sĩ đã kết luận
@@ -485,6 +498,43 @@ export const HistoryPage: React.FC = () => {
               {/* TASK-71: trao đổi hai chiều; mọi kết luận cũ đều còn trong khung này */}
               {detailData.diagnosis_id && (detailData.requires_expert || detailData.expert_notes) && (
                 <ExpertThreadPanel target={{ diagnosisId: detailData.diagnosis_id }} />
+              )}
+
+              {/* TASK-73 Phần 2: Gắn hoặc gỡ kế hoạch & cập nhật tình trạng hồi phục */}
+              {detailData.diagnosis_id && detailData.result && (
+                <RecoveryLinkCard
+                  diagnosisId={detailData.diagnosis_id}
+                  plantName={detailData.result.plant_name}
+                  classCode={detailData.result.class_code}
+                  carePlanId={detailData.care_plan_id}
+                  carePlanTitle={detailData.care_plan_title}
+                  recoveryStatus={detailData.recovery_status}
+                  onUpdated={(next) => {
+                    const targetId = detailData.diagnosis_id;
+                    setDetailData((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            care_plan_id: next.care_plan_id,
+                            care_plan_title: next.care_plan_title,
+                            recovery_status: next.recovery_status,
+                          }
+                        : prev
+                    );
+                    setItems((prev) =>
+                      prev.map((it) =>
+                        it.id === targetId
+                          ? {
+                              ...it,
+                              care_plan_id: next.care_plan_id,
+                              care_plan_title: next.care_plan_title,
+                              recovery_status: next.recovery_status,
+                            }
+                          : it
+                      )
+                    );
+                  }}
+                />
               )}
 
               {/* So sánh ảnh gốc & Grad-CAM */}

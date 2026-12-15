@@ -122,6 +122,21 @@ public class DiagnoseResponseDto
     [JsonPropertyName("notes")]
     public string? Notes { get; set; }
 
+    [JsonPropertyName("care_plan_id")]
+    public Guid? CarePlanId { get; set; }
+
+    [JsonPropertyName("care_plan_title")]
+    public string? CarePlanTitle { get; set; }
+
+    [JsonPropertyName("care_plan_warning")]
+    public string? CarePlanWarning { get; set; }
+
+    [JsonPropertyName("care_plan_mismatch")]
+    public CarePlanMismatchDto? CarePlanMismatch { get; set; }
+
+    [JsonPropertyName("recovery_status")]
+    public string? RecoveryStatus { get; set; }
+
     [JsonPropertyName("requires_expert")]
     public bool RequiresExpert { get; set; }
 
@@ -318,7 +333,13 @@ public class DiagnosisHistoryItemDto
     public string? ExpertClassCode { get; set; }
 
     [JsonPropertyName("recovery_status")]
-    public string RecoveryStatus { get; set; } = "Đang theo dõi";
+    public string? RecoveryStatus { get; set; }
+
+    [JsonPropertyName("care_plan_id")]
+    public Guid? CarePlanId { get; set; }
+
+    [JsonPropertyName("care_plan_title")]
+    public string? CarePlanTitle { get; set; }
 
     [JsonPropertyName("notes")]
     public string? Notes { get; set; }
@@ -343,6 +364,36 @@ public class DiagnosisHistoryResponseDto
 
     [JsonPropertyName("items")]
     public List<DiagnosisHistoryItemDto> Items { get; set; } = new();
+}
+
+public class CarePlanMismatchDto
+{
+    [JsonPropertyName("plan_id")]
+    public Guid PlanId { get; set; }
+
+    [JsonPropertyName("plan_title")]
+    public string PlanTitle { get; set; } = string.Empty;
+
+    [JsonPropertyName("plan_plant_name")]
+    public string PlanPlantName { get; set; } = string.Empty;
+
+    [JsonPropertyName("detected_plant_name")]
+    public string DetectedPlantName { get; set; } = string.Empty;
+}
+
+public class UpdateDiagnosisRecoveryRequestDto
+{
+    [JsonPropertyName("care_plan_id")]
+    public Guid? CarePlanId { get; set; }
+
+    [JsonPropertyName("clear_care_plan_id")]
+    public bool ClearCarePlanId { get; set; }
+
+    [JsonPropertyName("recovery_status")]
+    public string? RecoveryStatus { get; set; }
+
+    [JsonPropertyName("clear_recovery_status")]
+    public bool ClearRecoveryStatus { get; set; }
 }
 
 #endregion

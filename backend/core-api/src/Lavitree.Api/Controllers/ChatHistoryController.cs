@@ -497,10 +497,11 @@ public class ChatHistoryController : ControllerBase
         if (authErr != null) return authErr;
 
         var safeLimit = Math.Clamp(limit, 1, 10);
-        var records = await _dbContext.DiagnosisRecords
+        var rawRecords = await _dbContext.DiagnosisRecords
             .AsNoTracking()
             .Include(r => r.Disease)
                 .ThenInclude(d => d.Plant)
+            .Include(r => r.CarePlan)
             .Where(r => !r.IsDeleted && r.UserId == userId)
             .OrderByDescending(r => r.CreatedAt)
             .Take(safeLimit)
@@ -513,11 +514,29 @@ public class ChatHistoryController : ControllerBase
                 plant_name = r.Disease.Plant.Name,
                 confidence = Math.Round(r.Confidence, 4),
                 is_uncertain = r.IsUncertain,
-                recovery_status = r.RecoveryStatus,
+                has_active_plan = r.CarePlanId.HasValue && (r.CarePlan == null || !r.CarePlan.IsDeleted),
+                raw_recovery_status = r.RecoveryStatus,
                 notes = r.Notes,
                 requires_expert = r.RequiresExpert
             })
             .ToListAsync(ct);
+
+        var records = rawRecords.Select(r => new
+        {
+            r.diagnosis_id,
+            r.diagnosed_at,
+            r.class_code,
+            r.disease_name,
+            r.plant_name,
+            r.confidence,
+            r.is_uncertain,
+            recovery_status = Lavitree.Application.Services.DiagnosisRecoveryRules.NormalizeDisplayRecoveryStatus(
+                !string.IsNullOrWhiteSpace(r.class_code) && r.class_code.EndsWith("___healthy", StringComparison.OrdinalIgnoreCase),
+                r.has_active_plan,
+                r.raw_recovery_status),
+            r.notes,
+            r.requires_expert
+        }).ToList();
 
         return Ok(new
         {

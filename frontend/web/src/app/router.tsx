@@ -35,6 +35,7 @@ const ProductDetailPage = React.lazy(() => import('@/pages/ProductDetailPage'));
 const OrderDetailPage = React.lazy(() => import('@/pages/OrderDetailPage'));
 const OrdersPage = React.lazy(() => import('@/pages/OrdersPage'));
 const ChatPage = React.lazy(() => import('@/pages/ChatPage'));
+const GardenPage = React.lazy(() => import('@/pages/GardenPage'));
 const ConsultationsPage = React.lazy(() => import('@/pages/ConsultationsPage'));
 const AccountPage = React.lazy(() => import('@/pages/AccountPage'));
 
@@ -119,6 +120,16 @@ export const AppRouter: React.FC = () => {
             </RequireRole>
           }
         />
+        {/* TASK-73: Vườn của tôi (khách thấy lời mời đăng nhập, không có dữ liệu giả) */}
+        <Route
+          path="/garden"
+          element={
+            <Suspense fallback={<PageSkeleton variant="cards" />}>
+              <GardenPage />
+            </Suspense>
+          }
+        />
+
         {/* TASK-71: Tư vấn từ chuyên gia */}
         <Route
           path="/consultations"

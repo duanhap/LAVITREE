@@ -124,6 +124,8 @@ Core gọi endpoint này (timeout 3 s) để hiện thẻ trạng thái dịch v
 - **Request Form**:
   - `image`: File ảnh lá chụp từ camera/gallery (Bắt buộc).
   - `notes` *(string, optional)*: Ghi chú của nông dân (Ví dụ: "Vườn cà chua 2 sào").
+  - `harvest_days_left` *(int, optional)*: Số ngày dự kiến còn lại đến khi thu hoạch để lọc thuốc theo thời gian cách ly (PHI).
+  - `care_plan_id` *(uuid, optional — TASK-73)*: Gắn ca khám vào một kế hoạch chăm vườn đang `ACTIVE` của chính user. Kiểm tra trước khi gọi AI/upload MinIO: nếu kế hoạch không tồn tại hoặc đã bị xóa, vẫn tiếp tục chẩn đoán bình thường và trả về `care_plan_warning` (không trả `404` làm mất kết quả khám). Nếu loại cây nhận diện khác với cây của kế hoạch, không tự động gắn vào kế hoạch mà trả `care_plan_mismatch: { plan_id, plan_title, plan_plant_name, detected_plant_name }` để UI hỏi xác nhận trước khi gọi `PATCH /diagnose/history/{id}/recovery`.
   - *(Bảo mật - Vá IDOR)*: Đã loại bỏ hoàn toàn tham số `userId` khỏi Form data. Hệ thống tự động trích xuất `userId` từ Header `Authorization: Bearer <jwt_token>` nếu người dùng đã đăng nhập, hoặc xử lý như khách vãng lai nếu không gửi token. Khách vãng lai không được lưu ảnh và lịch sử (`diagnosis_id = null`). Gửi Bearer token sai hoặc hết hạn sẽ nhận `401`, không bị hạ thành khách.
   - *(Giới hạn tần suất)*: Khách vãng lai `GUEST_DIAGNOSE_RATE_LIMIT_PER_MINUTE` lượt/phút/IP (mặc định 10), tài khoản `RATE_LIMIT_PER_MINUTE` lượt/phút/tài khoản (mặc định 60). Vượt hạn mức nhận `429`.
   - *(Quyền riêng tư)*: Metadata ảnh (EXIF/GPS, XMP, IPTC) bị xóa trước khi lưu. Ảnh không phân tích được cấu trúc nhận `422`.
@@ -286,6 +288,26 @@ Core gọi endpoint này (timeout 3 s) để hiện thẻ trạng thái dịch v
     ]
   }
   ```
+
+---
+
+### 3.2.2. `PATCH /api/v1/diagnose/history/{id}/recovery` (Gắn kế hoạch & cập nhật hồi phục — TASK-73)
+- **Headers**: `Authorization: Bearer <jwt_token>` (Bắt buộc; ca khám của người khác hoặc đã xóa trả `404`).
+- **Request Body (`application/json`)**:
+  ```json
+  {
+    "care_plan_id": "uuid | null",
+    "clear_care_plan_id": false,
+    "recovery_status": "Đang theo dõi | Đã đỡ | Đã khỏi | Bị lại | null",
+    "clear_recovery_status": false
+  }
+  ```
+- **Quy tắc nghiệp vụ**:
+  - Chỉ chấp nhận 4 giá trị `recovery_status`: `Đang theo dõi`, `Đã đỡ`, `Đã khỏi`, `Bị lại` (ngoài danh sách trả `422`).
+  - Ảnh lá khỏe (`*___healthy`) không được đặt `recovery_status` (`422`).
+  - Trạng thái `Đang theo dõi` bắt buộc phải gắn với một kế hoạch đang hoạt động (`care_plan_id != null`); nếu không có kế hoạch trả `422` (*"Gắn vào một kế hoạch để theo dõi."*).
+  - `GET /api/v1/diagnose/history`, `GET /api/v1/diagnose/history/{id}` và `GET /api/v1/internal/farmers/{userId}/diagnoses` đều chuẩn hóa: ca cũ có `Đang theo dõi` nhưng chưa gắn kế hoạch sẽ trả `recovery_status = null`.
+- **Response Body (`200 OK`)**: `{ "id": "<uuid>", "care_plan_id": "<uuid|null>", "care_plan_title": "<string|null>", "recovery_status": "<string|null>" }`
 
 ---
 
@@ -1976,3 +1998,8 @@ Code tính toàn bộ ngày, số lần, liều; Lavi chỉ đề xuất và gi�
 - `CarePlanResponse.schedule_warnings: [{ code: INTERVAL_TOO_SHORT|OVER_MAX|BUSY_DAY|SPRAY_CONFLICT, step_id, step_title, detail, message }]`: cảnh báo cho bước người dùng tự sửa (vẫn lưu được).
 - Đề xuất của Lavi (dry-run lúc tạo và lúc Áp dụng) vi phạm khoảng cách tối thiểu, số lần tối đa, ngày bận hoặc số lần phun / ngày → `422 { error_code: "SCHEDULE_RULE_VIOLATION", field: "scheduled_date" }`.
 - Agent: MCP tool `suggest_care_schedule(plan_id, product_ids, start_date?, extra_busy_dates?)` (không nhận `user_id`, không cache, phát SSE `plan_proposal`), prompt `v1.4`.
+
+#### 4.8.y. Dòng thời gian hồi phục của Kế hoạch *(TASK-73)*
+- `GET /api/v1/care-plans/{id}/timeline` (JWT bắt buộc; kế hoạch của người khác trả `404`):
+  - Trả về hành trình hồi phục gắn với kế hoạch: `{ care_plan_id, care_plan_title, plant_name, harvest_date, diagnoses[], completed_steps[], events[] }`.
+  - `events[]` hợp nhất theo thời gian các mốc `DIAGNOSIS`, `STEP_DONE`, `EXPERT_CONCLUSION` và `HARVEST_MILESTONE`.

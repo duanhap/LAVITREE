@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import {
   ChevronDown,
   Scan,
+  Sprout,
   BookOpen,
   MessageSquare,
   ShoppingBag,
@@ -37,10 +38,10 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { name: 'Khám lá', to: '/', icon: Scan },
-  { name: 'Sổ tay', to: '/handbook', icon: BookOpen },
+  { name: 'Vườn của tôi', to: '/garden', icon: Sprout },
   { name: 'Trợ lý', to: '/chat', icon: MessageSquare },
+  { name: 'Sổ tay', to: '/handbook', icon: BookOpen },
   { name: 'Cửa hàng', to: '/store', icon: ShoppingBag },
-  { name: 'Tài khoản', to: '/account', icon: UserIcon },
 ];
 
 import { useAuth } from '@/context/AuthContext';
@@ -133,6 +134,14 @@ export const AppShell: React.FC = () => {
                 >
                   <Icon className="w-4 h-4" />
                   <span>{item.name}</span>
+                  {item.to === '/garden' && expertBadge && (
+                    <span
+                      aria-label={`${expertReplies} ca có tin mới của chuyên gia`}
+                      className="ml-1 min-w-4 h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold leading-4 text-center"
+                    >
+                      {expertBadge}
+                    </span>
+                  )}
                 </NavLink>
               );
             })}
@@ -230,7 +239,8 @@ export const AppShell: React.FC = () => {
                 variant="ghost"
                 size="icon"
                 className="rounded-full h-9 w-9"
-                onClick={() => navigate(expertBadge ? '/consultations' : '/account')}
+                onClick={() => navigate('/account')}
+                aria-label="Mở trang Tài khoản"
               >
                 <span className="relative">
                   <Avatar className="h-7 w-7 border border-border">
@@ -279,7 +289,7 @@ export const AppShell: React.FC = () => {
       {/* Fixed at bottom, 5 items matching screens.md section 3 */}
       <nav
         aria-label="Điều hướng chính di động"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-card/95 backdrop-blur-md border-t border-border flex items-center justify-around px-2 shadow-lg"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-card/95 backdrop-blur-md border-t border-border flex items-center justify-around px-1 shadow-lg"
       >
         {navItems.map((item) => {
           const Icon = item.icon;
@@ -289,7 +299,7 @@ export const AppShell: React.FC = () => {
               to={item.to}
               className={({ isActive }) =>
                 cn(
-                  'flex flex-col items-center justify-center w-full h-full py-1 text-[11px] font-medium transition-colors select-none focus-visible:outline-none',
+                  'flex flex-col items-center justify-center flex-1 min-w-0 h-full py-1 px-0.5 text-[10.5px] font-medium transition-colors select-none focus-visible:outline-none',
                   isActive
                     ? 'text-primary font-semibold'
                     : 'text-muted-foreground hover:text-foreground'
@@ -300,17 +310,17 @@ export const AppShell: React.FC = () => {
                 <>
                   <div
                     className={cn(
-                      'p-1 rounded-full transition-transform',
-                      isActive ? 'bg-secondary text-primary scale-110' : ''
+                      'relative p-1 rounded-full transition-transform',
+                      isActive ? 'bg-secondary text-primary scale-105' : ''
                     )}
                   >
-                    <Icon className="w-5 h-5" />
-                  </div>
-                  <span className="mt-0.5 tracking-tight">
-                    {item.name}
-                    {item.to === '/account' && expertBadge && (
-                      <span className="ml-1 inline-block h-2 w-2 rounded-full bg-red-600 align-middle" aria-label="Có tin mới của chuyên gia" />
+                    <Icon className="w-4.5 h-4.5" />
+                    {item.to === '/garden' && expertBadge && (
+                      <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-red-600" aria-label="Có tin mới của chuyên gia" />
                     )}
+                  </div>
+                  <span className="mt-0.5 tracking-tight truncate max-w-full">
+                    {item.name}
                   </span>
                 </>
               )}
