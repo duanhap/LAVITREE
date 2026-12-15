@@ -1,12 +1,12 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
-import { History, LogIn, Sprout, UserCheck, UserPlus } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
+import { LogIn, Sprout, UserPlus } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { CarePlanHub } from '@/features/carePlans/CarePlanHub';
-import { useUnreadThreads } from '@/features/expert/useUnreadThreads';
-import { badgeText } from '@/features/diagnose/expertReplies';
+import type { GardenView } from '@/features/garden/gardenNav';
+import { NewPlanButton } from '@/features/garden/NewPlanButton';
 import laviHappyImg from '@/assets/brand/lavi-3d-happy-720.webp';
 
 const GARDEN_GUEST_BENEFITS = [
@@ -15,14 +15,18 @@ const GARDEN_GUEST_BENEFITS = [
   'Lưu các lần khám lá theo từng kế hoạch để theo dõi bệnh của cây qua từng tuần',
 ];
 
-/**
- * TASK-73 Phần 1: Trang "Vườn của tôi" (/garden) đưa CarePlanHub ra mặt tiền
- * cùng lối vào Lịch sử khám và Tư vấn từ chuyên gia.
- */
-export const GardenPage: React.FC = () => {
+const VIEW_TEXT: Record<GardenView, { title: string; description: string }> = {
+  today: { title: 'Hôm nay', description: 'Việc cần làm trong vườn hôm nay và mấy ngày tới.' },
+  calendar: { title: 'Lịch tuần', description: 'Việc của mọi kế hoạch trên một lịch. Chọn địa điểm để xem dự báo mưa theo buổi.' },
+  plans: { title: 'Kế hoạch', description: 'Các kế hoạch chăm vườn đang chạy, ngày thu hoạch và hạn phun của từng lô.' },
+  alerts: { title: 'Thông báo', description: 'Những việc cần bạn xem. Xử lý xong thì thông báo tự hết.' },
+};
+
+/** TASK-73, TASK-75: các mục kế hoạch của "Vườn của tôi". Menu nằm ở GardenLayout. */
+export const GardenPage: React.FC<{ view: GardenView }> = ({ view }) => {
   const { user, isAuthenticated } = useAuth();
-  const expertReplies = useUnreadThreads();
-  const expertBadge = badgeText(expertReplies);
+  const { pathname } = useLocation();
+  const next = encodeURIComponent(pathname);
 
   if (!isAuthenticated || !user) {
     return (
@@ -52,12 +56,12 @@ export const GardenPage: React.FC = () => {
             </ul>
             <div className="grid gap-2">
               <Button asChild className="h-11 font-semibold">
-                <Link to="/login?next=%2Fgarden">
+                <Link to={`/login?next=${next}`}>
                   <LogIn className="mr-2 h-4 w-4" /> Đăng nhập để mở Vườn của tôi
                 </Link>
               </Button>
               <Button asChild variant="outline" className="h-11">
-                <Link to="/register?next=%2Fgarden">
+                <Link to={`/register?next=${next}`}>
                   <UserPlus className="mr-2 h-4 w-4" /> Tạo tài khoản miễn phí
                 </Link>
               </Button>
@@ -68,46 +72,17 @@ export const GardenPage: React.FC = () => {
     );
   }
 
+  const { title, description } = VIEW_TEXT[view];
   return (
-    <div className="mx-auto max-w-4xl space-y-6 py-2">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="flex items-center gap-2 text-xl font-bold text-foreground sm:text-2xl">
-            <Sprout className="h-5 w-5 text-primary" />
-            <span>Vườn của tôi</span>
-          </h1>
-          <p className="text-xs text-muted-foreground sm:text-sm">
-            Theo dõi việc cần làm theo thời tiết, lịch tuần chung và tình trạng bệnh của từng kế hoạch.
-          </p>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold text-foreground sm:text-2xl">{title}</h1>
+          <p className="text-xs text-muted-foreground sm:text-sm">{description}</p>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button asChild variant="outline" size="sm" className="h-9 gap-1.5 text-xs">
-            <Link to="/history">
-              <History className="h-3.5 w-3.5 text-primary" />
-              <span>Lịch sử khám</span>
-            </Link>
-          </Button>
-          <Button
-            asChild
-            variant={expertBadge ? 'default' : 'outline'}
-            size="sm"
-            className="h-9 gap-1.5 text-xs"
-          >
-            <Link to="/consultations">
-              <UserCheck className="h-3.5 w-3.5" />
-              <span>Chat với chuyên gia</span>
-              {expertBadge && (
-                <span className="ml-0.5 rounded-full bg-red-600 px-1.5 py-0 text-[10px] font-bold text-white">
-                  {expertBadge} mới
-                </span>
-              )}
-            </Link>
-          </Button>
-        </div>
+        {view === 'plans' && <NewPlanButton />}
       </div>
-
-      <CarePlanHub />
+      <CarePlanHub view={view} />
     </div>
   );
 };

@@ -1,6 +1,8 @@
 import React, { Suspense, useEffect } from 'react';
 import { Routes, Route, Navigate, useParams, useLocation, useNavigationType } from 'react-router-dom';
 import { AppShell } from './AppShell';
+import { GardenLayout } from '@/features/garden/GardenLayout';
+import type { GardenView } from '@/features/garden/gardenNav';
 import { AuthLayout } from './AuthLayout';
 import { RequireRole } from './RequireRole';
 import { NotFoundPage } from './NotFoundPage';
@@ -36,6 +38,12 @@ const OrderDetailPage = React.lazy(() => import('@/pages/OrderDetailPage'));
 const OrdersPage = React.lazy(() => import('@/pages/OrdersPage'));
 const ChatPage = React.lazy(() => import('@/pages/ChatPage'));
 const GardenPage = React.lazy(() => import('@/pages/GardenPage'));
+const GARDEN_VIEWS: Array<[string, GardenView]> = [
+  ['/garden', 'today'],
+  ['/garden/calendar', 'calendar'],
+  ['/garden/plans', 'plans'],
+  ['/garden/alerts', 'alerts'],
+];
 const ConsultationsPage = React.lazy(() => import('@/pages/ConsultationsPage'));
 const AccountPage = React.lazy(() => import('@/pages/AccountPage'));
 
@@ -99,48 +107,52 @@ export const AppRouter: React.FC = () => {
         <Route path="/handbook" element={<Suspense fallback={<PageSkeleton variant="cards" />}><HandbookPage /></Suspense>} />
         <Route path="/handbook/:classCode" element={<Suspense fallback={<PageSkeleton variant="detail" />}><HandbookDiseasePage /></Suspense>} />
 
-        {/* W-07 & W-08: Lịch sử khám bệnh cá nhân & Chi tiết */}
-        <Route
-          path="/history"
-          element={
-            <RequireRole allowedRoles={['FARMER', 'ADMIN']}>
-              <Suspense fallback={<PageSkeleton variant="cards" />}>
-                <HistoryPage />
-              </Suspense>
-            </RequireRole>
-          }
-        />
-        <Route
-          path="/history/:id"
-          element={
-            <RequireRole allowedRoles={['FARMER', 'ADMIN']}>
-              <Suspense fallback={<PageSkeleton variant="detail" />}>
-                <HistoryPage />
-              </Suspense>
-            </RequireRole>
-          }
-        />
-        {/* TASK-73: Vườn của tôi (khách thấy lời mời đăng nhập, không có dữ liệu giả) */}
-        <Route
-          path="/garden"
-          element={
-            <Suspense fallback={<PageSkeleton variant="cards" />}>
-              <GardenPage />
-            </Suspense>
-          }
-        />
-
-        {/* TASK-71: Tư vấn từ chuyên gia */}
-        <Route
-          path="/consultations"
-          element={
-            <RequireRole allowedRoles={['FARMER', 'ADMIN']}>
-              <Suspense fallback={<PageSkeleton variant="cards" />}>
-                <ConsultationsPage />
-              </Suspense>
-            </RequireRole>
-          }
-        />
+        {/* TASK-75: khung "Vườn của tôi" có menu chung. Khách thấy lời mời đăng nhập, không có dữ liệu giả */}
+        <Route element={<GardenLayout />}>
+          {GARDEN_VIEWS.map(([path, view]) => (
+            <Route
+              key={path}
+              path={path}
+              element={
+                <Suspense fallback={<PageSkeleton variant="cards" />}>
+                  <GardenPage view={view} />
+                </Suspense>
+              }
+            />
+          ))}
+          {/* W-07 & W-08: Lịch sử khám bệnh cá nhân & Chi tiết */}
+          <Route
+            path="/history"
+            element={
+              <RequireRole allowedRoles={['FARMER', 'ADMIN']}>
+                <Suspense fallback={<PageSkeleton variant="cards" />}>
+                  <HistoryPage />
+                </Suspense>
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/history/:id"
+            element={
+              <RequireRole allowedRoles={['FARMER', 'ADMIN']}>
+                <Suspense fallback={<PageSkeleton variant="detail" />}>
+                  <HistoryPage />
+                </Suspense>
+              </RequireRole>
+            }
+          />
+          {/* TASK-71: Tư vấn từ chuyên gia */}
+          <Route
+            path="/consultations"
+            element={
+              <RequireRole allowedRoles={['FARMER', 'ADMIN']}>
+                <Suspense fallback={<PageSkeleton variant="cards" />}>
+                  <ConsultationsPage />
+                </Suspense>
+              </RequireRole>
+            }
+          />
+        </Route>
         {/* W-10: Tài khoản (khách thấy lời mời đăng nhập, không bị chuyển hướng) */}
         <Route
           path="/account"

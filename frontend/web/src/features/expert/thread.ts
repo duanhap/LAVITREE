@@ -170,3 +170,6 @@ export function formatThreadTime(dateInput: string | null | undefined, now: Date
   const mo = String(d.getMonth() + 1).padStart(2, '0');
   return `${dd}/${mo} ${hh}:${mm}`;
 }
+
+/** Trang /consultations báo đang mở một đoạn chat, để khung ngoài ẩn menu dưới và thanh tab trên điện thoại. */
+export const CONSULTATION_THREAD_ACTIVE_EVENT = 'lavitree:consultation-thread-active';
