@@ -35,6 +35,8 @@ public class LavitreeDbContext : DbContext
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
     public DbSet<FarmerProfile> FarmerProfiles => Set<FarmerProfile>();
     public DbSet<ChatPlanApproval> ChatPlanApprovals => Set<ChatPlanApproval>();
+    public DbSet<ExpertThread> ExpertThreads => Set<ExpertThread>();
+    public DbSet<ExpertThreadMessage> ExpertThreadMessages => Set<ExpertThreadMessage>();
     public DbSet<CarePlan> CarePlans => Set<CarePlan>();
     public DbSet<CarePlanStep> CarePlanSteps => Set<CarePlanStep>();
     public DbSet<CareSchedulePreference> CareSchedulePreferences => Set<CareSchedulePreference>();
@@ -345,6 +347,48 @@ public class LavitreeDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(e => e.ReviewedByUserId)
                 .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // TASK-71 phần 2: trao đổi giữa nông dân và chuyên gia, chung cho ca khám ảnh và phiếu chat
+        modelBuilder.Entity<ExpertThread>(entity =>
+        {
+            entity.ToTable("ExpertThreads", t =>
+            {
+                t.HasCheckConstraint("CK_ExpertThreads_Status", "\"Status\" IN ('WAITING', 'DISCUSSING', 'CLOSED')");
+                t.HasCheckConstraint("CK_ExpertThreads_OneCase", "(\"DiagnosisRecordId\" IS NULL) <> (\"PlanApprovalId\" IS NULL)");
+            });
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Status).IsRequired().HasMaxLength(16).HasDefaultValue("WAITING");
+            entity.HasIndex(e => e.DiagnosisRecordId).IsUnique().HasDatabaseName("UX_ExpertThreads_Diagnosis");
+            entity.HasIndex(e => e.PlanApprovalId).IsUnique().HasDatabaseName("UX_ExpertThreads_PlanApproval");
+            entity.HasIndex(e => new { e.UserId, e.LastActivityAt }).HasDatabaseName("IX_ExpertThreads_User_Activity");
+            entity.HasIndex(e => new { e.Status, e.LastActivityAt }).HasDatabaseName("IX_ExpertThreads_Status_Activity");
+            entity.HasOne(e => e.User).WithMany().HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.DiagnosisRecord).WithMany().HasForeignKey(e => e.DiagnosisRecordId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.PlanApproval).WithMany().HasForeignKey(e => e.PlanApprovalId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<ExpertThreadMessage>(entity =>
+        {
+            entity.ToTable("ExpertThreadMessages", t =>
+            {
+                t.HasCheckConstraint("CK_ExpertThreadMessages_Role", "\"SenderRole\" IN ('FARMER', 'EXPERT')");
+                t.HasCheckConstraint("CK_ExpertThreadMessages_Kind", "\"Kind\" IN ('TEXT', 'CONCLUSION', 'REOPENED')");
+            });
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).UseIdentityAlwaysColumn();
+            entity.Property(e => e.SenderName).IsRequired().HasMaxLength(200);
+            entity.Property(e => e.SenderRole).IsRequired().HasMaxLength(16);
+            entity.Property(e => e.Kind).IsRequired().HasMaxLength(16);
+            entity.Property(e => e.Body).IsRequired().HasColumnType("text");
+            entity.Property(e => e.ImageUrl).HasMaxLength(500);
+            entity.Property(e => e.ClientId).HasMaxLength(64);
+            entity.HasIndex(e => new { e.ThreadId, e.Id }).HasDatabaseName("IX_ExpertThreadMessages_Thread_Id");
+            entity.HasIndex(e => new { e.ThreadId, e.SenderUserId, e.ClientId })
+                .IsUnique()
+                .HasFilter("\"ClientId\" IS NOT NULL")
+                .HasDatabaseName("UX_ExpertThreadMessages_Client");
+            entity.HasOne(e => e.Thread).WithMany(t => t.Messages).HasForeignKey(e => e.ThreadId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.SenderUser).WithMany().HasForeignKey(e => e.SenderUserId).OnDelete(DeleteBehavior.SetNull);
         });
 
         // TASK-38: CarePlans & CarePlanSteps (Kế hoạch chăm vườn riêng của nông dân)

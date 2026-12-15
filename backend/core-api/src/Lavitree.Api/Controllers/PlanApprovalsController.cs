@@ -37,6 +37,7 @@ public class PlanApprovalsController : ControllerBase
 
     private readonly LavitreeDbContext _dbContext;
     private readonly ExpertContextBuilder _contextBuilder;
+    private readonly ExpertThreadService _threads;
 
     /// <summary>Lý do nông dân chọn sẵn khi gửi. Mã lạ bị từ chối.</summary>
     public static readonly IReadOnlyDictionary<string, string> FarmerReasons = new Dictionary<string, string>
@@ -53,10 +54,11 @@ public class PlanApprovalsController : ControllerBase
         "APPROVED", "MODIFIED", "REJECTED"
     };
 
-    public PlanApprovalsController(LavitreeDbContext dbContext, ExpertContextBuilder contextBuilder)
+    public PlanApprovalsController(LavitreeDbContext dbContext, ExpertContextBuilder contextBuilder, ExpertThreadService threads)
     {
         _dbContext = dbContext;
         _contextBuilder = contextBuilder;
+        _threads = threads;
     }
 
     private Guid? GetAuthenticatedUserId()
@@ -66,7 +68,7 @@ public class PlanApprovalsController : ControllerBase
         return Guid.TryParse(sub, out var guid) ? guid : null;
     }
 
-    private static List<AuditEntryDto> ParseAuditLog(string? json)
+    internal static List<AuditEntryDto> ParseAuditLog(string? json)
     {
         if (string.IsNullOrWhiteSpace(json)) return new List<AuditEntryDto>();
         try
@@ -543,6 +545,8 @@ public class PlanApprovalsController : ControllerBase
         var adminName = admin?.FullName ?? "Kỹ sư BVTV Lavitree";
         var now = DateTime.UtcNow;
 
+        var thread = await _threads.ForApprovalAsync(approval.Id, ct);
+
         approval.Status = targetStatus;
         approval.ReviewerNotes = string.IsNullOrWhiteSpace(reviewerNotes) ? null : reviewerNotes;
         approval.RevisedAnswer = revisedAnswer;
@@ -562,6 +566,11 @@ public class PlanApprovalsController : ControllerBase
             At = now
         });
         approval.AuditLogJson = JsonSerializer.Serialize(audit);
+        if (thread != null)
+        {
+            _threads.Append(thread, adminId.Value, adminName, ExpertThreadRules.Expert, ExpertThreadRules.Conclusion,
+                ExpertThreadRules.PlanConclusionText(targetStatus, revisedAnswer, reviewerNotes));
+        }
 
         try
         {

@@ -874,6 +874,134 @@ namespace Lavitree.Infrastructure.Migrations
                     b.ToTable("DiseaseProducts");
                 });
 
+            modelBuilder.Entity("Lavitree.Domain.Entities.ExpertThread", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DiagnosisRecordId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ExpertLastReadAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("FarmerLastReadAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("LastActivityAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("PlanApprovalId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("WAITING");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DiagnosisRecordId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ExpertThreads_Diagnosis");
+
+                    b.HasIndex("PlanApprovalId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ExpertThreads_PlanApproval");
+
+                    b.HasIndex("Status", "LastActivityAt")
+                        .HasDatabaseName("IX_ExpertThreads_Status_Activity");
+
+                    b.HasIndex("UserId", "LastActivityAt")
+                        .HasDatabaseName("IX_ExpertThreads_User_Activity");
+
+                    b.ToTable("ExpertThreads", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ExpertThreads_OneCase", "(\"DiagnosisRecordId\" IS NULL) <> (\"PlanApprovalId\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_ExpertThreads_Status", "\"Status\" IN ('WAITING', 'DISCUSSING', 'CLOSED')");
+                        });
+                });
+
+            modelBuilder.Entity("Lavitree.Domain.Entities.ExpertThreadMessage", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ClientId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ImageUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("SenderName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("SenderRole")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid?>("SenderUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ThreadId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SenderUserId");
+
+                    b.HasIndex("ThreadId", "Id")
+                        .HasDatabaseName("IX_ExpertThreadMessages_Thread_Id");
+
+                    b.HasIndex("ThreadId", "SenderUserId", "ClientId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ExpertThreadMessages_Client")
+                        .HasFilter("\"ClientId\" IS NOT NULL");
+
+                    b.ToTable("ExpertThreadMessages", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ExpertThreadMessages_Kind", "\"Kind\" IN ('TEXT', 'CONCLUSION', 'REOPENED')");
+
+                            t.HasCheckConstraint("CK_ExpertThreadMessages_Role", "\"SenderRole\" IN ('FARMER', 'EXPERT')");
+                        });
+                });
+
             modelBuilder.Entity("Lavitree.Domain.Entities.FarmerProfile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1834,6 +1962,49 @@ namespace Lavitree.Infrastructure.Migrations
                     b.Navigation("Product");
                 });
 
+            modelBuilder.Entity("Lavitree.Domain.Entities.ExpertThread", b =>
+                {
+                    b.HasOne("Lavitree.Domain.Entities.DiagnosisRecord", "DiagnosisRecord")
+                        .WithMany()
+                        .HasForeignKey("DiagnosisRecordId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Lavitree.Domain.Entities.ChatPlanApproval", "PlanApproval")
+                        .WithMany()
+                        .HasForeignKey("PlanApprovalId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Lavitree.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DiagnosisRecord");
+
+                    b.Navigation("PlanApproval");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Lavitree.Domain.Entities.ExpertThreadMessage", b =>
+                {
+                    b.HasOne("Lavitree.Domain.Entities.User", "SenderUser")
+                        .WithMany()
+                        .HasForeignKey("SenderUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Lavitree.Domain.Entities.ExpertThread", "Thread")
+                        .WithMany("Messages")
+                        .HasForeignKey("ThreadId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("SenderUser");
+
+                    b.Navigation("Thread");
+                });
+
             modelBuilder.Entity("Lavitree.Domain.Entities.FarmerProfile", b =>
                 {
                     b.HasOne("Lavitree.Domain.Entities.User", "User")
@@ -1967,6 +2138,11 @@ namespace Lavitree.Infrastructure.Migrations
                     b.Navigation("TreatmentPlans");
 
                     b.Navigation("UsageRules");
+                });
+
+            modelBuilder.Entity("Lavitree.Domain.Entities.ExpertThread", b =>
+                {
+                    b.Navigation("Messages");
                 });
 
             modelBuilder.Entity("Lavitree.Domain.Entities.KnowledgeSource", b =>
