@@ -1,6 +1,6 @@
 # TASK-73: Đưa "Vườn của tôi" ra mặt tiền và theo dõi cây hồi phục
 
-* **Trạng thái**: `[~]` **CHƯA ĐẠT nghiệm thu 15/12 20:04, cần sửa.** Xem mục "Nghiệm thu" ở cuối phiếu.
+* **Trạng thái**: `[~]` **CHƯA ĐẠT nghiệm thu lần 2 (15/12).** Xem mục "Nghiệm thu lần 2" ở cuối phiếu.
 * **Mức quan trọng**: cao. Người dùng nhấn mạnh phần này quan trọng.
 * **Nguồn**: Gemini so sánh với trang PACC/BabyCare 15/12, đã đối chiếu code `main` `e41c85b`.
 * **Phụ thuộc**: PR #133 và #134 đã merge. TASK-72 (`@` đính kèm, lịch Agenda) đang sửa `features/carePlans` và `ChatPage.tsx`: TASK-73 không sửa các file đó khi TASK-72 chưa merge.
@@ -112,3 +112,48 @@ Commit thêm vào đúng nhánh `feat/task-73-garden-front-and-recovery`, ghi v�
 - **Ảnh bằng chứng thực tế trên Chrome** (`tasks/sprint-04/evidence/task-73/`):
   - `home-desktop-1366.png` (`1366x768`, thấy `"1 việc quá hạn"` và `"Sổ tay theo cây của bạn"`), `home-mobile-390.png` (`390x844`), `home-mobile-360.png` (`360x800`), `garden-timeline-1366.png` (`1366x768`, trước/sau & dòng thời gian), `history-unlinked-73-1.png` (`1366x768`, ẩn `"Đang theo dõi"` khi chưa gắn kế hoạch).
 - **Tài liệu API**: Đã cập nhật `docs/architecture/api-contracts.md` (mục `3.1`, `3.2.2`, `4.8.y`).
+
+---
+
+## Nghiệm thu lần 2 (Claude, 15/12/2026, commit `a3566cf`)
+
+**Kết quả: GẦN ĐẠT, chưa merge.** Claude chạy lại trên bản local: Core 195/195, web 199/199, `tsc` đạt; không tràn ngang, không lỗi trang ở 1366, 390, 360 px.
+
+Đã đạt, không sửa lại: 73-1, 73-2 (ảnh táo không còn tự vào kế hoạch cà chua, có hỏi lại, địa chỉ đã bỏ `recheck_plan`), 73-3, 73-4 (khung tải ảnh bắt đầu ở 515 px), 73-5 ở trang chủ, 73-6, 73-7, 73-8 (đọc code), 73-10.
+
+### Phải sửa trước khi merge
+**73-11 (P1). Cách nói "hồi phục" sai về nông học.** Lá đã bệnh không lành lại, chỉ có cây ra lá mới khỏe. Giao diện hiện khiến người trồng chụp lại lá cũ và chờ nó xanh lại.
+- Đổi "Hành trình hồi phục" và "Theo dõi hồi phục theo kế hoạch" thành **"Theo dõi bệnh của cây"**. Sửa cả chữ ở `GardenPage`, `AccountPage`, `HistoryPage`, `DiagnosePage`.
+- Cạnh nút "Chụp lại để so sánh" và ở dải báo khi chụp lại, ghi: "Lá đã bệnh không lành lại. Hãy chụp lá mới hoặc lá gần chỗ bệnh để xem bệnh còn lan không."
+- Giải thích ngắn dưới các lựa chọn. Đã đỡ: vết cũ khô, không lan thêm. Đã khỏi: lá mới sạch, cả vườn không có vết mới. Bị lại: lá mới lại có vết.
+- Dưới hai ảnh so sánh ghi: "Hai ảnh có thể là hai lá khác nhau, chỉ để tham khảo."
+- Bệnh do virus (khảm lá ToMV, xoăn vàng lá TYLCV): không cho chọn "Đã khỏi", máy chủ cũng trả 422. Ghi: "Bệnh này không có thuốc chữa, theo dõi để tránh lây." Đối chiếu danh sách bệnh với dữ liệu Sổ tay, đừng tự đoán.
+
+**73-12 (P1, lỗi mới do lần sửa này). Lá khỏe cũ hiện "Đang theo dõi".** `NormalizeDisplayRecoveryStatus` trả nguyên giá trị cũ khi lá khỏe; trước đó trả trống. Đã thử: ca `Apple___healthy` có giá trị cũ "Đang theo dõi", trang Lịch sử trả "Đang theo dõi". Trên web thật các ca cũ đều có giá trị này, và Lavi cũng đọc nó. Sửa: lá khỏe luôn bỏ qua "Đang theo dõi". Thêm test.
+
+### Nên sửa, nhanh
+- **73-13 (P2)**: lá khỏe nay hiện nhãn "Khỏe mạnh". Một ảnh lá khỏe không chứng minh cả cây khỏe. Đổi thành "Lá trong ảnh khỏe".
+- **73-14 (P2)**: ở `/garden` có báo "1 việc quá hạn cần xem hoặc dời" nhưng không có nút. Bấm vào phải mở đúng việc đó.
+- **73-15 (P2)**: test của 73-1 kiểm tra `filterRecoveryStatusOptions` nhưng giao diện không dùng hàm này, nên test đạt không chứng minh gì. Cho `RecoveryLinkCard` gọi hàm này.
+- **73-16 (P2)**: `DiagnosisRecoveryRules` có "Đỡ hơn", "Không đổi", "Nặng hơn" không dùng ở đâu, lệch với "Đã đỡ", "Đã khỏi", "Bị lại". Xóa.
+- **73-17 (P2)**: nút đóng (X) đè lên nút "Quay lại để tải ảnh khác" trong cửa sổ kết quả. Ở điện thoại tên kế hoạch trong dải chụp lại bị cắt mất.
+- **73-18 (P2)**: `home-desktop-1366.png` nặng 4,6 MB, nén lại.
+
+Phần chat với chuyên gia tách sang `task-74-expert-inbox.md`, không nhét vào PR #135.
+
+Sửa xong: ghi commit và kết quả vào đây, push vào đúng nhánh của PR #135, không merge.
+
+### Kết quả sửa sau nghiệm thu lần 2 (PR #135)
+- Commit sửa lỗi và bổ sung test: `ed2f1f1` (trên nhánh `feat/task-73-garden-front-and-recovery`, chưa merge).
+- Chi tiết từng mục `73-11` đến `73-18` đã xử lý trong `ed2f1f1`:
+  - **73-11**: Đổi câu chữ từ "hồi phục" sang **"Theo dõi bệnh của cây"** trên `RecoveryLinkCard`, `CarePlanTimelineDialog`, `GardenPage`, `AccountPage`, `HistoryPage`, `DiagnosePage`. Bổ sung nhắc nhở chụp lá mới/lá gần chỗ bệnh cạnh nút `"Chụp lại để so sánh"` và trong dải báo `recheck_plan`; thêm giải thích ngắn dưới các mức (`Đã đỡ`, `Đã khỏi`, `Bị lại`); thêm chú thích dưới cặp ảnh so sánh (*"Hai ảnh có thể là hai lá khác nhau, chỉ để tham khảo."*). Với bệnh do virus trong Sổ tay (`Tomato___Tomato_mosaic_virus`, `Tomato___Tomato_Yellow_Leaf_Curl_Virus`), `DiagnosisRecoveryRules.IsViralDisease` + `ValidateRecoveryUpdate` chặn `"Đã khỏi"` (`422`), còn UI ẩn nút `"Đã khỏi"` và hiện cảnh báo *"Bệnh này không có thuốc chữa, theo dõi để tránh lây."*
+  - **73-12**: `DiagnosisRecoveryRules.NormalizeDisplayRecoveryStatus` luôn trả `null` khi `isHealthy = true` (kể cả ca cũ có giá trị `"Đang theo dõi"` như `Apple___healthy`), đồng bộ cho Lịch sử khám và `ChatHistoryController`.
+  - **73-13**: Đổi nhãn lá khỏe từ `"Cây trồng hoàn toàn khỏe mạnh"` / `"Cây khỏe mạnh (Không phát hiện bệnh)"` sang **"Lá trong ảnh khỏe"** (`DiagnosePage.tsx`, `DiagnoseController.SeverityText`, `DiagnoseSeverityTests.cs`).
+  - **73-14**: Bổ sung `findOverdueSteps` trong `recoveryHelpers.ts` và hiển thị danh sách từng việc quá hạn kèm nút `[Dời sang hôm nay]` và `[Xem / hỏi Lavi]` ngay trong mục *"Cần bạn xem"* trên `/garden`.
+  - **73-15**: `RecoveryLinkCard` gọi trực tiếp `filterRecoveryStatusOptions(Boolean(carePlanId), isViral)` từ `recoveryHelpers.ts`.
+  - **73-16**: Xóa các hằng `"Đỡ hơn"`, `"Không đổi"`, `"Nặng hơn"`, `"Khỏe mạnh"` không dùng trong `DiagnosisRecoveryRules`, giữ đúng 4 trạng thái thực tế (`Đang theo dõi`, `Đã đỡ`, `Đã khỏi`, `Bị lại`).
+  - **73-17**: Thêm `pr-12 sm:pr-14` cho `DialogHeader` để nút đóng `(X)` không đè lên nút `"Quay lại để tải ảnh khác"`; bỏ `truncate` trong dải báo `recheck_plan` để tên kế hoạch xuống dòng đầy đủ trên điện thoại.
+  - **73-18**: Nén `tasks/sprint-04/evidence/task-73/home-desktop-1366.png` từ 4,6 MB xuống ~800 KB (`819.454` bytes).
+- **Unit test & build sau sửa cuối**:
+  - Core API (`dotnet test --no-build`): `198/198` pass (bao gồm test mới cho `73-11`, `73-12` trong `DiagnosisRecoveryRulesTests.cs` và cập nhật `DiagnoseSeverityTests.cs`).
+  - Web (`npm run build` + `npm test`): build `0` lỗi TypeScript/Vite; `199/199` pass (bao gồm test mới cho `isViralDisease`, `filterRecoveryStatusOptions`, `findOverdueSteps` trong `recovery.test.mjs`).
