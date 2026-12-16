@@ -154,6 +154,8 @@ export interface UpdateCarePlanStepPayload {
   product_id?: number | null;
   clear_product_id?: boolean;
   dosage_text?: string | null;
+  time_of_day?: CareTimeOfDay | null;
+  clear_time_of_day?: boolean;
   status?: CarePlanStepStatus;
   notes?: string | null;
   /** Phiên bản (xmin) của kế hoạch chứa bước; server trả 409 nếu kế hoạch đã đổi ở tab khác. */

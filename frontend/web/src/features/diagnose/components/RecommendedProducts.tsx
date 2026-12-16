@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import type { ProductItem } from '../types';
-import { Package, ChevronDown, AlertCircle, ShoppingCart, Ban, Clock } from 'lucide-react';
+import { Package, ChevronDown, ChevronRight, AlertCircle, Ban, Clock, FlaskConical, Leaf } from 'lucide-react';
 import { classifyMedicine, effectivePhiDays, smallestPhi, splitByHarvest } from '../harvestRule';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { formatVND } from '@/lib/format';
+import { safeHref } from '@/lib/utils';
 
 interface RecommendedProductsProps {
   products: ProductItem[];
@@ -20,6 +21,54 @@ function phiText(p: ProductItem): string | null {
   if (days === 0) return null;
   return days >= 999 ? 'chưa rõ thời gian cách ly' : `cách ly ${days} ngày`;
 }
+
+/** TASK-76: một dòng gọn (ảnh, tên, hoạt chất, cách ly, giá); cách dùng đầy đủ nằm ở trang chi tiết. */
+const ProductRow: React.FC<{ product: ProductItem; newTab: boolean }> = ({ product: p, newTab }) => {
+  const [failed, setFailed] = useState(false);
+  const src = safeHref(p.image_url);
+  const Icon = p.medicine_type === 'Vật tư canh tác' ? Package : p.medicine_type === 'Sinh học' ? Leaf : FlaskConical;
+  const phi = phiText(p);
+  const ingredient = p.active_ingredient?.trim();
+  return (
+    <li className="min-w-0">
+      <Link
+        to={`/store/${encodeURIComponent(p.id)}`}
+        // Kết quả khám chỉ nằm trên trang này: mở thẻ mới để xem thuốc xong vẫn còn kết quả
+        target={newTab ? '_blank' : undefined}
+        rel={newTab ? 'noopener' : undefined}
+        className="flex h-full items-center gap-3 rounded-xl border border-border bg-card p-2 transition-colors hover:border-primary/50 hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      >
+        <span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/60 bg-white dark:bg-muted/20">
+          {src && !failed ? (
+            <img
+              src={src}
+              alt=""
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              className="h-full w-full object-contain p-1"
+              onError={() => setFailed(true)}
+            />
+          ) : (
+            <Icon className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
+          )}
+        </span>
+        <span className="min-w-0 flex-1 space-y-0.5">
+          <span className="line-clamp-2 break-words text-sm font-semibold leading-snug text-foreground">{p.name}</span>
+          {ingredient && <span className="block truncate text-xs text-muted-foreground">{ingredient}</span>}
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+            {p.price > 0 && <span className="font-bold tabular-nums text-primary">{formatVND(p.price)}</span>}
+            {phi && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-status-confusion/30 bg-status-confusion-bg px-2 py-0.5 font-medium text-status-confusion">
+                <Clock className="h-3 w-3" aria-hidden="true" /> {phi}
+              </span>
+            )}
+          </span>
+        </span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      </Link>
+    </li>
+  );
+};
 
 export const RecommendedProducts: React.FC<RecommendedProductsProps> = ({
   products,
@@ -38,45 +87,6 @@ export const RecommendedProducts: React.FC<RecommendedProductsProps> = ({
   const split = splitByHarvest(products, p => classifyMedicine(p, harvestDays));
   const usableCards = [...split.always, ...split.usable];
   const pendingMinPhi = smallestPhi(split.needsDate.map(p => effectivePhiDays(p)));
-
-  const renderCard = (p: ProductItem) => (
-    <div
-      key={p.id}
-      className="flex flex-col justify-between rounded-xl border border-border bg-card p-3.5 shadow-xs hover:border-primary/40 transition-colors"
-    >
-      <div className="space-y-2">
-        <div className="flex items-start justify-between gap-2">
-          <h4 className="font-semibold text-sm text-foreground line-clamp-1">{p.name}</h4>
-          <span className="shrink-0 text-xs font-bold text-primary tabular-nums">{formatVND(p.price)}</span>
-        </div>
-        <p className="text-xs text-muted-foreground line-clamp-2">
-          <span className="font-medium text-foreground">Hoạt chất: </span>
-          {p.active_ingredient}
-        </p>
-        {phiText(p) && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-status-confusion-bg px-2 py-0.5 text-xs font-medium text-status-confusion border border-status-confusion/30">
-            <Clock className="h-3 w-3" /> {phiText(p)}
-          </span>
-        )}
-        {p.dosage_instruction && (
-          <div className="rounded-md bg-secondary/50 p-2 text-xs text-muted-foreground break-words">
-            <span className="font-medium text-foreground">Liều dùng: </span>
-            {p.dosage_instruction}
-          </div>
-        )}
-      </div>
-      <div className="pt-3 mt-2 border-t border-border/50 flex items-center justify-between text-xs text-muted-foreground">
-        <span>Quy cách: {p.unit || 'Gói/Chai'}</span>
-        <Link
-          to={`/store/${encodeURIComponent(p.id)}`}
-          className="inline-flex items-center gap-1 rounded-md px-2 py-1 -mr-2 text-primary font-medium text-xs hover:bg-primary/10 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          aria-label={`Xem và mua ${p.name}`}
-        >
-          <ShoppingCart className="h-3 w-3" /> Xem để mua
-        </Link>
-      </div>
-    </div>
-  );
 
   return (
     <div className="space-y-4">
@@ -131,9 +141,11 @@ export const RecommendedProducts: React.FC<RecommendedProductsProps> = ({
 
           {/* B3: sinh học / vật tư luôn đứng trước; thuốc hóa học theo số ngày tới lúc hái (cùng luật với Lavi) */}
           {usableCards.length > 0 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {usableCards.map(p => renderCard(p))}
-            </div>
+            <ul className="grid gap-2 sm:grid-cols-2">
+              {usableCards.map(p => (
+                <ProductRow key={p.id} product={p} newTab={context === 'diagnose'} />
+              ))}
+            </ul>
           )}
 
           {split.needsDate.length > 0 && (
@@ -160,21 +172,9 @@ export const RecommendedProducts: React.FC<RecommendedProductsProps> = ({
                   : 'Chưa biết ngày hái nên Lavi chưa gợi ý dùng thuốc hóa học. Trả lời "Bao lâu nữa bạn hái?" ở trên để biết thuốc nào dùng được.'}
               </p>
               {showPendingChemicals && (
-                <ul className="space-y-2">
+                <ul className="grid gap-2 sm:grid-cols-2">
                   {split.needsDate.map(p => (
-                    <li key={p.id} className="rounded-lg border border-border bg-card p-3 text-xs space-y-1">
-                      <p className="font-semibold text-sm text-foreground">
-                        {p.name}
-                        {phiText(p) && <span className="ml-1.5 font-medium text-status-confusion">({phiText(p)})</span>}
-                      </p>
-                      <p className="text-muted-foreground">Hoạt chất: {p.active_ingredient}</p>
-                      {p.dosage_instruction && (
-                        <p className="text-muted-foreground break-words">
-                          <span className="font-medium text-foreground">Liều dùng: </span>
-                          {p.dosage_instruction}
-                        </p>
-                      )}
-                    </li>
+                    <ProductRow key={p.id} product={p} newTab={context === 'diagnose'} />
                   ))}
                 </ul>
               )}

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, ChevronLeft, ChevronRight, Circle, MessageSquarePlus } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, ChevronRight, Circle, MessageSquarePlus, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -45,6 +45,8 @@ interface CarePlanCalendarProps {
   onAskStep: (plan: CarePlan, step: CarePlanStep) => void;
   onToggleStep: (planId: string, step: CarePlanStep) => Promise<void>;
   onMoveStep: (planId: string, stepId: string, date: string) => Promise<unknown>;
+  /** TASK-76: mở trang chi tiết để sửa bước (khung chat không truyền). */
+  onOpenPlan?: (plan: CarePlan) => void;
   /** TASK-70: dự báo đã có sẵn theo địa điểm (lịch chung): không gọi API thời tiết theo từng kế hoạch nữa. */
   weatherByLocation?: Record<string, PlanWeatherSlots>;
   /** TASK-70: tô viền trái mỗi việc theo màu của kế hoạch (lịch chung nhiều vườn). */
@@ -68,6 +70,7 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
   onAskStep,
   onToggleStep,
   onMoveStep,
+  onOpenPlan,
   weatherByLocation,
   planColors,
 }) => {
@@ -365,6 +368,11 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
               <Button type="button" size="sm" variant="outline" className="h-7 gap-1 px-2 text-[11px]" onClick={() => onAskStep(selectedPlan, selectedStep)}>
                 <MessageSquarePlus className="h-3.5 w-3.5" /> Hỏi Lavi
               </Button>
+              {onOpenPlan && (
+                <Button type="button" size="sm" variant="outline" className="h-7 gap-1 px-2 text-[11px]" onClick={() => onOpenPlan(selectedPlan)}>
+                  <Pencil className="h-3.5 w-3.5" /> Mở kế hoạch
+                </Button>
+              )}
               {!selected.done && (
                 <label className="flex items-center gap-1 text-[11px] text-muted-foreground">
                   Dời sang

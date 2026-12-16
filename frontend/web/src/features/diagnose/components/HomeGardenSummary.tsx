@@ -209,7 +209,7 @@ export const HomeGardenSummary: React.FC = () => {
                   )}
                 </div>
                 <Button asChild size="sm" variant="outline" className="h-8 text-xs w-full">
-                  <Link to="/garden/calendar">Xem lịch chăm vườn</Link>
+                  <Link to="/garden/plans">Xem lịch chăm vườn</Link>
                 </Button>
               </>
             )}

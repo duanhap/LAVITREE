@@ -38,10 +38,10 @@ const OrderDetailPage = React.lazy(() => import('@/pages/OrderDetailPage'));
 const OrdersPage = React.lazy(() => import('@/pages/OrdersPage'));
 const ChatPage = React.lazy(() => import('@/pages/ChatPage'));
 const GardenPage = React.lazy(() => import('@/pages/GardenPage'));
-const GARDEN_VIEWS: Array<[string, GardenView]> = [
+const GARDEN_VIEWS: Array<[string, GardenView | 'plan']> = [
   ['/garden', 'today'],
-  ['/garden/calendar', 'calendar'],
   ['/garden/plans', 'plans'],
+  ['/garden/plans/:planId', 'plan'],
   ['/garden/alerts', 'alerts'],
 ];
 const ConsultationsPage = React.lazy(() => import('@/pages/ConsultationsPage'));
@@ -120,6 +120,8 @@ export const AppRouter: React.FC = () => {
               }
             />
           ))}
+          {/* TASK-76: lịch tuần đã gộp vào mục Kế hoạch */}
+          <Route path="/garden/calendar" element={<Navigate to="/garden/plans" replace />} />
           {/* W-07 & W-08: Lịch sử khám bệnh cá nhân & Chi tiết */}
           <Route
             path="/history"

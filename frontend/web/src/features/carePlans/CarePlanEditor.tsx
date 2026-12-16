@@ -41,6 +41,8 @@ interface CarePlanEditorProps {
   onUpdatePlan: (id: string, payload: UpdateCarePlanPayload) => Promise<CarePlan>;
   onAddStep: (planId: string, payload: CreateCarePlanStepPayload) => Promise<CarePlan>;
   onDeleteStep: (planId: string, stepId: string) => Promise<CarePlan>;
+  /** TASK-76: trang chi tiết đã có danh sách bước riêng, hộp này chỉ sửa thông tin chung */
+  hideSteps?: boolean;
 }
 
 const STEP_TYPE_OPTIONS: Array<{ value: CarePlanStepType; label: string }> = [
@@ -63,6 +65,7 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
   onUpdatePlan,
   onAddStep,
   onDeleteStep,
+  hideSteps = false,
 }) => {
   const [title, setTitle] = useState('');
   const [plantId, setPlantId] = useState<string>('');
@@ -162,7 +165,8 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
           clear_location: !location.trim(),
           harvest_date: harvestDate || null,
           clear_harvest_date: !harvestDate,
-          notes: notes.trim() || null,
+          // Chuỗi rỗng mới xóa được ghi chú cũ (server bỏ qua null)
+          notes: notes.trim(),
           row_version: livePlan.row_version,
         });
         setLivePlan(updated);
@@ -386,7 +390,7 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
         </form>
 
         {/* Quản lý từng bước của kế hoạch (hiện ngay sau khi kế hoạch đã được tạo) */}
-        {livePlan && (
+        {livePlan && !hideSteps && (
           <div className="border-t border-border pt-3 mt-2 space-y-3 text-xs">
             <div className="font-semibold text-foreground">
               Các bước thực hiện ({livePlan.steps.length}/40)

@@ -7,6 +7,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { CarePlanHub } from '@/features/carePlans/CarePlanHub';
 import type { GardenView } from '@/features/garden/gardenNav';
 import { NewPlanButton } from '@/features/garden/NewPlanButton';
+import { PlanDetail } from '@/features/garden/PlanDetail';
 import laviHappyImg from '@/assets/brand/lavi-3d-happy-720.webp';
 
 const GARDEN_GUEST_BENEFITS = [
@@ -17,13 +18,12 @@ const GARDEN_GUEST_BENEFITS = [
 
 const VIEW_TEXT: Record<GardenView, { title: string; description: string }> = {
   today: { title: 'Hôm nay', description: 'Việc cần làm trong vườn hôm nay và mấy ngày tới.' },
-  calendar: { title: 'Lịch tuần', description: 'Việc của mọi kế hoạch trên một lịch. Chọn địa điểm để xem dự báo mưa theo buổi.' },
-  plans: { title: 'Kế hoạch', description: 'Các kế hoạch chăm vườn đang chạy, ngày thu hoạch và hạn phun của từng lô.' },
+  plans: { title: 'Lịch & kế hoạch', description: 'Lịch tuần của mọi kế hoạch, bên dưới là từng kế hoạch để mở xem và sửa.' },
   alerts: { title: 'Thông báo', description: 'Những việc cần bạn xem. Xử lý xong thì thông báo tự hết.' },
 };
 
 /** TASK-73, TASK-75: các mục kế hoạch của "Vườn của tôi". Menu nằm ở GardenLayout. */
-export const GardenPage: React.FC<{ view: GardenView }> = ({ view }) => {
+export const GardenPage: React.FC<{ view: GardenView | 'plan' }> = ({ view }) => {
   const { user, isAuthenticated } = useAuth();
   const { pathname } = useLocation();
   const next = encodeURIComponent(pathname);
@@ -71,6 +71,8 @@ export const GardenPage: React.FC<{ view: GardenView }> = ({ view }) => {
       </div>
     );
   }
+
+  if (view === 'plan') return <PlanDetail />;
 
   const { title, description } = VIEW_TEXT[view];
   return (

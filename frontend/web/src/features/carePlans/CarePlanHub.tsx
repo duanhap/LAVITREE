@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
+import { askLaviUrl } from './askUrl';
 import { CarePlanCalendar } from './CarePlanCalendar';
 import { CarePlanProposalCard } from './CarePlanActionCards';
 import { RainRecheckList } from './RainRecheckList';
@@ -53,6 +54,8 @@ const CARE_PLANS_KEY = ['carePlans'] as const;
 /** Danh sách "Kế hoạch đang chạy" hiện trước bấy nhiêu thẻ, còn lại sau nút "Xem thêm". */
 const PLAN_LIST_PREVIEW = 12;
 
+const planUrl = (plan: CarePlan) => `/garden/plans/${encodeURIComponent(plan.id)}`;
+
 const safeStorage = (): Storage | null => {
   try {
     return typeof window !== 'undefined' ? window.localStorage : null;
@@ -63,7 +66,7 @@ const safeStorage = (): Storage | null => {
 
 /**
  * TASK-70, TASK-75: phần kế hoạch của "Vườn của tôi", mỗi mục trong menu hiện một phần:
- * "Hôm nay", "Lịch tuần" (mỗi kế hoạch một màu), "Kế hoạch" (nút Hiện trên lịch) và "Thông báo".
+ * "Hôm nay", "Lịch & kế hoạch" (lịch tuần ở trên, nút mắt ở danh sách dưới bật / tắt ngay trên lịch) và "Thông báo".
  * Dùng lại CarePlanCalendar, RainRecheckList và CarePlanProposalCard, không viết bản thứ hai.
  */
 export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
@@ -170,13 +173,6 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
       changed();
     }
   };
-  const askUrl = (plan: CarePlan, step?: CarePlanStep | null) =>
-    `/chat?plan=${encodeURIComponent(plan.id)}&message=${encodeURIComponent(
-      step
-        ? `Kế hoạch "${plan.title}": việc "${step.title}" ngày ${formatDateDdMm(step.scheduled_date as string).slice(0, 5)} mình cần chuẩn bị gì?`
-        : `Kế hoạch "${plan.title}": tuần này mình nên làm gì?`
-    )}`;
-
   if (calendarQuery.isLoading) {
     return <div className="h-40 animate-pulse rounded-2xl bg-muted/50" aria-label="Đang tải kế hoạch" />;
   }
@@ -201,7 +197,7 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
           <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
             <li>Khám lá cây bị bệnh, xem kết quả rồi bấm "Lập kế hoạch".</li>
             <li>Hoặc bấm "Tạo kế hoạch" để tự nhập cây trồng và ngày thu hoạch.</li>
-            <li>Kế hoạch có ngày sẽ hiện ở mục Lịch tuần, kèm dự báo mưa theo buổi.</li>
+            <li>Kế hoạch có ngày sẽ hiện trên lịch tuần ở mục này, kèm dự báo mưa theo buổi.</li>
           </ol>
           <div className="flex flex-wrap gap-2">
             <Button asChild size="sm"><Link to="/">Khám lá</Link></Button>
@@ -257,7 +253,7 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
           weather={calendarQuery.data?.weather ?? []}
           alertCount={gardenAlerts}
           onToggleStep={toggleStep}
-          askUrl={askUrl}
+          askUrl={askLaviUrl}
         />
       )}
 
@@ -319,10 +315,10 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
                               type="button"
                               size="sm"
                               variant="ghost"
-                              onClick={() => navigate(askUrl(plan, step))}
+                              onClick={() => navigate(planUrl(plan))}
                               className="h-7 px-2 text-[11px] cursor-pointer"
                             >
-                              Xem / hỏi Lavi
+                              Mở kế hoạch
                             </Button>
                           )}
                         </div>
@@ -360,8 +356,8 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
         </section>
       )}
 
-      {/* Lịch tuần: bộ lọc địa điểm dùng chung với mục Kế hoạch */}
-      {view === 'calendar' && (
+      {/* TASK-76: lịch tuần nằm ngay trên danh sách, cùng một bộ lọc địa điểm */}
+      {view === 'plans' && (
         <section aria-label="Lịch tuần" className="space-y-3">
           {locationFilter}
           <Card className="border-border">
@@ -382,9 +378,10 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
                   plans={shownPlans}
                   proposals={proposals.filter((p) => !p.care_plan_id || shownPlans.some((sp) => sp.id === p.care_plan_id))}
                   loaded={!calendarQuery.isFetching}
-                  onAskStep={(plan, step) => navigate(askUrl(plan, step))}
+                  onAskStep={(plan, step) => navigate(askLaviUrl(plan, step))}
                   onToggleStep={toggleStep}
                   onMoveStep={moveStep}
+                  onOpenPlan={(plan) => navigate(planUrl(plan))}
                   weatherByLocation={weatherMap}
                   planColors={colors}
                 />
@@ -397,7 +394,6 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
       {/* Kế hoạch đang chạy: nơi duy nhất bật / tắt từng kế hoạch trên lịch */}
       {view === 'plans' && (
         <section aria-labelledby="hub-plans" className="space-y-3">
-          {locationFilter}
           <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
             <h2 id="hub-plans" className="flex items-center gap-2 text-base font-bold text-foreground">
               <Sprout className="h-5 w-5 shrink-0 text-primary" />
@@ -429,7 +425,7 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
                     <CardContent className="flex h-full flex-col gap-2 p-3 pr-2">
                       <div className="flex items-start gap-2">
                         <div className="min-w-0 flex-1">
-                          <p className="break-words font-semibold leading-snug text-foreground">{p.title}</p>
+                          <Link to={planUrl(p)} className="block break-words font-semibold leading-snug text-foreground hover:text-primary hover:underline">{p.title}</Link>
                           <p className="truncate text-xs text-muted-foreground">
                             {plantEmoji(p.plant_name)} {p.plant_name || 'Chưa chọn cây'}
                             {p.location ? ` · ${p.location}` : ''}
@@ -467,10 +463,10 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
                       </ul>
                       <div className="mt-auto flex flex-wrap gap-1.5 pt-0.5">
                         <Button asChild size="sm" variant="outline" className="h-8 text-xs">
-                          <Link to={`/chat?plan=${encodeURIComponent(p.id)}`}>Mở kế hoạch</Link>
+                          <Link to={planUrl(p)}>Mở kế hoạch</Link>
                         </Button>
                         <Button asChild size="sm" variant="ghost" className="h-8 text-xs">
-                          <Link to={askUrl(p, next)}>
+                          <Link to={askLaviUrl(p, next)}>
                             <MessageSquarePlus className="mr-1 h-3.5 w-3.5" /> Hỏi Lavi
                           </Link>
                         </Button>
