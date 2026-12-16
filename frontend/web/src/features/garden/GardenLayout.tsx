@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Bell, CalendarDays, History, PanelLeftClose, PanelLeftOpen, Sprout, Sun, UserCheck } from 'lucide-react';
+import { Bell, CalendarDays, History, PanelLeftClose, PanelLeftOpen, Sun, UserCheck } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/button';
 import { badgeText } from '@/features/diagnose/expertReplies';
@@ -23,8 +23,7 @@ const GROUPS: Array<{ title: string; items: GardenNavItem[] }> = [
     title: 'Chăm vườn',
     items: [
       { to: '/garden', label: 'Hôm nay', short: 'Hôm nay', icon: Sun },
-      { to: '/garden/calendar', label: 'Lịch tuần', short: 'Lịch', icon: CalendarDays },
-      { to: '/garden/plans', label: 'Kế hoạch', short: 'Kế hoạch', icon: Sprout },
+      { to: '/garden/plans', label: 'Lịch & kế hoạch', short: 'Kế hoạch', icon: CalendarDays },
       { to: '/history', label: 'Lịch sử khám', short: 'Lịch sử', icon: History },
     ],
   },

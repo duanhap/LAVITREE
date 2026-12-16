@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -8,29 +9,25 @@ import {
   addCarePlanStep,
   createCarePlan,
   deleteCarePlanStep,
-  fetchAllowedMedicines,
-  fetchCarePlanDiseases,
-  fetchCarePlanPlants,
   updateCarePlan,
 } from '@/features/carePlans/carePlanApi';
 import { notifyCarePlansChanged } from '@/features/carePlans/carePlanEvents';
 import type { CreateCarePlanPayload } from '@/features/carePlans/types';
-
-const HALF_HOUR = 30 * 60_000;
+import { usePlanOptions } from '@/features/carePlans/usePlanOptions';
 
 /** TASK-75: tạo kế hoạch ngay trong "Vườn của tôi", dùng lại hộp soạn kế hoạch của khung chat. */
 export const NewPlanButton: React.FC<{ variant?: 'default' | 'outline' }> = ({ variant = 'default' }) => {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
-  const plants = useQuery({ queryKey: ['planOptions', 'plants'], queryFn: fetchCarePlanPlants, enabled: open, staleTime: HALF_HOUR });
-  const diseases = useQuery({ queryKey: ['planOptions', 'diseases'], queryFn: fetchCarePlanDiseases, enabled: open, staleTime: HALF_HOUR });
-  const medicines = useQuery({ queryKey: ['planOptions', 'medicines'], queryFn: fetchAllowedMedicines, enabled: open, staleTime: HALF_HOUR });
+  const options = usePlanOptions(open);
 
   const create = async (payload: CreateCarePlanPayload) => {
     const plan = await createCarePlan(payload);
-    toast.success('Đã tạo kế hoạch.');
+    toast.success('Đã tạo kế hoạch. Thêm các bước cần làm nhé.');
     void queryClient.invalidateQueries({ queryKey: ['carePlans'] });
     notifyCarePlansChanged();
+    navigate(`/garden/plans/${encodeURIComponent(plan.id)}`);
     return plan;
   };
 
@@ -42,9 +39,9 @@ export const NewPlanButton: React.FC<{ variant?: 'default' | 'outline' }> = ({ v
       <CarePlanEditor
         open={open}
         editingPlan={null}
-        plants={plants.data ?? []}
-        diseases={diseases.data ?? []}
-        medicines={medicines.data ?? []}
+        plants={options.plants}
+        diseases={options.diseases}
+        medicines={options.medicines}
         onClose={() => setOpen(false)}
         onCreatePlan={create}
         onUpdatePlan={updateCarePlan}
