@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Lavitree.Api.Security;
 using Microsoft.AspNetCore.Authorization;
 using Lavitree.Domain.Entities;
+using Lavitree.Application.Services;
 using Lavitree.Infrastructure.Persistence;
 using Lavitree.Infrastructure.Services;
 using Microsoft.AspNetCore.Http;
@@ -78,7 +79,7 @@ public class BannedSubstancesController : ControllerBase
         entity.Decisions.Add(decision);
         _db.BannedSubstances.Add(entity);
         await _db.SaveChangesAsync(ct);
-        await BannedSubstanceRegistry.ReloadAsync(_db, ct);
+        await BannedSubstanceLoader.ReloadAsync(_db, ct);
         return Ok(ToDto(entity, BannedSubstanceRegistry.TodayVn(), true));
     }
 
@@ -102,7 +103,7 @@ public class BannedSubstancesController : ControllerBase
         entity.Category = fields.Category;
         entity.Note = fields.Note;
         await _db.SaveChangesAsync(ct);
-        await BannedSubstanceRegistry.ReloadAsync(_db, ct);
+        await BannedSubstanceLoader.ReloadAsync(_db, ct);
         return Ok(ToDto(entity, BannedSubstanceRegistry.TodayVn(), true));
     }
 
@@ -119,7 +120,7 @@ public class BannedSubstancesController : ControllerBase
         entity.Decisions.Add(decision);
         entity.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
-        await BannedSubstanceRegistry.ReloadAsync(_db, ct);
+        await BannedSubstanceLoader.ReloadAsync(_db, ct);
         return Ok(ToDto(entity, BannedSubstanceRegistry.TodayVn(), true));
     }
 
@@ -138,7 +139,7 @@ public class BannedSubstancesController : ControllerBase
         decision.IsDeleted = true;
         entity.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
-        await BannedSubstanceRegistry.ReloadAsync(_db, ct);
+        await BannedSubstanceLoader.ReloadAsync(_db, ct);
         return Ok(ToDto(entity, BannedSubstanceRegistry.TodayVn(), true));
     }
 
@@ -151,7 +152,7 @@ public class BannedSubstancesController : ControllerBase
         if (entity == null) return NotFound(new { detail = "Không tìm thấy chất này." });
         entity.IsDeleted = true;
         await _db.SaveChangesAsync(ct);
-        await BannedSubstanceRegistry.ReloadAsync(_db, ct);
+        await BannedSubstanceLoader.ReloadAsync(_db, ct);
         return NoContent();
     }
 
@@ -239,7 +240,7 @@ public class BannedSubstancesController : ControllerBase
         if (!dto.DryRun)
         {
             await _db.SaveChangesAsync(ct);
-            await BannedSubstanceRegistry.ReloadAsync(_db, ct);
+            await BannedSubstanceLoader.ReloadAsync(_db, ct);
         }
         return Ok(new ImportResponseDto { DryRun = dto.DryRun, Results = results });
     }

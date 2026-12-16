@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 using Lavitree.Application.DTOs;
 using Lavitree.Application.Scheduling;
 
-namespace Lavitree.Infrastructure.Services;
+namespace Lavitree.Application.Services;
 
 /// <summary>
 /// TASK-70: lịch chung trên trang Tài khoản. Một lần gọi lấy bước của mọi kế hoạch đang chạy trong khoảng ngày,

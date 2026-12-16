@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Lavitree.Application.Interfaces;
 using Lavitree.Application.Services;
 using Lavitree.Domain.Entities;
 using Lavitree.Infrastructure.Persistence;
@@ -15,7 +16,7 @@ namespace Lavitree.Infrastructure.Services;
 /// TASK-71 phần 2: tạo cuộc trao đổi cho ca khám ảnh / phiếu chat (kể cả ca có trước tính năng này) và thêm tin nhắn.
 /// Ca cũ được tạo khi cần tới, migration không đụng dữ liệu cũ.
 /// </summary>
-public class ExpertThreadService
+public class ExpertThreadService : IExpertThreadService
 {
     private readonly LavitreeDbContext _db;
 

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Lavitree.Domain.Entities;
-using Lavitree.Infrastructure.Services;
+using Lavitree.Application.Services;
 using Xunit;
 
 namespace Lavitree.Application.Tests;

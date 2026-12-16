@@ -1,4 +1,4 @@
-using Lavitree.Api.Controllers;
+using Lavitree.Application.Services;
 using Xunit;
 
 namespace Lavitree.Application.Tests;
@@ -13,7 +13,7 @@ public class DiagnoseSeverityTests
     [InlineData(null)]
     public void Uncertain_Disease_NeverShowsUrgency(int? level)
     {
-        var text = DiagnoseController.SeverityText(healthy: false, level, isUncertain: true);
+        var text = DiagnosisService.SeverityText(healthy: false, level, isUncertain: true);
         Assert.DoesNotContain("Nghiêm trọng", text);
         Assert.DoesNotContain("Khẩn cấp", text);
         Assert.DoesNotContain("24-48h", text);
@@ -23,15 +23,15 @@ public class DiagnoseSeverityTests
     [Fact]
     public void Uncertain_Healthy_SaysMaybe()
     {
-        Assert.Equal("Có thể khỏe mạnh (chưa chắc chắn)", DiagnoseController.SeverityText(true, null, true));
+        Assert.Equal("Có thể khỏe mạnh (chưa chắc chắn)", DiagnosisService.SeverityText(true, null, true));
     }
 
     [Fact]
     public void Confident_KeepsExistingLevels()
     {
-        Assert.Equal("Lá trong ảnh khỏe (Không phát hiện bệnh trên phiến lá)", DiagnoseController.SeverityText(true, 3, false));
-        Assert.Equal("Nhẹ (Theo dõi định kỳ)", DiagnoseController.SeverityText(false, 1, false));
-        Assert.Equal("Nghiêm trọng (Cần xử lý trong 24-48h)", DiagnoseController.SeverityText(false, null, false));
-        Assert.Equal("Khẩn cấp (Cần xử lý ngay lập tức)", DiagnoseController.SeverityText(false, 3, false));
+        Assert.Equal("Lá trong ảnh khỏe (Không phát hiện bệnh trên phiến lá)", DiagnosisService.SeverityText(true, 3, false));
+        Assert.Equal("Nhẹ (Theo dõi định kỳ)", DiagnosisService.SeverityText(false, 1, false));
+        Assert.Equal("Nghiêm trọng (Cần xử lý trong 24-48h)", DiagnosisService.SeverityText(false, null, false));
+        Assert.Equal("Khẩn cấp (Cần xử lý ngay lập tức)", DiagnosisService.SeverityText(false, 3, false));
     }
 }

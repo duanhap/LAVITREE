@@ -1,7 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using Lavitree.Infrastructure.Services;
+using Lavitree.Application.Interfaces;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -37,7 +37,7 @@ public sealed class RainRecheckService : BackgroundService
     public async Task RunOnceAsync(CancellationToken ct)
     {
         using var scope = _scopeFactory.CreateScope();
-        var service = scope.ServiceProvider.GetRequiredService<CarePlanService>();
+        var service = scope.ServiceProvider.GetRequiredService<ICarePlanService>();
         var result = await service.RunRainRecheckAsync(null, write: true, ct);
         _logger.LogInformation(
             "Rain recheck: {Checked} spray steps checked, {Created} proposals created, {Kept} kept, {Expired} expired.",

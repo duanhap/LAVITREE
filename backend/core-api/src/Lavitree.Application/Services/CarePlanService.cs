@@ -4,53 +4,72 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.EntityFrameworkCore;
 using Lavitree.Application.DTOs;
 using Lavitree.Application.Interfaces;
+using Lavitree.Application.Interfaces.Repositories;
 using Lavitree.Domain.Entities;
-using Lavitree.Infrastructure.Persistence;
 
-namespace Lavitree.Infrastructure.Services;
+namespace Lavitree.Application.Services;
 
 /// <summary>
 /// TASK-38 & TASK-39: Toàn bộ thao tác đọc/ghi Kế hoạch chăm vườn đi qua service này
 /// để dùng chung CarePlanValidator và ghi CarePlanRevisions cho mọi thay đổi.
 /// </summary>
-public partial class CarePlanService
+public partial class CarePlanService : ICarePlanService
 {
-    private readonly LavitreeDbContext _dbContext;
+    private readonly ICarePlanRepository _plans;
+    private readonly ICarePlanRevisionRepository _revisions;
+    private readonly ICarePlanProposalRepository _proposals;
+    private readonly ICareScheduleRepository _schedules;
+    private readonly IProductRepository _products;
+    private readonly IDiseaseRepository _diseases;
+    private readonly IPlantRepository _plants;
+    private readonly IDiagnosisRepository _diagnoses;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly CarePlanValidator _validator;
     private readonly IWeatherService _weatherService;
 
-    public CarePlanService(LavitreeDbContext dbContext, CarePlanValidator validator, IWeatherService weatherService)
+    public CarePlanService(
+        ICarePlanRepository plans,
+        ICarePlanRevisionRepository revisions,
+        ICarePlanProposalRepository proposals,
+        ICareScheduleRepository schedules,
+        IProductRepository products,
+        IDiseaseRepository diseases,
+        IPlantRepository plants,
+        IDiagnosisRepository diagnoses,
+        IUnitOfWork unitOfWork,
+        CarePlanValidator validator,
+        IWeatherService weatherService)
     {
-        _dbContext = dbContext;
+        _plans = plans;
+        _revisions = revisions;
+        _proposals = proposals;
+        _schedules = schedules;
+        _products = products;
+        _diseases = diseases;
+        _plants = plants;
+        _diagnoses = diagnoses;
+        _unitOfWork = unitOfWork;
         _validator = validator;
         _weatherService = weatherService;
     }
+
+    public Task<List<PlantOptionDto>> ListPlantsAsync(CancellationToken ct) => _plants.GetOptionsAsync(ct);
 
     public async Task<List<CarePlanResponse>> ListForUserAsync(
         Guid userId,
         string? statusFilter,
         CancellationToken ct)
     {
-        var query = _dbContext.CarePlans
-            .AsNoTracking()
-            .Include(p => p.Plant)
-            .Include(p => p.Steps.Where(s => !s.IsDeleted))
-                .ThenInclude(s => s.Product)
-            .Where(p => !p.IsDeleted && p.UserId == userId);
-
+        string? status = null;
         if (!string.IsNullOrWhiteSpace(statusFilter)
             && !statusFilter.Equals("ALL", StringComparison.OrdinalIgnoreCase))
         {
-            var normalizedStatus = CarePlanValidator.NormalizePlanStatus(statusFilter);
-            query = query.Where(p => p.Status == normalizedStatus);
+            status = CarePlanValidator.NormalizePlanStatus(statusFilter);
         }
 
-        var plans = await query
-            .OrderByDescending(p => p.UpdatedAt ?? p.CreatedAt)
-            .ToListAsync(ct);
+        var plans = await _plans.GetDetailsByUserAsync(userId, status, ct);
 
         return await MapManyAsync(plans, ct);
     }
@@ -60,12 +79,7 @@ public partial class CarePlanService
         Guid planId,
         CancellationToken ct)
     {
-        var plan = await _dbContext.CarePlans
-            .AsNoTracking()
-            .Include(p => p.Plant)
-            .Include(p => p.Steps.Where(s => !s.IsDeleted))
-                .ThenInclude(s => s.Product)
-            .FirstOrDefaultAsync(p => !p.IsDeleted && p.Id == planId && p.UserId == userId, ct);
+        var plan = await _plans.GetDetailAsync(userId, planId, ct);
 
         if (plan == null) return null;
         var mapped = await MapManyAsync(new List<CarePlan> { plan }, ct);
@@ -94,9 +108,7 @@ public partial class CarePlanService
         // Tự suy PlantId từ Disease nếu người dùng chọn bệnh mà chưa chọn riêng loài cây
         if (!plantId.HasValue && diseaseCode != null)
         {
-            var matchedDisease = await _dbContext.Diseases
-                .AsNoTracking()
-                .FirstOrDefaultAsync(d => d.ClassCode == diseaseCode && !d.IsDeleted, ct);
+            var matchedDisease = await _diseases.GetActiveAsync(diseaseCode, ct);
             if (matchedDisease != null)
             {
                 plantId = matchedDisease.PlantId;
@@ -128,8 +140,8 @@ public partial class CarePlanService
             plan.Steps.Add(step);
         }
 
-        _dbContext.CarePlans.Add(plan);
-        _dbContext.CarePlanRevisions.Add(new CarePlanRevision
+        _plans.Add(plan);
+        _revisions.Add(new CarePlanRevision
         {
             CarePlanId = plan.Id,
             UserId = userId,
@@ -140,7 +152,7 @@ public partial class CarePlanService
             AfterJson = SerializePlanSnapshot(plan),
             Summary = $"Tạo kế hoạch \"{plan.Title}\""
         });
-        await _dbContext.SaveChangesAsync(ct);
+        await _unitOfWork.SaveChangesAsync(ct);
 
         return (await GetByIdForUserAsync(userId, plan.Id, ct))!;
     }
@@ -151,9 +163,7 @@ public partial class CarePlanService
         UpdateCarePlanRequest req,
         CancellationToken ct)
     {
-        var plan = await _dbContext.CarePlans
-            .Include(p => p.Steps.Where(s => !s.IsDeleted))
-            .FirstOrDefaultAsync(p => !p.IsDeleted && p.Id == planId && p.UserId == userId, ct);
+        var plan = await _plans.FindWithStepsAsync(userId, planId, ct);
 
         if (plan == null) return null;
 
@@ -213,7 +223,7 @@ public partial class CarePlanService
         }
 
         plan.UpdatedAt = DateTime.UtcNow;
-        _dbContext.CarePlanRevisions.Add(new CarePlanRevision
+        _revisions.Add(new CarePlanRevision
         {
             CarePlanId = plan.Id,
             UserId = userId,
@@ -224,22 +234,21 @@ public partial class CarePlanService
             AfterJson = SerializePlanSnapshot(plan),
             Summary = $"Cập nhật kế hoạch \"{plan.Title}\""
         });
-        await _dbContext.SaveChangesAsync(ct);
+        await _unitOfWork.SaveChangesAsync(ct);
 
         return (await GetByIdForUserAsync(userId, plan.Id, ct))!;
     }
 
     public async Task<bool> SoftDeleteAsync(Guid userId, Guid planId, CancellationToken ct)
     {
-        var plan = await _dbContext.CarePlans
-            .FirstOrDefaultAsync(p => !p.IsDeleted && p.Id == planId && p.UserId == userId, ct);
+        var plan = await _plans.FindAsync(userId, planId, ct);
 
         if (plan == null) return false;
 
         var beforeJson = SerializePlanSnapshot(plan);
         plan.IsDeleted = true;
         plan.UpdatedAt = DateTime.UtcNow;
-        _dbContext.CarePlanRevisions.Add(new CarePlanRevision
+        _revisions.Add(new CarePlanRevision
         {
             CarePlanId = plan.Id,
             UserId = userId,
@@ -250,7 +259,7 @@ public partial class CarePlanService
             AfterJson = SerializePlanSnapshot(plan),
             Summary = $"Xóa kế hoạch \"{plan.Title}\""
         });
-        await _dbContext.SaveChangesAsync(ct);
+        await _unitOfWork.SaveChangesAsync(ct);
         return true;
     }
 
@@ -260,9 +269,7 @@ public partial class CarePlanService
         CreateCarePlanStepRequest req,
         CancellationToken ct)
     {
-        var plan = await _dbContext.CarePlans
-            .Include(p => p.Steps.Where(s => !s.IsDeleted))
-            .FirstOrDefaultAsync(p => !p.IsDeleted && p.Id == planId && p.UserId == userId, ct);
+        var plan = await _plans.FindWithStepsAsync(userId, planId, ct);
 
         if (plan == null) return null;
         ApplyClientRowVersion(plan, req.RowVersion);
@@ -273,9 +280,9 @@ public partial class CarePlanService
         var nextOrder = activeSteps.Count > 0 ? activeSteps.Max(s => s.StepOrder) + 1 : 1;
         var step = await BuildValidatedStepAsync(plan, req, nextOrder, ct);
 
-        _dbContext.CarePlanSteps.Add(step);
+        _plans.AddStep(step);
         plan.UpdatedAt = DateTime.UtcNow;
-        _dbContext.CarePlanRevisions.Add(new CarePlanRevision
+        _revisions.Add(new CarePlanRevision
         {
             CarePlanId = plan.Id,
             StepId = step.Id,
@@ -287,7 +294,7 @@ public partial class CarePlanService
             AfterJson = SerializeStepSnapshot(step),
             Summary = $"Thêm bước \"{step.Title}\""
         });
-        await _dbContext.SaveChangesAsync(ct);
+        await _unitOfWork.SaveChangesAsync(ct);
 
         return (await GetByIdForUserAsync(userId, plan.Id, ct))!;
     }
@@ -299,9 +306,7 @@ public partial class CarePlanService
         UpdateCarePlanStepRequest req,
         CancellationToken ct)
     {
-        var plan = await _dbContext.CarePlans
-            .Include(p => p.Steps.Where(s => !s.IsDeleted))
-            .FirstOrDefaultAsync(p => !p.IsDeleted && p.Id == planId && p.UserId == userId, ct);
+        var plan = await _plans.FindWithStepsAsync(userId, planId, ct);
 
         if (plan == null) return null;
 
@@ -365,7 +370,7 @@ public partial class CarePlanService
         }
 
         plan.UpdatedAt = DateTime.UtcNow;
-        _dbContext.CarePlanRevisions.Add(new CarePlanRevision
+        _revisions.Add(new CarePlanRevision
         {
             CarePlanId = plan.Id,
             StepId = step.Id,
@@ -377,7 +382,7 @@ public partial class CarePlanService
             AfterJson = SerializeStepSnapshot(step),
             Summary = $"Cập nhật bước \"{step.Title}\""
         });
-        await _dbContext.SaveChangesAsync(ct);
+        await _unitOfWork.SaveChangesAsync(ct);
 
         return (await GetByIdForUserAsync(userId, plan.Id, ct))!;
     }
@@ -388,9 +393,7 @@ public partial class CarePlanService
         Guid stepId,
         CancellationToken ct)
     {
-        var plan = await _dbContext.CarePlans
-            .Include(p => p.Steps.Where(s => !s.IsDeleted))
-            .FirstOrDefaultAsync(p => !p.IsDeleted && p.Id == planId && p.UserId == userId, ct);
+        var plan = await _plans.FindWithStepsAsync(userId, planId, ct);
 
         if (plan == null) return null;
 
@@ -401,7 +404,7 @@ public partial class CarePlanService
         step.IsDeleted = true;
         step.UpdatedAt = DateTime.UtcNow;
         plan.UpdatedAt = DateTime.UtcNow;
-        _dbContext.CarePlanRevisions.Add(new CarePlanRevision
+        _revisions.Add(new CarePlanRevision
         {
             CarePlanId = plan.Id,
             StepId = step.Id,
@@ -413,21 +416,21 @@ public partial class CarePlanService
             AfterJson = SerializeStepSnapshot(step),
             Summary = $"Xóa bước \"{step.Title}\""
         });
-        await _dbContext.SaveChangesAsync(ct);
+        await _unitOfWork.SaveChangesAsync(ct);
 
         return (await GetByIdForUserAsync(userId, plan.Id, ct))!;
     }
 
     /// <summary>
     /// Gắn phiên bản (xmin) client đã đọc làm giá trị gốc: nếu kế hoạch đã đổi ở tab khác,
-    /// SaveChanges ném DbUpdateConcurrencyException -> Controller trả 409.
+    /// SaveChangesAsync ném ConcurrencyConflictException -> Controller trả 409.
     /// Mọi thao tác ghi bước đều cập nhật plan.UpdatedAt nên dòng kế hoạch luôn được kiểm tra xmin.
     /// </summary>
     private void ApplyClientRowVersion(CarePlan plan, uint? rowVersion)
     {
         if (rowVersion.HasValue)
         {
-            _dbContext.Entry(plan).Property(p => p.RowVersion).OriginalValue = rowVersion.Value;
+            _plans.SetExpectedVersion(plan, rowVersion.Value);
         }
     }
 
@@ -478,16 +481,13 @@ public partial class CarePlanService
         if (plans.Count == 0) return new List<CarePlanResponse>();
 
         var diseaseCodes = plans
-            .Select(p => p.DiseaseCode)
-            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Where(p => !string.IsNullOrWhiteSpace(p.DiseaseCode))
+            .Select(p => p.DiseaseCode!)
             .Distinct()
             .ToList();
 
         var diseaseMap = diseaseCodes.Count > 0
-            ? await _dbContext.Diseases
-                .AsNoTracking()
-                .Where(d => diseaseCodes.Contains(d.ClassCode))
-                .ToDictionaryAsync(d => d.ClassCode, d => d.CommonNameVi, ct)
+            ? await _diseases.GetNamesByClassCodesAsync(diseaseCodes, ct)
             : new Dictionary<string, string>();
 
         var productIds = plans
@@ -498,10 +498,7 @@ public partial class CarePlanService
             .ToList();
 
         var productsById = productIds.Count > 0
-            ? await _dbContext.Products
-                .AsNoTracking()
-                .Where(p => productIds.Contains(p.Id))
-                .ToDictionaryAsync(p => p.Id, ct)
+            ? (await _products.GetByIdsIncludingDeletedAsync(productIds, ct)).ToDictionary(p => p.Id)
             : new Dictionary<int, Product>();
 
         var todayVn = CarePlanValidator.TodayVn();

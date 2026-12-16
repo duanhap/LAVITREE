@@ -9,13 +9,12 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Lavitree.Application.Common;
 using Lavitree.Application.DTOs;
+using Lavitree.Application.Interfaces;
 using Lavitree.Api.Security;
-using Lavitree.Infrastructure.Persistence;
-using Lavitree.Infrastructure.Services;
 
 namespace Lavitree.Api.Controllers;
 
@@ -29,19 +28,16 @@ namespace Lavitree.Api.Controllers;
 [ConcurrencyConflictFilter]
 public class CarePlansController : ControllerBase
 {
-    private readonly CarePlanService _carePlanService;
-    private readonly LavitreeDbContext _dbContext;
+    private readonly ICarePlanService _carePlanService;
     private readonly IConfiguration _configuration;
     private readonly ILogger<CarePlansController> _logger;
 
     public CarePlansController(
-        CarePlanService carePlanService,
-        LavitreeDbContext dbContext,
+        ICarePlanService carePlanService,
         IConfiguration configuration,
         ILogger<CarePlansController> logger)
     {
         _carePlanService = carePlanService;
-        _dbContext = dbContext;
         _configuration = configuration;
         _logger = logger;
     }
@@ -74,12 +70,7 @@ public class CarePlansController : ControllerBase
     [Authorize]
     public async Task<IActionResult> ListPlantCategories(CancellationToken ct = default)
     {
-        var plants = await _dbContext.PlantCategories
-            .AsNoTracking()
-            .Where(p => !p.IsDeleted)
-            .OrderBy(p => p.Name)
-            .Select(p => new { id = p.Id, name = p.Name })
-            .ToListAsync(ct);
+        var plants = await _carePlanService.ListPlantsAsync(ct);
 
         return Ok(new { total = plants.Count, items = plants });
     }
@@ -128,196 +119,11 @@ public class CarePlansController : ControllerBase
         var userId = GetAuthenticatedUserId();
         if (userId == null) return Unauthorized(new { detail = "Không xác định được tài khoản." });
 
-        var plan = await _dbContext.CarePlans
-            .AsNoTracking()
-            .Include(p => p.Plant)
-            .Include(p => p.Steps.Where(s => !s.IsDeleted))
-                .ThenInclude(s => s.Product)
-            .FirstOrDefaultAsync(p => p.Id == id && p.UserId == userId.Value && !p.IsDeleted, ct);
-
-        if (plan == null)
+        var timeline = await _carePlanService.GetTimelineAsync(userId.Value, id, ct);
+        if (timeline == null)
             return NotFound(new { detail = "Không tìm thấy kế hoạch chăm vườn." });
 
-        var diagnoses = await _dbContext.DiagnosisRecords
-            .AsNoTracking()
-            .Where(r => r.CarePlanId == id && r.UserId == userId.Value && !r.IsDeleted)
-            .Include(r => r.Disease)
-                .ThenInclude(d => d.Plant)
-            .Include(r => r.ExpertDisease)
-            .OrderBy(r => r.CreatedAt)
-            .ToListAsync(ct);
-
-        var diagIds = diagnoses.Select(d => d.Id).ToList();
-        var expertThreads = diagIds.Count == 0
-            ? new Dictionary<Guid, Lavitree.Domain.Entities.ExpertThread>()
-            : await _dbContext.ExpertThreads
-                .AsNoTracking()
-                .Where(t => !t.IsDeleted && t.DiagnosisRecordId != null && diagIds.Contains(t.DiagnosisRecordId.Value))
-                .Include(t => t.Messages.Where(m => m.Kind == "CONCLUSION"))
-                .ToDictionaryAsync(t => t.DiagnosisRecordId!.Value, ct);
-
-        var diagDtos = diagnoses.Select(r =>
-        {
-            var classCode = r.Disease?.ClassCode ?? string.Empty;
-            var isHealthy = classCode.EndsWith("___healthy", StringComparison.OrdinalIgnoreCase);
-            var expertDiseaseName = r.ExpertDisease == null
-                ? null
-                : (!string.IsNullOrWhiteSpace(r.ExpertDisease.CommonNameVi)
-                    ? r.ExpertDisease.CommonNameVi
-                    : r.ExpertDisease.ClassCode);
-
-            return new
-            {
-                id = r.Id,
-                created_at = r.CreatedAt,
-                original_image_url = r.OriginalImageUrl,
-                gradcam_image_url = r.GradCamImageUrl,
-                plant_name = r.Disease?.Plant?.Name ?? "Cây trồng",
-                disease_name = r.Disease?.CommonNameVi ?? classCode,
-                class_code = classCode,
-                confidence = r.Confidence,
-                is_uncertain = r.IsUncertain,
-                recovery_status = isHealthy ? null : r.RecoveryStatus,
-                notes = r.Notes,
-                expert_notes = r.ExpertNotes,
-                expert_verdict = r.ExpertVerdict,
-                expert_disease_name = expertDiseaseName,
-            };
-        }).ToList();
-
-        var doneSteps = plan.Steps
-            .Where(s => s.Status == "DONE")
-            .OrderBy(s => s.DoneAt ?? (s.ScheduledDate.HasValue
-                ? s.ScheduledDate.Value.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)
-                : s.CreatedAt))
-            .Select(s => new
-            {
-                id = s.Id,
-                title = s.Title,
-                step_type = s.StepType,
-                scheduled_date = s.ScheduledDate?.ToString("yyyy-MM-dd"),
-                done_at = s.DoneAt,
-                product_name = s.Product?.Name,
-            })
-            .ToList();
-
-        var events = new List<object>();
-
-        foreach (var d in diagnoses)
-        {
-            var classCode = d.Disease?.ClassCode ?? string.Empty;
-            var isHealthy = classCode.EndsWith("___healthy", StringComparison.OrdinalIgnoreCase);
-            events.Add(new
-            {
-                kind = "DIAGNOSIS",
-                occurred_at = d.CreatedAt,
-                sort_key = d.CreatedAt,
-                diagnosis_id = (Guid?)d.Id,
-                title = d.Disease?.CommonNameVi ?? classCode,
-                subtitle = isHealthy ? "Không phát hiện dấu hiệu bệnh" : d.RecoveryStatus,
-                image_url = d.OriginalImageUrl,
-                gradcam_url = d.GradCamImageUrl,
-                class_code = classCode,
-                confidence = (float?)d.Confidence,
-                recovery_status = isHealthy ? null : d.RecoveryStatus,
-            });
-
-            if (d.ExpertReviewedAt.HasValue || !string.IsNullOrWhiteSpace(d.ExpertNotes))
-            {
-                var at = d.ExpertReviewedAt ?? d.CreatedAt;
-                events.Add(new
-                {
-                    kind = "EXPERT_CONCLUSION",
-                    occurred_at = at,
-                    sort_key = at,
-                    diagnosis_id = (Guid?)d.Id,
-                    title = "Kết luận của chuyên gia",
-                    subtitle = d.ExpertNotes ?? (d.ExpertDisease?.CommonNameVi ?? "Đã xem ca khám"),
-                    image_url = (string?)null,
-                    gradcam_url = (string?)null,
-                    class_code = d.ExpertDisease?.ClassCode,
-                    confidence = (float?)null,
-                    recovery_status = (string?)null,
-                });
-            }
-            else if (expertThreads.TryGetValue(d.Id, out var thread))
-            {
-                var conclusionMsg = thread.Messages.OrderByDescending(m => m.CreatedAt).FirstOrDefault();
-                if (conclusionMsg != null)
-                {
-                    events.Add(new
-                    {
-                        kind = "EXPERT_CONCLUSION",
-                        occurred_at = conclusionMsg.CreatedAt,
-                        sort_key = conclusionMsg.CreatedAt,
-                        diagnosis_id = (Guid?)d.Id,
-                        title = "Kết luận của chuyên gia",
-                        subtitle = conclusionMsg.Body,
-                        image_url = (string?)null,
-                        gradcam_url = (string?)null,
-                        class_code = (string?)null,
-                        confidence = (float?)null,
-                        recovery_status = (string?)null,
-                    });
-                }
-            }
-        }
-
-        foreach (var s in doneSteps)
-        {
-            var at = s.done_at ?? (DateTime.TryParse(s.scheduled_date, out var parsed)
-                ? DateTime.SpecifyKind(parsed, DateTimeKind.Utc)
-                : DateTime.UtcNow);
-            events.Add(new
-            {
-                kind = "STEP_DONE",
-                occurred_at = at,
-                sort_key = at,
-                diagnosis_id = (Guid?)null,
-                title = s.title,
-                subtitle = s.product_name != null ? $"Đã hoàn thành · {s.product_name}" : "Đã hoàn thành",
-                image_url = (string?)null,
-                gradcam_url = (string?)null,
-                class_code = (string?)null,
-                confidence = (float?)null,
-                recovery_status = (string?)null,
-            });
-        }
-
-        if (plan.HarvestDate.HasValue)
-        {
-            var harvestDt = plan.HarvestDate.Value.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
-            events.Add(new
-            {
-                kind = "HARVEST_MILESTONE",
-                occurred_at = harvestDt,
-                sort_key = harvestDt,
-                diagnosis_id = (Guid?)null,
-                title = "Dự kiến thu hoạch",
-                subtitle = plan.HarvestDate.Value.ToString("dd/MM/yyyy"),
-                image_url = (string?)null,
-                gradcam_url = (string?)null,
-                class_code = (string?)null,
-                confidence = (float?)null,
-                recovery_status = (string?)null,
-            });
-        }
-
-        var orderedEvents = events
-            .OrderBy(e => ((dynamic)e).sort_key)
-            .ToList();
-
-        return Ok(new
-        {
-            plan_id = plan.Id,
-            plan_title = plan.Title,
-            plant_id = plan.PlantId,
-            plant_name = plan.Plant?.Name,
-            harvest_date = plan.HarvestDate?.ToString("yyyy-MM-dd"),
-            diagnoses = diagDtos,
-            completed_steps = doneSteps,
-            events = orderedEvents,
-        });
+        return Ok(timeline);
     }
 
     [HttpPost("api/v1/care-plans")]
@@ -364,7 +170,7 @@ public class CarePlansController : ControllerBase
         {
             return MapValidationError(ex);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (ConcurrencyConflictException)
         {
             return Conflict(new
             {
@@ -493,7 +299,7 @@ public class CarePlansController : ControllerBase
         {
             return MapValidationError(ex);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (ConcurrencyConflictException)
         {
             return Conflict(new
             {
@@ -551,20 +357,10 @@ public class CarePlansController : ControllerBase
 
         try
         {
-            var ownsPlan = await _dbContext.CarePlans
-                .AsNoTracking()
-                .AnyAsync(p => p.Id == id && p.UserId == userId.Value, ct);
-            if (!ownsPlan)
-                return NotFound(new { detail = "Không tìm thấy kế hoạch chăm vườn." });
-
-            var revExists = await _dbContext.CarePlanRevisions
-                .AsNoTracking()
-                .AnyAsync(r => r.Id == revisionId && r.CarePlanId == id && r.UserId == userId.Value && !r.IsDeleted, ct);
-            if (!revExists)
-                return NotFound(new { detail = "Không tìm thấy lịch sử sửa đổi cần hoàn tác." });
-
-            var updated = await _carePlanService.UndoRevisionAsync(userId.Value, id, revisionId, ct);
-            return Ok(new { undone = true, plan = updated });
+            var result = await _carePlanService.UndoRevisionAsync(userId.Value, id, revisionId, ct);
+            return result.Status == ServiceStatus.NotFound
+                ? NotFound(new { detail = result.Detail })
+                : Ok(result.Value);
         }
         catch (CarePlanValidationException ex)
         {
@@ -810,7 +606,7 @@ public class CarePlansController : ControllerBase
         {
             return MapValidationError(ex);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (ConcurrencyConflictException)
         {
             return Conflict(new
             {

@@ -4,13 +4,11 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.EntityFrameworkCore;
 using Lavitree.Application.DTOs;
+using Lavitree.Application.Interfaces.Repositories;
 using Lavitree.Domain.Entities;
-using Lavitree.Infrastructure.Persistence;
-using Lavitree.Application.Services;
 
-namespace Lavitree.Infrastructure.Services;
+namespace Lavitree.Application.Services;
 
 /// <summary>
 /// TASK-38 (và tái sử dụng cho TASK-39): Service kiểm tra quy tắc an toàn dùng chung cho Kế hoạch chăm vườn.
@@ -43,11 +41,21 @@ public class CarePlanValidator
         "TODO", "DONE", "SKIPPED"
     };
 
-    private readonly LavitreeDbContext _dbContext;
+    private readonly ICarePlanRepository _plans;
+    private readonly IProductRepository _products;
+    private readonly IDiseaseRepository _diseases;
+    private readonly IPlantRepository _plants;
 
-    public CarePlanValidator(LavitreeDbContext dbContext)
+    public CarePlanValidator(
+        ICarePlanRepository plans,
+        IProductRepository products,
+        IDiseaseRepository diseases,
+        IPlantRepository plants)
     {
-        _dbContext = dbContext;
+        _plans = plans;
+        _products = products;
+        _diseases = diseases;
+        _plants = plants;
     }
 
     /// <summary>Ngày hôm nay theo múi giờ Việt Nam (UTC+7).</summary>
@@ -129,9 +137,7 @@ public class CarePlanValidator
 
     public async Task ValidatePlanLimitAsync(Guid userId, CancellationToken ct)
     {
-        var count = await _dbContext.CarePlans
-            .AsNoTracking()
-            .CountAsync(p => !p.IsDeleted && p.UserId == userId, ct);
+        var count = await _plans.CountByUserAsync(userId, ct);
         if (count >= MaxPlansPerUser)
         {
             throw new CarePlanValidationException(
@@ -156,9 +162,7 @@ public class CarePlanValidator
     {
         if (plantId.HasValue)
         {
-            var exists = await _dbContext.PlantCategories
-                .AsNoTracking()
-                .AnyAsync(p => p.Id == plantId.Value && !p.IsDeleted, ct);
+            var exists = await _plants.ExistsAsync(plantId.Value, ct);
             if (!exists)
             {
                 throw new CarePlanValidationException(
@@ -170,11 +174,7 @@ public class CarePlanValidator
 
         if (!string.IsNullOrWhiteSpace(diseaseCode))
         {
-            var norm = diseaseCode.Trim();
-            var exists = await _dbContext.Diseases
-                .AsNoTracking()
-                .AnyAsync(d => d.ClassCode == norm && !d.IsDeleted, ct);
-            if (!exists)
+            if (await _diseases.GetActiveAsync(diseaseCode.Trim(), ct) == null)
             {
                 throw new CarePlanValidationException(
                     "Mã bệnh không tồn tại trong danh mục bệnh học.",
@@ -255,9 +255,7 @@ public class CarePlanValidator
         if (isFertilize)
         {
             // TASK-49: bước bón chỉ gắn vật tư canh tác (không có PHI); thuốc BVTV phải dùng bước SPRAY
-            var supply = await _dbContext.Products
-                .AsNoTracking()
-                .FirstOrDefaultAsync(p => p.Id == productId.Value && !p.IsDeleted, ct);
+            var supply = await _products.GetActiveAsync(productId.Value, ct);
             if (supply == null)
             {
                 throw new CarePlanValidationException(
@@ -282,9 +280,7 @@ public class CarePlanValidator
             return;
         }
 
-        var product = await _dbContext.Products
-            .AsNoTracking()
-            .FirstOrDefaultAsync(p => p.Id == productId.Value && !p.IsDeleted, ct);
+        var product = await _products.GetActiveAsync(productId.Value, ct);
 
         if (product == null)
         {
@@ -375,10 +371,7 @@ public class CarePlanValidator
         }
 
         var productIds = spraySteps.Select(s => s.ProductId!.Value).Distinct().ToList();
-        var products = await _dbContext.Products
-            .AsNoTracking()
-            .Where(p => productIds.Contains(p.Id))
-            .ToDictionaryAsync(p => p.Id, ct);
+        var products = (await _products.GetByIdsIncludingDeletedAsync(productIds, ct)).ToDictionary(p => p.Id);
 
         var conflicts = new List<CarePlanConflictingStepDto>();
         foreach (var step in spraySteps)

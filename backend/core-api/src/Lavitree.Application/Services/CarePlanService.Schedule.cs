@@ -7,14 +7,12 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.EntityFrameworkCore;
 using Lavitree.Application.DTOs;
 using Lavitree.Application.Interfaces;
 using Lavitree.Application.Scheduling;
-using Lavitree.Application.Services;
 using Lavitree.Domain.Entities;
 
-namespace Lavitree.Infrastructure.Services;
+namespace Lavitree.Application.Services;
 
 /// <summary>
 /// TASK-49: Bộ lập lịch Kế hoạch chăm vườn. Service nạp dữ liệu (phiếu liều đã duyệt, bước của mọi kế hoạch,
@@ -69,11 +67,11 @@ public partial class CarePlanService
             throw new CarePlanValidationException("Ngày bận chỉ được trong vòng 1 năm tới.", 422, "busy_dates");
 
         var mask = weekdays.Distinct().Aggregate(0, (acc, d) => acc | (1 << (d - 1)));
-        var pref = await _dbContext.CareSchedulePreferences.FirstOrDefaultAsync(p => p.UserId == userId, ct);
+        var pref = await _schedules.FindPreferenceAsync(userId, ct);
         if (pref == null)
         {
             pref = new CareSchedulePreference { UserId = userId };
-            _dbContext.CareSchedulePreferences.Add(pref);
+            _schedules.AddPreference(pref);
         }
         pref.BusyWeekdays = mask;
         pref.MaxSpraysPerDay = req.MaxSpraysPerDay;
@@ -81,18 +79,16 @@ public partial class CarePlanService
         pref.UpdatedAt = DateTime.UtcNow;
 
         // Thay toàn bộ ngày bận (kể cả ngày đã qua: dọn luôn)
-        var old = await _dbContext.CareScheduleBusyDates.Where(d => d.UserId == userId).ToListAsync(ct);
-        _dbContext.CareScheduleBusyDates.RemoveRange(old);
-        foreach (var d in dates)
-        {
-            _dbContext.CareScheduleBusyDates.Add(new CareScheduleBusyDate
+        await _schedules.ReplaceBusyDatesAsync(
+            userId,
+            dates.Select(d => new CareScheduleBusyDate
             {
                 UserId = userId,
                 Date = d.Date,
                 Note = TrimToNull(d.Note, 100),
-            });
-        }
-        await _dbContext.SaveChangesAsync(ct);
+            }).ToList(),
+            ct);
+        await _unitOfWork.SaveChangesAsync(ct);
         return await GetSchedulePreferencesAsync(userId, ct);
     }
 
@@ -138,15 +134,15 @@ public partial class CarePlanService
         var plan = ctx.Plan;
         ApplyClientRowVersion(plan, req.RowVersion);
 
-        await using var tx = await _dbContext.Database.BeginTransactionAsync(ct);
+        await using var tx = await _unitOfWork.BeginTransactionAsync(ct);
         var nextOrder = plan.Steps.Where(s => !s.IsDeleted).Select(s => s.StepOrder).DefaultIfEmpty(0).Max() + 1;
         foreach (var s in result.Steps)
         {
             // R2 / R5 kiểm tra lại qua CarePlanValidator dùng chung (không viết bộ kiểm tra thứ hai)
             var step = await BuildValidatedStepAsync(plan, ToStepRequest(s), nextOrder++, ct);
             plan.Steps.Add(step);
-            _dbContext.CarePlanSteps.Add(step);
-            _dbContext.CarePlanRevisions.Add(new CarePlanRevision
+            _plans.AddStep(step);
+            _revisions.Add(new CarePlanRevision
             {
                 CarePlanId = plan.Id,
                 StepId = step.Id,
@@ -160,7 +156,7 @@ public partial class CarePlanService
             });
         }
         plan.UpdatedAt = DateTime.UtcNow;
-        await _dbContext.SaveChangesAsync(ct);
+        await _unitOfWork.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
 
         return new ScheduleApplyResponse
@@ -263,10 +259,9 @@ public partial class CarePlanService
         if (ids.Count > MaxScheduleProducts)
             throw new CarePlanValidationException($"Chỉ lập lịch tối đa {MaxScheduleProducts} sản phẩm một lần.", 422, "product_ids");
 
-        var planQuery = _dbContext.CarePlans
-            .Include(p => p.Steps.Where(s => !s.IsDeleted))
-            .Where(p => !p.IsDeleted && p.Id == planId && p.UserId == userId);
-        var plan = tracking ? await planQuery.FirstOrDefaultAsync(ct) : await planQuery.AsNoTracking().FirstOrDefaultAsync(ct);
+        var plan = tracking
+            ? await _plans.FindWithStepsAsync(userId, planId, ct)
+            : await _plans.GetWithStepsAsync(userId, planId, ct);
         if (plan == null) return null;
         if (!string.Equals(plan.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
             throw new CarePlanValidationException("Chỉ lập lịch cho kế hoạch đang hoạt động (ACTIVE).", 422, "status");
@@ -278,10 +273,7 @@ public partial class CarePlanService
         if (start > today.AddDays(365))
             throw new CarePlanValidationException("Ngày bắt đầu chỉ được trong vòng 1 năm tới.", 422, "start_date");
 
-        var products = await _dbContext.Products
-            .AsNoTracking()
-            .Where(p => ids.Contains(p.Id) && !p.IsDeleted)
-            .ToDictionaryAsync(p => p.Id, ct);
+        var products = (await _products.GetActiveByIdsAsync(ids, ct)).ToDictionary(p => p.Id);
         var missing = ids.Where(id => !products.ContainsKey(id)).ToList();
         if (missing.Count > 0)
             throw new CarePlanValidationException("Có sản phẩm không tồn tại trong kho.", 422, "product_ids");
@@ -305,13 +297,7 @@ public partial class CarePlanService
         }).ToList();
 
         // Bước của mọi kế hoạch ACTIVE của user (R4, R8); bước SKIPPED bỏ qua
-        var otherSteps = await _dbContext.CarePlanSteps
-            .AsNoTracking()
-            .Where(s => !s.IsDeleted && s.ScheduledDate != null && s.Status != "SKIPPED"
-                && s.CarePlanId != plan.Id
-                && !s.CarePlan.IsDeleted && s.CarePlan.UserId == userId && s.CarePlan.Status == "ACTIVE")
-            .Select(s => new { s.StepType, s.ScheduledDate, s.ProductId, s.Status })
-            .ToListAsync(ct);
+        var otherSteps = await _plans.GetActiveScheduledStepsAsync(userId, plan.Id, ct);
         var existing = plan.Steps
             .Where(s => !s.IsDeleted && s.ScheduledDate.HasValue && s.Status != "SKIPPED")
             .Select(s => new ExistingStepInput(true, s.StepType, s.ScheduledDate!.Value, s.ProductId, s.Status))
@@ -380,14 +366,11 @@ public partial class CarePlanService
         Disease? disease = null;
         if (!string.IsNullOrWhiteSpace(diseaseCode))
         {
-            disease = await _dbContext.Diseases.AsNoTracking()
-                .FirstOrDefaultAsync(d => d.ClassCode == diseaseCode && !d.IsDeleted, ct);
+            disease = await _diseases.GetActiveAsync(diseaseCode, ct);
         }
         var plantId = planPlantId ?? disease?.PlantId;
         var productIds = products.Select(p => p.Id).ToList();
-        var rules = await _dbContext.ProductUsageRules.AsNoTracking()
-            .Where(r => productIds.Contains(r.ProductId) && !r.IsDeleted && r.IsVerified)
-            .ToListAsync(ct);
+        var rules = await _products.GetVerifiedUsageRulesAsync(productIds, ct);
 
         var result = new Dictionary<int, ResolvedProfile>();
         foreach (var p in products)
@@ -411,12 +394,9 @@ public partial class CarePlanService
     private async Task<(CareSchedulePreference Prefs, List<CareScheduleBusyDate> Dates)> LoadPreferencesAsync(Guid userId, CancellationToken ct)
     {
         var today = CarePlanValidator.TodayVn();
-        var prefs = await _dbContext.CareSchedulePreferences.AsNoTracking().FirstOrDefaultAsync(p => p.UserId == userId, ct)
+        var prefs = await _schedules.GetPreferenceAsync(userId, ct)
             ?? new CareSchedulePreference { UserId = userId, BusyWeekdays = 0, MaxSpraysPerDay = 1 };
-        var dates = await _dbContext.CareScheduleBusyDates.AsNoTracking()
-            .Where(d => d.UserId == userId && d.Date >= today)
-            .OrderBy(d => d.Date)
-            .ToListAsync(ct);
+        var dates = await _schedules.GetBusyDatesAsync(userId, today, ct);
         return (prefs, dates);
     }
 
@@ -456,17 +436,12 @@ public partial class CarePlanService
             .ToList();
         var products = productIds.Count == 0
             ? new List<Product>()
-            : await _dbContext.Products.AsNoTracking().Where(p => productIds.Contains(p.Id)).ToListAsync(ct);
+            : await _products.GetByIdsIncludingDeletedAsync(productIds, ct);
         var profiles = await ResolveProfilesAsync(products, plan.DiseaseCode, plan.PlantId, ct);
         var ruleProducts = products.ToDictionary(p => p.Id, p => ToRuleProduct(p, profiles[p.Id].Profile));
 
-        var otherSteps = await _dbContext.CarePlanSteps
-            .AsNoTracking()
-            .Where(s => !s.IsDeleted && s.ScheduledDate != null && s.Status != "SKIPPED"
-                && s.CarePlanId != plan.Id
-                && !s.CarePlan.IsDeleted && s.CarePlan.UserId == userId && s.CarePlan.Status == "ACTIVE")
-            .Select(s => new RuleCheckStep(s.Id, false, s.StepType, s.ScheduledDate, s.ProductId, s.Status))
-            .ToListAsync(ct);
+        var otherSteps = (await _plans.GetActiveScheduledStepsAsync(userId, plan.Id, ct))
+            .Select(s => new RuleCheckStep(s.Id, false, s.StepType, s.ScheduledDate, s.ProductId, s.Status));
         var steps = plan.Steps
             .Where(s => !s.IsDeleted)
             .Select(s => new RuleCheckStep(s.Id, true, s.StepType, s.ScheduledDate, s.ProductId, s.Status))
@@ -504,15 +479,10 @@ public partial class CarePlanService
             .Select(s => s.ProductId!.Value)
             .Distinct()
             .ToList();
-        var allUserSteps = await _dbContext.CarePlanSteps
-            .AsNoTracking()
-            .Where(s => !s.IsDeleted && s.ScheduledDate != null && s.Status != "SKIPPED"
-                && !s.CarePlan.IsDeleted && s.CarePlan.UserId == userId && s.CarePlan.Status == "ACTIVE")
-            .Select(s => new { s.Id, s.CarePlanId, s.StepType, s.ScheduledDate, s.ProductId, s.Status })
-            .ToListAsync(ct);
+        var allUserSteps = await _plans.GetActiveScheduledStepsAsync(userId, null, ct);
         var products = productIds.Count == 0
             ? new List<Product>()
-            : await _dbContext.Products.AsNoTracking().Where(p => productIds.Contains(p.Id)).ToListAsync(ct);
+            : await _products.GetByIdsIncludingDeletedAsync(productIds, ct);
         var prefs = await BuildPreferencesInputAsync(userId, null, ct);
         var today = CarePlanValidator.TodayVn();
 
@@ -669,11 +639,7 @@ public partial class CarePlanService
     /// </summary>
     public async Task<PlanWeatherSlotsResponse?> GetPlanWeatherAsync(Guid userId, Guid planId, CancellationToken ct)
     {
-        var plan = await _dbContext.CarePlans
-            .AsNoTracking()
-            .Where(p => !p.IsDeleted && p.Id == planId && p.UserId == userId)
-            .Select(p => new { p.Id, p.Location })
-            .FirstOrDefaultAsync(ct);
+        var plan = await _plans.GetWithPlantAsync(userId, planId, ct);
         if (plan == null) return null;
 
         var result = new PlanWeatherSlotsResponse

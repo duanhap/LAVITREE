@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Lavitree.Application.Services;
 using Lavitree.Infrastructure.Persistence;
 using Lavitree.Infrastructure.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,7 +32,7 @@ public sealed class BannedSubstanceRefreshService : BackgroundService
             {
                 using var scope = _scopeFactory.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<LavitreeDbContext>();
-                await BannedSubstanceRegistry.ReloadAsync(db, stoppingToken);
+                await BannedSubstanceLoader.ReloadAsync(db, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

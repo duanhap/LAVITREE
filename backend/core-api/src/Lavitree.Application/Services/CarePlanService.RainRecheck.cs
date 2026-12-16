@@ -5,13 +5,12 @@ using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.EntityFrameworkCore;
 using Lavitree.Application.DTOs;
 using Lavitree.Application.Interfaces;
 using Lavitree.Application.Scheduling;
 using Lavitree.Domain.Entities;
 
-namespace Lavitree.Infrastructure.Services;
+namespace Lavitree.Application.Services;
 
 /// <summary>
 /// TASK-69: mỗi sáng kiểm tra lại dự báo cho các bước phun sắp tới. Nay dự báo mưa đúng buổi phun thì tạo
@@ -38,20 +37,10 @@ public partial class CarePlanService
         var until = today.AddDays(RainRecheckLookaheadDays);
         var response = new RainRecheckRunResponse();
 
-        var plans = await _dbContext.CarePlans
-            .AsNoTracking()
-            .Include(p => p.Steps.Where(s => !s.IsDeleted))
-            .Where(p => !p.IsDeleted && p.Status == "ACTIVE"
-                && (onlyUserId == null || p.UserId == onlyUserId)
-                && p.Steps.Any(s => !s.IsDeleted && s.StepType == "SPRAY" && s.Status == "TODO" && s.ProductId != null
-                    && s.ScheduledDate >= today && s.ScheduledDate <= until))
-            .ToListAsync(ct);
+        var plans = await _plans.GetActiveWithUpcomingSpraysAsync(onlyUserId, today, until, ct);
 
         // Đề xuất dời vì mưa còn chờ: theo dõi để giữ nguyên, thay mới hoặc đánh dấu hết hiệu lực
-        var pending = await _dbContext.CarePlanProposals
-            .Where(p => !p.IsDeleted && p.Status == "PENDING" && p.TraceId.StartsWith(RainRecheckTracePrefix)
-                && (onlyUserId == null || p.UserId == onlyUserId))
-            .ToListAsync(ct);
+        var pending = await _proposals.FindPendingByTracePrefixAsync(onlyUserId, RainRecheckTracePrefix, ct);
         var pendingByStep = pending
             .Select(p => (Proposal: p, Ok: RainRecheckDedupe.TryParse(p.IdempotencyKey, out var sid, out _, out _), StepId: sid))
             .Where(x => x.Ok)
@@ -75,12 +64,7 @@ public partial class CarePlanService
         {
             var userId = userPlans.Key;
             var prefs = await BuildPreferencesInputAsync(userId, null, ct);
-            var userSteps = await _dbContext.CarePlanSteps
-                .AsNoTracking()
-                .Where(s => !s.IsDeleted && s.ScheduledDate != null && s.Status != "SKIPPED"
-                    && !s.CarePlan.IsDeleted && s.CarePlan.UserId == userId && s.CarePlan.Status == "ACTIVE")
-                .Select(s => new { s.Id, s.CarePlanId, s.StepType, s.ScheduledDate, s.ProductId, s.Status })
-                .ToListAsync(ct);
+            var userSteps = await _plans.GetActiveScheduledStepsAsync(userId, null, ct);
 
             foreach (var plan in userPlans)
             {
@@ -120,9 +104,8 @@ public partial class CarePlanService
                 };
 
                 var productIds = targets.Select(s => s.ProductId!.Value).Distinct().ToList();
-                var products = await _dbContext.Products.AsNoTracking()
-                    .Where(p => productIds.Contains(p.Id))
-                    .ToDictionaryAsync(p => p.Id, ct);
+                var products = (await _products.GetByIdsIncludingDeletedAsync(productIds, ct))
+                    .ToDictionary(p => p.Id);
                 var profiles = await ResolveProfilesAsync(products.Values.ToList(), plan.DiseaseCode, plan.PlantId, ct);
 
                 foreach (var step in targets)
@@ -166,11 +149,7 @@ public partial class CarePlanService
                     if (write && result.Outcome == RainRecheckOutcome.Move)
                     {
                         var prefix = RainRecheckDedupe.StepPrefix(step.Id);
-                        resolvedKeys = await _dbContext.CarePlanProposals.AsNoTracking()
-                            .Where(p => p.UserId == userId && !p.IsDeleted && p.Status != "PENDING"
-                                && p.IdempotencyKey != null && p.IdempotencyKey.StartsWith(prefix))
-                            .Select(p => p.IdempotencyKey!)
-                            .ToListAsync(ct);
+                        resolvedKeys = await _proposals.GetResolvedIdempotencyKeysAsync(userId, prefix, ct);
                     }
                     var decision = RainRecheckDedupe.Decide(step.Id, from, result,
                         mine.Select(p => p.IdempotencyKey!).ToList(), resolvedKeys);
@@ -206,7 +185,7 @@ public partial class CarePlanService
                         {
                             // Thẻ dời của bước khác trong cùng kế hoạch không được làm thẻ này hỏng (409 lệch xmin):
                             // lúc áp dụng kiểm tra chính bước đó còn đúng ngày cũ (EnsureRainRecheckStillValidAsync).
-                            var entity = _dbContext.CarePlanProposals.Local.FirstOrDefault(p => p.Id == created.Id);
+                            var entity = _proposals.FindTracked(created.Id);
                             if (entity != null) entity.BasePlanXmin = null;
                             item.ProposalId = created.Id;
                             response.Created++;
@@ -227,7 +206,7 @@ public partial class CarePlanService
             Obsolete(p, RainRecheckDedupe.ReasonStepChanged);
         }
 
-        if (write) await _dbContext.SaveChangesAsync(ct);
+        if (write) await _unitOfWork.SaveChangesAsync(ct);
         return response;
     }
 
@@ -238,21 +217,14 @@ public partial class CarePlanService
     public async Task<List<RainRecheckPendingDto>> ListPendingRainRechecksAsync(Guid userId, CancellationToken ct)
     {
         var now = DateTime.UtcNow;
-        var proposals = await _dbContext.CarePlanProposals.AsNoTracking()
-            .Where(p => p.UserId == userId && !p.IsDeleted && p.Status == "PENDING" && p.ExpiresAt > now
-                && p.TraceId.StartsWith(RainRecheckTracePrefix))
-            .OrderBy(p => p.CreatedAt)
-            .ToListAsync(ct);
+        var proposals = await _proposals.GetPendingByTracePrefixAsync(userId, RainRecheckTracePrefix, now, ct);
         var parsed = proposals
             .Select(p => (P: p, Ok: RainRecheckDedupe.TryParse(p.IdempotencyKey, out var sid, out var from, out var to), StepId: sid, From: from, To: to))
             .Where(x => x.Ok)
             .ToList();
         var stepIds = parsed.Select(x => x.StepId).Distinct().ToList();
-        var steps = await _dbContext.CarePlanSteps.AsNoTracking()
-            .Where(s => stepIds.Contains(s.Id) && !s.IsDeleted && !s.CarePlan.IsDeleted && s.CarePlan.UserId == userId
-                && s.CarePlan.Status == "ACTIVE")
-            .Select(s => new { s.Id, s.Title, s.ScheduledDate, s.TimeOfDay, s.Status, s.CarePlanId, PlanTitle = s.CarePlan.Title })
-            .ToDictionaryAsync(s => s.Id, ct);
+        var steps = (await _plans.GetActiveStepsByIdsAsync(userId, stepIds, ct))
+            .ToDictionary(s => s.Id);
 
         return parsed
             .Where(x => steps.TryGetValue(x.StepId, out var st) && st.Status == "TODO" && st.ScheduledDate == x.From)
@@ -263,7 +235,7 @@ public partial class CarePlanService
                 {
                     ProposalId = x.P.Id,
                     PlanId = st.CarePlanId,
-                    PlanTitle = st.PlanTitle,
+                    PlanTitle = st.CarePlan.Title,
                     StepId = st.Id,
                     StepTitle = st.Title,
                     TimeOfDay = st.TimeOfDay,
@@ -293,7 +265,7 @@ public partial class CarePlanService
         proposal.FailureReason = "Bước đã đổi ngày hoặc đã làm, đề xuất dời vì mưa không còn đúng.";
         proposal.ResolvedAt = DateTime.UtcNow;
         proposal.IdempotencyKey = null;
-        await _dbContext.SaveChangesAsync(ct);
+        await _unitOfWork.SaveChangesAsync(ct);
         throw new CarePlanValidationException(
             "Bước này đã đổi ngày hoặc đã làm xong, đề xuất dời vì mưa không còn đúng.",
             statusCode: 409,

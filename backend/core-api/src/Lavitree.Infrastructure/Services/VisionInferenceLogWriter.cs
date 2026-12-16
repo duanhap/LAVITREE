@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Lavitree.Application.Interfaces;
 using Lavitree.Domain.Entities;
 using Lavitree.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -8,12 +9,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Lavitree.Infrastructure.Services;
-
-public interface IVisionInferenceLogWriter
-{
-    /// <summary>Ghi 1 dòng log. KHÔNG BAO GIỜ ném lỗi: lỗi chỉ LogWarning để không làm hỏng request của nông dân.</summary>
-    Task WriteAsync(VisionInferenceLog log);
-}
 
 /// <summary>
 /// TASK-44: ghi VisionInferenceLog bằng DbContext RIÊNG (scope mới), vì DbContext của request có thể đang
