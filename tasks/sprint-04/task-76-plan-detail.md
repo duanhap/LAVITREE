@@ -1,6 +1,6 @@
 # TASK-76: Trang chi tiết kế hoạch tự sửa được, gộp lịch tuần, thẻ thuốc gọn
 
-* **Trạng thái**: `[x]` Đã làm xong và tự kiểm tra (16/12/2026). Chưa push, chưa mở PR.
+* **Trạng thái**: `[x]` Đã làm xong và tự kiểm tra (16/12/2026). Đã mở PR.
 * **Nhánh**: `feat/task-76-plan-detail`, dựng từ `main` (`09dfe6d`, đã có TASK-75).
 * **Phạm vi**: chỉ sửa web. Không đổi API, không có migration.
 
