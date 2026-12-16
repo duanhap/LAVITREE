@@ -13,7 +13,10 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using System.Threading.RateLimiting;
 using Lavitree.Application.Interfaces;
+using Lavitree.Application.Interfaces.Repositories;
+using Lavitree.Application.Services;
 using Lavitree.Infrastructure.Persistence;
+using Lavitree.Infrastructure.Persistence.Repositories;
 using Lavitree.Infrastructure.Services;
 using Lavitree.Api.Security;
 
@@ -124,10 +127,25 @@ builder.Services.AddHttpClient<IWeatherService, WeatherService>(client =>
 // 4. Register Auth & Domain Services
 builder.Services.AddSingleton<IPasswordHasher, BcryptPasswordHasher>();
 builder.Services.AddSingleton<IJwtTokenService, JwtTokenService>();
+builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
+builder.Services.AddScoped<IDiagnosisRepository, DiagnosisRepository>();
+builder.Services.AddScoped<IDiseaseRepository, DiseaseRepository>();
+builder.Services.AddScoped<IKnowledgeSourceRepository, KnowledgeSourceRepository>();
+builder.Services.AddScoped<ICarePlanRepository, CarePlanRepository>();
+builder.Services.AddScoped<ICarePlanRevisionRepository, CarePlanRevisionRepository>();
+builder.Services.AddScoped<ICarePlanProposalRepository, CarePlanProposalRepository>();
+builder.Services.AddScoped<ICareScheduleRepository, CareScheduleRepository>();
+builder.Services.AddScoped<IProductRepository, ProductRepository>();
+builder.Services.AddScoped<IPlantRepository, PlantRepository>();
+builder.Services.AddScoped<IOrderRepository, OrderRepository>();
+builder.Services.AddScoped<IDiagnosisService, DiagnosisService>();
+builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<CarePlanValidator>();
-builder.Services.AddScoped<CarePlanService>();
+builder.Services.AddScoped<ICarePlanService, CarePlanService>();
+builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<ExpertContextBuilder>(); // TASK-71: hồ sơ gửi kèm phiếu hỏi chuyên gia
 builder.Services.AddScoped<ExpertThreadService>(); // TASK-71: trao đổi hai chiều với chuyên gia
+builder.Services.AddScoped<IExpertThreadService>(sp => sp.GetRequiredService<ExpertThreadService>());
 builder.Services.AddScoped<AdminStatsService>(); // TASK-42: thống kê trang Tổng quan Admin
 builder.Services.AddScoped<VisionStatsService>(); // TASK-44: giám sát nhận diện ảnh
 builder.Services.AddSingleton<IVisionInferenceLogWriter, VisionInferenceLogWriter>(); // TASK-44: log suy luận
@@ -458,7 +476,7 @@ using (var scope = app.Services.CreateScope())
 
     try
     {
-        await BannedSubstanceRegistry.ReloadAsync(dbContext);
+        await BannedSubstanceLoader.ReloadAsync(dbContext);
         Console.WriteLine($"[App] Đã nạp danh mục chất cấm: {BannedSubstanceRegistry.Terms.Count} cụm so khớp.");
     }
     catch (Exception ex)

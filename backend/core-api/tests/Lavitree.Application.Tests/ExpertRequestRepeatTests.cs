@@ -1,4 +1,4 @@
-using Lavitree.Api.Controllers;
+using Lavitree.Application.Services;
 using Xunit;
 
 namespace Lavitree.Application.Tests;
@@ -15,6 +15,6 @@ public class ExpertRequestRepeatTests
     [InlineData(true, "Lá vàng\n\n[Gửi Bác sĩ]: Nhờ xem giúp", "Thêm ảnh mặt dưới lá", false)] // bổ sung mô tả mới
     public void IsRepeatExpertRequest(bool already, string? notes, string? farmerNotes, bool expected)
     {
-        Assert.Equal(expected, DiagnoseController.IsRepeatExpertRequest(already, notes, farmerNotes));
+        Assert.Equal(expected, DiagnosisService.IsRepeatExpertRequest(already, notes, farmerNotes));
     }
 }

@@ -258,3 +258,49 @@
   - Trách nhiệm: **Trưởng nhóm** (AI Agent)
   - Trạng thái: `[x] DONE` *(11/12/2026, nhánh `feat/task-49-care-plan-scheduler`: Core + migration `20261211131827_AddCareScheduler` + Agent `suggest_care_schedule` & prompt `v1.4` + Web Gợi ý lịch; `dotnet test` 19/19, `pytest` 272 pass, `npm test` 39/39, `npm run build` OK, E2E Postgres 16 cục bộ 37/37, trình duyệt 0 lỗi console/network; chưa áp migration Supabase, chưa chạy Gemini thật; chờ xác nhận commit)*
   - Đầu ra: Hàm thuần `CareScheduler.Plan` (khoảng cách, số lần tối đa / `no_season_limit`, PHI, luân phiên `ActionGroup`, dời vì mưa / ngày bận / trùng kế hoạch khác); bảng `CareSchedulePreferences` & `CareScheduleBusyDates`; API `schedule-preview` / `schedule-apply` (`409 SCHEDULE_STALE`); MCP tool `suggest_care_schedule` tạo thẻ đề xuất; hộp thoại "Gợi ý lịch" trên Web. Chi tiết: `tasks/sprint-03/task-49-care-plan-scheduler.md`.
+
+---
+
+## 🧱 TÁCH TẦNG CORE API: CONTROLLER → SERVICE → REPOSITORY (TASK-60 → TASK-66)
+*Làm TASK-61 → TASK-66 sau khi nộp đồ án (17/12/2026). Mẫu để làm theo: `OrdersController` → `OrderService` → `OrderRepository`.*
+
+> **Quy tắc chung**:
+> - Controller chỉ nhận request, kiểm tra quyền và trả mã HTTP. Service và interface nằm ở `Lavitree.Application`, không dùng EF Core. Repository nằm ở `Lavitree.Infrastructure/Persistence/Repositories`, không trả `IQueryable`.
+> - Không đổi đường dẫn API, JSON, mã HTTP, thông báo lỗi, quyền truy cập. Không thêm migration.
+> - Chỉ chạy với PostgreSQL local: đặt `SUPABASE_CONNECTION_STRING` trỏ về DB local trước khi chạy Core, vì Core tự chạy migration khi khởi động.
+> - **Xong khi**: controller và service trong nhóm không còn tham chiếu `LavitreeDbContext`; `dotnet build` 0 lỗi; test cũ không đỏ thêm; phản hồi API trước và sau giống nhau (cả ca lỗi); service có unit test với repository giả.
+
+- [~] **TASK-60 (R1–R3): Tách tầng Chẩn đoán, Kế hoạch chăm vườn, Đơn hàng** *(P1)*
+  - Trách nhiệm: **Trưởng nhóm** (Claude làm)
+  - Trạng thái: `[~] Code xong, đã commit, chưa merge vào main` *(12/12/2026: `b0d4d81`, `df20362`, `0cf857f`; `dotnet build` 0 lỗi, gộp `main` ngày 13/12 và sửa `0d903fb`; `dotnet test` 119/119, 98 lượt gọi API giống `main` trên DB local; chưa kiểm trên giao diện web)*
+  - Nhánh Git: `refactor/core-diagnosis-layers`
+
+- [ ] **TASK-61 (R4): Tách tầng Tài khoản, bệnh cây, sổ tay** *(P2)*
+  - Trách nhiệm: *chưa phân công*
+  - Trạng thái: `[ ] PENDING`
+  - Phạm vi: `AuthController`, `DiseasesController`, `HandbookController`. Phụ thuộc: TASK-60.
+
+- [ ] **TASK-62 (R5): Tách tầng Lịch sử hội thoại, duyệt phác đồ** *(P2)*
+  - Trách nhiệm: *chưa phân công*
+  - Trạng thái: `[ ] PENDING`
+  - Phạm vi: `ChatHistoryController`, `PlanApprovalsController`. Phụ thuộc: TASK-60.
+
+- [ ] **TASK-63 (R6): Tách tầng Vật tư, hoạt chất cấm** *(P2)*
+  - Trách nhiệm: *chưa phân công*
+  - Trạng thái: `[ ] PENDING`
+  - Phạm vi: `MedicinesController`, `BannedSubstancesController`. Phụ thuộc: TASK-60.
+
+- [ ] **TASK-64 (R7): Tách tầng Tri thức** *(P2)*
+  - Trách nhiệm: *chưa phân công*
+  - Trạng thái: `[ ] PENDING`
+  - Phạm vi: `KnowledgeController` (lớn nhất, chia nhỏ theo nhóm API). Phụ thuộc: TASK-60, TASK-63.
+
+- [ ] **TASK-65 (R8): Tách tầng Thống kê** *(P2)*
+  - Trách nhiệm: *chưa phân công*
+  - Trạng thái: `[ ] PENDING`
+  - Phạm vi: `AdminStatsService`, `VisionStatsService` (thêm interface, chuyển truy vấn sang repository). Phụ thuộc: TASK-60.
+
+- [ ] **TASK-66 (R9): Test kiến trúc chặn gọi thẳng CSDL** *(P2)*
+  - Trách nhiệm: *chưa phân công*
+  - Trạng thái: `[ ] PENDING`
+  - Phạm vi: test tự báo lỗi nếu Controller hoặc `Lavitree.Application` tham chiếu `LavitreeDbContext`. Phụ thuộc: TASK-61 → TASK-65.

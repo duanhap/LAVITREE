@@ -4,7 +4,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace Lavitree.Infrastructure.Services;
+namespace Lavitree.Application.Services;
 
 /// <summary>
 /// Xóa metadata (EXIF/GPS, XMP, IPTC, comment) khỏi ảnh trước khi lưu vào bucket đọc công khai.
