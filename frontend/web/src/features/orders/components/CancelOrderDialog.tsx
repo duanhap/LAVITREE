@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { formatCurrency } from '@/lib/format';
+import { formatOrderCode } from '../status';
 
 interface CancelOrderDialogProps {
   open: boolean;
@@ -36,10 +37,10 @@ export const CancelOrderDialog: React.FC<CancelOrderDialogProps> = ({
         <div className="mx-auto sm:mx-0 mb-2 flex h-11 w-11 items-center justify-center rounded-full bg-rose-100 dark:bg-rose-950/50">
           <AlertTriangle className="h-5 w-5 text-rose-600" aria-hidden="true" />
         </div>
-        <DialogTitle>Hủy đơn hàng {orderId}?</DialogTitle>
+        <DialogTitle>Hủy đơn hàng {formatOrderCode(orderId)}?</DialogTitle>
         <DialogDescription>
           Đơn gồm {itemCount} sản phẩm, tổng {formatCurrency(totalAmount)}. Sau khi hủy, đơn không thể khôi phục;
-          nếu cần, bạn có thể đặt lại bằng nút "Đặt lại đơn này".
+          hủy xong, muốn mua lại thì bấm nút "Đặt lại đơn này" ở trang đơn.
         </DialogDescription>
       </DialogHeader>
       <DialogFooter className="gap-2 sm:gap-0">

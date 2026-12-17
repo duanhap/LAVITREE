@@ -30,7 +30,7 @@ import { useAuth } from '@/context/AuthContext';
 import { getProduct } from '@/features/products/api';
 import type { ProductDetailResponse } from '@/features/products/types';
 import type { OrderResponseDto } from '@/features/orders/types';
-import { getPaymentMethodLabel, normalizeOrderStatus } from '@/features/orders/status';
+import { formatOrderCode, getPaymentMethodLabel, normalizeOrderStatus } from '@/features/orders/status';
 import { OrderStatusBadge } from '@/features/orders/components/OrderStatusBadge';
 import { OrderTimeline } from '@/features/orders/components/OrderTimeline';
 import { getCartStorageKey, reorderItems } from '@/features/orders/reorder';
@@ -147,7 +147,7 @@ export const OrderDetailPage: React.FC = () => {
       const res = await apiClient.post<OrderResponseDto>(`/orders/${encodeURIComponent(order.order_id)}/cancel`);
       setState({ kind: 'ready', order: { ...order, ...res.data } });
       setCancelOpen(false);
-      toast.success(`Đã hủy đơn ${order.order_id}.`);
+      toast.success(`Đã hủy đơn ${formatOrderCode(order.order_id)}.`);
     } catch (err) {
       const detail = axios.isAxiosError(err) ? (err.response?.data as { detail?: string } | undefined)?.detail : undefined;
       toast.error(detail || 'Không hủy được đơn hàng. Vui lòng thử lại.');
@@ -215,7 +215,7 @@ export const OrderDetailPage: React.FC = () => {
           <div className="space-y-1.5">
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
-                Đơn <span className="font-mono text-primary">{o.order_id}</span>
+                Đơn <span className="font-semibold tracking-wider text-primary" title={o.order_id}>{formatOrderCode(o.order_id)}</span>
               </h1>
               <button
                 type="button"
@@ -249,7 +249,7 @@ export const OrderDetailPage: React.FC = () => {
               <CardTitle className="text-sm font-bold">Tình trạng đơn hàng</CardTitle>
             </CardHeader>
             <CardContent>
-              <OrderTimeline status={o.order_status} createdAt={o.created_at} updatedAt={o.updated_at} />
+              <OrderTimeline status={o.order_status} createdAt={o.created_at} updatedAt={o.updated_at} paymentMethod={o.payment_method} />
               {canCancel && (
                 <div className="mt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-t border-border pt-4">
                   <p className="text-xs text-muted-foreground">
