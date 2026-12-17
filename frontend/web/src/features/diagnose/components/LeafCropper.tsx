@@ -66,6 +66,17 @@ async function cropToFile(file: File, crop: CropRect): Promise<File> {
   }
 }
 
+/**
+ * UAT2-8: cắt sẵn khung giữa 85% (đúng khung mặc định của hộp cắt) để người dùng không phải qua bước cắt.
+ * Kết quả giống hệt khi mở hộp cắt rồi bấm xác nhận ngay; muốn chỉnh thì bấm "Cắt ảnh".
+ */
+export async function autoCropFile(file: File): Promise<File> {
+  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const { width, height } = bitmap;
+  bitmap.close();
+  return cropToFile(file, defaultCrop(width, height));
+}
+
 interface LeafCropperProps {
   file: File;
   onConfirm: (cropped: File) => void;
@@ -334,7 +345,7 @@ export const LeafCropper: React.FC<LeafCropperProps> = ({ file, onConfirm, onCho
           disabled={!natural || isSaving}
           className="h-10 text-xs"
         >
-          <Maximize className="mr-1.5 h-3.5 w-3.5" /> Toàn lá (Tự do)
+          <Maximize className="mr-1.5 h-3.5 w-3.5" /> Gần cả ảnh
         </Button>
         <Button
           type="button"
@@ -343,7 +354,7 @@ export const LeafCropper: React.FC<LeafCropperProps> = ({ file, onConfirm, onCho
           disabled={!crop || isSaving}
           className="h-10 text-xs"
         >
-          <Square className="mr-1.5 h-3.5 w-3.5" /> Khung vuông 1:1
+          <Square className="mr-1.5 h-3.5 w-3.5" /> Khung vuông
         </Button>
         <Button
           type="button"

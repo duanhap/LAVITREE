@@ -239,6 +239,8 @@ export function buildDiseaseArticle(
   // 3. Đánh số nguồn [1]...[n] theo thứ tự xuất hiện đầu tiên (đi từ mục 1 đến 5)
   const references: HandbookReference[] = [];
   const refKeyToIndex = new Map<string, number>();
+  // UAT2-10: đếm mọi nguồn có đoạn hiện trong bài (cả mục Tổng quan không đánh số), tránh ghi "0 nguồn"
+  const allSourceKeys = new Set<string>();
 
   const sections: HandbookSection[] = [];
   let totalApprovedParagraphs = 0;
@@ -298,6 +300,11 @@ export function buildDiseaseArticle(
 
       let refIndex = 0;
       const trimmedUrl = (src.sourceUrl || '').trim();
+      allSourceKeys.add(
+        trimmedUrl.length > 0
+          ? trimmedUrl.toLowerCase()
+          : `${src.sourceTitle || ''}:::${src.organization || ''}`.trim().toLowerCase()
+      );
 
       // Chỉ đánh số trích dẫn nguồn cho các mục ngoài Tổng quan (theo yêu cầu người dùng)
       if (!isSummary) {
@@ -345,7 +352,7 @@ export function buildDiseaseArticle(
     sections,
     references,
     totalApprovedParagraphs,
-    totalUniqueSources: references.length,
+    totalUniqueSources: allSourceKeys.size,
     latestUpdatedAt: latestDate,
   };
 }

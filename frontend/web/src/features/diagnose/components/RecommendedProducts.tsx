@@ -93,7 +93,7 @@ export const RecommendedProducts: React.FC<RecommendedProductsProps> = ({
       <div className="flex items-center gap-2 border-b border-border pb-2">
         <Package className="h-5 w-5 text-primary" />
         <h3 className="text-lg font-semibold text-foreground">
-          Vật tư & Thuốc BVTV Đặc trị Gợi ý
+          Thuốc gợi ý cho bệnh này
         </h3>
         <span className="ml-auto text-xs text-muted-foreground font-medium">
           {products.length} sản phẩm
@@ -108,7 +108,7 @@ export const RecommendedProducts: React.FC<RecommendedProductsProps> = ({
             <span>Chỉ tham khảo sau khi chuyên gia xác nhận bệnh</span>
           </div>
           <p className="text-xs text-muted-foreground max-w-md mx-auto">
-            Độ tin cậy của mô hình chưa đạt ngưỡng tối ưu. Để tránh lạm dụng thuốc BVTV, bạn nên tham khảo kỹ trước khi áp dụng.
+            Độ tin cậy của mô hình chưa đạt ngưỡng tối ưu. Để tránh phun thuốc thừa, bạn nên tham khảo kỹ trước khi áp dụng.
           </p>
           <Button
             type="button"
@@ -127,7 +127,7 @@ export const RecommendedProducts: React.FC<RecommendedProductsProps> = ({
             <div className="flex items-center justify-between rounded-lg bg-status-uncertain-bg/40 px-3 py-2 text-xs text-status-uncertain border border-status-uncertain/20">
               <span className="flex items-center gap-1.5 font-medium">
                 <AlertCircle className="h-3.5 w-3.5" />
-                Lưu ý: Chỉ sử dụng thuốc khi chuyên gia BVTV đã xác nhận chẩn đoán.
+                Lưu ý: Chỉ sử dụng thuốc khi chuyên gia đã xác nhận chẩn đoán.
               </span>
               <button
                 type="button"

@@ -49,6 +49,14 @@ import { useUnreadThreads } from '@/features/expert/useUnreadThreads';
 import { CONSULTATION_THREAD_ACTIVE_EVENT } from '@/features/expert/thread';
 import { isGardenPath } from '@/features/garden/gardenNav';
 import { badgeText } from '@/features/diagnose/expertReplies';
+import { useCartCount } from '@/features/orders/useCartCount';
+
+// UAT2-7: không hiện mã vai trò tiếng Anh (FARMER...) cho người dùng
+const ROLE_LABELS: Record<string, string> = {
+  FARMER: 'Nhà vườn',
+  EXPERT: 'Chuyên gia',
+  ADMIN: 'Quản trị viên',
+};
 
 export const AppShell: React.FC = () => {
   const { user, isAuthenticated, logout } = useAuth();
@@ -79,6 +87,9 @@ export const AppShell: React.FC = () => {
   // Báo trong ứng dụng khi chuyên gia đã trả lời ca khám ảnh hoặc câu hỏi trong chat (TASK-71)
   const expertReplies = useUnreadThreads();
   const expertBadge = badgeText(expertReplies);
+  // UAT2-20: số món trong giỏ trên menu Cửa hàng, để biết đã cho vào giỏ chưa
+  const cartCount = useCartCount(user?.id, location.pathname);
+  const cartBadge = cartCount > 99 ? '99+' : String(cartCount);
 
   return (
     <div
@@ -159,6 +170,15 @@ export const AppShell: React.FC = () => {
                       {expertBadge}
                     </span>
                   )}
+                  {item.to === '/store' && cartCount > 0 && (
+                    <span
+                      aria-label={`Giỏ hàng có ${cartCount} món`}
+                      title={`Giỏ hàng có ${cartCount} món`}
+                      className="ml-1 min-w-5 h-5 px-1.5 rounded-full bg-primary text-white text-xs font-bold leading-5 text-center"
+                    >
+                      {cartBadge}
+                    </span>
+                  )}
                 </NavLink>
               );
             })}
@@ -199,7 +219,7 @@ export const AppShell: React.FC = () => {
                       <p className="text-sm font-semibold leading-none">{user.fullName || 'Người dùng'}</p>
                       <p className="text-xs leading-none text-muted-foreground">{user.email}</p>
                       <span className="inline-block mt-1 px-2 py-0.5 text-[10px] font-semibold bg-secondary text-primary rounded-full w-fit">
-                        {user.role}
+                        {ROLE_LABELS[user.role] ?? user.role}
                       </span>
                     </div>
                   </DropdownMenuLabel>
@@ -343,6 +363,14 @@ export const AppShell: React.FC = () => {
                     <Icon className="w-4.5 h-4.5" />
                     {item.to === '/garden' && expertBadge && (
                       <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-red-600" aria-label="Có tin mới của chuyên gia" />
+                    )}
+                    {item.to === '/store' && cartCount > 0 && (
+                      <span
+                        className="absolute -top-1 -right-2 min-w-4 h-4 px-1 rounded-full bg-primary text-white text-[10px] font-bold leading-4 text-center"
+                        aria-label={`Giỏ hàng có ${cartCount} món`}
+                      >
+                        {cartBadge}
+                      </span>
                     )}
                   </div>
                   <span className="mt-0.5 tracking-tight truncate max-w-full">

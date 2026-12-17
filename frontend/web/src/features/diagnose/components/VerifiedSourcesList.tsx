@@ -1,4 +1,5 @@
 import React from 'react';
+import { isForeignSource } from '@/lib/sourceLabel';
 import type { VerifiedSource } from '../types';
 import { BookOpen, ExternalLink } from 'lucide-react';
 import { safeHref } from '@/lib/utils';
@@ -19,7 +20,7 @@ export const VerifiedSourcesList: React.FC<VerifiedSourcesListProps> = ({ source
       <div className="flex items-center gap-2 border-b border-border pb-2">
         <BookOpen className="h-5 w-5 text-primary" />
         <h3 className="text-lg font-semibold text-foreground">
-          Tài liệu Khuyến nông & Nguồn Đối chứng
+          Tài liệu Lavi dựa vào
         </h3>
       </div>
 
@@ -36,6 +37,11 @@ export const VerifiedSourcesList: React.FC<VerifiedSourcesListProps> = ({ source
               <span className="text-xs font-semibold text-primary block">
                 {source.organization || 'Khuyến nông Việt Nam'}
               </span>
+              {isForeignSource(source.organization) && (
+                <span className="inline-block rounded bg-amber-100 px-1.5 text-[11px] font-medium text-amber-800">
+                  Tài liệu nước ngoài
+                </span>
+              )}
               <p className="font-medium text-foreground text-xs line-clamp-2 group-hover:text-primary transition-colors">
                 {source.title}
               </p>

@@ -36,6 +36,11 @@ function saveHarvestChoice(key: string, value: HarvestChoice | null) {
   }
 }
 
+function formatDmy(iso: string): string {
+  const [y, m, d] = iso.split('-');
+  return y && m && d ? `${d}/${m}/${y}` : iso;
+}
+
 function formatDm(iso: string): string {
   const [y, m, d] = iso.split('-');
   return d && m && y ? `${d}/${m}/${y}` : iso;
@@ -206,18 +211,35 @@ export const HarvestQuestion: React.FC<HarvestQuestionProps> = ({
             <label htmlFor="harvest-exact-date" className="text-xs font-medium text-muted-foreground">
               Hoặc chọn ngày hái:
             </label>
-            <input
-              id="harvest-exact-date"
-              type="date"
-              min={today}
-              defaultValue={value?.source === 'date' ? value.date : undefined}
-              onChange={e => {
-                const date = e.target.value;
-                const days = date ? daysUntilIso(date, today) : null;
-                if (date && days !== null) choose({ source: 'date', date, days, label: formatDm(date) });
-              }}
-              className="h-9 rounded-md border border-border bg-card px-2 text-sm"
-            />
+            {/* UAT2-22: ô ngày của trình duyệt tiếng Anh hiện "mm/dd/yyyy"; phủ ô ngày trong suốt lên một nút ghi ngày kiểu Việt */}
+            <div className="relative">
+              <span
+                aria-hidden="true"
+                className="flex h-9 items-center rounded-md border border-border bg-card px-3 text-sm text-foreground"
+              >
+                {value?.source === 'date' && value.date ? `Ngày ${formatDmy(value.date)}` : 'Bấm để chọn ngày trên lịch'}
+              </span>
+              <input
+                id="harvest-exact-date"
+                type="date"
+                lang="vi"
+                min={today}
+                defaultValue={value?.source === 'date' ? value.date : undefined}
+                onClick={e => {
+                  try {
+                    e.currentTarget.showPicker?.();
+                  } catch {
+                    // trình duyệt cũ: vẫn gõ được vào ô
+                  }
+                }}
+                onChange={e => {
+                  const date = e.target.value;
+                  const days = date ? daysUntilIso(date, today) : null;
+                  if (date && days !== null) choose({ source: 'date', date, days, label: formatDm(date) });
+                }}
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              />
+            </div>
           </div>
         </div>
       )}

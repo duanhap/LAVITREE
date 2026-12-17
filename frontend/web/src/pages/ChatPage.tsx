@@ -123,6 +123,12 @@ function readSavedLocation(): string {
 }
 
 // Đổi tài khoản (đăng nhập, đăng xuất) thì dựng lại trang: tin nhắn và lịch sử của người trước không còn trong bộ nhớ
+// UAT2-2: lời dặn cho người không rành máy, không nhắc "thanh URL" hay "localhost"
+const RECENT_SESSION_MS = 6 * 60 * 60 * 1000;
+
+const MIC_BLOCKED_MESSAGE =
+  'Máy chưa cho Lavi dùng micro. Bạn bấm hình ổ khóa 🔒 ở dòng địa chỉ trên cùng của trang, chọn "Cho phép" micro, rồi bấm lại nút micro. Không được thì bạn cứ gõ chữ, Lavi vẫn hiểu.';
+
 export const ChatPage: React.FC = () => {
   const { user, isLoading } = useAuth();
   if (isLoading) return null;
@@ -546,6 +552,11 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     if (prefillMessage === null) return;
     const text = prefillMessage.trim().slice(0, 1000);
     if (text) {
+      // UAT2-19: đang nói chuyện dở (trong vòng 6 giờ) thì mở lại đúng cuộc đó, không để khung chat trống
+      const recent = [...sessions]
+        .filter(s => s.messages.length > 0 && Date.now() - new Date(s.updatedAt).getTime() < RECENT_SESSION_MS)
+        .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())[0];
+      if (recent && !activeSessionId) void handleSelectSession(recent);
       setInputMessage(text);
       focusInput();
     }
@@ -945,7 +956,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
       console.warn('Microphone permission not granted or blocked:', err);
       setIsRequestingPermission(false);
       setIsListening(false);
-      toast.error('Micro đang bị chặn: Bạn bấm vào biểu tượng ⚙️ hoặc 🔒 ở đầu thanh URL (trước chữ localhost) rồi gạt BẬT Micro nhé!', {
+      toast.error(MIC_BLOCKED_MESSAGE, {
         duration: 7000,
       });
       return;
@@ -981,11 +992,11 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
       recognition.onerror = (event: any) => {
         console.error('Speech recognition error:', event.error);
         if (event.error === 'not-allowed') {
-          toast.error('Micro đang bị chặn: Bạn bấm vào biểu tượng ⚙️ hoặc 🔒 ở đầu thanh URL (trước chữ localhost) rồi gạt BẬT Micro nhé!', {
+          toast.error(MIC_BLOCKED_MESSAGE, {
             duration: 7000,
           });
         } else if (event.error !== 'no-speech') {
-          toast.error('Lỗi nhận diện giọng nói: ' + event.error);
+          toast.error('Lavi chưa nghe rõ. Bạn bấm micro nói lại, hoặc gõ chữ cũng được nhé.');
         }
         setIsListening(false);
       };
@@ -1326,11 +1337,13 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     ? `Hôm nay ở ${location} có mưa không, tôi phun thuốc được không?`
     : 'Làm sao để thuốc không bị mưa rửa trôi sau khi phun?';
   const activeDiseaseLabel = diseaseAtt?.label || diseaseNameVi;
+  // UAT2-23: tên bệnh thường đã có chữ "Bệnh" ở đầu, bỏ đi để không thành "Bệnh Bệnh gỉ sắt ngô"
+  const diseaseTopic = activeDiseaseLabel ? activeDiseaseLabel.replace(/^bệnh\s+/i, '') : '';
   const quickQuestions = activeDiseaseLabel
     ? [
-      `Bệnh ${activeDiseaseLabel} do nấm hay vi khuẩn gây ra, lây lan thế nào?`,
-      `Xử lý ${activeDiseaseLabel} thế nào khi còn ít ngày nữa là thu hoạch?`,
-      `Có chế phẩm sinh học nào dùng được cho bệnh ${activeDiseaseLabel} không?`,
+      `Bệnh ${diseaseTopic} do nấm hay vi khuẩn gây ra, lây lan thế nào?`,
+      `Xử lý bệnh ${diseaseTopic} thế nào khi còn ít ngày nữa là thu hoạch?`,
+      `Có chế phẩm sinh học nào dùng được cho bệnh ${diseaseTopic} không?`,
       weatherQuestion,
     ]
     : [
@@ -1658,7 +1671,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
                 <div className="w-full max-w-2xl space-y-2.5 text-left">
                   <div className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5 px-1">
                     <HelpCircle className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Câu hỏi gợi ý bà con có thể hỏi ngay:</span>
+                    <span>Bạn có thể bấm hỏi ngay:</span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">

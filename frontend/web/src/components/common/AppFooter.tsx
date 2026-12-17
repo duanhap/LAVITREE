@@ -47,16 +47,16 @@ export const AppFooter: React.FC = () => {
               </div>
             </Link>
 
-            <p className="text-xs text-emerald-100/75 leading-relaxed">
-              Hệ thống nhận diện bệnh hại cây trồng bằng Trí tuệ nhân tạo (AI Vision & Hybrid RAG), tích hợp phác đồ điều trị IPM và tư vấn nông nghiệp thông minh vì nền nông nghiệp sạch Việt Nam.
+            <p className="text-sm text-emerald-50/90 leading-relaxed">
+              Chụp ảnh lá để biết cây bị bệnh gì, xem cách chữa và hỏi Trợ lý Lavi, vì một nền nông nghiệp sạch.
             </p>
 
-            <div className="flex flex-col gap-1.5 pt-1 text-[11px] text-emerald-100/80">
+            <div className="flex flex-col gap-1.5 pt-1 text-[11px] text-emerald-50/90">
               <span className="inline-flex items-center gap-1.5 font-medium text-emerald-300">
                 <GraduationCap className="w-4 h-4 text-emerald-400 shrink-0" />
                 Đề tài Đồ án Tốt nghiệp Kỹ sư CNTT
               </span>
-              <span className="text-emerald-100/60 pl-5.5">
+              <span className="text-emerald-50/80 pl-5.5">
                 Học viện Công nghệ Bưu chính Viễn thông (PTIT)
               </span>
             </div>
@@ -67,47 +67,47 @@ export const AppFooter: React.FC = () => {
             <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-400">
               Tính năng chính
             </h3>
-            <ul className="space-y-2 text-xs">
+            <ul className="space-y-2 text-sm">
               <li>
                 <Link
                   to="/"
-                  className="text-emerald-100/75 hover:text-white transition-colors flex items-center gap-2 group"
+                  className="text-emerald-50/90 hover:text-white transition-colors flex items-center gap-2 group"
                 >
                   <Scan className="w-3.5 h-3.5 text-emerald-400 group-hover:scale-110 transition-transform" />
-                  <span>Khám bệnh lá cây (AI Vision)</span>
+                  <span>Khám bệnh lá cây</span>
                 </Link>
               </li>
               <li>
                 <Link
                   to="/handbook"
-                  className="text-emerald-100/75 hover:text-white transition-colors flex items-center gap-2 group"
+                  className="text-emerald-50/90 hover:text-white transition-colors flex items-center gap-2 group"
                 >
                   <BookOpen className="w-3.5 h-3.5 text-emerald-400 group-hover:scale-110 transition-transform" />
-                  <span>Sổ tay bệnh học 14 cây trồng</span>
+                  <span>Sổ tay bệnh cây trồng</span>
                 </Link>
               </li>
               <li>
                 <Link
                   to="/chat"
-                  className="text-emerald-100/75 hover:text-white transition-colors flex items-center gap-2 group"
+                  className="text-emerald-50/90 hover:text-white transition-colors flex items-center gap-2 group"
                 >
                   <MessageSquare className="w-3.5 h-3.5 text-emerald-400 group-hover:scale-110 transition-transform" />
-                  <span>Trợ lý AI Lavi tư vấn trực tuyến</span>
+                  <span>Hỏi Trợ lý Lavi</span>
                 </Link>
               </li>
               <li>
                 <Link
                   to="/store"
-                  className="text-emerald-100/75 hover:text-white transition-colors flex items-center gap-2 group"
+                  className="text-emerald-50/90 hover:text-white transition-colors flex items-center gap-2 group"
                 >
                   <ShoppingBag className="w-3.5 h-3.5 text-emerald-400 group-hover:scale-110 transition-transform" />
-                  <span>Cửa hàng Vật tư & Thuốc BVTV</span>
+                  <span>Cửa hàng thuốc và vật tư</span>
                 </Link>
               </li>
               <li>
                 <Link
                   to="/history"
-                  className="text-emerald-100/75 hover:text-white transition-colors flex items-center gap-2 group"
+                  className="text-emerald-50/90 hover:text-white transition-colors flex items-center gap-2 group"
                 >
                   <Leaf className="w-3.5 h-3.5 text-emerald-400 group-hover:scale-110 transition-transform" />
                   <span>Lịch sử khám bệnh cây</span>
@@ -119,24 +119,24 @@ export const AppFooter: React.FC = () => {
           {/* Cột 3: Nền tảng Khoa học & Pháp lý */}
           <div className="space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-400">
-              Cơ sở khoa học & Tiêu chuẩn
+              Lavi làm được gì
             </h3>
-            <ul className="space-y-2 text-xs text-emerald-100/75">
+            <ul className="space-y-2 text-sm text-emerald-50/90">
               <li className="flex items-start gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                <span>Máy nhận diện bệnh qua ảnh lá và tô màu chỗ nghi bị bệnh (ConvNeXt-Tiny, Grad-CAM)</span>
+                <span>Xem ảnh lá, nhận ra bệnh và tô màu chỗ nghi bị bệnh</span>
               </li>
               <li className="flex items-start gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                <span>FastMCP Agent + ChromaDB Hybrid RAG (BGE-M3 Multilingual)</span>
+                <span>Trả lời dựa trên tài liệu khuyến nông đã được kiểm tra</span>
               </li>
               <li className="flex items-start gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                <span>Nhận diện 26 bệnh và lá khỏe trên 14 cây trồng (38 nhóm ảnh)</span>
+                <span>Nhận ra 26 bệnh và lá khỏe trên 14 loại cây trồng</span>
               </li>
               <li className="flex items-start gap-2">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                <span>Chốt chặn danh mục chất cấm Thông tư 75/2025/TT-BNNMT</span>
+                <span>Không gợi ý thuốc cấm (theo danh mục của Nhà nước)</span>
               </li>
             </ul>
           </div>
@@ -146,7 +146,7 @@ export const AppFooter: React.FC = () => {
             <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-400">
               Đơn vị nghiên cứu & Hỗ trợ
             </h3>
-            <div className="space-y-2.5 text-xs text-emerald-100/75">
+            <div className="space-y-2.5 text-sm text-emerald-50/90">
               <div className="flex items-start gap-2">
                 <MapPin className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                 <span>
@@ -162,12 +162,12 @@ export const AppFooter: React.FC = () => {
         </div>
 
         {/* Dòng bản quyền & Căn cứ pháp lý Điều 25 Luật SHTT */}
-        <div className="mt-12 pt-6 border-t border-emerald-900/60 flex flex-col md:flex-row items-center justify-between gap-4 text-center md:text-left text-[11px] text-emerald-100/60">
+        <div className="mt-12 pt-6 border-t border-emerald-900/60 flex flex-col md:flex-row items-center justify-between gap-4 text-center md:text-left text-[11px] text-emerald-50/80">
           <div className="space-y-1">
             <p className="font-medium text-emerald-100/90">
               © 2026 Lavitree Project. Bản quyền thuộc về Nhóm Nghiên cứu Đồ án Tốt nghiệp PTIT.
             </p>
-            <p className="text-[10px] text-emerald-100/50 max-w-3xl leading-relaxed">
+            <p className="text-[10px] text-emerald-50/75 max-w-3xl leading-relaxed">
               Trích dẫn tài liệu kỹ thuật và khuyến nông phục vụ nghiên cứu khoa học, giáo dục & phi thương mại theo quy định tại Điều 25 Luật Sở hữu trí tuệ Việt Nam. Người nông dân cần đọc kỹ hướng dẫn trên bao bì thuốc bảo vệ thực vật trước khi sử dụng thực tế.
             </p>
           </div>

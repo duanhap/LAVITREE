@@ -100,7 +100,7 @@ export const DiseaseToc: React.FC<DiseaseTocProps> = ({
           <Button asChild variant="outline" className="w-full text-xs font-semibold h-10 border-border">
             <Link to="/">
               <Camera className="h-4 w-4 mr-1.5 text-primary" />
-              Khám lá bằng AI Vision ngay
+              Chụp lá để máy xem ngay
             </Link>
           </Button>
         </div>

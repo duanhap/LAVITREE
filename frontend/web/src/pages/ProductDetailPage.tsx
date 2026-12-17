@@ -118,6 +118,13 @@ const getEvidenceHighlightKeywords = (
   return Array.from(new Set(keywords));
 };
 
+// UAT2-19: tên sản phẩm thường đã bắt đầu bằng "Thuốc ..." hay "Chế phẩm ...", không thêm chữ "Thuốc" lần nữa
+function productQuestion(name: string): string {
+  const n = name.trim();
+  const subject = /^(thuốc|chế phẩm|phân bón)\b/i.test(n) ? n : `Thuốc ${n}`;
+  return `${subject} dùng cho cây gì, pha bao nhiêu và cách ly mấy ngày?`;
+}
+
 export const ProductDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -595,7 +602,7 @@ export const ProductDetailPage: React.FC = () => {
               ) : (
                 <div className="flex flex-col items-center justify-center text-muted-foreground/40 gap-2">
                   <TypeIcon className="w-20 h-20 stroke-[1.5]" />
-                  <span className="text-xs">Chưa có ảnh thực tế</span>
+                  <span className="text-sm text-muted-foreground">Cửa hàng chưa chụp ảnh chai thuốc này</span>
                 </div>
               )}
             </div>
@@ -650,7 +657,7 @@ export const ProductDetailPage: React.FC = () => {
 
             {product.active_ingredient ? (
               <div className="flex items-center gap-2 text-xs sm:text-sm">
-                <span className="text-muted-foreground">Hoạt chất chính:</span>
+                <span className="text-muted-foreground">Chất chính trong thuốc:</span>
                 <span className="font-semibold text-emerald-800 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800">
                   {product.active_ingredient}
                 </span>
@@ -755,7 +762,7 @@ export const ProductDetailPage: React.FC = () => {
                   size="sm"
                   className="h-8 text-xs text-muted-foreground hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-lg"
                 >
-                  <Link to={`/chat?message=${encodeURIComponent(`Thuốc "${product.name}" dùng cho cây gì, liều lượng và thời gian cách ly như thế nào?`)}`}>
+                  <Link to={`/chat?message=${encodeURIComponent(productQuestion(product.name))}`}>
                     <Sparkles className="w-3.5 h-3.5 mr-1 text-emerald-600" />
                     Hỏi Lavi về thuốc này
                   </Link>
@@ -903,7 +910,7 @@ export const ProductDetailPage: React.FC = () => {
             <CardHeader className="pb-2 pt-4 px-4 sm:px-5">
               <CardTitle className="text-sm font-bold flex items-center gap-2 text-foreground">
                 <Sparkles className="w-4 h-4 text-emerald-600" />
-                <span>Khuyến cáo kỹ thuật từ Kỹ sư nông nghiệp BVTV</span>
+                <span>Lời khuyên của kỹ sư nông nghiệp</span>
               </CardTitle>
             </CardHeader>
             <CardContent className="px-4 sm:px-5 pb-4 text-xs text-muted-foreground leading-relaxed space-y-2">
@@ -1521,7 +1528,7 @@ export const ProductDetailPage: React.FC = () => {
                           Sản phẩm thuộc nhóm phòng ngừa / điều trị theo danh mục của nhà sản xuất, nhưng <strong>chưa được thiết lập phác đồ liều lượng riêng</strong> cho bệnh {selectedPopupDisease.disease_name}.
                         </p>
                         <p className="text-[11px] text-amber-900/80 dark:text-amber-300/80 font-medium pt-0.5">
-                          👉 Nông dân vui lòng đọc kỹ hướng dẫn sử dụng trên nhãn bao bì hoặc tham khảo ý kiến kỹ sư BVTV trước khi áp dụng.
+                          👉 Nông dân vui lòng đọc kỹ hướng dẫn sử dụng trên nhãn bao bì hoặc hỏi kỹ sư nông nghiệp trước khi áp dụng.
                         </p>
                       </div>
 

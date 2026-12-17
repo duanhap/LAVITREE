@@ -2,19 +2,20 @@ import React from 'react';
 import { Check, XCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { formatDate } from '@/lib/format';
-import { ORDER_PROGRESS_STEPS, getOrderStatusMeta, normalizeOrderStatus } from '../status';
+import { ORDER_PROGRESS_STEPS, cancelledDescription, getOrderStatusMeta, normalizeOrderStatus } from '../status';
 
 interface OrderTimelineProps {
   status: string;
   createdAt: string;
   updatedAt?: string | null;
+  paymentMethod?: string | null;
 }
 
 /**
  * Thanh tiến trình đơn hàng. Hệ thống chỉ lưu thời điểm đặt (created_at) và lần cập nhật cuối (updated_at),
  * nên chỉ ghi giờ ở bước đầu và bước hiện tại; không bịa giờ cho các bước giữa.
  */
-export const OrderTimeline: React.FC<OrderTimelineProps> = ({ status, createdAt, updatedAt }) => {
+export const OrderTimeline: React.FC<OrderTimelineProps> = ({ status, createdAt, updatedAt, paymentMethod }) => {
   const key = normalizeOrderStatus(status);
   const meta = getOrderStatusMeta(status);
 
@@ -24,7 +25,7 @@ export const OrderTimeline: React.FC<OrderTimelineProps> = ({ status, createdAt,
         <XCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" aria-hidden="true" />
         <div className="space-y-0.5">
           <p className="text-sm font-bold text-rose-900 dark:text-rose-200">Đơn hàng đã bị hủy</p>
-          <p className="text-xs text-rose-800/80 dark:text-rose-300/80">{meta.description}</p>
+          <p className="text-sm text-rose-800 dark:text-rose-300">{cancelledDescription(paymentMethod)}</p>
           {updatedAt && (
             <p className="text-[11px] text-rose-700/70 dark:text-rose-300/60">Hủy lúc {formatDate(updatedAt)}</p>
           )}
