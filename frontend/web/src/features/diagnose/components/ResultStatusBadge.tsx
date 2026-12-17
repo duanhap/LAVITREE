@@ -42,7 +42,7 @@ export const ResultStatusBadge: React.FC<ResultStatusBadgeProps> = ({
       role="status"
       aria-label={config.label}
       className={cn(
-        'inline-flex items-center font-medium rounded-full border shadow-sm transition-colors',
+        'inline-flex shrink-0 items-center whitespace-nowrap font-medium rounded-full border shadow-sm transition-colors',
         config.bgClass,
         config.colorClass,
         config.borderClass,
