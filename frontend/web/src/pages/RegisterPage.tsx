@@ -13,6 +13,8 @@ import { UserPlus, AlertCircle, ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 import lavi3dImg from '@/assets/brand/lavi-3d-happy-720.webp';
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export const RegisterPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -47,6 +49,10 @@ export const RegisterPage: React.FC = () => {
     }
     if (!email.trim()) {
       setErrorMessage('Vui lòng nhập địa chỉ email.');
+      return;
+    }
+    if (!EMAIL_PATTERN.test(email.trim())) {
+      setErrorMessage('Email chưa đúng dạng, ví dụ: tenban@gmail.com');
       return;
     }
     if (password.length < 8) {
@@ -101,7 +107,7 @@ export const RegisterPage: React.FC = () => {
           </CardDescription>
         </CardHeader>
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} noValidate>
           <CardContent className="space-y-4">
             {errorMessage && (
               <Alert variant="destructive" className="py-2.5">
@@ -151,11 +157,15 @@ export const RegisterPage: React.FC = () => {
                   {(fieldErrors.Email || fieldErrors.email)?.[0]}
                 </p>
               )}
+              {/* UAT2-3: tài khoản hiện cần email để đăng nhập; chưa có đăng ký chỉ bằng số điện thoại */}
+              <p className="text-xs text-muted-foreground">
+                Email dùng để đăng nhập. Chưa có email thì nhờ con cháu lập giúp một hộp thư Gmail miễn phí.
+              </p>
             </div>
 
             <div className="space-y-1.5">
               <Label htmlFor="phone" className="text-sm font-medium text-foreground">
-                Số điện thoại (tùy chọn)
+                Số điện thoại (không bắt buộc, để cửa hàng gọi giao hàng)
               </Label>
               <Input
                 id="phone"

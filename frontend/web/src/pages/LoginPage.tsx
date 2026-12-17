@@ -13,6 +13,9 @@ import { LogIn, AlertCircle, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 import lavi3dImg from '@/assets/brand/lavi-3d-happy-720.webp';
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const SUPPORT_EMAIL = 'support@lavitree.io.vn';
+
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -40,6 +43,10 @@ export const LoginPage: React.FC = () => {
 
     if (!email.trim()) {
       setErrorMessage('Vui lòng nhập địa chỉ email.');
+      return;
+    }
+    if (!EMAIL_PATTERN.test(email.trim())) {
+      setErrorMessage('Email chưa đúng dạng, ví dụ: tenban@gmail.com');
       return;
     }
     if (!password) {
@@ -84,7 +91,7 @@ export const LoginPage: React.FC = () => {
           </CardDescription>
         </CardHeader>
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} noValidate>
           <CardContent className="space-y-4">
             {errorMessage && (
               <Alert variant="destructive" className="py-2.5">
@@ -136,6 +143,14 @@ export const LoginPage: React.FC = () => {
                   {(fieldErrors.Password || fieldErrors.password)?.[0]}
                 </p>
               )}
+              {/* UAT2-4: chưa có chức năng gửi thư lấy lại mật khẩu, nên chỉ cách nhờ cửa hàng cấp lại */}
+              <p className="text-sm text-muted-foreground">
+                Quên mật khẩu? Bạn gửi thư tới{' '}
+                <a href={`mailto:${SUPPORT_EMAIL}`} className="font-medium text-primary hover:underline">
+                  {SUPPORT_EMAIL}
+                </a>{' '}
+                để được cấp lại.
+              </p>
             </div>
           </CardContent>
 
