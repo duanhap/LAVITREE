@@ -232,8 +232,19 @@ export const AdminKnowledgePage: React.FC = () => {
     }
   };
 
+  // Lọc theo mã lớp của các bệnh thuộc cây đã chọn, không so tên cây: dữ liệu cũ có thể ghi tên cây khác chữ
+  // (ví dụ "Cam / Có múi" so với "Cam / Cây có múi" trong danh mục bệnh).
+  const classCodesOfPlant = new Set(
+    diseases.filter((d) => d.plantName === sourceFilterPlant).map((d) => d.classCode),
+  );
   const filteredSources = sources.filter((s) => {
-    if (sourceFilterPlant !== 'ALL' && s.plantName !== sourceFilterPlant) return false;
+    if (
+      sourceFilterPlant !== 'ALL' &&
+      s.plantName !== sourceFilterPlant &&
+      !classCodesOfPlant.has(s.modelClass)
+    ) {
+      return false;
+    }
     if (sourceFilterClass !== 'ALL' && s.modelClass !== sourceFilterClass) return false;
     if (sourceOriginFilter !== 'ALL' && inferSourceScope(s.sourceUrl, s.organization, s.sourceScope) !== sourceOriginFilter) {
       return false;
