@@ -25,7 +25,7 @@ export const AppProviders: React.FC<AppProvidersProps> = ({ children }) => {
       <AuthProvider>
         {children}
         {/* UAT2-2, UAT2-20: báo ở giữa, dưới thanh menu, chữ to và để lâu hơn cho người lớn tuổi kịp đọc */}
-        <Toaster position="top-center" offset={76} duration={6000} richColors closeButton />
+        <Toaster position="top-right" offset={76} duration={6000} richColors closeButton />
       </AuthProvider>
     </QueryClientProvider>
   );
