@@ -945,7 +945,7 @@ export const StorePage: React.FC = () => {
 
       {/* Checkout Modal (Dialog) */}
       <Dialog open={isCheckoutOpen} onOpenChange={setIsCheckoutOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-md max-h-[92dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold flex items-center gap-2 text-foreground">
               <Truck className="w-5 h-5 text-emerald-700" />
