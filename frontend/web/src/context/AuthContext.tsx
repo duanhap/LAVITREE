@@ -178,7 +178,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!parsed) {
         logout();
       } else {
-        setUser(parsed);
+        // UAT2-14: token không chứa số điện thoại; giữ hồ sơ đã lưu (cùng tài khoản) để còn điền sẵn khi đặt hàng
+        let stored: Partial<CurrentUser> | null = null;
+        try {
+          stored = JSON.parse(localStorage.getItem(USER_STORAGE_KEY) || 'null');
+        } catch {
+          stored = null;
+        }
+        setUser(stored && stored.id === parsed.id ? { ...parsed, ...stored, role: parsed.role } : parsed);
       }
     } else {
       setUser(null);
