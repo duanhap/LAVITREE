@@ -147,8 +147,13 @@ export const DiseaseHeader: React.FC<DiseaseHeaderProps> = ({
           <div className="flex items-center gap-1.5">
             <Info className="h-3.5 w-3.5 text-primary shrink-0" />
             <span>
-              Nội dung trích xuất từ <strong>{totalApprovedParagraphs}</strong> đoạn của{' '}
-              <strong>{totalUniqueSources}</strong> nguồn tài liệu đã được kiểm duyệt.
+              Bài gom từ <strong>{totalApprovedParagraphs}</strong> đoạn
+              {totalUniqueSources > 0 ? (
+                <>
+                  {' '}trong <strong>{totalUniqueSources}</strong> tài liệu
+                </>
+              ) : null}{' '}
+              đã được người duyệt kiểm tra.
             </span>
             {formattedDate && (
               <span>· Cập nhật: <strong>{formattedDate}</strong></span>
