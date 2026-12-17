@@ -28,6 +28,7 @@ import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import logoImg from '@/assets/brand/lavitree-logo-64.webp';
 import { AppFooter } from '@/components/common/AppFooter';
+import { LargeTextToggle } from '@/components/common/LargeTextToggle';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 
 interface NavItem {
@@ -186,6 +187,7 @@ export const AppShell: React.FC = () => {
 
           {/* Desktop Auth / User Action */}
           <div className="hidden md:flex items-center space-x-3">
+            <LargeTextToggle />
             {isAuthenticated && user ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -267,10 +269,12 @@ export const AppShell: React.FC = () => {
 
           {/* Mobile Top Brand Bar (Visible only on mobile < 768px) */}
           <div className="flex md:hidden items-center justify-between w-full">
-            <Link to="/" className="flex items-center space-x-2">
-              <img src={logoImg} alt="Lavitree Logo" className="w-8 h-8 object-contain" />
-              <span className="font-bold text-lg tracking-tight text-primary font-sans">Lavitree</span>
+            <Link to="/" className="flex min-w-0 items-center space-x-2">
+              <img src={logoImg} alt="Lavitree Logo" className="w-8 h-8 shrink-0 object-contain" />
+              <span className="truncate font-bold text-lg tracking-tight text-primary font-sans">Lavitree</span>
             </Link>
+            <div className="flex shrink-0 items-center gap-2">
+            <LargeTextToggle compact className="h-8 px-2.5" />
             {isAuthenticated ? (
               <Button
                 variant="ghost"
@@ -300,6 +304,7 @@ export const AppShell: React.FC = () => {
                 <Link to="/login">Đăng nhập</Link>
               </Button>
             )}
+            </div>
           </div>
         </div>
       </header>

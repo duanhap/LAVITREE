@@ -1,0 +1,84 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildDiagnosisSpeech, spokenConfidence, stripEnglishAside } from '../speechSummary.ts';
+
+const base = {
+  success: true,
+  is_ood: false,
+  is_uncertain: false,
+  result: {
+    plant_name: 'Cà chua',
+    disease_name: 'Bệnh mốc sương',
+    class_code: 'Tomato___Late_blight',
+    confidence: 0.873,
+    severity_level: 'Nặng',
+    is_uncertain: false,
+    top3: [],
+  },
+  treatment_guidelines: [
+    { step_order: 2, action_title: 'Phun thuốc', instructions: 'Phun đều hai mặt lá.' },
+    { step_order: 1, action_title: 'Cắt bỏ lá bệnh', instructions: 'Ngắt lá bị đốm, đem đốt. Không vứt ra ruộng.' },
+  ],
+  recommended_products: [
+    { id: 1, name: 'Ridomil Gold', active_ingredient: 'x', price: 1, unit: 'gói', phi_days: 7 },
+    { id: 2, name: 'Trichoderma', active_ingredient: 'y', price: 1, unit: 'gói', phi_days: 0 },
+  ],
+  verified_sources: [],
+};
+
+test('độ tin cậy đọc thành số tròn, không nói 100', () => {
+  assert.equal(spokenConfidence(0.873), 'khoảng 87 phần trăm');
+  assert.equal(spokenConfidence(0.9996), 'trên 99 phần trăm');
+  assert.equal(spokenConfidence(55), 'khoảng 55 phần trăm');
+  assert.equal(spokenConfidence(null), null);
+});
+
+test('bệnh rõ: tên bệnh, độ chắc, bước đầu tiên, thời gian cách ly', () => {
+  const text = buildDiagnosisSpeech(base, null);
+  const lines = text.split('\n');
+  assert.equal(lines[0], 'Cây Cà chua: Lavi đoán là Bệnh mốc sương.');
+  assert.match(lines[1], /khoảng 87 phần trăm/);
+  assert.equal(lines[2], 'Việc cần làm ngay: Cắt bỏ lá bệnh. Ngắt lá bị đốm, đem đốt.');
+  assert.equal(lines[3], 'Nếu dùng Ridomil Gold: phun xong phải chờ đủ 7 ngày mới được hái.');
+  assert.equal(lines.length, 4, 'thuốc cách ly 0 ngày thì không đọc');
+});
+
+test('chưa chắc: khuyên chụp lại, không đọc thuốc', () => {
+  const text = buildDiagnosisSpeech({ ...base, is_uncertain: true }, null);
+  assert.match(text, /chưa chắc chắn, chỉ khoảng 87 phần trăm/);
+  assert.match(text, /chụp lại/);
+  assert.doesNotMatch(text, /Ridomil/);
+});
+
+test('ảnh không phải lá và lá khỏe', () => {
+  assert.match(buildDiagnosisSpeech({ ...base, is_ood: true }, null), /chưa nhìn rõ lá/);
+  assert.match(buildDiagnosisSpeech(base, 'healthy'), /^Lá Cà chua trong ảnh khỏe/);
+  assert.match(buildDiagnosisSpeech(base, 'maybe_healthy'), /chưa chắc/);
+  assert.equal(buildDiagnosisSpeech(null, null), '');
+  assert.equal(buildDiagnosisSpeech({ ...base, result: null }, null), '');
+});
+
+test('hướng dẫn dài bị cắt gọn ở câu đầu', () => {
+  const long = 'a '.repeat(200);
+  const text = buildDiagnosisSpeech(
+    { ...base, treatment_guidelines: [{ step_order: 1, action_title: 'Làm vệ sinh', instructions: long }], recommended_products: [] },
+    null
+  );
+  const line = text.split('\n')[2];
+  assert.ok(line.length < 200, line);
+});
+
+test('không đọc tên tiếng Anh trong ngoặc và số thứ tự bước', () => {
+  assert.equal(stripEnglishAside('Bệnh mốc sương (Late blight)'), 'Bệnh mốc sương');
+  assert.equal(stripEnglishAside('Cắt lá (Biện pháp canh tác)'), 'Cắt lá (Biện pháp canh tác)');
+  const text = buildDiagnosisSpeech(
+    {
+      ...base,
+      result: { ...base.result, disease_name: 'Bệnh mốc sương (Late blight)' },
+      treatment_guidelines: [{ step_order: 1, action_title: '1. Cắt tỉa lá bệnh', instructions: 'Đem đốt.' }],
+    },
+    null
+  );
+  assert.match(text, /^Cây Cà chua: Lavi đoán là Bệnh mốc sương\.$/m);
+  assert.match(text, /^Việc cần làm ngay: Cắt tỉa lá bệnh\. Đem đốt\.$/m);
+});

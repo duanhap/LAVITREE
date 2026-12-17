@@ -320,3 +320,21 @@ textarea::placeholder {
     transition: none;
   }
 }
+
+/*
+ * Chế độ chữ to (nút "A+ Chữ to" ở thanh trên cùng, xem src/lib/largeText.ts).
+ * Cỡ chữ gốc 120%: mọi kích thước tính bằng rem to theo. Các cỡ chữ ghi cứng bằng px thì nhân thêm ở đây.
+ * Để ngoài @layer nên thắng lớp tiện ích của Tailwind.
+ */
+html.chu-to {
+  font-size: 120%;
+}
+html.chu-to .text-\[9px\] { font-size: 11px; }
+html.chu-to .text-\[9\.5px\] { font-size: 11.5px; }
+html.chu-to .text-\[10px\] { font-size: 12px; }
+html.chu-to .text-\[10\.5px\] { font-size: 12.5px; }
+html.chu-to .text-\[11px\] { font-size: 13px; }
+html.chu-to .text-\[11\.5px\] { font-size: 14px; }
+html.chu-to .text-\[12px\] { font-size: 14.5px; }
+html.chu-to .text-\[13px\] { font-size: 15.5px; }
+html.chu-to .btn { font-size: 17px; }

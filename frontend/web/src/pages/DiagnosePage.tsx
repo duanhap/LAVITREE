@@ -20,6 +20,9 @@ import LeafCropper, { autoCropFile } from '@/features/diagnose/components/LeafCr
 import { HomeGardenSummary } from '@/features/diagnose/components/HomeGardenSummary';
 import { RecoveryLinkCard } from '@/features/diagnose/components/RecoveryLinkCard';
 import { formatConfidence } from '@/features/diagnose/confidence';
+import { buildDiagnosisSpeech } from '@/features/diagnose/speechSummary';
+import ReadAloudButton from '@/features/diagnose/components/ReadAloudButton';
+import PhotoGuide from '@/features/diagnose/components/PhotoGuide';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -477,6 +480,7 @@ export const DiagnosePage: React.FC = () => {
                   </p>
                 </div>
               )}
+              {!previewUrl && <PhotoGuide />}
               <input
                 type="file"
                 ref={fileInputRef}
@@ -947,8 +951,8 @@ export const DiagnosePage: React.FC = () => {
           onInteractOutside={(e) => e.preventDefault()}
         >
           {/* Header popup cố định */}
-          <DialogHeader className="px-5 pr-12 sm:pr-14 py-3.5 border-b border-border bg-muted/40 shrink-0 flex flex-row items-center justify-between gap-3">
-            <div className="space-y-0.5 text-left">
+          <DialogHeader className="px-5 pr-12 sm:pr-14 py-3.5 border-b border-border bg-muted/40 shrink-0 flex flex-row flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 flex-1 basis-48 space-y-0.5 text-left">
               <DialogTitle className="text-base sm:text-lg font-bold text-foreground flex items-center gap-2">
                 <Sparkles className="h-4.5 w-4.5 text-primary shrink-0" />
                 <span>Kết quả chẩn đoán bệnh lá cây</span>
@@ -980,10 +984,17 @@ export const DiagnosePage: React.FC = () => {
                   <p className="font-medium">{DIAGNOSIS_DISCLAIMER}</p>
                 </div>
 
+                {/* Người dùng thử 17/12: bác nông dân đọc chữ chậm, cho nghe tóm tắt kết quả */}
+                {buildDiagnosisSpeech(diagnoseData, healthyBanner) && (
+                  <div className="rounded-xl border border-primary/25 bg-primary/5 px-4 py-3">
+                    <ReadAloudButton text={buildDiagnosisSpeech(diagnoseData, healthyBanner)} />
+                  </div>
+                )}
+
                 {/* 2. NHÃN TRẠNG THÁI + WARNING MESSAGE (lớp khỏe mà chưa chắc: khung riêng bên dưới thay cho ô này, tránh lặp) */}
                 {healthyBanner !== 'maybe_healthy' && (
                 <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl border border-border bg-card shadow-xs">
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                     <ResultStatusBadge
                       isOod={diagnoseData.is_ood}
                       isUncertain={diagnoseData.is_uncertain}
