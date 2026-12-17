@@ -394,7 +394,7 @@ export const HandbookDiseasePage: React.FC = () => {
     }
 
     if (disease?.products && disease.products.length > 0) {
-      list.push({ id: 'thuoc-tham-khao', label: 'Thuốc BVTV & Chế phẩm tham khảo' });
+      list.push({ id: 'thuoc-tham-khao', label: 'Thuốc và chế phẩm tham khảo' });
     }
 
     if (relatedDiseases.length > 0) {

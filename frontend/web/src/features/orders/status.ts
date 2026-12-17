@@ -49,6 +49,7 @@ const STATUS_META: Record<OrderStatusKey, OrderStatusMeta> = {
     key: 'CANCELLED',
     label: 'Đã hủy',
     description: 'Đơn hàng đã bị hủy. Nếu đã chuyển khoản, cửa hàng sẽ liên hệ hoàn tiền.',
+    // UAT2-26: đơn trả tiền khi nhận hàng dùng cancelledDescription() để không nhắc chuyển khoản
     icon: XCircle,
     badgeClass: 'bg-rose-100 text-rose-900 border-rose-300 dark:bg-rose-950/50 dark:text-rose-200 dark:border-rose-800',
   },
@@ -92,6 +93,24 @@ export function getPaymentMethodLabel(method: string | null | undefined): { shor
       return { short: 'VietQR', full: 'Chuyển khoản VietQR' };
     case 'COD':
     default:
-      return { short: 'COD', full: 'Thanh toán khi nhận hàng (COD)' };
+      return { short: 'Trả khi nhận hàng', full: 'Trả tiền mặt khi nhận hàng' };
   }
+}
+
+/** UAT2-26: lời báo sau khi hủy, theo cách trả tiền của đơn. */
+export function cancelledDescription(paymentMethod: string | null | undefined): string {
+  return (paymentMethod || 'COD').toUpperCase() === 'COD'
+    ? 'Đơn hàng đã bị hủy. Đơn này trả tiền khi nhận hàng nên bạn không mất tiền.'
+    : STATUS_META.CANCELLED.description;
+}
+
+/**
+ * UAT2-25: mã đơn dễ đọc qua điện thoại: bỏ tiền tố "ord-", viết hoa, tách 4 ký tự một nhóm.
+ * Ví dụ "ord-85686f31" thành "8568 6F31". Mã gốc vẫn dùng để tìm và sao chép.
+ */
+export function formatOrderCode(orderId: string | null | undefined): string {
+  const raw = (orderId || '').trim();
+  const body = raw.replace(/^ord-/i, '').toUpperCase();
+  if (!body || !/^[0-9A-F]+$/.test(body)) return raw;
+  return body.replace(/(.{4})(?=.)/g, '$1 ');
 }

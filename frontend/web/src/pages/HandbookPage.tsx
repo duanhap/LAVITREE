@@ -169,7 +169,11 @@ export const HandbookPage: React.FC = () => {
         (d.pathogenType && d.pathogenType.toLowerCase().includes(selectedPathogen.toLowerCase()));
 
       return matchSearch && matchPlant && matchPathogen;
-    });
+    })
+      // UAT2-11: bài chưa có nội dung xếp xuống cuối, bài có nội dung lên trước (giữ thứ tự cũ trong từng nhóm)
+      .map((d, i) => ({ d, i, empty: (d.approvedKnowledgeCount ?? 0) > 0 ? 0 : 1 }))
+      .sort((a, b) => a.empty - b.empty || a.i - b.i)
+      .map(({ d }) => d);
   }, [diseases, searchTerm, selectedPlant, selectedPathogen]);
 
   return (
@@ -187,7 +191,10 @@ export const HandbookPage: React.FC = () => {
             </Badge>
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Tra cứu triệu chứng, tác nhân và phác đồ điều trị IPM trên {plantOptions.length > 1 ? plantOptions.length - 1 : 14} loài cây trồng
+            {/* UAT2-12: đếm đúng số loại cây đang có bài trong Sổ tay; máy khám nhận 14 loại, Sổ tay chưa đủ bài cho cả 14 */}
+            {plantOptions.length > 1
+              ? `Cách nhận biết và cách chữa bệnh trên ${plantOptions.length - 1} loại cây đã có bài (máy khám nhận ra 14 loại cây).`
+              : 'Cách nhận biết và cách chữa bệnh cây trồng.'}
           </p>
         </div>
       </div>
@@ -405,15 +412,15 @@ export const HandbookPage: React.FC = () => {
                         {cleanSymptomText(d.symptoms, d.commonNameVi, d.plantName)}
                       </p>
                     ) : (
-                      <p className="text-xs italic text-muted-foreground/60">
-                        Chưa có nội dung
+                      <p className="text-sm text-muted-foreground">
+                        Bài đang được soạn. Hiện chỉ có tên bệnh, chưa có cách chữa.
                       </p>
                     )}
                   </div>
 
                   <div className="pt-3 border-t border-border/50 flex items-center justify-end">
                     <span className="inline-flex items-center text-xs font-semibold text-primary group-hover:text-primary-hover">
-                      <span>Xem phác đồ & nguồn</span>
+                      <span>{hasKnowledge ? 'Xem cách chữa' : 'Xem bài'}</span>
                       <ChevronRight className="h-3.5 w-3.5 ml-0.5 transition-transform group-hover:translate-x-0.5" />
                     </span>
                   </div>

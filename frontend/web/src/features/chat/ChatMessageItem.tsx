@@ -1,4 +1,5 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { isForeignSource } from '@/lib/sourceLabel';
 import { Link } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import {
@@ -128,6 +129,16 @@ function groupCitations(citations?: Citation[]): GroupedCitation[] {
   }
   return Array.from(map.values());
 }
+
+/** UAT2-16: đếm giây đang chờ để thấy máy vẫn chạy */
+const WaitingSeconds: React.FC = () => {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return seconds > 0 ? <span className="tabular-nums text-muted-foreground">· {seconds} giây</span> : null;
+};
 
 export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   message,
@@ -323,10 +334,11 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               <span
                 role="status"
                 aria-live="polite"
-                className="inline-flex items-center gap-1 text-[11px] text-emerald-600 font-medium"
+                className="inline-flex items-center gap-1.5 text-sm text-emerald-700 font-medium"
               >
-                <Loader2 className="w-3 h-3 animate-spin" />
+                <Loader2 className="w-4 h-4 animate-spin" />
                 {describeWaitingStatus(message.traceSteps, displayContent.length > 0)}
+                <WaitingSeconds />
               </span>
             )}
           </div>
@@ -392,9 +404,9 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
             )}
 
             {typeof message.total_latency_ms === 'number' && message.total_latency_ms > 0 && (
-              <span className="flex items-center gap-0.5">
+              <span className="flex items-center gap-0.5" title="Thời gian Lavi trả lời">
                 <Clock className="w-3 h-3" />
-                {(message.total_latency_ms / 1000).toFixed(1)}s
+                {Math.round(message.total_latency_ms / 1000)} giây
               </span>
             )}
             <span>
@@ -406,6 +418,13 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
           </div>
         </div>
 
+        {/* UAT2-16: chưa có chữ nào thì nói rõ máy vẫn chạy, để người dùng không bấm lại */}
+        {message.isStreaming && !displayContent && (
+          <p className="text-sm text-muted-foreground">
+            Lavi thường cần khoảng 10 đến 30 giây để tra sổ tay. Máy vẫn đang chạy, bạn chờ chút, không cần bấm lại.
+          </p>
+        )}
+
         {/* Kết quả nhận diện ảnh AI Vision */}
         {message.image_diagnosis && (
           <div className="rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/50 dark:bg-emerald-950/20 p-3 text-xs space-y-1.5">
@@ -413,7 +432,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               <div className="flex items-center gap-1.5">
                 <Sparkles className="w-4 h-4 text-emerald-600" />
                 <span className="font-semibold text-emerald-900 dark:text-emerald-300">
-                  Kết quả nhận diện ảnh lá (Lavitree AI Vision):
+                  Kết quả Lavi xem ảnh lá:
                 </span>
               </div>
               <ResultStatusBadge status={message.image_diagnosis.status} size="sm" />
@@ -789,6 +808,11 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                         <span className="text-zinc-500 dark:text-zinc-400 truncate shrink">
                           {c.organization}
                         </span>
+                        {isForeignSource(c.organization) && (
+                          <span className="shrink-0 rounded bg-amber-100 px-1 text-[10px] font-medium text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
+                            Tài liệu nước ngoài
+                          </span>
+                        )}
                       </div>
 
                       {isSafeUrl && (

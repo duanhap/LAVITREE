@@ -24,6 +24,8 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFo
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { cn, safeHref } from '@/lib/utils';
+import { VN_PROVINCES } from '@/lib/vnLocations';
+import { formatOrderCode } from '@/features/orders/status';
 import laviConfusedImg from '@/assets/brand/lavi-confused-retake.webp';
 import { Textarea } from '@/components/ui/textarea';
 
@@ -62,7 +64,10 @@ const checkoutSchema = z.object({
   receiver_name: z.string().min(2, 'Họ và tên người nhận tối thiểu 2 ký tự.'),
   // Khớp RegularExpression của CreateOrderDto (OrderDtos.cs): di động Việt Nam 03/05/07/08/09
   phone_number: z.string().regex(/^0[35789]\d{8}$/, 'Số di động Việt Nam gồm 10 chữ số, bắt đầu bằng 03, 05, 07, 08 hoặc 09.'),
-  shipping_address: z.string().min(5, 'Địa chỉ giao hàng tối thiểu 5 ký tự (Thôn/Xã, Huyện, Tỉnh).'),
+  // UAT2-13: tách địa chỉ thành 3 ô để không thể đặt hàng chỉ với "xóm 2" (từ 7/2025 không còn cấp huyện)
+  address_detail: z.string().trim().min(2, 'Ghi số nhà hoặc thôn, xóm, ví dụ: Xóm 2, thôn Đông.'),
+  ward: z.string().trim().min(2, 'Ghi tên xã hoặc phường, ví dụ: Xã Nghĩa Bình.'),
+  province: z.string().refine((v) => VN_PROVINCES.includes(v), 'Chọn tỉnh hoặc thành phố.'),
   notes: z.string().max(300, 'Ghi chú tối đa 300 ký tự.').optional(),
 });
 
@@ -98,7 +103,12 @@ const ProductThumb: React.FC<{
             onError={() => setFailed(true)}
           />
         ) : (
-          <Icon className="w-12 h-12 text-muted-foreground/40" aria-label="Chưa có ảnh sản phẩm" />
+          /* UAT2-15: chưa có ảnh chai thì ghi rõ tên để mang ra tiệm hỏi */
+          <div className="flex flex-col items-center justify-center gap-2 px-3 text-center">
+            <Icon className="w-10 h-10 text-muted-foreground/50" aria-hidden="true" />
+            <span className="text-sm font-semibold text-foreground line-clamp-2">{product.name}</span>
+            <span className="text-xs text-muted-foreground">Cửa hàng chưa chụp ảnh chai thuốc này</span>
+          </div>
         )}
       </Link>
 
@@ -175,15 +185,42 @@ export const StorePage: React.FC = () => {
     handleSubmit,
     formState: { errors },
     reset,
+    getValues,
+    setValue,
   } = useForm<CheckoutFormData>({
     resolver: zodResolver(checkoutSchema),
     defaultValues: {
       receiver_name: '',
       phone_number: '',
-      shipping_address: '',
+      address_detail: '',
+      ward: '',
+      province: '',
       notes: '',
     },
   });
+
+  // UAT2-14: mở hộp đặt hàng thì điền sẵn tên, số điện thoại đã khai khi đăng ký và địa chỉ lần trước
+  const lastAddressKey = user?.id ? `lavitree_last_address_${user.id}` : null;
+  useEffect(() => {
+    if (!isCheckoutOpen) return;
+    const fill = (name: keyof CheckoutFormData, value?: string | null) => {
+      if (value && !getValues(name)) setValue(name, value);
+    };
+    fill('receiver_name', user?.fullName);
+    fill('phone_number', user?.phone);
+    if (lastAddressKey) {
+      try {
+        const saved = JSON.parse(localStorage.getItem(lastAddressKey) || 'null');
+        if (saved && typeof saved === 'object') {
+          fill('address_detail', saved.address_detail);
+          fill('ward', saved.ward);
+          if (VN_PROVINCES.includes(saved.province)) fill('province', saved.province);
+        }
+      } catch {
+        // bỏ qua địa chỉ lưu hỏng
+      }
+    }
+  }, [isCheckoutOpen, user?.fullName, user?.phone, lastAddressKey, getValues, setValue]);
 
   // Lưu giỏ hàng vào localStorage theo người dùng
   useEffect(() => {
@@ -330,7 +367,7 @@ export const StorePage: React.FC = () => {
       const payload = {
         receiver_name: data.receiver_name,
         phone_number: data.phone_number,
-        shipping_address: data.shipping_address,
+        shipping_address: [data.address_detail.trim(), data.ward.trim(), data.province].join(', '),
         payment_method: 'COD',
         notes: data.notes,
         items: cart.map((item) => ({
@@ -343,6 +380,13 @@ export const StorePage: React.FC = () => {
         headers: { 'Idempotency-Key': orderKeyRef.current },
       });
       orderKeyRef.current = null;
+      if (lastAddressKey) {
+        try {
+          localStorage.setItem(lastAddressKey, JSON.stringify({ address_detail: data.address_detail.trim(), ward: data.ward.trim(), province: data.province }));
+        } catch {
+          // ignore
+        }
+      }
       setCreatedOrder({
         order_id: res.data.order_id,
         total_amount: res.data.total_amount,
@@ -371,11 +415,11 @@ export const StorePage: React.FC = () => {
             </h1>
             <Badge variant="outline" className="bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 border-amber-300/80 text-[10px] font-semibold py-0 hidden sm:inline-flex">
               <AlertTriangle className="w-3 h-3 mr-1" />
-              Đối chiếu TT 75/2025
+              Không bán thuốc cấm
             </Badge>
           </div>
           <p className="text-xs text-muted-foreground mt-0.5 hidden sm:block">
-            Thuốc BVTV sinh học, chế phẩm vi sinh & phân bón an toàn · Hỗ trợ thanh toán COD
+            Thuốc trừ bệnh sinh học, hóa học và phân bón · Trả tiền mặt khi nhận hàng
           </p>
         </div>
 
@@ -577,7 +621,7 @@ export const StorePage: React.FC = () => {
           <ShoppingBag className="w-12 h-12 mx-auto text-muted-foreground/60 mb-3" />
           <h3 className="text-lg font-bold text-foreground">Không tìm thấy sản phẩm phù hợp</h3>
           <p className="text-sm text-muted-foreground mt-1 max-w-md mx-auto">
-            Không có thuốc BVTV nào khớp với bộ lọc hiện tại. Thử bỏ chọn bộ lọc cách ly hoặc tìm kiếm với từ khóa khác.
+            Không có thuốc nào khớp với bộ lọc hiện tại. Thử bỏ chọn bộ lọc cách ly hoặc tìm kiếm với từ khóa khác.
           </p>
           <Button
             variant="outline"
@@ -651,14 +695,14 @@ export const StorePage: React.FC = () => {
                   </div>
 
                   <Link to={`/store/${p.id}`} className="block group/link">
-                    <CardTitle className="text-base font-bold text-foreground line-clamp-1 group-hover/link:text-emerald-700 transition-colors">
+                    <CardTitle className="text-base font-bold text-foreground line-clamp-2 group-hover/link:text-emerald-700 transition-colors" title={p.name}>
                       {p.name}
                     </CardTitle>
                   </Link>
 
                   {p.active_ingredient ? (
                     <p className="text-xs text-muted-foreground font-medium line-clamp-1">
-                      Hoạt chất: <span className="text-foreground">{p.active_ingredient}</span>
+                      Chất chính trong thuốc: <span className="text-foreground">{p.active_ingredient}</span>
                     </p>
                   ) : (
                     <p className="text-xs text-muted-foreground italic">
@@ -795,7 +839,7 @@ export const StorePage: React.FC = () => {
                 <div className="space-y-1">
                   <p className="text-sm font-semibold text-foreground">Giỏ hàng của bạn đang trống</p>
                   <p className="text-xs text-muted-foreground max-w-xs mx-auto">
-                    Chưa có chế phẩm hay thuốc BVTV nào được chọn.
+                    Giỏ hàng đang trống.
                   </p>
                 </div>
                 <Button variant="outline" size="sm" onClick={() => setIsCartOpen(false)} className="border-border text-xs">
@@ -857,7 +901,7 @@ export const StorePage: React.FC = () => {
                 </div>
                 <div className="flex justify-between text-muted-foreground">
                   <span>Phí giao hàng:</span>
-                  <span className="text-emerald-700 font-semibold">Miễn phí (COD nông nghiệp)</span>
+                  <span className="text-emerald-700 font-semibold">Miễn phí</span>
                 </div>
                 <div className="flex justify-between text-base font-extrabold text-foreground pt-2 border-t border-border">
                   <span>Tổng thanh toán:</span>
@@ -873,7 +917,7 @@ export const StorePage: React.FC = () => {
                     setIsCheckoutOpen(true);
                   }}
                 >
-                  <span>Tiến hành đặt hàng COD</span>
+                  <span>Đặt hàng, trả tiền khi nhận</span>
                   <ArrowRight className="w-4 h-4" />
                 </Button>
               ) : (
@@ -901,14 +945,14 @@ export const StorePage: React.FC = () => {
 
       {/* Checkout Modal (Dialog) */}
       <Dialog open={isCheckoutOpen} onOpenChange={setIsCheckoutOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-md max-h-[92dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold flex items-center gap-2 text-foreground">
               <Truck className="w-5 h-5 text-emerald-700" />
-              <span>Xác nhận Đặt hàng COD</span>
+              <span>Xác nhận đặt hàng</span>
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              Thanh toán tiền mặt khi nhận hàng (COD). Bác vui lòng điền đúng địa chỉ vườn để bưu tá giao tận nơi.
+              Trả tiền mặt khi nhận hàng. Bác vui lòng điền đúng địa chỉ vườn để bưu tá giao tận nơi.
             </DialogDescription>
           </DialogHeader>
 
@@ -943,19 +987,42 @@ export const StorePage: React.FC = () => {
               )}
             </div>
 
-            <div>
-              <Label htmlFor="shipping_address" className="text-xs font-semibold">
-                Địa chỉ giao hàng (Thôn/Xóm, Xã, Huyện, Tỉnh) *
-              </Label>
-              <Input
-                id="shipping_address"
-                placeholder="Ví dụ: Thôn 2, Xã Nghĩa Bình, Huyện Nghĩa Hưng, Nam Định"
-                {...register('shipping_address')}
-                className="mt-1"
-              />
-              {errors.shipping_address && (
-                <p className="text-xs text-destructive mt-1">{errors.shipping_address.message}</p>
-              )}
+            <div className="space-y-3 rounded-lg border border-border p-3">
+              <p className="text-sm font-semibold">Địa chỉ giao hàng *</p>
+              <div>
+                <Label htmlFor="address_detail" className="text-xs font-semibold">
+                  Số nhà, thôn, xóm *
+                </Label>
+                <Input id="address_detail" placeholder="Ví dụ: Xóm 2, thôn Đông" {...register('address_detail')} className="mt-1" />
+                {errors.address_detail && (
+                  <p className="text-xs text-destructive mt-1">{errors.address_detail.message}</p>
+                )}
+              </div>
+              <div>
+                <Label htmlFor="ward" className="text-xs font-semibold">
+                  Xã hoặc phường *
+                </Label>
+                <Input id="ward" placeholder="Ví dụ: Xã Nghĩa Bình" {...register('ward')} className="mt-1" />
+                {errors.ward && <p className="text-xs text-destructive mt-1">{errors.ward.message}</p>}
+              </div>
+              <div>
+                <Label htmlFor="province" className="text-xs font-semibold">
+                  Tỉnh hoặc thành phố *
+                </Label>
+                <select
+                  id="province"
+                  {...register('province')}
+                  className="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <option value="">-- Chọn tỉnh, thành --</option>
+                  {VN_PROVINCES.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
+                {errors.province && <p className="text-xs text-destructive mt-1">{errors.province.message}</p>}
+              </div>
             </div>
 
             <div>
@@ -975,7 +1042,7 @@ export const StorePage: React.FC = () => {
             <div className="bg-muted/40 p-3 rounded-lg border border-border space-y-1 text-xs">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Hình thức thanh toán:</span>
-                <span className="font-semibold text-emerald-800">COD (Thu tiền mặt khi nhận)</span>
+                <span className="font-semibold text-emerald-800">Trả tiền mặt khi nhận hàng</span>
               </div>
               <div className="flex justify-between font-bold text-sm pt-1 border-t border-border/60">
                 <span>Tổng tiền thanh toán:</span>
@@ -1009,12 +1076,12 @@ export const StorePage: React.FC = () => {
             Đặt hàng thành công!
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
-            Mã đơn hàng của bạn là: <span className="font-mono font-bold text-foreground">{createdOrder?.order_id}</span>
+            Mã đơn hàng của bạn là: <span className="text-lg font-bold tracking-wider text-foreground">{formatOrderCode(createdOrder?.order_id)}</span>
           </DialogDescription>
 
           <div className="bg-muted/40 p-4 rounded-xl border border-border text-xs text-left space-y-2 my-2">
             <div className="flex justify-between">
-              <span className="text-muted-foreground">Tổng tiền thu COD:</span>
+              <span className="text-muted-foreground">Tổng tiền trả khi nhận:</span>
               <span className="font-bold text-emerald-800 text-sm">
                 {createdOrder?.total_amount.toLocaleString('vi-VN')} đ
               </span>

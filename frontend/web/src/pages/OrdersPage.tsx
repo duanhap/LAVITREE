@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import laviWavingImg from '@/assets/brand/lavi-waving-3d.webp';
 import type { OrderResponseDto } from '@/features/orders/types';
-import { getPaymentMethodLabel } from '@/features/orders/status';
+import { formatOrderCode, getPaymentMethodLabel } from '@/features/orders/status';
 import { OrderStatusBadge } from '@/features/orders/components/OrderStatusBadge';
 
 // Mỗi thẻ chỉ hiện vài sản phẩm đầu cho gọn; xem đủ ở trang chi tiết
@@ -54,7 +54,7 @@ export const OrdersPage: React.FC = () => {
             Lịch sử Đơn hàng Vật tư
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Theo dõi trạng thái giao nhận và chi tiết các đơn thuốc BVTV đã đặt.
+            Theo dõi trạng thái giao nhận và chi tiết các đơn thuốc đã đặt.
           </p>
         </div>
 
@@ -105,7 +105,7 @@ export const OrdersPage: React.FC = () => {
           <div className="space-y-1">
             <h3 className="text-lg font-bold text-foreground">Bạn chưa có đơn hàng nào</h3>
             <p className="text-xs text-muted-foreground max-w-sm mx-auto leading-relaxed">
-              Khám phá danh mục thuốc BVTV sinh học và hữu cơ chính hãng theo chuẩn Thông tư 75/2025 để bảo vệ mùa màng.
+              Xem các loại thuốc sinh học và thuốc hóa học được phép dùng để giữ vườn khỏe.
             </p>
           </div>
           <Button className="mt-2 bg-primary hover:bg-primary-hover text-white h-10 px-6 shadow-xs" asChild>
@@ -131,7 +131,7 @@ export const OrdersPage: React.FC = () => {
                         <div className="flex items-center gap-2 flex-wrap">
                           <Package className="w-4 h-4 text-emerald-700" aria-hidden="true" />
                           <CardTitle className="text-sm font-bold text-foreground">
-                            Mã đơn: <span className="font-mono text-primary">{order.order_id}</span>
+                            Mã đơn: <span className="font-semibold tracking-wider text-primary">{formatOrderCode(order.order_id)}</span>
                           </CardTitle>
                           <OrderStatusBadge status={order.order_status} />
                         </div>

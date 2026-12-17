@@ -135,7 +135,7 @@ export const ImageCompare: React.FC<ImageCompareProps> = ({
       {showDescription && (
         <div className="rounded-lg bg-secondary/60 p-2.5 text-center text-xs text-muted-foreground border border-border/50">
           <span className="font-semibold text-foreground">💡 Chú thích: </span>
-          Vùng màu đỏ là nơi mô hình AI chú ý nhiều nhất, không phải ranh giới chính xác của vết bệnh. Dùng chuột/ngón tay kéo thanh trượt để so sánh.
+          Màu đỏ là chỗ máy dựa vào nhiều nhất để đoán bệnh. Máy chỉ tô chỗ nổi bật nhất, nên đốm bệnh ở chỗ khác có thể vẫn màu xanh. Kéo thanh trượt để so với ảnh thật.
         </div>
       )}
     </div>
