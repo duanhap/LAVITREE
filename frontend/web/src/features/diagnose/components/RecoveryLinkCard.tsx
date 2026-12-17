@@ -86,6 +86,9 @@ export const RecoveryLinkCard: React.FC<RecoveryLinkCardProps> = ({
     Boolean(firstDiagnosis) &&
     Boolean(currentDiagnosis) &&
     firstDiagnosis!.id !== currentDiagnosis!.id;
+  // UAT2-18: lần khám đầu chưa chữa gì nên chưa hỏi "đã đỡ chưa"; chỉ hỏi khi đây là lần chụp lại trong kế hoạch
+  // (hoặc người dùng đã từng chọn nhãn, để còn bỏ nhãn được)
+  const canRateRecovery = showBeforeAfter || Boolean(recoveryStatus);
 
   const handleSelectPlan = async (nextPlanId: string | null) => {
     setSaving(true);
@@ -232,7 +235,11 @@ export const RecoveryLinkCard: React.FC<RecoveryLinkCardProps> = ({
         </div>
 
         {/* 2. Tình trạng do người dùng chọn */}
-        {!isHealthy ? (
+        {!isHealthy && !canRateRecovery ? (
+          <p className="border-t border-border/60 pt-3 text-sm text-muted-foreground leading-relaxed">
+            Chữa được vài ngày thì bạn chụp lại lá{carePlanId ? '' : ' và gắn vào cùng một kế hoạch'}. Lúc đó Lavi sẽ hỏi cây đã đỡ chưa.
+          </p>
+        ) : !isHealthy ? (
           <div className="space-y-2 border-t border-border/60 pt-3">
             <div className="flex items-center justify-between gap-2">
               <span className="font-medium text-muted-foreground">
@@ -280,7 +287,7 @@ export const RecoveryLinkCard: React.FC<RecoveryLinkCardProps> = ({
                 Bệnh này không có thuốc chữa, theo dõi để tránh lây.
               </p>
             )}
-            <p className="text-[11px] text-muted-foreground leading-relaxed">
+            <p className="text-xs text-muted-foreground leading-relaxed">
               Đã đỡ: vết cũ khô, không lan thêm.{' '}
               {!isViral && 'Đã khỏi: lá mới sạch, cả vườn không có vết mới. '}
               Bị lại: lá mới lại có vết.

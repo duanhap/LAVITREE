@@ -17,7 +17,7 @@ export interface StatusConfig {
  * Khớp nguyên văn: docs/spec/classes.md mục 3
  */
 export const DIAGNOSIS_DISCLAIMER =
-  'Mọi kết quả đều là gợi ý tham khảo (Decision Support), không thay thế chẩn đoán của chuyên gia.';
+  'Mọi kết quả đều là gợi ý để tham khảo, không thay thế chẩn đoán của chuyên gia.';
 
 /**
  * Cấu hình 4 trạng thái chẩn đoán theo SSOT docs/architecture/ui-ux.md mục 4

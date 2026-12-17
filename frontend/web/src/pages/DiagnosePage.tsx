@@ -16,10 +16,10 @@ import HarvestQuestion, { readSavedHarvestChoice, type HarvestChoice } from '@/f
 import ExpertRequestDialog from '@/features/diagnose/components/ExpertRequestDialog';
 import VerifiedSourcesList from '@/features/diagnose/components/VerifiedSourcesList';
 import Top3List from '@/features/diagnose/components/Top3List';
-import LeafCropper from '@/features/diagnose/components/LeafCropper';
+import LeafCropper, { autoCropFile } from '@/features/diagnose/components/LeafCropper';
 import { HomeGardenSummary } from '@/features/diagnose/components/HomeGardenSummary';
 import { RecoveryLinkCard } from '@/features/diagnose/components/RecoveryLinkCard';
-import { formatPercent } from '@/lib/format';
+import { formatConfidence } from '@/features/diagnose/confidence';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -74,20 +74,20 @@ interface SupportedCropItem {
 }
 
 const SUPPORTED_CROPS: SupportedCropItem[] = [
-  { name: 'Cà chua', en: 'Tomato', desc: '10 bệnh học', icon: '🍅', color: 'bg-red-50 text-red-600 border border-red-200/60' },
-  { name: 'Khoai tây', en: 'Potato', desc: '3 bệnh học', icon: '🥔', color: 'bg-amber-50 text-amber-700 border border-amber-200/60' },
-  { name: 'Ngô (Bắp)', en: 'Corn', desc: '4 bệnh học', icon: '🌽', color: 'bg-yellow-50 text-yellow-700 border border-yellow-200/60' },
-  { name: 'Cam / Có múi', en: 'Orange', desc: 'Vàng lá Greening', icon: '🍊', color: 'bg-orange-50 text-orange-600 border border-orange-200/60' },
-  { name: 'Dâu tây', en: 'Strawberry', desc: '3 bệnh học', icon: '🍓', color: 'bg-rose-50 text-rose-600 border border-rose-200/60' },
-  { name: 'Ớt chuông', en: 'Pepper bell', desc: '2 bệnh học', icon: '🫑', color: 'bg-emerald-50 text-emerald-600 border border-emerald-200/60' },
-  { name: 'Nho', en: 'Grape', desc: '4 bệnh học', icon: '🍇', color: 'bg-purple-50 text-purple-600 border border-purple-200/60' },
-  { name: 'Táo', en: 'Apple', desc: '4 bệnh học', icon: '🍎', color: 'bg-red-50 text-red-600 border border-red-200/60' },
-  { name: 'Đào', en: 'Peach', desc: '2 bệnh học', icon: '🍑', color: 'bg-orange-50 text-orange-600 border border-orange-200/60' },
-  { name: 'Bí đỏ (Bí ngô)', en: 'Squash', desc: 'Phấn trắng', icon: '🎃', color: 'bg-amber-50 text-amber-600 border border-amber-200/60' },
-  { name: 'Đậu nành', en: 'Soybean', desc: 'Đốm vi khuẩn', icon: '🫘', color: 'bg-stone-50 text-stone-700 border border-stone-200/60' },
-  { name: 'Anh đào (Cherry)', en: 'Cherry', desc: '2 bệnh học', icon: '🍒', color: 'bg-rose-50 text-rose-700 border border-rose-200/60' },
-  { name: 'Mâm xôi', en: 'Raspberry', desc: 'Cây khỏe mạnh', icon: '🫐', color: 'bg-indigo-50 text-indigo-600 border border-indigo-200/60' },
-  { name: 'Việt quất', en: 'Blueberry', desc: 'Cây khỏe mạnh', icon: '🫐', color: 'bg-blue-50 text-blue-600 border border-blue-200/60' },
+  { name: 'Cà chua', en: 'Tomato', desc: '9 bệnh', icon: '🍅', color: 'bg-red-50 text-red-600 border border-red-200/60' },
+  { name: 'Khoai tây', en: 'Potato', desc: '2 bệnh', icon: '🥔', color: 'bg-amber-50 text-amber-700 border border-amber-200/60' },
+  { name: 'Ngô (Bắp)', en: 'Corn', desc: '3 bệnh', icon: '🌽', color: 'bg-yellow-50 text-yellow-700 border border-yellow-200/60' },
+  { name: 'Cam / Có múi', en: 'Orange', desc: 'Bệnh vàng lá gân xanh', icon: '🍊', color: 'bg-orange-50 text-orange-600 border border-orange-200/60' },
+  { name: 'Dâu tây', en: 'Strawberry', desc: '1 bệnh', icon: '🍓', color: 'bg-rose-50 text-rose-600 border border-rose-200/60' },
+  { name: 'Ớt chuông', en: 'Pepper bell', desc: '1 bệnh', icon: '🫑', color: 'bg-emerald-50 text-emerald-600 border border-emerald-200/60' },
+  { name: 'Nho', en: 'Grape', desc: '3 bệnh', icon: '🍇', color: 'bg-purple-50 text-purple-600 border border-purple-200/60' },
+  { name: 'Táo', en: 'Apple', desc: '3 bệnh', icon: '🍎', color: 'bg-red-50 text-red-600 border border-red-200/60' },
+  { name: 'Đào', en: 'Peach', desc: '1 bệnh', icon: '🍑', color: 'bg-orange-50 text-orange-600 border border-orange-200/60' },
+  { name: 'Bí đỏ (Bí ngô)', en: 'Squash', desc: 'Bệnh phấn trắng', icon: '🎃', color: 'bg-amber-50 text-amber-600 border border-amber-200/60' },
+  { name: 'Đậu nành', en: 'Soybean', desc: 'Chỉ nhận lá khỏe', icon: '🫘', color: 'bg-stone-50 text-stone-700 border border-stone-200/60' },
+  { name: 'Anh đào (Cherry)', en: 'Cherry', desc: '1 bệnh', icon: '🍒', color: 'bg-rose-50 text-rose-700 border border-rose-200/60' },
+  { name: 'Mâm xôi', en: 'Raspberry', desc: 'Chỉ nhận lá khỏe', icon: '🫐', color: 'bg-indigo-50 text-indigo-600 border border-indigo-200/60' },
+  { name: 'Việt quất', en: 'Blueberry', desc: 'Chỉ nhận lá khỏe', icon: '🫐', color: 'bg-blue-50 text-blue-600 border border-blue-200/60' },
 ];
 
 async function rotateFileDirectly(file: File, degrees = 90): Promise<{ file: File; url: string }> {
@@ -158,7 +158,7 @@ export const DiagnosePage: React.FC = () => {
     }, 150);
   };
 
-  const selectFile = (file: File) => {
+  const selectFile = async (file: File) => {
     if (!ACCEPTED_IMAGE_TYPES.includes(file.type)) {
       toast.error('Chỉ hỗ trợ ảnh JPG, PNG hoặc WEBP.');
       return;
@@ -167,13 +167,21 @@ export const DiagnosePage: React.FC = () => {
       toast.error('Kích thước tệp vượt quá 10MB. Vui lòng chọn ảnh nhẹ hơn.');
       return;
     }
-    // Bắt buộc qua bước cắt: nền ảnh làm mô hình nhận diện sai
+    // UAT2-8: không bắt người dùng qua hộp cắt. Tự cắt khung giữa 85% (giống mặc định của hộp cắt,
+    // vẫn bớt nền ảnh như trước); muốn chỉnh thì bấm "Cắt ảnh". Lỗi đọc ảnh thì mở hộp cắt như cũ.
     setOriginalFile(file);
-    setIsCropping(true);
     setSelectedFile(null);
     setPreviewUrl(null);
     setDiagnoseData(null);
     setErrorMessage(null);
+    try {
+      const cropped = await autoCropFile(file);
+      setSelectedFile(cropped);
+      setPreviewUrl(URL.createObjectURL(cropped));
+      setIsCropping(false);
+    } catch {
+      setIsCropping(true);
+    }
     scrollToUploadSection();
   };
 
@@ -328,8 +336,8 @@ export const DiagnosePage: React.FC = () => {
               <br />
               Chụp một tấm, Lavi xem giúp bạn.
             </h1>
-            <p className="max-w-xl text-xs text-white/85 sm:text-sm">
-              Nhận diện bệnh trên 14 loại cây trồng, lập lịch chăm sóc theo thời tiết và theo dõi bệnh của cây cùng chuyên gia.
+            <p className="max-w-xl text-sm text-white sm:text-base [text-shadow:0_1px_3px_rgba(0,0,0,0.6)]">
+              Nhận ra 26 bệnh trên 14 loại cây trồng, lập lịch chăm sóc theo thời tiết và theo dõi bệnh của cây cùng chuyên gia.
             </p>
             <div className="flex flex-wrap gap-2.5 pt-0.5">
               <Button
@@ -403,7 +411,7 @@ export const DiagnosePage: React.FC = () => {
                       Ảnh tô màu chỗ nghi bệnh
                     </CardTitle>
                     <CardDescription className="text-xs text-muted-foreground line-clamp-1">
-                      Kéo thanh trượt để so sánh ảnh gốc & vùng AI khoanh bệnh
+                      Kéo thanh trượt để so ảnh thật với ảnh máy tô màu
                     </CardDescription>
                   </div>
                 </div>
@@ -499,7 +507,7 @@ export const DiagnosePage: React.FC = () => {
                     Nhấn để chọn ảnh hoặc kéo thả ảnh lá vào đây
                   </p>
                   <p className="text-xs text-muted-foreground max-w-xs mb-3 line-clamp-2">
-                    Lavi đang sẵn sàng soi kính hiển vi & khoanh vùng tế bào lá nghi bệnh
+                    Lavi sẽ xem lá và tô màu chỗ nghi bị bệnh cho bạn
                   </p>
                   <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-card/90 border border-border text-[11px] font-medium text-foreground shadow-2xs">
                     <Camera className="h-3 w-3 text-primary" />
@@ -534,11 +542,11 @@ export const DiagnosePage: React.FC = () => {
                       onClick={() => setIsCropping(true)}
                       disabled={isLoading}
                       className="flex items-center gap-1 px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-full bg-black/75 hover:bg-black text-white text-[11px] font-medium backdrop-blur-sm transition-all shadow-xs cursor-pointer border border-white/10"
-                      title="Cắt lại ảnh lá"
-                      aria-label="Cắt lại ảnh lá"
+                      title="Cắt ảnh cho lá rõ hơn"
+                      aria-label="Cắt ảnh cho lá rõ hơn"
                     >
                       <Crop className="h-3 w-3 text-emerald-300" />
-                      <span className="hidden sm:inline">Cắt lại</span>
+                      <span className="hidden sm:inline">Cắt ảnh</span>
                     </button>
                     <button
                       type="button"
@@ -627,11 +635,11 @@ export const DiagnosePage: React.FC = () => {
                       <input
                         type="text"
                         maxLength={500}
-                        placeholder="Mô tả thêm (vd: đốm đen 2 ngày)"
+                        placeholder="Mô tả thêm nếu muốn (vd: đốm đen 2 ngày)"
                         value={notes}
                         onChange={(e) => setNotes(e.target.value)}
                         disabled={isLoading}
-                        className="min-w-0 sm:flex-1 bg-white/10 hover:bg-white/15 focus:bg-white focus:text-neutral-900 text-white placeholder:text-white/85 focus:placeholder:text-neutral-500 text-sm sm:text-xs px-3 py-1.5 rounded-lg border border-white/20 focus:outline-none transition-colors font-medium"
+                        className="min-w-0 sm:flex-1 bg-white/10 hover:bg-white/15 focus:bg-white focus:text-neutral-900 text-white placeholder:text-white focus:placeholder:text-neutral-600 text-sm px-3 py-1.5 rounded-lg border border-white/40 focus:outline-none transition-colors font-medium"
                       />
 
                       <Button
@@ -648,7 +656,7 @@ export const DiagnosePage: React.FC = () => {
                         ) : (
                           <div className="flex items-center gap-1.5">
                             <Sparkles className="h-4 w-4" />
-                            <span>Chẩn đoán ngay</span>
+                            <span>Xem bệnh ngay</span>
                           </div>
                         )}
                       </Button>
@@ -694,7 +702,7 @@ export const DiagnosePage: React.FC = () => {
                 <h3 className="font-bold text-sm text-foreground group-hover:text-primary transition-colors">
                   Chụp hoặc tải ảnh lá cây
                 </h3>
-                <p className="text-xs text-muted-foreground leading-relaxed">
+                <p className="text-sm text-muted-foreground leading-relaxed">
                   Chụp cận cảnh mặt lá có biểu hiện bệnh ở khoảng cách 15–20cm, đủ ánh sáng và lá chiếm ≥ 70% khung hình.
                 </p>
               </div>
@@ -711,9 +719,9 @@ export const DiagnosePage: React.FC = () => {
               </div>
               <div className="space-y-1.5">
                 <h3 className="font-bold text-sm text-foreground group-hover:text-teal-700 dark:group-hover:text-teal-300 transition-colors">
-                  AI Vision khoanh vùng tổn thương
+                  Máy xem ảnh, tô màu chỗ nghi bệnh
                 </h3>
-                <p className="text-xs text-muted-foreground leading-relaxed">
+                <p className="text-sm text-muted-foreground leading-relaxed">
                   Máy đối chiếu ảnh lá với 38 nhóm ảnh (26 bệnh và lá khỏe của 14 cây trồng), rồi tô màu chỗ nghi bị bệnh, chỉ mất khoảng 1–2 giây.
                 </p>
               </div>
@@ -730,10 +738,10 @@ export const DiagnosePage: React.FC = () => {
               </div>
               <div className="space-y-1.5">
                 <h3 className="font-bold text-sm text-foreground group-hover:text-primary transition-colors">
-                  Nhận phác đồ & Hỗ trợ kỹ thuật
+                  Biết cách chữa, hỏi thêm khi cần
                 </h3>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  Xem biện pháp canh tác IPM, thuốc BVTV sinh học/hóa học tuân thủ Thông tư 75, và hỏi thêm Trợ lý Lavi mọi lúc.
+                <p className="text-sm text-muted-foreground leading-relaxed">
+                  Xem cách chăm cây, thuốc sinh học và thuốc hóa học được phép dùng, rồi hỏi thêm Trợ lý Lavi bất cứ lúc nào.
                 </p>
               </div>
             </div>
@@ -748,15 +756,15 @@ export const DiagnosePage: React.FC = () => {
                 <Leaf className="h-3.5 w-3.5" /> Thư viện nông sản Việt Nam
               </span>
               <h2 className="text-lg sm:text-xl font-bold text-foreground">
-                14 Loài cây trồng phổ biến được hỗ trợ
+                14 loại cây Lavi nhận ra được
               </h2>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Hệ thống được huấn luyện chuyên sâu trên 54.000+ mẫu lá bệnh thực nghiệm và tài liệu khuyến nông Việt Nam
+                Máy đã học từ hơn 54.000 ảnh lá bệnh và lá khỏe. Bấm vào từng cây để xem bài trong Sổ tay.
               </p>
             </div>
             <Button asChild variant="outline" size="sm" className="h-9 px-4 text-xs font-semibold shrink-0 self-start sm:self-auto border-primary/30 hover:bg-primary/10 hover:text-primary transition-all">
               <Link to="/handbook">
-                Xem sổ tay bệnh học <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+                Xem Sổ tay bệnh cây <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
               </Link>
             </Button>
           </div>
@@ -774,7 +782,7 @@ export const DiagnosePage: React.FC = () => {
                 <span className="font-bold text-xs text-foreground group-hover:text-primary transition-colors line-clamp-1">
                   {crop.name}
                 </span>
-                <span className="text-[10px] text-muted-foreground mt-1 px-2 py-0.5 rounded-full bg-secondary/80 font-medium group-hover:bg-primary/10 group-hover:text-primary transition-colors">
+                <span className="text-xs text-muted-foreground mt-1 px-2 py-0.5 rounded-full bg-secondary/80 font-medium group-hover:bg-primary/10 group-hover:text-primary transition-colors">
                   {crop.desc}
                 </span>
               </Link>
@@ -794,7 +802,7 @@ export const DiagnosePage: React.FC = () => {
                 Mẹo chụp ảnh chẩn đoán chuẩn xác
               </h3>
             </div>
-            <div className="space-y-3 text-xs text-muted-foreground">
+            <div className="space-y-3 text-sm text-muted-foreground">
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
                 <span>
@@ -810,7 +818,7 @@ export const DiagnosePage: React.FC = () => {
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
                 <span>
-                  Sử dụng tính năng <strong className="font-semibold text-foreground bg-amber-500/10 px-1 py-0.5 rounded text-amber-800 dark:text-amber-300">Cắt lá (Crop)</strong> tích hợp sẵn để loại bỏ nền đất, bóng râm và vật thể gây nhiễu.
+                  Ảnh có nhiều đất, cỏ xung quanh thì bấm nút <strong className="font-semibold text-foreground bg-amber-500/10 px-1 py-0.5 rounded text-amber-800 dark:text-amber-300">Cắt ảnh</strong> để bỏ bớt, máy nhìn lá rõ hơn.
                 </span>
               </div>
             </div>
@@ -826,11 +834,11 @@ export const DiagnosePage: React.FC = () => {
                 Cam kết An toàn Nông nghiệp Lavitree
               </h3>
             </div>
-            <div className="space-y-3 text-xs text-muted-foreground">
+            <div className="space-y-3 text-sm text-muted-foreground">
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="h-4 w-4 text-status-ok shrink-0 mt-0.5" />
                 <span>
-                  <strong className="font-semibold text-foreground">100% Thuốc BVTV an toàn</strong>: Tuân thủ nghiêm ngặt danh mục <span className="inline-block bg-primary/10 text-primary font-bold px-1.5 py-0.5 rounded text-[11px]">Thông tư 75/2025/TT-BNNMT</span>.
+                  <strong className="font-semibold text-foreground">Không bán thuốc cấm</strong>: cửa hàng chỉ bán thuốc có trong danh mục thuốc bảo vệ thực vật được Nhà nước cho phép.
                 </span>
               </div>
               <div className="flex items-start gap-2.5">
@@ -842,7 +850,7 @@ export const DiagnosePage: React.FC = () => {
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="h-4 w-4 text-status-ok shrink-0 mt-0.5" />
                 <span>
-                  <strong className="font-semibold text-foreground">Trợ lý AI Lavi</strong> đồng hành 24/7 giải đáp thắc mắc và hướng dẫn chi tiết quy trình bón phân/phun thuốc.
+                  <strong className="font-semibold text-foreground">Trợ lý Lavi</strong> trả lời cả ngày lẫn đêm, giải đáp thắc mắc và hướng dẫn chi tiết quy trình bón phân/phun thuốc.
                 </span>
               </div>
             </div>
@@ -874,13 +882,13 @@ export const DiagnosePage: React.FC = () => {
               <div className="flex items-start gap-2.5">
                 <span className="inline-block w-2.5 h-2.5 rounded-full bg-red-500 shrink-0 mt-1 shadow-xs" />
                 <p>
-                  <strong className="text-foreground">Vùng màu đỏ / vàng cam:</strong> Vị trí lá có đốm nấm, vết cháy hoặc vết bệnh mà Lavi đang chú ý và khoanh vùng cho bà con.
+                  <strong className="text-foreground">Màu đỏ, vàng cam:</strong> chỗ máy dựa vào nhiều nhất để đoán bệnh. Máy chỉ tô chỗ nổi bật nhất, không tô hết mọi đốm bệnh.
                 </p>
               </div>
               <div className="flex items-start gap-2.5">
                 <span className="inline-block w-2.5 h-2.5 rounded-full bg-blue-500 shrink-0 mt-1 shadow-xs" />
                 <p>
-                  <strong className="text-foreground">Vùng màu xanh lá / tối:</strong> Phần mặt lá còn xanh tốt, khỏe mạnh hoặc phông nền xung quanh (không có dấu hiệu bệnh).
+                  <strong className="text-foreground">Màu xanh dương:</strong> chỗ máy ít dựa vào. Chưa chắc chỗ đó lành, bạn vẫn nên nhìn kỹ lá thật.
                 </p>
               </div>
             </div>
@@ -907,10 +915,10 @@ export const DiagnosePage: React.FC = () => {
           <DialogHeader className="pb-2">
             <DialogTitle className="text-base sm:text-lg font-bold flex items-center gap-2 text-foreground">
               <Crop className="h-4.5 w-4.5 text-primary" />
-              Cắt & Căn chỉnh khung hình lá cây
+              Cắt ảnh cho lá rõ hơn
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              Kéo các cạnh hoặc góc để thu phóng vừa vặn vết bệnh trên lá. Có thể chọn cắt tự do hoặc vuông 1:1.
+              Kéo các cạnh hoặc góc của khung để giữ lại phần lá có bệnh, rồi bấm nút xác nhận.
             </DialogDescription>
           </DialogHeader>
 
@@ -933,7 +941,11 @@ export const DiagnosePage: React.FC = () => {
           if (!open) handleReset();
         }}
       >
-        <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col p-0 overflow-hidden bg-card border-border shadow-2xl">
+        <DialogContent
+          className="max-w-4xl max-h-[90vh] flex flex-col p-0 overflow-hidden bg-card border-border shadow-2xl"
+          // UAT2-9: bấm lỡ ra vùng tối không đóng mất kết quả; muốn đóng thì bấm nút X hoặc "Khám ảnh khác"
+          onInteractOutside={(e) => e.preventDefault()}
+        >
           {/* Header popup cố định */}
           <DialogHeader className="px-5 pr-12 sm:pr-14 py-3.5 border-b border-border bg-muted/40 shrink-0 flex flex-row items-center justify-between gap-3">
             <div className="space-y-0.5 text-left">
@@ -942,7 +954,7 @@ export const DiagnosePage: React.FC = () => {
                 <span>Kết quả chẩn đoán bệnh lá cây</span>
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground">
-                Hệ thống AI Vision & Bác sĩ cây trồng Lavitree
+                Lavi xem ảnh lá giúp bạn
               </DialogDescription>
             </div>
 
@@ -979,8 +991,9 @@ export const DiagnosePage: React.FC = () => {
                       size="md"
                     />
                     {diagnoseData.warning && (
-                      <span className="text-xs text-muted-foreground font-medium">
-                        {diagnoseData.warning}
+                      <span className="text-sm text-muted-foreground font-medium">
+                        {/* UAT2-5: kết quả đã đủ chắc thì đây chỉ là mẹo cho lần sau, không phải bảo chụp lại */}
+                        {status === 'reference' ? `Mẹo cho lần chụp sau: ${diagnoseData.warning}` : diagnoseData.warning}
                       </span>
                     )}
                   </div>
@@ -1085,7 +1098,7 @@ export const DiagnosePage: React.FC = () => {
                               Tuyệt vời! Không phát hiện dấu hiệu bệnh hại trên phiến lá
                             </h3>
                             <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed max-w-xl">
-                              Hệ thống phân tích cho thấy phiến lá xanh tươi, sắc tố tế bào đồng nhất và không có triệu chứng nấm, vi khuẩn hay virus. Bà con hãy tiếp tục duy trì chế độ chăm sóc và tưới tiêu hợp lý nhé!
+                              Lá trong ảnh xanh đều, không thấy đốm hay vết của bệnh do nấm, vi khuẩn hay virus. Bà con hãy tiếp tục duy trì chế độ chăm sóc và tưới tiêu hợp lý nhé!
                             </p>
                           </div>
                         </div>
@@ -1119,11 +1132,12 @@ export const DiagnosePage: React.FC = () => {
                             {/* Độ tin cậy của mô hình (Dạng %, cấm dùng 'Độ tin cậy cao') */}
                             <div className="flex flex-col items-start md:items-end justify-center rounded-xl bg-secondary px-4 py-2.5 border border-border/50">
                               <span className="text-xs text-muted-foreground font-medium">
-                                Độ tin cậy của mô hình
+                                Độ tin cậy của máy
                               </span>
                               <span className="text-xl font-black text-primary tabular-nums">
-                                {formatPercent(diagnoseData.result.confidence)}
+                                {formatConfidence(diagnoseData.result.confidence)}
                               </span>
+                              <span className="text-xs text-muted-foreground">Máy chắc mấy vẫn có thể nhầm</span>
                             </div>
                           </div>
 
@@ -1241,7 +1255,7 @@ export const DiagnosePage: React.FC = () => {
                             <h3 className="text-base sm:text-lg font-bold text-foreground">
                               Phác đồ can thiệp IPM {diagnoseData.result ? `cho ${diagnoseData.result.plant_name} bị ${diagnoseData.result.disease_name}` : ''}
                             </h3>
-                            <p className="text-xs text-muted-foreground leading-relaxed">
+                            <p className="text-sm text-muted-foreground leading-relaxed">
                               Ưu tiên các biện pháp canh tác và chế phẩm sinh học trước khi dùng thuốc hóa học. Luôn chờ đủ thời gian cách ly trước khi hái.
                             </p>
                           </div>

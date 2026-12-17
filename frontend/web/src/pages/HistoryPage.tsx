@@ -4,7 +4,8 @@ import { getHealthyBanner, severityLabel } from '@/features/diagnose/status';
 import { expertWaitBannerText } from '@/features/expert/thread';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
 import { useAuth } from '@/context/AuthContext';
-import { formatDate, formatPercent } from '@/lib/format';
+import { formatDate } from '@/lib/format';
+import { formatConfidence } from '@/features/diagnose/confidence';
 import type { DiagnoseResponse } from '@/features/diagnose/types';
 import ImageCompare from '@/features/diagnose/components/ImageCompare';
 import TreatmentSteps from '@/features/diagnose/components/TreatmentSteps';
@@ -277,7 +278,7 @@ export const HistoryPage: React.FC = () => {
                             : 'bg-primary text-white border-0'
                         }`}
                       >
-                        {formatPercent(item.confidence)}
+                        {formatConfidence(item.confidence)}
                       </Badge>
                     </div>
                   </div>
@@ -447,7 +448,7 @@ export const HistoryPage: React.FC = () => {
                 <div className="text-right">
                   <span className="text-[11px] text-muted-foreground block">Độ tin cậy của mô hình</span>
                   <span className="text-base font-black text-primary tabular-nums">
-                    {formatPercent(detailData.result?.confidence)}
+                    {formatConfidence(detailData.result?.confidence)}
                   </span>
                 </div>
               </div>

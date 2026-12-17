@@ -199,7 +199,7 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
         aria-label={`${meta.label}: ${item.title}, ${item.planTitle}${item.pending ? `, ${PENDING_LABEL[item.pending]}` : ''}${item.rainMove ? ', đề xuất dời vì dự báo mưa' : ''}${rainText}`}
         title={`${item.title} · ${item.planTitle}${rainText}`}
         className={cn(
-          'relative flex w-full min-w-0 flex-col items-center gap-0.5 rounded-md border px-0.5 py-1 text-[10px] leading-tight focus:outline-hidden focus:ring-2 focus:ring-ring @min-[520px]:flex-row @min-[520px]:gap-1 @min-[520px]:px-1.5',
+          'relative flex w-full min-w-0 flex-col items-center gap-0.5 rounded-md border px-0.5 py-1 text-xs leading-snug focus:outline-hidden focus:ring-2 focus:ring-ring @min-[520px]:flex-row @min-[520px]:gap-1 @min-[520px]:px-1.5',
           meta.className,
           item.planId && planColors?.[item.planId]?.chip,
           canDrag && 'cursor-grab active:cursor-grabbing',

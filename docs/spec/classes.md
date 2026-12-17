@@ -31,7 +31,7 @@ Phiên bản trước chia 38 lớp thành Tier 1 (Approved) / Tier 2 (Condition
 3. Top-1 thuộc một `Confusion_Group` → *"Bệnh này dễ nhầm với {lớp còn lại trong nhóm}. Xem thêm các khả năng khác bên dưới hoặc nhờ chuyên gia xác nhận."* + `Capture_Tip`.
 4. Các trường hợp còn lại → `Capture_Tip` của Top-1.
 
-> Mọi kết quả đều là **gợi ý tham khảo** (Decision Support), không thay thế chẩn đoán của chuyên gia. Câu này luôn hiển thị cố định trên UI, không phụ thuộc lớp bệnh.
+> Mọi kết quả đều là **gợi ý để tham khảo**, không thay thế chẩn đoán của chuyên gia. Câu này luôn hiển thị cố định trên UI, không phụ thuộc lớp bệnh.
 
 ---
 

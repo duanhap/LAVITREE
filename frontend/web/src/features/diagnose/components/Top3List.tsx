@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { Top3Item } from '../types';
-import { formatPercent } from '@/lib/format';
+import { formatConfidence } from '../confidence';
 import { ChevronDown, ChevronUp, Layers } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -22,7 +22,7 @@ export const Top3List: React.FC<Top3ListProps> = ({ top3, defaultOpen = false })
         <div className="flex items-center gap-2">
           <Layers className="h-4 w-4 text-muted-foreground" />
           <span className="text-sm font-semibold text-foreground">
-            Các khả năng bệnh khác (Top 3)
+            Các bệnh khác máy cũng nghĩ tới
           </span>
         </div>
         <Button
@@ -46,7 +46,7 @@ export const Top3List: React.FC<Top3ListProps> = ({ top3, defaultOpen = false })
                   {idx + 1}. {item.disease_name}
                 </span>
                 <span className="font-semibold text-muted-foreground tabular-nums">
-                  {formatPercent(item.confidence)}
+                  {formatConfidence(item.confidence)}
                 </span>
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">

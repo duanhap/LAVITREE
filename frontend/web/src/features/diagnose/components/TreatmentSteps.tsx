@@ -24,7 +24,7 @@ export const TreatmentSteps: React.FC<TreatmentStepsProps> = ({ steps, harvestDa
       <div className="flex items-center gap-2 border-b border-border pb-2">
         <ShieldCheck className="h-5 w-5 text-primary" />
         <h3 className="text-lg font-semibold text-foreground">
-          Phác đồ Xử lý Dịch hại Tổng hợp (IPM)
+          Cách xử lý bệnh, làm từ trên xuống
         </h3>
         <span className="ml-auto text-xs text-muted-foreground font-medium">
           {steps.length} bước tiêu chuẩn
