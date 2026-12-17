@@ -13,6 +13,9 @@ public sealed class ProductRepository : IProductRepository
     public Task<Product?> GetActiveAsync(int id, CancellationToken cancellationToken) =>
         _dbContext.Products.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id && !p.IsDeleted, cancellationToken);
 
+    public Task<List<Product>> ListActiveAsync(CancellationToken cancellationToken) =>
+        _dbContext.Products.AsNoTracking().Where(p => !p.IsDeleted).ToListAsync(cancellationToken);
+
     public Task<List<Product>> GetActiveByIdsAsync(IReadOnlyCollection<int> ids, CancellationToken cancellationToken) =>
         _dbContext.Products.AsNoTracking().Where(p => ids.Contains(p.Id) && !p.IsDeleted).ToListAsync(cancellationToken);
 

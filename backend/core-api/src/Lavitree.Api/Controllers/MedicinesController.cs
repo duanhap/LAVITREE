@@ -618,11 +618,11 @@ public class MedicinesController : ControllerBase
             {
                 // TASK-31: chỉ đóng các gợi ý cùng tên vật tư VÀ cùng cây; gợi ý của cây khác giữ PENDING
                 var targetMention = suggestion.MentionText.Trim().ToLower();
-                var targetPlant = KnowledgeController.SuggestionPlantKey(suggestion.ModelClass);
+                var targetPlant = KnowledgeTextRules.SuggestionPlantKey(suggestion.ModelClass);
                 var sameSuggestions = (await _dbContext.ProductSuggestions
                     .Where(s => !s.IsDeleted && s.Status == "PENDING" && s.MentionText.Trim().ToLower() == targetMention)
                     .ToListAsync())
-                    .Where(s => KnowledgeController.SuggestionPlantKey(s.ModelClass) == targetPlant)
+                    .Where(s => KnowledgeTextRules.SuggestionPlantKey(s.ModelClass) == targetPlant)
                     .ToList();
 
                 if (!sameSuggestions.Any(s => s.Id == suggestion.Id))
@@ -997,7 +997,7 @@ public class MedicinesController : ControllerBase
         var results = deduplicated.Select(ps =>
         {
             diseases.TryGetValue(ps.ModelClass, out var d);
-            var classMeta = KnowledgeController.All38Classes.FirstOrDefault(c => c.ModelClass == ps.ModelClass);
+            var classMeta = KnowledgeClassCatalog.All38Classes.FirstOrDefault(c => c.ModelClass == ps.ModelClass);
             var diseaseName = d?.CommonNameVi ?? classMeta?.DiseaseName ?? ps.ModelClass;
             var plantName = d?.Plant?.Name ?? classMeta?.PlantName ?? "Cây trồng";
 

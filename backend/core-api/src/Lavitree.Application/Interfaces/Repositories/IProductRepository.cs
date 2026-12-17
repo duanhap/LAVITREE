@@ -7,6 +7,9 @@ public interface IProductRepository
     /// <summary>Sản phẩm chỉ đọc, chưa bị xóa.</summary>
     Task<Product?> GetActiveAsync(int id, CancellationToken cancellationToken);
 
+    /// <summary>Mọi sản phẩm chưa xóa, chỉ đọc.</summary>
+    Task<List<Product>> ListActiveAsync(CancellationToken cancellationToken);
+
     Task<List<Product>> GetActiveByIdsAsync(IReadOnlyCollection<int> ids, CancellationToken cancellationToken);
 
     /// <summary>Tính cả sản phẩm đã xóa mềm, để cảnh báo trên các bước đã gắn từ trước.</summary>

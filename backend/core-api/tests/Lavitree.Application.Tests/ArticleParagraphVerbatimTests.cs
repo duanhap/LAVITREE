@@ -1,4 +1,4 @@
-using Lavitree.Api.Controllers;
+using Lavitree.Application.Services;
 
 namespace Lavitree.Application.Tests;
 
@@ -32,7 +32,7 @@ public class ArticleParagraphVerbatimTests
         var p1 = "Biện pháp canh tác là nền tảng. " + LongParagraph;
         var p2 = "Biện pháp sinh học dùng nấm đối kháng. " + LongParagraph;
 
-        Assert.Equal($"{p1}\n\n{p2}", KnowledgeController.CoalesceArticleParagraphs($"{p1}\n\n{p2}"));
+        Assert.Equal($"{p1}\n\n{p2}", KnowledgeTextRules.CoalesceArticleParagraphs($"{p1}\n\n{p2}"));
     }
 
     [Theory]
@@ -51,5 +51,5 @@ public class ArticleParagraphVerbatimTests
     }
 
     private static string[] CoalesceLines(string article) =>
-        KnowledgeController.CoalesceArticleParagraphs(article).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        KnowledgeTextRules.CoalesceArticleParagraphs(article).Split('\n', StringSplitOptions.RemoveEmptyEntries);
 }

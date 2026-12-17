@@ -393,6 +393,10 @@ public class DiagnosisServiceTests
     private sealed class FakeSources : IKnowledgeSourceRepository
     {
         public Task<List<VerifiedSourceDto>> GetApprovedSourcesAsync(string classCode, int take, CancellationToken cancellationToken) => Task.FromResult(new List<VerifiedSourceDto>());
+
+        public Task<List<KnowledgeSource>> GetActiveVerbatimAsync(CancellationToken cancellationToken) => Task.FromResult(new List<KnowledgeSource>());
+
+        public void AddRange(IEnumerable<KnowledgeSource> sources) { }
     }
 
     private sealed class FakeUnitOfWork : IUnitOfWork

@@ -360,6 +360,8 @@ public class CarePlanServiceTests
             new Product { Id = Forbidden, Name = "Không được phép", PhiDays = 7, IsAllowed = false }
         };
 
+        public Task<List<Product>> ListActiveAsync(CancellationToken cancellationToken) => Task.FromResult(Items.ToList());
+
         private List<Product> ByIds(IReadOnlyCollection<int> ids) => Items.Where(p => ids.Contains(p.Id)).ToList();
         public Task<Product?> GetActiveAsync(int id, CancellationToken cancellationToken) => Task.FromResult(Items.Find(p => p.Id == id));
         public Task<List<Product>> GetActiveByIdsAsync(IReadOnlyCollection<int> ids, CancellationToken cancellationToken) => Task.FromResult(ByIds(ids));

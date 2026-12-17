@@ -299,6 +299,8 @@ public class OrderServiceTests
 
         public int Stock(int id) => _items.Single(p => p.Id == id).StockQuantity;
 
+        public Task<List<Product>> ListActiveAsync(CancellationToken cancellationToken) => Task.FromResult(_items.ToList());
+
         public Task<Product?> GetActiveAsync(int id, CancellationToken cancellationToken) => Task.FromResult(_items.Find(p => p.Id == id));
 
         public Task<bool> TryDecreaseStockAsync(int id, int quantity, CancellationToken cancellationToken)
