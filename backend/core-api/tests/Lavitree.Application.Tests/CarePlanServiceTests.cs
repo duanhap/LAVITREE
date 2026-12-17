@@ -328,6 +328,7 @@ public class CarePlanServiceTests
 
     private sealed class FakeDiagnoses : IDiagnosisRepository
     {
+        public Task<List<FarmerDiagnosisRow>> GetFarmerHistoryAsync(Guid userId, int take, CancellationToken cancellationToken) => throw new NotSupportedException();
         public void Add(DiagnosisRecord record) => throw new NotSupportedException();
         public Task<DiagnosisRecord?> FindByIdAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<DiagnosisRecord?> FindWithDiseaseAndPlanAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
@@ -359,6 +360,8 @@ public class CarePlanServiceTests
             },
             new Product { Id = Forbidden, Name = "Không được phép", PhiDays = 7, IsAllowed = false }
         };
+
+        public Task<List<Product>> ListActiveAsync(CancellationToken cancellationToken) => Task.FromResult(Items.ToList());
 
         private List<Product> ByIds(IReadOnlyCollection<int> ids) => Items.Where(p => ids.Contains(p.Id)).ToList();
         public Task<Product?> GetActiveAsync(int id, CancellationToken cancellationToken) => Task.FromResult(Items.Find(p => p.Id == id));

@@ -14,4 +14,7 @@ public sealed class UserRepository : IUserRepository
             .Where(u => u.Id == userId)
             .Select(u => (string?)u.FullName)
             .FirstOrDefaultAsync(cancellationToken);
+
+    public Task<bool> ExistsActiveAsync(Guid userId, CancellationToken cancellationToken) =>
+        _dbContext.Users.AsNoTracking().AnyAsync(u => u.Id == userId && !u.IsDeleted, cancellationToken);
 }

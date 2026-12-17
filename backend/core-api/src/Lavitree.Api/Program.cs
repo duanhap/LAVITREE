@@ -101,6 +101,12 @@ builder.Services.AddHttpClient("AgentServiceClient", client =>
     client.BaseAddress = new Uri(agentServiceBaseUrl);
     client.Timeout = TimeSpan.FromSeconds(40);
 });
+// Cùng cấu hình với AgentServiceClient: các lệnh nội bộ của kho tri thức (cắt bài, gán nhãn, reindex)
+builder.Services.AddHttpClient<IKnowledgeAgentClient, KnowledgeAgentClient>(client =>
+{
+    client.BaseAddress = new Uri(agentServiceBaseUrl);
+    client.Timeout = TimeSpan.FromSeconds(40);
+});
 
 // 3. Register MinIO Object Storage Service
 builder.Services.AddSingleton<IMinioStorageService, MinioStorageService>();
@@ -131,6 +137,10 @@ builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 builder.Services.AddScoped<IDiagnosisRepository, DiagnosisRepository>();
 builder.Services.AddScoped<IDiseaseRepository, DiseaseRepository>();
 builder.Services.AddScoped<IKnowledgeSourceRepository, KnowledgeSourceRepository>();
+builder.Services.AddScoped<IProductSuggestionRepository, ProductSuggestionRepository>();
+builder.Services.AddSingleton<IIngestionSessionStore, IngestionSessionStore>();
+builder.Services.AddSingleton<IKnowledgeIngestionSettings, KnowledgeIngestionSettings>();
+builder.Services.AddScoped<IKnowledgeIngestionService, KnowledgeIngestionService>(); // nhập bài báo vào kho tri thức
 builder.Services.AddScoped<ICarePlanRepository, CarePlanRepository>();
 builder.Services.AddScoped<ICarePlanRevisionRepository, CarePlanRevisionRepository>();
 builder.Services.AddScoped<ICarePlanProposalRepository, CarePlanProposalRepository>();
@@ -143,6 +153,9 @@ builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<CarePlanValidator>();
 builder.Services.AddScoped<ICarePlanService, CarePlanService>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<IChatSessionRepository, ChatSessionRepository>();
+builder.Services.AddScoped<IFarmerProfileRepository, FarmerProfileRepository>();
+builder.Services.AddScoped<IChatHistoryService, ChatHistoryService>(); // TASK-14: lịch sử chat Lavi, hồ sơ nông hộ
 builder.Services.AddScoped<ExpertContextBuilder>(); // TASK-71: hồ sơ gửi kèm phiếu hỏi chuyên gia
 builder.Services.AddScoped<ExpertThreadService>(); // TASK-71: trao đổi hai chiều với chuyên gia
 builder.Services.AddScoped<IExpertThreadService>(sp => sp.GetRequiredService<ExpertThreadService>());

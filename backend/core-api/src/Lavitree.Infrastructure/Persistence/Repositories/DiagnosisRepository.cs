@@ -122,4 +122,27 @@ public sealed class DiagnosisRepository : IDiagnosisRepository
             })
             .ToListAsync(cancellationToken);
     }
+
+    public Task<List<FarmerDiagnosisRow>> GetFarmerHistoryAsync(Guid userId, int take, CancellationToken cancellationToken) =>
+        _dbContext.DiagnosisRecords
+            .AsNoTracking()
+            .Include(r => r.Disease)
+                .ThenInclude(d => d.Plant)
+            .Include(r => r.CarePlan)
+            .Where(r => !r.IsDeleted && r.UserId == userId)
+            .OrderByDescending(r => r.CreatedAt)
+            .Take(take)
+            .Select(r => new FarmerDiagnosisRow(
+                r.Id,
+                r.CreatedAt,
+                r.Disease.ClassCode,
+                r.Disease.CommonNameVi,
+                r.Disease.Plant.Name,
+                Math.Round(r.Confidence, 4),
+                r.IsUncertain,
+                r.CarePlanId.HasValue && (r.CarePlan == null || !r.CarePlan.IsDeleted),
+                r.RecoveryStatus,
+                r.Notes,
+                r.RequiresExpert))
+            .ToListAsync(cancellationToken);
 }

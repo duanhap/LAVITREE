@@ -325,6 +325,7 @@ public class DiagnosisServiceTests
     {
         public List<DiagnosisRecord> Records { get; } = new();
         public void Add(DiagnosisRecord record) => Records.Add(record);
+        public Task<List<FarmerDiagnosisRow>> GetFarmerHistoryAsync(Guid userId, int take, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<DiagnosisRecord?> FindByIdAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult(Records.Find(r => r.Id == id));
         public Task<DiagnosisRecord?> GetDetailAsync(Guid id, CancellationToken cancellationToken) => FindByIdAsync(id, cancellationToken);
         public Task<int> CountByUserAsync(Guid userId, CancellationToken cancellationToken) => throw new NotSupportedException();
@@ -373,6 +374,7 @@ public class DiagnosisServiceTests
     private sealed class FakeUsers : IUserRepository
     {
         public Task<string?> GetFullNameAsync(Guid userId, CancellationToken cancellationToken) => Task.FromResult<string?>("Chuyên gia thử");
+        public Task<bool> ExistsActiveAsync(Guid userId, CancellationToken cancellationToken) => Task.FromResult(true);
     }
 
     /// <summary>Cuộc trao đổi với chuyên gia (TASK-71): ghi lại tin kết luận được thêm.</summary>
@@ -393,6 +395,10 @@ public class DiagnosisServiceTests
     private sealed class FakeSources : IKnowledgeSourceRepository
     {
         public Task<List<VerifiedSourceDto>> GetApprovedSourcesAsync(string classCode, int take, CancellationToken cancellationToken) => Task.FromResult(new List<VerifiedSourceDto>());
+
+        public Task<List<KnowledgeSource>> GetActiveVerbatimAsync(CancellationToken cancellationToken) => Task.FromResult(new List<KnowledgeSource>());
+
+        public void AddRange(IEnumerable<KnowledgeSource> sources) { }
     }
 
     private sealed class FakeUnitOfWork : IUnitOfWork

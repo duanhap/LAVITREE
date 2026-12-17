@@ -9,7 +9,9 @@ public enum ServiceStatus
     Conflict,
     Unprocessable,
     UpstreamUnavailable,
-    StorageUnavailable
+    StorageUnavailable,
+    /// <summary>Dữ liệu tạm đã hết hạn (HTTP 410), ví dụ phiên nhập bài báo.</summary>
+    Gone
 }
 
 /// <summary>Kết quả của tầng Service, không phụ thuộc HTTP. Controller đổi Status thành mã HTTP.</summary>

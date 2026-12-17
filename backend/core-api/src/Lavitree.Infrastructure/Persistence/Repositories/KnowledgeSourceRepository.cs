@@ -1,5 +1,6 @@
 using Lavitree.Application.DTOs;
 using Lavitree.Application.Interfaces.Repositories;
+using Lavitree.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace Lavitree.Infrastructure.Persistence.Repositories;
@@ -23,4 +24,11 @@ public sealed class KnowledgeSourceRepository : IKnowledgeSourceRepository
                 Url = s.SourceUrl
             })
             .ToListAsync(cancellationToken);
+
+    public Task<List<KnowledgeSource>> GetActiveVerbatimAsync(CancellationToken cancellationToken) =>
+        _dbContext.KnowledgeSources
+            .Where(s => !s.IsDeleted && s.IsVerbatim)
+            .ToListAsync(cancellationToken);
+
+    public void AddRange(IEnumerable<KnowledgeSource> sources) => _dbContext.KnowledgeSources.AddRange(sources);
 }
