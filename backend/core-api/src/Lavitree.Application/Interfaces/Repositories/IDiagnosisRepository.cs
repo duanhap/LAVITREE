@@ -29,4 +29,7 @@ public interface IDiagnosisRepository
 
     Task<List<EscalationItemDto>> GetEscalationsAsync(
         string? predictedClass, int? expertDiseaseId, string? verdict, Guid? id, CancellationToken cancellationToken);
+
+    /// <summary>Các lần chẩn đoán gần nhất của một nông dân cho agent-service; chỉ đọc.</summary>
+    Task<List<FarmerDiagnosisRow>> GetFarmerHistoryAsync(Guid userId, int take, CancellationToken cancellationToken);
 }

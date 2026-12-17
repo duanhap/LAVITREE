@@ -153,6 +153,9 @@ builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<CarePlanValidator>();
 builder.Services.AddScoped<ICarePlanService, CarePlanService>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<IChatSessionRepository, ChatSessionRepository>();
+builder.Services.AddScoped<IFarmerProfileRepository, FarmerProfileRepository>();
+builder.Services.AddScoped<IChatHistoryService, ChatHistoryService>(); // TASK-14: lịch sử chat Lavi, hồ sơ nông hộ
 builder.Services.AddScoped<ExpertContextBuilder>(); // TASK-71: hồ sơ gửi kèm phiếu hỏi chuyên gia
 builder.Services.AddScoped<ExpertThreadService>(); // TASK-71: trao đổi hai chiều với chuyên gia
 builder.Services.AddScoped<IExpertThreadService>(sp => sp.GetRequiredService<ExpertThreadService>());

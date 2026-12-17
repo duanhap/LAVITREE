@@ -328,6 +328,7 @@ public class CarePlanServiceTests
 
     private sealed class FakeDiagnoses : IDiagnosisRepository
     {
+        public Task<List<FarmerDiagnosisRow>> GetFarmerHistoryAsync(Guid userId, int take, CancellationToken cancellationToken) => throw new NotSupportedException();
         public void Add(DiagnosisRecord record) => throw new NotSupportedException();
         public Task<DiagnosisRecord?> FindByIdAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<DiagnosisRecord?> FindWithDiseaseAndPlanAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
