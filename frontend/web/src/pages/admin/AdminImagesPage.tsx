@@ -31,15 +31,16 @@ import type { KnowledgeImageItem } from '@/features/admin/types';
 import { formatTopicLabel } from '@/features/admin/lib';
 import { useDiseaseOptions } from '@/features/admin/hooks';
 
-export const AdminImagesPage: React.FC = () => {
+export const AdminImagesPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const [searchParams] = useSearchParams();
   const { diseases, uniquePlants } = useDiseaseOptions();
 
   // Danh sách ảnh & lọc
   const [knowledgeImages, setKnowledgeImages] = useState<KnowledgeImageItem[]>([]);
   const [loadingImages, setLoadingImages] = useState<boolean>(false);
-  const [imageFilterPlant, setImageFilterPlant] = useState<string>('ALL');
-  const [imageFilterClass, setImageFilterClass] = useState<string>('ALL');
+  // Mở từ nút "Ảnh" ở tab bệnh: lọc sẵn đúng cây và đúng bệnh
+  const [imageFilterPlant, setImageFilterPlant] = useState<string>(() => (searchParams.get('filterClass') && searchParams.get('plant')) || 'ALL');
+  const [imageFilterClass, setImageFilterClass] = useState<string>(() => searchParams.get('filterClass') || 'ALL');
   const [imageFilterPart, setImageFilterPart] = useState<string>('ALL');
   const [imageFilterApproval, setImageFilterApproval] = useState<'ALL' | 'APPROVED' | 'PENDING'>('ALL');
   const [imageSearch, setImageSearch] = useState<string>('');
@@ -365,6 +366,7 @@ export const AdminImagesPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Page Header */}
+      {!embedded && (
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-border">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
@@ -375,6 +377,7 @@ export const AdminImagesPage: React.FC = () => {
           </p>
         </div>
       </div>
+      )}
 
       <div className="space-y-4">
         {/* Toolbar lọc và nút thêm */}

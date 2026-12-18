@@ -44,6 +44,8 @@ export interface ObservabilitySummary {
   error_breakdown?: import('@/features/admin/monitoring/types').ErrorBreakdownItem[];
   active_prompt_version: string;
   active_model: string;
+  /** Bảng giá Gemini đang dùng; null khi chưa cấu hình. */
+  pricing?: import('@/features/admin/monitoring/monitoringUtils').GeminiPricing | null;
   slo: ObservabilitySlo;
   kpis: ObservabilityKpis;
   by_prompt_version: PromptVersionStats[];

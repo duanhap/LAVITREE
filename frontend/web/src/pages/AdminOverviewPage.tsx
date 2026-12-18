@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowRight, Database, FileText, Package, RefreshCw, ShieldCheck, ShoppingCart } from 'lucide-react';
+import { AlertTriangle, ArrowRight, BookOpen, Database, FileText, MessageSquare, Package, RefreshCw, ShieldCheck, ShoppingCart, UserCheck } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCurrentUser } from '@/app/RequireRole';
 import { Button } from '@/components/ui/button';
@@ -17,6 +17,8 @@ import { OrderFunnel } from '@/features/admin/overview/OrderFunnel';
 import { TopProducts } from '@/features/admin/overview/TopProducts';
 import { DiagnosisPanel } from '@/features/admin/overview/DiagnosisPanel';
 import { AgentHealthCard } from '@/features/admin/overview/AgentHealthCard';
+import { useAdminTodo } from '@/features/admin/overview/useAdminTodo';
+import { useUnreadThreads } from '@/features/expert/useUnreadThreads';
 
 /**
  * Trang /admin: bảng điều khiển vận hành (TASK-42). Mọi số kinh doanh lấy từ một API tổng hợp sẵn trong SQL
@@ -27,6 +29,8 @@ export const AdminOverviewPage: React.FC = () => {
   const queryClient = useQueryClient();
   const { selection, setSelection } = useRangeParam();
   const stats = useOverviewStats(selection);
+  const { data: todo, isLoading: todoLoading } = useAdminTodo();
+  const expertUnread = useUnreadThreads('expert');
   const reindex = useReindexStatus();
 
   const data = stats.data;
@@ -114,21 +118,54 @@ export const AdminOverviewPage: React.FC = () => {
               <CardTitle className="text-base font-semibold">Việc cần làm</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2 pt-0 text-sm">
+              {/* Số "đang chờ" lấy từ /admin/stats/todo (không theo kỳ), cùng nguồn với số trên menu trái */}
               <TodoRow
-                to="/admin/knowledge"
-                icon={ShieldCheck}
-                label="Đoạn tri thức chờ duyệt"
-                value={data ? formatCount(data.kpis.pendingKnowledgeSources) : null}
-                loading={loading}
-                attention={(data?.kpis.pendingKnowledgeSources ?? 0) > 0}
+                to="/admin/escalations"
+                icon={MessageSquare}
+                label="Ca có tin mới của nông dân"
+                value={formatCount(expertUnread)}
+                loading={false}
+                attention={expertUnread > 0}
+              />
+              <TodoRow
+                to="/admin/escalations"
+                icon={UserCheck}
+                label="Ca khám ảnh chờ thẩm định"
+                value={todo ? formatCount(todo.pendingEscalations) : null}
+                loading={todoLoading}
+                attention={(todo?.pendingEscalations ?? 0) > 0}
+              />
+              <TodoRow
+                to="/admin/orders"
+                icon={ShoppingCart}
+                label="Đơn chờ xác nhận"
+                value={todo ? formatCount(todo.pendingOrders) : null}
+                loading={todoLoading}
+                attention={(todo?.pendingOrders ?? 0) > 0}
               />
               <TodoRow
                 to="/admin/inventory"
                 icon={Package}
-                label={`Thuốc sắp hết (tồn < ${data?.inventory.lowStockThreshold ?? '…'})`}
-                value={data ? formatCount(data.inventory.lowStockCount) : null}
-                loading={loading}
-                attention={(data?.inventory.lowStockCount ?? 0) > 0}
+                label={`Thuốc sắp hết (tồn < ${todo?.lowStockThreshold ?? '…'})`}
+                value={todo ? formatCount(todo.lowStockCount) : null}
+                loading={todoLoading}
+                attention={(todo?.lowStockCount ?? 0) > 0}
+              />
+              <TodoRow
+                to="/admin/knowledge"
+                icon={ShieldCheck}
+                label="Đoạn tri thức chờ duyệt"
+                value={todo ? formatCount(todo.pendingKnowledgeSources) : null}
+                loading={todoLoading}
+                attention={(todo?.pendingKnowledgeSources ?? 0) > 0}
+              />
+              <TodoRow
+                to="/admin/handbook"
+                icon={BookOpen}
+                label="Bài sổ tay cần rà soát"
+                value={todo ? formatCount(todo.handbookNeedsReview) : null}
+                loading={todoLoading}
+                attention={(todo?.handbookNeedsReview ?? 0) > 0}
               />
               <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2">
                 <span className="flex items-center gap-2 text-foreground">

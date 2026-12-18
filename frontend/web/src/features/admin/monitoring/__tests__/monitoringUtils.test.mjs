@@ -95,3 +95,19 @@ test('hasInteriorGap: chỉ tính khung trống nằm giữa hai khung có số 
   assert.equal(hasInteriorGap([]), false);
   assert.equal(hasInteriorGap([0, undefined, 5]), true);
 });
+
+test('formatPricingLine shows the three Gemini prices, or null when not configured', async () => {
+  const { formatPricingLine } = await import('../monitoringUtils.ts');
+  assert.equal(
+    formatPricingLine({ input_per_1m_usd: 0.3, output_per_1m_usd: 2.5, cached_per_1m_usd: 0.03 }),
+    'Vào 0,30 · Ra 2,50 · Cached 0,03 USD / 1 triệu token'
+  );
+  assert.equal(formatPricingLine(null), null);
+});
+
+test('costPerRequest divides total cost by requests and guards empty windows', async () => {
+  const { costPerRequest } = await import('../monitoringUtils.ts');
+  assert.equal(costPerRequest(0.5, 100), 0.005);
+  assert.equal(costPerRequest(0.5, 0), null);
+  assert.equal(costPerRequest(null, 10), null);
+});

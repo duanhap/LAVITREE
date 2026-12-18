@@ -55,6 +55,28 @@ public class AdminStatsService
         _db = db;
     }
 
+    // Cùng điều kiện với InventoryRules.IsLowStock, viết dạng EF để lọc trong SQL.
+    private IQueryable<Lavitree.Domain.Entities.Product> LowStockQuery() => _db.Products.AsNoTracking()
+        .Where(p => !p.IsDeleted
+                    && p.IsAllowed
+                    && p.Availability.Trim().ToUpper() != InventoryRules.NotSoldAvailability
+                    && p.Price > 0
+                    && p.StockQuantity < InventoryRules.LowStockThreshold);
+
+    /// <summary>Số việc đang chờ (không theo kỳ): 5 phép đếm nhỏ, dùng cho số trên menu admin.</summary>
+    public async Task<AdminTodoCountsDto> GetTodoCountsAsync(CancellationToken ct)
+    {
+        return new AdminTodoCountsDto
+        {
+            PendingOrders = await _db.Orders.AsNoTracking().CountAsync(o => !o.IsDeleted && o.Status == "PENDING", ct),
+            LowStockCount = await LowStockQuery().CountAsync(ct),
+            LowStockThreshold = InventoryRules.LowStockThreshold,
+            PendingKnowledgeSources = await _db.KnowledgeSources.AsNoTracking().CountAsync(s => !s.IsDeleted && !s.IsManualApproved, ct),
+            HandbookNeedsReview = await _db.HandbookDiseases.AsNoTracking().CountAsync(h => !h.IsDeleted && h.Status == "NEEDS_REVIEW", ct),
+            PendingEscalations = await _db.DiagnosisRecords.AsNoTracking().CountAsync(r => !r.IsDeleted && r.RequiresExpert && r.ExpertReviewedAt == null, ct),
+        };
+    }
+
     public async Task<AdminOverviewStatsDto> GetOverviewAsync(StatsPeriod period, CancellationToken ct)
     {
         var fromUtc = StatsPeriodResolver.VietnamMidnightUtc(period.From);
@@ -172,13 +194,7 @@ public class AdminStatsService
         var pendingKnowledge = await _db.KnowledgeSources.AsNoTracking()
             .CountAsync(s => !s.IsDeleted && !s.IsManualApproved, ct);
 
-        // Cùng điều kiện với InventoryRules.IsLowStock, viết dạng EF để lọc trong SQL.
-        var lowStockQuery = _db.Products.AsNoTracking()
-            .Where(p => !p.IsDeleted
-                        && p.IsAllowed
-                        && p.Availability.Trim().ToUpper() != InventoryRules.NotSoldAvailability
-                        && p.Price > 0
-                        && p.StockQuantity < InventoryRules.LowStockThreshold);
+        var lowStockQuery = LowStockQuery();
         var lowStockCount = await lowStockQuery.CountAsync(ct);
         var lowStockItems = await lowStockQuery
             .OrderBy(p => p.StockQuantity).ThenBy(p => p.Name)

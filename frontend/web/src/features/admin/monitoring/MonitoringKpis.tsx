@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 import type { ObservabilitySummary } from '@/features/admin/observability/types';
 import type { MonitoringKpiFields } from './types';
 import { formatPct, formatUsd } from '@/components/charts';
-import { formatMs } from './monitoringUtils';
+import { costPerRequest, formatMs, formatPricingLine } from './monitoringUtils';
 
 export interface KpiTileProps {
   label: string;
@@ -52,6 +52,7 @@ export const MonitoringKpis: React.FC<MonitoringKpisProps> = ({ summary }) => {
   const k = (summary?.kpis ?? {}) as ObservabilitySummary['kpis'] & MonitoringKpiFields;
   const slo = summary?.slo;
   const total = summary?.kpis.total_requests ?? 0;
+  const pricingLine = formatPricingLine(summary?.pricing);
   const success = slo?.current_success_rate_pct ?? null;
   const p95Bad = (k.p95_latency_ms ?? 0) > (slo?.target_latency_ms ?? Infinity);
 
@@ -108,7 +109,20 @@ export const MonitoringKpis: React.FC<MonitoringKpisProps> = ({ summary }) => {
         hint={GLOSSARY.cost}
         icon={Coins}
         value={k.cost_configured ? formatUsd(k.est_cost_usd) : <span className="text-sm font-medium text-muted-foreground">Chưa cấu hình đơn giá</span>}
-        sub={k.cost_configured ? 'theo bảng giá Gemini trong cấu hình' : 'chưa cài bảng giá Gemini'}
+        sub={
+          k.cost_configured ? (
+            <>
+              <span className="block">Mỗi câu hỏi ≈ {formatUsd(costPerRequest(k.est_cost_usd, total))}</span>
+              {pricingLine && (
+                <span className="block">
+                  {summary?.active_model}: {pricingLine}
+                </span>
+              )}
+            </>
+          ) : (
+            'chưa cài bảng giá Gemini'
+          )
+        }
       />
     </div>
   );

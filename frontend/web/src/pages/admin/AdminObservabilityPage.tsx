@@ -127,7 +127,7 @@ export const AdminObservabilityPage: React.FC = () => {
         <div className="min-w-0">
           <h1 className="flex items-center gap-2 text-xl font-bold tracking-tight text-foreground">
             <Activity className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
-            Quan sát AI
+            Sức khỏe AI
           </h1>
           {isAgent ? (
             <p className="truncate text-xs text-muted-foreground" title={description}>

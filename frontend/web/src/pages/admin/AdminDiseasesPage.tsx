@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Database, Image as ImageIcon } from 'lucide-react';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -42,7 +44,8 @@ export interface AdminDiseaseItem {
 
 const PATHOGEN_TYPES = ['Nấm', 'Vi khuẩn', 'Virus', 'Nhện hại', 'Khỏe mạnh'];
 
-export const AdminDiseasesPage: React.FC = () => {
+export const AdminDiseasesPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
+  const navigate = useNavigate();
   const [diseases, setDiseases] = useState<AdminDiseaseItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [searchTerm, setSearchTerm] = useState<string>('');
@@ -180,8 +183,8 @@ export const AdminDiseasesPage: React.FC = () => {
   return (
     <div className="container mx-auto px-4 py-6 md:py-8 max-w-6xl space-y-6">
       {/* Tiêu đề & Thống kê nhanh */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-4">
-        <div>
+      <div className={embedded ? 'flex justify-end' : 'flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-4'}>
+        {!embedded && (<div>
           <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-secondary text-primary text-xs font-semibold mb-1">
             <Microscope className="w-3.5 h-3.5" />
             <span>Quản trị Phân loại Dịch hại</span>
@@ -192,7 +195,7 @@ export const AdminDiseasesPage: React.FC = () => {
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
             Cập nhật tên bệnh, phân loại tác nhân và tên khoa học cho danh mục bệnh học.
           </p>
-        </div>
+        </div>)}
         <Button
           variant="outline"
           size="sm"
@@ -380,6 +383,26 @@ export const AdminDiseasesPage: React.FC = () => {
                           >
                             <BookText className="w-3.5 h-3.5" />
                             <span>Cẩm nang</span>
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => navigate(`/admin/handbook?tab=images&plant=${encodeURIComponent(d.plantName)}&filterClass=${encodeURIComponent(d.classCode)}`)}
+                            className="h-8 text-xs gap-1 border-border hover:border-primary/50"
+                            title="Xem và thêm ảnh triệu chứng của bệnh này"
+                          >
+                            <ImageIcon className="w-3.5 h-3.5" />
+                            <span>Ảnh</span>
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => navigate(`/admin/knowledge?classCode=${encodeURIComponent(d.classCode)}`)}
+                            className="h-8 text-xs gap-1 border-border hover:border-primary/50"
+                            title="Các đoạn tri thức làm căn cứ cho bệnh này"
+                          >
+                            <Database className="w-3.5 h-3.5" />
+                            <span>Nguồn ({d.approvedKnowledgeCount})</span>
                           </Button>
                           <Button
                             variant="outline"
