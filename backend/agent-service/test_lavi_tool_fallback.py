@@ -181,10 +181,11 @@ class TestOfflineTemplate:
         assert "Ridomil Gold 68WG" in answer
         assert "(thời gian cách ly: 7 ngày)" in answer
 
-    def test_biological_product_has_no_withdrawal_line(self):
+    def test_biological_product_shows_store_withdrawal(self):
+        # 18/12/2026: người dùng chốt theo kho, Trichoderma Bacillus cách ly 7 ngày (trước đây tệp ghi 0)
         answer = OfflineRouter().get_offline_solution("Tomato___Late_blight", 30, "cà chua mốc sương")["final_answer"]
         bio_line = next(line for line in answer.splitlines() if "Trichoderma Bacillus" in line)
-        assert "cách ly" not in bio_line
+        assert "cách ly: 7 ngày" in bio_line
         bio_section = answer.split("Biện pháp sinh học")[1].split("Thuốc hóa học")[0]
         assert "Trichoderma Bacillus" in bio_section
 
@@ -215,7 +216,12 @@ class TestOfflineTemplate:
             for med in disease["chemical_measures"]:
                 assert "sinh học" not in med["product_name"].lower(), med
             for med in disease["biological_measures"]:
-                assert med["medicine_type"] == "Sinh học" and med["phi_days"] == 0
+                assert med["medicine_type"] == "Sinh học"
+        # Số cách ly trong tệp khớp kho và seed của Core (người dùng chốt 18/12/2026)
+        phi = {m["product_name"]: m["phi_days"] for d in data.values()
+               for m in d["chemical_measures"] + d["biological_measures"]}
+        assert phi["Thuốc trừ nấm Score 250EC"] == 7
+        assert phi["Chế phẩm sinh học Trichoderma Bacillus"] == 7
 
 
 # ---------------- 3. Bỏ chữ "PHI" trong câu trả lời ----------------

@@ -1,5 +1,7 @@
 """UAT3-12 (loi-code/26): câu trả lời dự phòng phải dùng số ngày cách ly của kho, không dùng số cũ trong tệp."""
 
+import json
+
 from app.agent.resilience import OfflineRouter, _product_key, _with_store_phi
 
 
@@ -29,7 +31,14 @@ def test_cau_tra_loi_du_phong_ghi_cach_ly_theo_kho():
     assert "14 ngày" not in answer
 
 
-def test_kho_loi_thi_giu_so_trong_tep():
-    answer = OfflineRouter(phi_lookup=lambda code: {}).get_offline_solution(
+def test_kho_loi_thi_giu_so_trong_tep(tmp_path):
+    cache = {"Corn_(maize)___Common_rust_": {
+        "disease_code": "Corn_(maize)___Common_rust_", "disease_name_vi": "Gỉ sắt", "plant_name": "Ngô",
+        "pathogen": "Nấm", "cultural_measures": ["Cắt lá bệnh."], "biological_measures": [], "citations": [],
+        "chemical_measures": [{"product_name": "Thuốc X", "active_ingredient": "A", "dosage": "10ml/16L",
+                               "phi_days": 14, "medicine_type": "Hóa học", "is_allowed": True}]}}
+    path = tmp_path / "cache.json"
+    path.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
+    answer = OfflineRouter(cache_path=path, phi_lookup=lambda code: {}).get_offline_solution(
         "Corn_(maize)___Common_rust_", 30, "ngô gỉ sắt")["final_answer"]
     assert "cách ly: 14 ngày" in answer
