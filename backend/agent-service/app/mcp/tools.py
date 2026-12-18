@@ -27,7 +27,8 @@ from app.mcp.schema import (
     VerifyPhiSafetyOutput
 )
 from app.mcp.client import CoreApiClient
-from app.rag.pipeline import get_rag_pipeline
+from app.rag.disease_codes import canonical_disease_code
+from app.rag.pipeline import ALL_38_MODEL_CLASSES, get_rag_pipeline
 
 logger = logging.getLogger("mcp.tools")
 
@@ -97,8 +98,12 @@ def lookup_disease_knowledge(
     Cung cấp cả excerpt (hiển thị UI) và full_text (toàn văn tài liệu cho AI suy luận liều lượng).
     SSOT: api-contracts.md Mục 4.1 & 4.2
     """
+    # loi-code/26: Gemini hay đoán mã kiểu "Citrus___Huanglongbing", đổi về mã chuẩn trước khi lọc.
+    fixed_code = canonical_disease_code(disease_code, ALL_38_MODEL_CLASSES)
+    if fixed_code != disease_code:
+        logger.info("[lookup_disease_knowledge] Đổi mã bệnh %r thành %r", disease_code, fixed_code)
     valid_input = LookupDiseaseKnowledgeInput(
-        disease_code=disease_code,
+        disease_code=fixed_code,
         query_focus=query_focus,
         top_k=top_k
     )
@@ -183,7 +188,7 @@ def query_pesticide_store(
     SSOT: api-contracts.md Mục 3.4 & 4.2
     """
     valid_input = QueryPesticideStoreInput(
-        disease_code=disease_code,
+        disease_code=canonical_disease_code(disease_code, ALL_38_MODEL_CLASSES),
         require_rain_resistant=require_rain_resistant
     )
 
