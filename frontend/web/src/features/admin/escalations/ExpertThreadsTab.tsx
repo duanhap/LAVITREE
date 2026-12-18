@@ -6,7 +6,7 @@ import { THREAD_STATUS_LABEL, type ThreadListItem, type ThreadStatus } from '@/f
 import { fetchExpertThreads } from '@/features/expert/threadApi';
 import { useThreadList } from '@/features/expert/useThreadList';
 
-type Filter = 'ALL' | 'UNREAD' | ThreadStatus;
+type Filter = 'ALL' | 'UNREAD' | 'MINE' | 'UNASSIGNED' | ThreadStatus;
 
 /** TASK-71: mọi ca nông dân gửi (khám ảnh và chat) trong một danh sách, ca có tin mới lên đầu, lọc theo trạng thái. */
 export const ExpertThreadsTab: React.FC<{ onOpen: (item: ThreadListItem) => void }> = ({ onOpen }) => {
@@ -17,7 +17,8 @@ export const ExpertThreadsTab: React.FC<{ onOpen: (item: ThreadListItem) => void
         page,
         page_size: 20,
         unread: filter === 'UNREAD' || undefined,
-        status: filter === 'ALL' || filter === 'UNREAD' ? undefined : filter,
+        assigned: filter === 'MINE' ? 'me' : filter === 'UNASSIGNED' ? 'none' : undefined,
+        status: filter === 'ALL' || filter === 'UNREAD' || filter === 'MINE' || filter === 'UNASSIGNED' ? undefined : filter,
       }),
     [filter]
   );
@@ -26,6 +27,8 @@ export const ExpertThreadsTab: React.FC<{ onOpen: (item: ThreadListItem) => void
   const filters: { key: Filter; label: string; count?: number }[] = [
     { key: 'ALL', label: 'Tất cả', count: counts && counts.waiting + counts.discussing + counts.closed },
     { key: 'UNREAD', label: 'Có tin mới', count: data?.unread_threads },
+    { key: 'MINE', label: 'Ca của tôi', count: data?.mine_open ?? undefined },
+    { key: 'UNASSIGNED', label: 'Chưa ai nhận', count: data?.unassigned_open ?? undefined },
     { key: 'WAITING', label: THREAD_STATUS_LABEL.WAITING, count: counts?.waiting },
     { key: 'DISCUSSING', label: THREAD_STATUS_LABEL.DISCUSSING, count: counts?.discussing },
     { key: 'CLOSED', label: THREAD_STATUS_LABEL.CLOSED, count: counts?.closed },

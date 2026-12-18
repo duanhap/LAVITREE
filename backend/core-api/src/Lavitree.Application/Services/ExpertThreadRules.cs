@@ -19,6 +19,27 @@ public static class ExpertThreadRules
     public const int MaxBodyLength = 2000;
     public const int MaxPageSize = 50;
 
+    /// <summary>Kết quả bấm "Nhận ca".</summary>
+    public enum ClaimOutcome { Claimed, AlreadyMine, TakenByOther, TakenOver }
+
+    /// <summary>
+    /// Ai được nhận ca. Ca chưa ai nhận hoặc đã là của mình: nhận được. Của người khác: chỉ nhận lại khi
+    /// bấm xác nhận (force). Máy chủ làm đúng luật này bằng một câu UPDATE có điều kiện, nên hai người
+    /// bấm cùng lúc thì chỉ một người thắng (không cần SELECT FOR UPDATE).
+    /// </summary>
+    public static ClaimOutcome Claim(Guid? current, Guid me, bool force) =>
+        current == null ? ClaimOutcome.Claimed
+        : current == me ? ClaimOutcome.AlreadyMine
+        : force ? ClaimOutcome.TakenOver
+        : ClaimOutcome.TakenByOther;
+
+    /// <summary>Chuyên gia trả lời một ca chưa ai nhận thì tự nhận ca đó.</summary>
+    public static bool AutoClaimsOnReply(string role, Guid? current) => role == Expert && current == null;
+
+    /// <summary>Lọc hàng chờ theo người xử lý: me | none | all (mặc định).</summary>
+    public static string? NormalizeAssignedFilter(string? value) =>
+        value?.Trim().ToLowerInvariant() switch { "me" => "me", "none" => "none", null or "" or "all" => null, _ => "invalid" };
+
     /// <summary>
     /// Hàng chờ của chuyên gia bỏ ca do chính người đó tạo: mở ca của mình thì họ là nông dân,
     /// mốc "chuyên gia đã đọc" không bao giờ tiến nên số đỏ sáng mãi. Ca vẫn còn ở phía nông dân.

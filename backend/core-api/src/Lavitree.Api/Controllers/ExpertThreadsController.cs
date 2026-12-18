@@ -86,7 +86,7 @@ public class ExpertThreadsController : ControllerBase
         created_at = m.CreatedAt
     };
 
-    private async Task<IActionResult> ListAsync(IQueryable<ExpertThread> scope, bool asExpert, string? status, bool unreadOnly, int page, int pageSize, CancellationToken ct)
+    private async Task<IActionResult> ListAsync(IQueryable<ExpertThread> scope, bool asExpert, string? status, bool unreadOnly, int page, int pageSize, CancellationToken ct, string? assigned = null, Guid? meId = null)
     {
         var size = Math.Clamp(pageSize, 1, ExpertThreadRules.MaxPageSize);
         var pageNo = Math.Clamp(page, 1, 10_000);
@@ -103,10 +103,19 @@ public class ExpertThreadsController : ControllerBase
         var counts = await rows.GroupBy(r => r.Thread.Status)
             .Select(g => new { Status = g.Key, Count = g.Count() }).ToListAsync(ct);
         var unreadThreads = await rows.CountAsync(r => r.Unread > 0, ct);
+        int? mineOpen = null, unassignedOpen = null;
+        if (asExpert && meId is { } me)
+        {
+            // Đếm ca còn mở (chưa chốt) cho hai nút lọc "Ca của tôi" và "Chưa ai nhận"
+            mineOpen = await rows.CountAsync(r => r.Thread.AssignedExpertId == me && r.Thread.Status != ExpertThreadRules.Closed, ct);
+            unassignedOpen = await rows.CountAsync(r => r.Thread.AssignedExpertId == null && r.Thread.Status != ExpertThreadRules.Closed, ct);
+        }
 
         var filtered = rows;
         if (status != null) filtered = filtered.Where(r => r.Thread.Status == status);
         if (unreadOnly) filtered = filtered.Where(r => r.Unread > 0);
+        if (assigned == "me" && meId is { } mine) filtered = filtered.Where(r => r.Thread.AssignedExpertId == mine);
+        if (assigned == "none") filtered = filtered.Where(r => r.Thread.AssignedExpertId == null);
         var total = await filtered.CountAsync(ct);
 
         var items = await filtered
@@ -123,6 +132,8 @@ public class ExpertThreadsController : ControllerBase
                 last_activity_at = r.Thread.LastActivityAt,
                 farmer_name = asExpert ? r.Thread.User.FullName : null,
                 farmer_phone = asExpert ? r.Thread.User.Phone : null,
+                assigned_expert_id = asExpert ? r.Thread.AssignedExpertId : null,
+                assigned_expert_name = asExpert && r.Thread.AssignedExpert != null ? r.Thread.AssignedExpert.FullName : null,
                 diagnosis_id = r.Thread.DiagnosisRecordId,
                 approval_id = r.Thread.PlanApprovalId,
                 title = r.Thread.DiagnosisRecord != null
@@ -147,6 +158,8 @@ public class ExpertThreadsController : ControllerBase
             page = pageNo,
             page_size = size,
             unread_threads = unreadThreads,
+            mine_open = mineOpen,
+            unassigned_open = unassignedOpen,
             status_counts = new
             {
                 waiting = counts.FirstOrDefault(c => c.Status == ExpertThreadRules.Waiting)?.Count ?? 0,
@@ -170,14 +183,16 @@ public class ExpertThreadsController : ControllerBase
     [HttpGet("admin")]
     [Authorize(Policy = AuthPolicies.AdminOnly)]
     public async Task<IActionResult> ForExpert(
-        [FromQuery] string? status = null, [FromQuery] bool unread = false,
+        [FromQuery] string? status = null, [FromQuery] bool unread = false, [FromQuery] string? assigned = null,
         [FromQuery] int page = 1, [FromQuery(Name = "page_size")] int pageSize = 20, CancellationToken ct = default)
     {
+        var assignedFilter = ExpertThreadRules.NormalizeAssignedFilter(assigned);
+        if (assignedFilter == "invalid") return BadRequest(new { detail = "Bộ lọc người xử lý không hợp lệ." });
         var normalized = string.IsNullOrWhiteSpace(status) ? null : status.Trim().ToUpperInvariant();
         if (normalized != null && !ExpertThreadRules.IsStatus(normalized)) return BadRequest(new { detail = "Trạng thái lọc không hợp lệ." });
         if (CurrentUserId() is not { } adminId) return Unauthorized(new { detail = "Không xác định được tài khoản." });
         await _threads.EnsureMissingAsync(null, ct);
-        return await ListAsync(ExpertThreadRules.ExpertQueueFor(Live(), adminId), asExpert: true, normalized, unread, page, pageSize, ct);
+        return await ListAsync(ExpertThreadRules.ExpertQueueFor(Live(), adminId), asExpert: true, normalized, unread, page, pageSize, ct, assignedFilter, adminId);
     }
 
     /// <summary>GET /api/v1/expert-threads/unread-count — số ca có tin mới của nông dân đang đăng nhập (cho số đỏ).</summary>
@@ -245,6 +260,12 @@ public class ExpertThreadsController : ControllerBase
             my_role = role,
             has_more = more,
             my_last_read_at = role == ExpertThreadRules.Expert ? thread.ExpertLastReadAt : thread.FarmerLastReadAt,
+            // Chỉ chuyên gia thấy ai đang xử lý; nông dân không cần biết
+            assigned_expert_id = role == ExpertThreadRules.Expert ? thread.AssignedExpertId : null,
+            assigned_expert_name = role == ExpertThreadRules.Expert && thread.AssignedExpertId != null
+                ? await _db.Users.Where(u => u.Id == thread.AssignedExpertId).Select(u => u.FullName).FirstOrDefaultAsync(ct)
+                : null,
+            assigned_at = role == ExpertThreadRules.Expert ? thread.AssignedAt : null,
             messages = rows.Select(MapMessage)
         });
     }
@@ -273,6 +294,8 @@ public class ExpertThreadsController : ControllerBase
 
         var userId = CurrentUserId()!.Value;
         if (clientId != null && await FindSentAsync(id, userId, clientId, ct) is { } sent) return Ok(new { status = thread.Status, message = MapMessage(sent) });
+        if (role == ExpertThreadRules.Expert && thread.AssignedExpertId is { } owner && owner != userId)
+            return await AssignedElsewhereAsync(owner, ct);
 
         string? imageUrl = null, objectName = null;
         if (image != null)
@@ -304,6 +327,13 @@ public class ExpertThreadsController : ControllerBase
         }
 
         var name = await _db.Users.Where(u => u.Id == userId).Select(u => u.FullName).FirstOrDefaultAsync(ct);
+        if (ExpertThreadRules.AutoClaimsOnReply(role, thread.AssignedExpertId) && !await TryClaimAsync(thread.Id, userId, force: false, ct))
+        {
+            // Vừa có người khác nhận trong lúc đang gõ
+            if (objectName != null) await TryDeleteAsync(objectName);
+            var taker = await _db.ExpertThreads.Where(t => t.Id == thread.Id).Select(t => t.AssignedExpertId).FirstOrDefaultAsync(ct);
+            if (taker is { } other && other != userId) return await AssignedElsewhereAsync(other, ct);
+        }
         var message = _threads.Append(thread, userId, name ?? "Người dùng", role, ExpertThreadRules.Text, (body ?? string.Empty).Trim(), imageUrl, clientId);
         try
         {
@@ -347,6 +377,12 @@ public class ExpertThreadsController : ControllerBase
         if (thread.PlanApproval.Status == "PENDING") return Conflict(new { detail = "Phiếu này chưa có quyết định đầu tiên. Hãy duyệt, sửa hoặc từ chối trước." });
         if (ExpertThreadRules.ValidateBody(dto.Body, false) is { } invalid) return BadRequest(new { detail = invalid });
 
+        if (thread.AssignedExpertId is { } owner && owner != userId) return await AssignedElsewhereAsync(owner, ct);
+        if (thread.AssignedExpertId == null && !await TryClaimAsync(thread.Id, userId, force: false, ct))
+        {
+            var taker = await _db.ExpertThreads.Where(t => t.Id == thread.Id).Select(t => t.AssignedExpertId).FirstOrDefaultAsync(ct);
+            if (taker is { } other && other != userId) return await AssignedElsewhereAsync(other, ct);
+        }
         var name = await _db.Users.Where(u => u.Id == userId).Select(u => u.FullName).FirstOrDefaultAsync(ct) ?? "Chuyên gia Lavitree";
         var body = dto.Body!.Trim();
         var message = _threads.Append(thread, userId, name, ExpertThreadRules.Expert, ExpertThreadRules.Conclusion, body);
@@ -364,6 +400,59 @@ public class ExpertThreadsController : ControllerBase
             return Conflict(new { detail = "Phiếu vừa được chuyên gia khác cập nhật. Vui lòng tải lại." });
         }
         return StatusCode(StatusCodes.Status201Created, new { status = thread.Status, message = MapMessage(message) });
+    }
+
+    /// <summary>
+    /// POST /api/v1/expert-threads/{id}/claim?force= — nhận xử lý ca. Ca của người khác chỉ nhận lại khi force=true
+    /// (giao diện hỏi lại trước). Một câu UPDATE có điều kiện: hai người bấm cùng lúc thì chỉ một người thắng.
+    /// </summary>
+    [HttpPost("{id:guid}/claim")]
+    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    public async Task<IActionResult> ClaimCase(Guid id, [FromQuery] bool force = false, CancellationToken ct = default)
+    {
+        var (thread, role) = await LoadAsync(id, ct);
+        if (thread == null) return Missing();
+        if (role != ExpertThreadRules.Expert) return BadRequest(new { detail = "Đây là ca của chính bạn, không nhận xử lý được." });
+        var me = CurrentUserId()!.Value;
+
+        if (!await TryClaimAsync(id, me, force, ct))
+        {
+            var owner = await _db.ExpertThreads.Where(t => t.Id == id).Select(t => t.AssignedExpertId).FirstOrDefaultAsync(ct);
+            if (owner is { } other && other != me) return await AssignedElsewhereAsync(other, ct);
+        }
+        var name = await _db.Users.Where(u => u.Id == me).Select(u => u.FullName).FirstOrDefaultAsync(ct);
+        return Ok(new { assigned_expert_id = me, assigned_expert_name = name });
+    }
+
+    /// <summary>DELETE /api/v1/expert-threads/{id}/claim — trả ca về "chưa ai nhận". Chỉ người đang giữ ca làm được.</summary>
+    [HttpDelete("{id:guid}/claim")]
+    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    public async Task<IActionResult> ReleaseCase(Guid id, CancellationToken ct = default)
+    {
+        var (thread, role) = await LoadAsync(id, ct);
+        if (thread == null || role != ExpertThreadRules.Expert) return Missing();
+        var me = CurrentUserId()!.Value;
+        var changed = await _db.ExpertThreads.Where(t => t.Id == id && t.AssignedExpertId == me)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.AssignedExpertId, (Guid?)null).SetProperty(t => t.AssignedAt, (DateTime?)null), ct);
+        return changed == 0 ? Conflict(new { detail = "Bạn không giữ ca này." }) : NoContent();
+    }
+
+    /// <summary>Gán ca cho mình. Không force: chỉ khi ca chưa ai nhận hoặc đã là của mình. Trả về true nếu sau lệnh ca là của mình.</summary>
+    private async Task<bool> TryClaimAsync(Guid threadId, Guid me, bool force, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        var query = _db.ExpertThreads.Where(t => t.Id == threadId);
+        if (!force) query = query.Where(t => t.AssignedExpertId == null || t.AssignedExpertId == me);
+        var changed = await query.ExecuteUpdateAsync(s => s
+            .SetProperty(t => t.AssignedAt, t => t.AssignedExpertId == me ? t.AssignedAt : now)
+            .SetProperty(t => t.AssignedExpertId, me), ct);
+        return changed > 0;
+    }
+
+    private async Task<IActionResult> AssignedElsewhereAsync(Guid owner, CancellationToken ct)
+    {
+        var name = await _db.Users.Where(u => u.Id == owner).Select(u => u.FullName).FirstOrDefaultAsync(ct) ?? "Chuyên gia khác";
+        return Conflict(new { code = "ASSIGNED_TO_OTHER", assigned_expert_name = name, detail = $"{name} đang xử lý ca này." });
     }
 
     /// <summary>POST /api/v1/expert-threads/{id}/read — đã đọc tới tin này. Mốc chỉ tiến, không lùi.</summary>
