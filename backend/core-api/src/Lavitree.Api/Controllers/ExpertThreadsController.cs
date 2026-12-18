@@ -452,7 +452,7 @@ public class ExpertThreadsController : ControllerBase
     private async Task<IActionResult> AssignedElsewhereAsync(Guid owner, CancellationToken ct)
     {
         var name = await _db.Users.Where(u => u.Id == owner).Select(u => u.FullName).FirstOrDefaultAsync(ct) ?? "Chuyên gia khác";
-        return Conflict(new { code = "ASSIGNED_TO_OTHER", assigned_expert_name = name, detail = $"{name} đang xử lý ca này." });
+        return Conflict(new { code = ExpertThreadRules.AssignedToOtherCode, assigned_expert_name = name, detail = $"{name} đang xử lý ca này." });
     }
 
     /// <summary>POST /api/v1/expert-threads/{id}/read — đã đọc tới tin này. Mốc chỉ tiến, không lùi.</summary>

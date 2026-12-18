@@ -825,6 +825,17 @@ public sealed class DiagnosisService : IDiagnosisService
         // TASK-71: lấy cuộc trao đổi TRƯỚC khi ghi đè, để kết luận cũ (nếu có) được chép vào đó và không bao giờ mất
         var alreadyCase = record.RequiresExpert || record.ExpertReviewedAt != null;
         var thread = alreadyCase ? await _expertThreads.ForDiagnosisAsync(id, cancellationToken) : null;
+        if (thread != null && reviewerId is { } reviewer && ExpertThreadRules.HeldByOther(thread.AssignedExpertId, reviewer))
+        {
+            if (!dto.TakeOver)
+            {
+                var holder = await _users.GetFullNameAsync(thread.AssignedExpertId!.Value, cancellationToken) ?? "Chuyên gia khác";
+                return ServiceResult<ExpertReviewResultDto>.Fail(ServiceStatus.Conflict, $"{holder} đang xử lý ca này.",
+                    new ExpertReviewResultDto { DiagnosisId = id, AssignedExpertName = holder });
+            }
+            thread.AssignedExpertId = reviewer;
+            thread.AssignedAt = DateTime.UtcNow;
+        }
 
         // Lưu phản hồi của chuyên gia, bảo toàn nguyên vẹn Notes của nông dân
         record.ExpertNotes = trimmedNotes;

@@ -33,6 +33,11 @@ public static class ExpertThreadRules
         : force ? ClaimOutcome.TakenOver
         : ClaimOutcome.TakenByOther;
 
+    /// <summary>Ca đang do chuyên gia khác giữ: trả lời/kết luận phải bấm "nhận lại ca" trước.</summary>
+    public static bool HeldByOther(Guid? assigned, Guid me) => assigned is { } owner && owner != me;
+
+    public const string AssignedToOtherCode = "ASSIGNED_TO_OTHER";
+
     /// <summary>Chuyên gia trả lời một ca chưa ai nhận thì tự nhận ca đó.</summary>
     public static bool AutoClaimsOnReply(string role, Guid? current) => role == Expert && current == null;
 

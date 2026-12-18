@@ -577,6 +577,16 @@ public class PlanApprovalsController : ControllerBase
         var now = DateTime.UtcNow;
 
         var thread = await _threads.ForApprovalAsync(approval.Id, ct);
+        if (thread != null && ExpertThreadRules.HeldByOther(thread.AssignedExpertId, adminId.Value))
+        {
+            if (!payload.TakeOver)
+            {
+                var holder = await _dbContext.Users.Where(u => u.Id == thread.AssignedExpertId).Select(u => u.FullName).FirstOrDefaultAsync(ct) ?? "Chuyên gia khác";
+                return Conflict(new { code = ExpertThreadRules.AssignedToOtherCode, assigned_expert_name = holder, detail = $"{holder} đang xử lý ca này." });
+            }
+            thread.AssignedExpertId = adminId.Value;
+            thread.AssignedAt = now;
+        }
 
         approval.Status = targetStatus;
         approval.ReviewerNotes = string.IsNullOrWhiteSpace(reviewerNotes) ? null : reviewerNotes;
@@ -668,4 +678,8 @@ public class ReviewPlanApprovalDto
 
     [JsonPropertyName("revised_answer")]
     public string? RevisedAnswer { get; set; }
+
+    /// <summary>Đã xác nhận nhận lại ca đang do chuyên gia khác giữ.</summary>
+    [JsonPropertyName("take_over")]
+    public bool TakeOver { get; set; }
 }

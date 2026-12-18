@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { TakeoverDialog } from './TakeoverDialog';
 import {
   assignmentView,
   formatExpertSenderName,
@@ -313,25 +313,13 @@ export const ExpertThreadPanel: React.FC<Props> = ({
         </span>
       </header>
 
-      <Dialog open={takeover !== null} onOpenChange={(open) => !open && setTakeover(null)}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Nhận lại ca này?</DialogTitle>
-            <DialogDescription>
-              {takeover?.name} đang xử lý ca này. Nếu nhận lại, ca chuyển sang bạn và {takeover?.name} sẽ thấy "Đang xử lý: tên bạn".
-              Nên hỏi {takeover?.name} trước để nông dân không nhận hai câu trả lời khác nhau.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button type="button" variant="outline" onClick={() => setTakeover(null)}>
-              Để người kia làm
-            </Button>
-            <Button type="button" onClick={() => void confirmTakeover()} disabled={claiming}>
-              Nhận lại ca{takeover?.retry !== null && takeover?.retry !== undefined ? ' và gửi' : ''}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <TakeoverDialog
+        holder={takeover?.name ?? null}
+        busy={claiming}
+        confirmLabel={takeover?.retry != null ? 'Nhận lại ca và gửi' : 'Nhận lại ca'}
+        onCancel={() => setTakeover(null)}
+        onConfirm={() => void confirmTakeover()}
+      />
 
       {error ? (
         <div className="flex flex-wrap items-center justify-between gap-2 p-3 text-xs text-foreground">

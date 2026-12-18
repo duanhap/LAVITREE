@@ -89,4 +89,13 @@ public class ExpertThreadRulesTests
     [InlineData("someone", "invalid")]
     public void Assigned_filter(string? input, string? expected) =>
         Assert.Equal(expected, ExpertThreadRules.NormalizeAssignedFilter(input));
+
+    [Fact]
+    public void Held_by_other_only_when_someone_else_holds_the_case()
+    {
+        var me = Guid.NewGuid();
+        Assert.False(ExpertThreadRules.HeldByOther(null, me));
+        Assert.False(ExpertThreadRules.HeldByOther(me, me));
+        Assert.True(ExpertThreadRules.HeldByOther(Guid.NewGuid(), me));
+    }
 }
