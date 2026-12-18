@@ -473,7 +473,7 @@ public static class LavitreeDbContextSeeder
                         DosageInstruction = "Pha 30g cho bình 16L nước hoặc tưới gốc đối kháng nấm bệnh",
                         StockQuantity = 200,
                         ImageUrl = "", // BUG-37: chưa có ảnh thật; Store hiện icon thay thế
-                        PhiDays = 0,
+                        PhiDays = 7,
                         IsAllowed = true,
                         RainResistant = true,
                         MedicineType = "Sinh học",
@@ -490,7 +490,7 @@ public static class LavitreeDbContextSeeder
                         DosageInstruction = "Pha 10ml cho bình 16L nước, phun khi vết đốm vừa xuất hiện",
                         StockQuantity = 80,
                         ImageUrl = "", // BUG-37: chưa có ảnh thật; Store hiện icon thay thế
-                        PhiDays = 14,
+                        PhiDays = 7,
                         IsAllowed = true,
                         RainResistant = true,
                         MedicineType = "Hóa học",

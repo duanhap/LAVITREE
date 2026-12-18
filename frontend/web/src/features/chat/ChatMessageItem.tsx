@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { isForeignSource } from '@/lib/sourceLabel';
+import { displaySourceOrg } from '@/lib/sourceOrg';
 import { Link } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import {
@@ -806,7 +807,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                         )}
                         <span className="text-zinc-400 shrink-0">·</span>
                         <span className="text-zinc-500 dark:text-zinc-400 truncate shrink">
-                          {c.organization}
+                          {displaySourceOrg(c.organization)}
                         </span>
                         {isForeignSource(c.organization) && (
                           <span className="shrink-0 rounded bg-amber-100 px-1 text-[10px] font-medium text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">

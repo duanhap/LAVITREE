@@ -15,7 +15,7 @@
         "active_ingredient": "Trichoderma spp. (10^9 CFU/g) + Bacillus subtilis",
         "medicine_type": "Sinh học",
         "dosage": "Pha 30g cho bình 16L nước hoặc tưới gốc đối kháng nấm bệnh",
-        "phi_days": 0,
+        "phi_days": 7,
         "is_allowed": true
       }
     ],
@@ -55,7 +55,7 @@
         "active_ingredient": "Trichoderma spp. (10^9 CFU/g) + Bacillus subtilis",
         "medicine_type": "Sinh học",
         "dosage": "Pha 30g cho bình 16L nước hoặc tưới gốc đối kháng nấm bệnh",
-        "phi_days": 0,
+        "phi_days": 7,
         "is_allowed": true
       }
     ],
@@ -73,7 +73,7 @@
         "active_ingredient": "Difenoconazole 250g/L",
         "medicine_type": "Hóa học",
         "dosage": "Pha 10ml cho bình 16L nước, phun khi vết đốm vừa xuất hiện",
-        "phi_days": 14,
+        "phi_days": 7,
         "is_allowed": true
       }
     ],
@@ -105,7 +105,7 @@
         "active_ingredient": "Trichoderma spp. (10^9 CFU/g) + Bacillus subtilis",
         "medicine_type": "Sinh học",
         "dosage": "Pha 30g cho bình 16L nước hoặc tưới gốc đối kháng nấm bệnh",
-        "phi_days": 0,
+        "phi_days": 7,
         "is_allowed": true
       }
     ],
@@ -151,7 +151,7 @@
         "active_ingredient": "Difenoconazole 250g/L",
         "medicine_type": "Hóa học",
         "dosage": "Pha 10ml cho bình 16L nước, phun khi vết đốm vừa xuất hiện",
-        "phi_days": 14,
+        "phi_days": 7,
         "is_allowed": true
       }
     ],
