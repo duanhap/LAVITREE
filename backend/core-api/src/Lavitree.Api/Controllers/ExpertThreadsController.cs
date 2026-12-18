@@ -175,8 +175,9 @@ public class ExpertThreadsController : ControllerBase
     {
         var normalized = string.IsNullOrWhiteSpace(status) ? null : status.Trim().ToUpperInvariant();
         if (normalized != null && !ExpertThreadRules.IsStatus(normalized)) return BadRequest(new { detail = "Trạng thái lọc không hợp lệ." });
+        if (CurrentUserId() is not { } adminId) return Unauthorized(new { detail = "Không xác định được tài khoản." });
         await _threads.EnsureMissingAsync(null, ct);
-        return await ListAsync(Live(), asExpert: true, normalized, unread, page, pageSize, ct);
+        return await ListAsync(ExpertThreadRules.ExpertQueueFor(Live(), adminId), asExpert: true, normalized, unread, page, pageSize, ct);
     }
 
     /// <summary>GET /api/v1/expert-threads/unread-count — số ca có tin mới của nông dân đang đăng nhập (cho số đỏ).</summary>

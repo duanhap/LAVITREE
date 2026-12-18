@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { GLOSSARY } from '@/features/admin/glossary/glossary';
 import { Link, useSearchParams } from 'react-router-dom';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
@@ -291,7 +292,7 @@ export const AdminEscalationsPage: React.FC = () => {
           className="text-xs gap-2"
         >
           <FileCheck2 className="w-3.5 h-3.5" />
-          <span>Phác đồ AI Lavi chờ duyệt (HITL)</span>
+          <span title={GLOSSARY.hitl}>Phác đồ AI Lavi chờ duyệt (HITL)</span>
           <Badge
             variant="secondary"
             className={cn(

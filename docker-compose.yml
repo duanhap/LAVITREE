@@ -52,9 +52,11 @@ services:
       - TRACE_RETENTION_DAYS=${TRACE_RETENTION_DAYS:-30}
       - MAX_STORED_TRACES=${MAX_STORED_TRACES:-5000}
       # TASK-43: đơn giá Gemini để trống thì chi phí ước tính = null; SLO mặc định giữ như TASK-11
-      - GEMINI_PRICE_INPUT_PER_1M_USD=${GEMINI_PRICE_INPUT_PER_1M_USD:-}
-      - GEMINI_PRICE_OUTPUT_PER_1M_USD=${GEMINI_PRICE_OUTPUT_PER_1M_USD:-}
-      - GEMINI_PRICE_CACHED_PER_1M_USD=${GEMINI_PRICE_CACHED_PER_1M_USD:-}
+      # Giá gemini-3.5-flash-lite, bậc trả phí Standard, xem ngày 18/12/2026 (aistudio.google.com/docs/pricing).
+      # Google đổi giá hoặc đổi GEMINI_MODEL thì ghi đè trong .env, không cần sửa code.
+      - GEMINI_PRICE_INPUT_PER_1M_USD=${GEMINI_PRICE_INPUT_PER_1M_USD:-0.30}
+      - GEMINI_PRICE_OUTPUT_PER_1M_USD=${GEMINI_PRICE_OUTPUT_PER_1M_USD:-2.50}
+      - GEMINI_PRICE_CACHED_PER_1M_USD=${GEMINI_PRICE_CACHED_PER_1M_USD:-0.03}
       - AGENT_SLO_LATENCY_MS=${AGENT_SLO_LATENCY_MS:-4500}
       - AGENT_SLO_SUCCESS_RATE_PCT=${AGENT_SLO_SUCCESS_RATE_PCT:-98}
       - AGENT_SLO_WINDOW_DAYS=${AGENT_SLO_WINDOW_DAYS:-7}

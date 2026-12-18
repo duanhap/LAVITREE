@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { GLOSSARY } from '@/features/admin/glossary/glossary';
 import {
   Bar,
   BarChart,
@@ -147,7 +148,7 @@ export const LatencyChart: React.FC<TimeseriesChartProps> = ({ rows, data, loadi
     <ChartCard
       title="Độ trễ"
       subtitle={`P50 / P95 / P99, đường nét đứt đỏ là ngưỡng SLO ${formatMs(slo)}${gaps ? `; ${GAP_NOTE}` : ''}`}
-      info={`Tính mọi trace (kể cả cache, offline). P95 chỉ trace qua Gemini trong cả khoảng: ${formatMs(data?.p95_ms_llm_only)}. Khung không có request: đường chính bị ngắt; nét đứt mờ cùng màu chỉ nối cho dễ nhìn, không phải số liệu. Bấm một điểm để mở trace đúng khung giờ.`}
+      info={`${GLOSSARY.latencyPercentiles} Tính mọi trace (kể cả cache, offline). P95 chỉ trace qua Gemini trong cả khoảng: ${formatMs(data?.p95_ms_llm_only)}. Khung không có request: đường chính bị ngắt; nét đứt mờ cùng màu chỉ nối cho dễ nhìn, không phải số liệu. Bấm một điểm để mở trace đúng khung giờ.`}
       ariaLabel="Biểu đồ đường phân vị độ trễ theo thời gian"
       loading={loading}
       error={error}
@@ -217,7 +218,7 @@ export const TtftChart: React.FC<TimeseriesChartProps> = ({ rows, loading, error
     <ChartCard
       title="TTFT (thời gian tới chữ đầu tiên)"
       subtitle={`P50 / P95, không tính cache/offline${gaps ? `; ${GAP_NOTE}` : ''}`}
-      info="Chỉ tính trace đi qua Gemini thật. Trace trả từ cache và trace offline có TTFT gần 0 nên bị loại, tránh kéo phân vị xuống sai."
+      info={`${GLOSSARY.ttft} Chỉ tính trace đi qua Gemini thật. Trace trả từ cache và trace offline có TTFT gần 0 nên bị loại, tránh kéo phân vị xuống sai.`}
       ariaLabel="Biểu đồ đường TTFT P50 và P95 theo thời gian"
       loading={loading}
       error={error}
@@ -283,7 +284,7 @@ export const TokenCostChart: React.FC<TimeseriesChartProps> = ({ rows, data, loa
     <ChartCard
       title="Token & chi phí"
       subtitle={costOn ? 'Token theo khung, đường chi phí ở trục phải' : 'Chưa cấu hình đơn giá: chỉ hiện token'}
-      info="input_tokens của Gemini đã gồm cached_tokens nên cột 'Vào' trừ phần cached. Chi phí = (vào − cached) × giá vào + cached × giá cached + (ra + thinking) × giá ra, đơn giá đọc từ env."
+      info={`${GLOSSARY.token} ${GLOSSARY.cost} Chi tiết: input_tokens của Gemini đã gồm cached_tokens nên cột 'Vào' trừ phần cached. Chi phí = (vào − cached) × giá vào + cached × giá cached + (ra + thinking) × giá ra.`}
       ariaLabel="Biểu đồ cột chồng token vào, cached, ra và đường chi phí"
       loading={loading}
       error={error}

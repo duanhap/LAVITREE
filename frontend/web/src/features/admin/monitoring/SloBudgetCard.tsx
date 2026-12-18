@@ -1,5 +1,7 @@
 import React from 'react';
-import { AlertTriangle, Flame, Info, Target } from 'lucide-react';
+import { GLOSSARY } from '@/features/admin/glossary/glossary';
+import { InfoHint } from '@/components/common/InfoHint';
+import { AlertTriangle, Flame, Target } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
@@ -58,21 +60,14 @@ export const SloBudgetCard: React.FC<SloBudgetCardProps> = ({ slo, loading, erro
             <span>
               SLO {formatPct(slo.target_success_rate_pct)} request tốt (≤ {formatMs(slo.target_latency_ms)}) trong {slo.window_days} ngày
             </span>
-            <span
-              tabIndex={0}
-              role="img"
-              aria-label={SLO_NOTE}
-              title={SLO_NOTE}
-              className="inline-flex cursor-help rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <Info className="h-3.5 w-3.5" aria-hidden="true" />
-            </span>
+            <InfoHint term="SLO" text={`${GLOSSARY.slo} ${SLO_NOTE}`} />
           </div>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <span className={cn('text-2xl font-bold tabular-nums', budget.tone === 'none' ? 'text-muted-foreground' : TONE_TEXT[budget.tone] ?? '')}>
               {budget.remainingPct === null ? '—' : formatPct(budget.remainingPct, 0)}
             </span>
             <span className="text-sm text-foreground">{budget.label}</span>
+            <InfoHint term="ngân sách lỗi" text={GLOSSARY.errorBudget} />
           </div>
           <div
             className="h-2.5 w-full overflow-hidden rounded-full bg-muted"
@@ -85,6 +80,7 @@ export const SloBudgetCard: React.FC<SloBudgetCardProps> = ({ slo, loading, erro
             <div className={cn('h-full rounded-full transition-all', TONE_BAR[budget.tone])} style={{ width: `${budget.barPct}%` }} />
           </div>
           <p className="text-[11px] text-muted-foreground tabular-nums">
+            <InfoHint term="SLI" text={GLOSSARY.sli} className="mr-1" />
             SLI {formatPct(slo.sli_pct, 2)} · {slo.good.toLocaleString('vi-VN')}/{slo.requests.toLocaleString('vi-VN')} request tốt · đã dùng{' '}
             {slo.error_budget_used.toLocaleString('vi-VN')}/{String(slo.error_budget_total).replace('.', ',')} lượt xấu được phép
           </p>
@@ -103,6 +99,7 @@ export const SloBudgetCard: React.FC<SloBudgetCardProps> = ({ slo, loading, erro
             <div key={b.label} className="rounded-lg border border-border bg-muted/30 p-3">
               <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
                 <Flame className="h-3 w-3" aria-hidden="true" /> {b.label}
+                <InfoHint term={b.label} text={GLOSSARY.burnRate} />
               </div>
               <div className={cn('mt-1 text-xl font-bold tabular-nums', TONE_TEXT[b.tone])}>{burn(b.value)}</div>
               <div className="text-[10px] text-muted-foreground">báo động khi &gt; {String(b.limit).replace('.', ',')}×</div>
