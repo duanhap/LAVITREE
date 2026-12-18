@@ -1,5 +1,6 @@
 import React from 'react';
 import { BookOpen, ExternalLink, ShieldCheck } from 'lucide-react';
+import { displaySourceOrg } from '@/lib/sourceOrg';
 import { safeHref } from '@/lib/utils';
 import type { HandbookReference } from '../types';
 
@@ -47,7 +48,7 @@ export const ReferenceList: React.FC<ReferenceListProps> = ({
 
                 <div className="space-y-1 min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5 text-foreground leading-relaxed">
-                    <strong className="font-semibold text-primary">{ref.organization}</strong>
+                    <strong className="font-semibold text-primary">{displaySourceOrg(ref.organization)}</strong>
                     <span>—</span>
                     <span className="italic">"{ref.sourceTitle}"</span>
                     {ref.year && (

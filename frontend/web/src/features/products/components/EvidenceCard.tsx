@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ExternalLink, Unlink, ChevronDown, ChevronUp, AlertCircle, FileText } from 'lucide-react';
+import { displaySourceOrg } from '@/lib/sourceOrg';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -52,7 +53,7 @@ export const EvidenceCard: React.FC<Props> = ({
   const safeUrl = safeHref(article.sourceUrl);
 
   const metaParts: string[] = [];
-  if (article.organization) metaParts.push(article.organization);
+  if (article.organization) metaParts.push(displaySourceOrg(article.organization));
   if (article.publishedDate) metaParts.push(article.publishedDate);
   if (domain) metaParts.push(domain);
 

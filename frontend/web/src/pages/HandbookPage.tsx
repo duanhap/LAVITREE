@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { SafeImage } from '@/components/common/SafeImage';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -268,6 +269,11 @@ export const HandbookPage: React.FC = () => {
 
       {/* DANH SÁCH THẺ BỆNH */}
       {isLoading ? (
+        <>
+        <p role="status" className="flex items-center justify-center gap-2 text-sm font-semibold text-primary">
+          <span className="h-4 w-4 animate-spin rounded-full border-2 border-primary/30 border-t-primary" aria-hidden="true" />
+          Đang tải danh sách bệnh, bạn chờ một chút nhé…
+        </p>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {Array.from({ length: 6 }).map((_, i) => (
             <div key={i} className="h-48 rounded-2xl bg-card border border-border p-4 animate-pulse space-y-3">
@@ -284,6 +290,7 @@ export const HandbookPage: React.FC = () => {
             </div>
           ))}
         </div>
+        </>
       ) : loadError ? (
         <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-8 text-center space-y-3">
           <ShieldAlert className="mx-auto h-8 w-8 text-destructive" />
@@ -337,7 +344,7 @@ export const HandbookPage: React.FC = () => {
                 {/* Ảnh triệu chứng thực tế giúp nông dân nhận diện nhanh trực quan */}
                 {diseaseImg && (
                   <div className="relative h-44 w-full overflow-hidden bg-muted/40 border-b border-border/50">
-                    <img
+                    <SafeImage
                       src={diseaseImg}
                       alt={d.commonNameVi}
                       className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"

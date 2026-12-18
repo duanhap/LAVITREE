@@ -11,6 +11,7 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import type { HandbookSection, HandbookParagraph, KnowledgeImageItem } from '../types';
+import { SafeImage } from '@/components/common/SafeImage';
 import { FormattedEvidence } from './FormattedEvidence';
 
 interface KnowledgeSectionProps {
@@ -113,7 +114,7 @@ export const KnowledgeSection: React.FC<KnowledgeSectionProps> = ({
                   className="md:col-span-5 group relative rounded-xl overflow-hidden border border-border bg-zinc-950 cursor-pointer hover:border-primary transition-all shadow-2xs min-h-[220px] max-h-[340px] flex flex-col justify-between"
                 >
                   <div className="relative w-full h-full min-h-[200px] overflow-hidden flex items-center justify-center">
-                    <img
+                    <SafeImage
                       src={featuredImage.image_url}
                       alt={featuredImage.caption || 'Hình thái lá cây'}
                       className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
@@ -170,7 +171,7 @@ export const KnowledgeSection: React.FC<KnowledgeSectionProps> = ({
                         onClick={() => onImageClick?.(img)}
                         className="group relative aspect-4/3 rounded-lg overflow-hidden border border-border bg-muted cursor-pointer hover:border-primary transition-all shadow-2xs"
                       >
-                        <img
+                        <SafeImage
                           src={img.image_url}
                           alt={img.caption || 'Ảnh triệu chứng'}
                           className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"

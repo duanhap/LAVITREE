@@ -9,6 +9,32 @@ import { prepareSpeechText, TTS_PLAYBACK_ERROR, ttsFailureMessage } from '@/feat
  */
 const VOICE = 'vi-VN-HoaiMyNeural';
 
+/**
+ * UAT3-3 (loi-code/26): máy chủ giọng đọc có lúc chậm hoặc lỗi. Khi đó đọc bằng giọng tiếng Việt có sẵn trong máy
+ * (nếu máy có), để bác vẫn nghe được thay vì chỉ thấy báo lỗi. Trả về false nếu máy không có giọng tiếng Việt.
+ */
+function speakWithDeviceVoice(text: string, signal: AbortSignal, onStart: () => void): Promise<boolean> {
+  const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined;
+  if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return Promise.resolve(false);
+  const voice = synth.getVoices().find(v => v.lang?.toLowerCase().startsWith('vi'));
+  if (!voice) return Promise.resolve(false);
+  return new Promise(resolve => {
+    const u = new SpeechSynthesisUtterance(text);
+    u.voice = voice;
+    u.lang = voice.lang;
+    u.rate = 0.95;
+    u.onstart = onStart;
+    u.onend = () => resolve(true);
+    u.onerror = () => resolve(false);
+    signal.addEventListener('abort', () => {
+      synth.cancel();
+      resolve(true);
+    });
+    synth.cancel();
+    synth.speak(u);
+  });
+}
+
 type Phase = 'idle' | 'loading' | 'playing' | 'done';
 
 export const ReadAloudButton: React.FC<{ text: string }> = ({ text }) => {
@@ -71,6 +97,18 @@ export const ReadAloudButton: React.FC<{ text: string }> = ({ text }) => {
         setPhase('idle');
         setError(TTS_PLAYBACK_ERROR);
       } else if (result.status === 'failed') {
+        if (result.played === 0) {
+          const retry = new AbortController();
+          controllerRef.current = retry;
+          setPhase('playing');
+          const ok = await speakWithDeviceVoice(clean, retry.signal, () => setPhase('playing'));
+          if (controllerRef.current === retry) controllerRef.current = null;
+          if (ok) {
+            setPhase('done');
+            return;
+          }
+          setPhase('idle');
+        }
         setError(
           result.played > 0 ? 'Mới đọc được một phần, phần còn lại bạn xem chữ bên dưới nhé.' : ttsFailureMessage(result.http)
         );

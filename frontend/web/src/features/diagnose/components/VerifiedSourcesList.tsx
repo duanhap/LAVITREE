@@ -1,5 +1,6 @@
 import React from 'react';
 import { isForeignSource } from '@/lib/sourceLabel';
+import { displaySourceOrg } from '@/lib/sourceOrg';
 import type { VerifiedSource } from '../types';
 import { BookOpen, ExternalLink } from 'lucide-react';
 import { safeHref } from '@/lib/utils';
@@ -35,7 +36,7 @@ export const VerifiedSourcesList: React.FC<VerifiedSourcesListProps> = ({ source
           >
             <div className="space-y-1 pr-2">
               <span className="text-xs font-semibold text-primary block">
-                {source.organization || 'Khuyến nông Việt Nam'}
+                {displaySourceOrg(source.organization) || 'Khuyến nông Việt Nam'}
               </span>
               {isForeignSource(source.organization) && (
                 <span className="inline-block rounded bg-amber-100 px-1.5 text-[11px] font-medium text-amber-800">

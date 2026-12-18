@@ -148,6 +148,35 @@ def _phi_suffix(medicine: Dict[str, Any]) -> str:
         return ""
     return f" (thời gian cách ly: {days} ngày)" if days > 0 else ""
 
+def _product_key(name: Any) -> str:
+    """Tên thuốc để so khớp: bỏ chữ "thuốc trừ nấm/bệnh" ở đầu, chữ thường, gộp khoảng trắng."""
+    t = re.sub(r"\s+", " ", str(name or "").lower()).strip()
+    return re.sub(r"^thuốc trừ (nấm|bệnh|sâu)\s+", "", t)
+
+
+def _core_phi_lookup(disease_code: str) -> Dict[str, int]:
+    """Số ngày cách ly hiện tại trong kho (Core) theo tên thuốc. Lỗi mạng thì trả rỗng."""
+    try:
+        from app.mcp.client import CoreApiClient
+        result = CoreApiClient(timeout=3.0).search_medicines(disease_code=disease_code)
+    except Exception as e:  # Core không tới được thì dùng số trong tệp
+        logger.info(f"[OfflineRouter] Không lấy được cách ly từ kho, dùng số trong tệp: {e}")
+        return {}
+    return {_product_key(m.name): int(m.phi_days) for m in result.items if m.phi_days is not None}
+
+
+def _with_store_phi(medicines: List[Dict[str, Any]], store_phi: Dict[str, int]) -> List[Dict[str, Any]]:
+    """
+    UAT3-12 (loi-code/26): tệp dự phòng ghi Score 250EC cách ly 14 ngày, kho ghi 7 ngày, nên mỗi chỗ một số.
+    Có số của kho thì dùng số của kho cho khớp cửa hàng; không có thì giữ số trong tệp. Không sửa tệp gốc.
+    """
+    out = []
+    for m in medicines:
+        live = store_phi.get(_product_key(m.get("product_name")))
+        out.append({**m, "phi_days": live} if live is not None else dict(m))
+    return out
+
+
 class OfflineRouter:
     """
     Router hạ cấp ngoại tuyến (Graceful Degradation):
@@ -157,8 +186,9 @@ class OfflineRouter:
     - Cắt bỏ hoàn toàn thuốc hóa học khi sát ngày thu hoạch.
     - Thời gian phản hồi < 500ms, kèm trích dẫn nguồn có kiểm định.
     """
-    def __init__(self, cache_path: Path = CACHE_FILE_PATH):
+    def __init__(self, cache_path: Path = CACHE_FILE_PATH, phi_lookup=None):
         self._cache_path = cache_path
+        self._phi_lookup = phi_lookup
         self._cache_data: Dict[str, Any] = {}
         self._load_cache()
 
@@ -259,6 +289,9 @@ class OfflineRouter:
 
         # Dữ liệu cũ từng ghi chế phẩm sinh học là "Hóa học", cách ly 7 ngày: xếp theo loại thuốc thật, không theo vị trí trong tệp
         all_medicines = list(matched_disease.get("biological_measures", [])) + list(matched_disease.get("chemical_measures", []))
+        if all_medicines:
+            lookup = self._phi_lookup or _core_phi_lookup
+            all_medicines = _with_store_phi(all_medicines, lookup(actual_disease_code))
         bio_measures = [m for m in all_medicines if _is_biological(m)]
         chem_medicines = [m for m in all_medicines if not _is_biological(m)]
 

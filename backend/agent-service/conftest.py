@@ -147,3 +147,12 @@ def _no_real_care_plan_list(monkeypatch):
 
     monkeypatch.setattr(CoreApiClient, "list_active_care_plans_quick", lambda self, user_id: None)
     yield
+
+
+@pytest.fixture(autouse=True)
+def _no_real_store_phi(monkeypatch):
+    """UAT3-12: câu trả lời dự phòng hỏi Core số ngày cách ly; trong test không gọi mạng thật (lỗi DNS mất vài giây)."""
+    from app.agent import resilience
+
+    monkeypatch.setattr(resilience, "_core_phi_lookup", lambda disease_code: {})
+    yield

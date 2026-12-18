@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
+import { SafeImage } from '@/components/common/SafeImage';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
@@ -423,8 +424,12 @@ export const HandbookDiseasePage: React.FC = () => {
   // ================= 1. TRẠNG THÁI LOADING =================
   if (isLoading) {
     return (
-      <div className="container mx-auto px-4 py-8 max-w-6xl space-y-8 animate-pulse">
-        <div className="space-y-3">
+      <div className="container mx-auto px-4 py-8 max-w-6xl space-y-8">
+        <p role="status" className="flex items-center justify-center gap-2 text-sm font-semibold text-primary">
+          <span className="h-4 w-4 animate-spin rounded-full border-2 border-primary/30 border-t-primary" aria-hidden="true" />
+          Đang mở bài sổ tay, bạn chờ một chút nhé…
+        </p>
+        <div className="space-y-3 animate-pulse">
           <Skeleton className="h-5 w-48" />
           <div className="flex gap-2">
             <Skeleton className="h-6 w-20 rounded-full" />
@@ -534,7 +539,7 @@ export const HandbookDiseasePage: React.FC = () => {
               onClick={() => setZoomedImage(img)}
               className="group relative aspect-4/3 rounded-xl overflow-hidden border border-border bg-muted cursor-pointer hover:border-primary hover:shadow-xs transition-all"
             >
-              <img
+              <SafeImage
                 src={img.image_url}
                 alt={img.caption || 'Ảnh triệu chứng'}
                 className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
@@ -666,7 +671,7 @@ export const HandbookDiseasePage: React.FC = () => {
                             className="md:col-span-4 group relative rounded-xl overflow-hidden border border-border bg-zinc-950 cursor-pointer hover:border-primary transition-all shadow-2xs min-h-[140px] max-h-[180px] flex items-center justify-center"
                             title="Bấm để xem ảnh phóng to"
                           >
-                            <img
+                            <SafeImage
                               src={leafImage.image_url}
                               alt={leafImage.caption || 'Hình thái lá bệnh'}
                               className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
@@ -999,7 +1004,7 @@ export const HandbookDiseasePage: React.FC = () => {
           >
             {/* Khung ảnh thu gọn gọn gàng, giới hạn chiều cao tránh choán màn hình */}
             <div className="relative w-full h-64 sm:h-72 bg-zinc-950/95 flex items-center justify-center p-2 overflow-hidden shrink-0">
-              <img
+              <SafeImage
                 src={zoomedImage.image_url}
                 alt={zoomedImage.caption}
                 className="max-h-full max-w-full object-contain rounded-md"

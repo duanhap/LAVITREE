@@ -82,3 +82,8 @@ test('không đọc tên tiếng Anh trong ngoặc và số thứ tự bước',
   assert.match(text, /^Cây Cà chua: Lavi đoán là Bệnh mốc sương\.$/m);
   assert.match(text, /^Việc cần làm ngay: Cắt tỉa lá bệnh\. Đem đốt\.$/m);
 });
+
+test('bệnh chưa có bước xử lý vẫn đọc việc cần làm ngay (UAT3-7)', () => {
+  const text = buildDiagnosisSpeech({ ...base, treatment_guidelines: [] }, null);
+  assert.match(text, /Việc cần làm ngay: Ngắt bỏ lá bệnh nặng\./);
+});

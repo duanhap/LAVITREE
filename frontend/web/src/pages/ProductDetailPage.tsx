@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
+import { displaySourceOrg } from '@/lib/sourceOrg';
 import {
   ArrowLeft,
   ShoppingCart,
@@ -1296,7 +1297,7 @@ export const ProductDetailPage: React.FC = () => {
                                       >
                                         🎯 Trị bệnh: {item.disease_name || 'Bệnh hại'}
                                       </Badge>
-                                      <span>{item.organization || 'Khuyến nông'}</span>
+                                      <span>{displaySourceOrg(item.organization) || 'Khuyến nông'}</span>
                                       {item.published_date && (
                                         <>
                                           <span>·</span>

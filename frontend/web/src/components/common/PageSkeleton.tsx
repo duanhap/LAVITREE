@@ -7,7 +7,7 @@ export interface PageSkeletonProps {
   className?: string;
 }
 
-export const PageSkeleton: React.FC<PageSkeletonProps> = ({
+const SkeletonShapes: React.FC<PageSkeletonProps> = ({
   variant = 'cards',
   className,
 }) => {
@@ -95,5 +95,16 @@ export const PageSkeleton: React.FC<PageSkeletonProps> = ({
     </div>
   );
 };
+
+/** UAT3-10: khối xám không chữ làm người lớn tuổi tưởng trang hỏng, nên luôn kèm một dòng chữ. */
+export const PageSkeleton: React.FC<PageSkeletonProps> = props => (
+  <div>
+    <p role="status" className="flex items-center justify-center gap-2 pt-4 text-sm font-semibold text-primary">
+      <span className="h-4 w-4 animate-spin rounded-full border-2 border-primary/30 border-t-primary" aria-hidden="true" />
+      Đang mở trang, bạn chờ một chút nhé…
+    </p>
+    <SkeletonShapes {...props} />
+  </div>
+);
 
 export default PageSkeleton;

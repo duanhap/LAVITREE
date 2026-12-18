@@ -456,7 +456,7 @@ export const StorePage: React.FC = () => {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
             <Input
               type="text"
-              placeholder="Tìm theo tên thuốc hoặc hoạt chất (ví dụ: Ridomil, Mancozeb, Trichoderma)..."
+              placeholder="Tìm theo tên thuốc hoặc tên bệnh (ví dụ: Ridomil, mốc sương, gỉ sắt)..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="pl-8.5 h-9 text-xs bg-background"

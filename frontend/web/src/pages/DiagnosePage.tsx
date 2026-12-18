@@ -20,7 +20,7 @@ import LeafCropper, { autoCropFile } from '@/features/diagnose/components/LeafCr
 import { HomeGardenSummary } from '@/features/diagnose/components/HomeGardenSummary';
 import { RecoveryLinkCard } from '@/features/diagnose/components/RecoveryLinkCard';
 import { formatConfidence } from '@/features/diagnose/confidence';
-import { buildDiagnosisSpeech } from '@/features/diagnose/speechSummary';
+import { buildDiagnosisSpeech, GENERIC_FIRST_STEPS } from '@/features/diagnose/speechSummary';
 import ReadAloudButton from '@/features/diagnose/components/ReadAloudButton';
 import PhotoGuide from '@/features/diagnose/components/PhotoGuide';
 import { cn } from '@/lib/utils';
@@ -1277,6 +1277,26 @@ export const DiagnosePage: React.FC = () => {
                             harvestDays={harvestChoice ? harvestChoice.days : undefined}
                           />
                         </div>
+                      </Card>
+                    )}
+
+                    {/* 5b. UAT3-7: bệnh chưa có phác đồ trong dữ liệu thì vẫn nói việc nên làm trước khi dùng thuốc */}
+                    {(diagnoseData.treatment_guidelines ?? []).length === 0 && !diagnoseData.is_ood && !healthyBanner && (
+                      <Card className="border-primary/30 bg-primary/5 shadow-xs p-5 md:p-6 space-y-3">
+                        <h3 className="text-base sm:text-lg font-bold text-foreground">Việc nên làm trước khi dùng thuốc</h3>
+                        <ol className="space-y-2">
+                          {GENERIC_FIRST_STEPS.map((st, i) => (
+                            <li key={st.title} className="flex gap-3">
+                              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-white">
+                                {i + 1}
+                              </span>
+                              <div className="text-sm leading-relaxed">
+                                <p className="font-bold text-foreground">{st.title}</p>
+                                <p className="text-muted-foreground">{st.detail}</p>
+                              </div>
+                            </li>
+                          ))}
+                        </ol>
                       </Card>
                     )}
 
