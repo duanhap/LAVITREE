@@ -20,6 +20,7 @@ from app.rag.sync_index import sync_knowledge_index
 from app.mcp import mcp_router
 from app.agent.prompts import AGRI_AGENT_SYSTEM_PROMPT
 from app.agent.react_agent import react_agent
+from app.agent import admin_access
 from app.agent.auth import enforce_guest_quota, enforce_tts_quota, get_user_context, validate_conversation_owner
 from app.agent.tts import TTS_MAX_INPUT_CHARS, TTS_STREAM_BUDGET_S, SpeechJob, TtsUnavailable, stream_speech, synthesize_speech
 from app.agent.gemini_client import gemini_client
@@ -326,6 +327,18 @@ def require_admin_or_internal(req: Request) -> bool:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Chỉ Quản trị viên (Admin) mới có quyền truy cập dữ liệu quan sát của Agent."
+        )
+    # Vé còn hạn chưa đủ: admin đã bị khóa hoặc hạ quyền thì Core từ chối (nhớ 30 giây)
+    active = admin_access.admin_still_active(auth_header)
+    if active is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Chưa kiểm tra được quyền Quản trị viên với máy chủ chính, vui lòng thử lại sau ít giây."
+        )
+    if not active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tài khoản đã bị khóa hoặc không còn quyền Quản trị viên. Vui lòng đăng nhập lại."
         )
     return True
 

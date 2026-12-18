@@ -26,6 +26,17 @@ def _reset_rag_singletons() -> None:
 
 
 @pytest.fixture(autouse=True)
+def _admin_core_check_offline(monkeypatch):
+    """Test không có Core: coi admin có vé hợp lệ là còn hoạt động (test riêng của admin_access tự patch lại)."""
+    from app.agent import admin_access
+
+    admin_access.clear_cache()
+    monkeypatch.setattr(admin_access, "fetch_admin_status", lambda header: True)
+    yield
+    admin_access.clear_cache()
+
+
+@pytest.fixture(autouse=True)
 def _reset_response_cache_per_test():
     """Đảm bảo các unit test độc lập không bị ảnh hưởng chéo bởi PHI-Safe Response Cache."""
     from app.agent.response_cache import response_cache

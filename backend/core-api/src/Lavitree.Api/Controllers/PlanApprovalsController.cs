@@ -1,3 +1,4 @@
+using Lavitree.Api.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -584,6 +585,8 @@ public class PlanApprovalsController : ControllerBase
                 var holder = await _dbContext.Users.Where(u => u.Id == thread.AssignedExpertId).Select(u => u.FullName).FirstOrDefaultAsync(ct) ?? "Chuyên gia khác";
                 return Conflict(new { code = ExpertThreadRules.AssignedToOtherCode, assigned_expert_name = holder, detail = $"{holder} đang xử lý ca này." });
             }
+            var priorName = await _dbContext.Users.Where(u => u.Id == thread.AssignedExpertId).Select(u => u.FullName).FirstOrDefaultAsync(ct) ?? "chuyên gia khác";
+            AdminAudit.Add(_dbContext, User, AdminActions.CaseTakeover, "PLAN", approval.Id, $"Duyệt thay phiếu phác đồ đang do {priorName} xử lý");
             thread.AssignedExpertId = adminId.Value;
             thread.AssignedAt = now;
         }

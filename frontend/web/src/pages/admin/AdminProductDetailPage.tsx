@@ -81,6 +81,15 @@ import { formatVND } from '@/lib/format';
 import { safeHref } from '@/lib/utils';
 import { toast } from 'sonner';
 
+/** Máy chủ trả 409 STOCK_CHANGED khi tồn kho đã đổi từ lúc mở form; trả về số tồn mới nhất. */
+function stockChangedLatest(err: unknown): number | null {
+  const res = (err as { response?: { status?: number; data?: { code?: string; current_stock_quantity?: unknown } } })
+    ?.response;
+  if (res?.status !== 409 || res.data?.code !== 'STOCK_CHANGED') return null;
+  const n = Number(res.data.current_stock_quantity);
+  return Number.isFinite(n) ? n : null;
+}
+
 export const AdminProductDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -341,7 +350,6 @@ export const AdminProductDetailPage: React.FC = () => {
           formData.medicine_type === 'Vật tư canh tác' ? '' : formData.active_ingredient.trim(),
         price: formData.price,
         unit: formData.unit?.trim() || 'Chai',
-        stock_quantity: formData.stock_quantity,
         phi_days: formData.medicine_type === 'Vật tư canh tác' ? null : Number(formData.phi_days),
         availability: formData.availability,
         dosage_instruction: combinedDosage,
@@ -351,6 +359,12 @@ export const AdminProductDetailPage: React.FC = () => {
         is_allowed: isBanned ? false : formData.is_allowed,
       };
 
+      // Chỉ gửi tồn kho khi admin thật sự sửa số, kèm số cũ để máy chủ từ chối nếu vừa có đơn trừ kho
+      if (initialFormData && formData.stock_quantity !== initialFormData.stock_quantity) {
+        payload.stock_quantity = formData.stock_quantity;
+        payload.expected_stock_quantity = initialFormData.stock_quantity;
+      }
+
       const updated = await updateProduct(productId, payload);
 
       setProduct((prev) => (prev ? { ...prev, ...updated } : updated));
@@ -358,6 +372,17 @@ export const AdminProductDetailPage: React.FC = () => {
       setIsEditingInfo(false);
       toast.success('Đã lưu thông tin sản phẩm thành công!');
     } catch (err: unknown) {
+      const latest = stockChangedLatest(err);
+      if (latest !== null) {
+        // Giữ các ô khác admin đang sửa, chỉ cập nhật mốc tồn kho để lần lưu sau so đúng số mới
+        setInitialFormData((prev) => (prev ? { ...prev, stock_quantity: latest } : prev));
+        setProduct((prev) => (prev ? { ...prev, stock_quantity: latest } : prev));
+        toast.error(
+          `Tồn kho vừa đổi thành ${latest} (có thể do đơn hàng mới). Chưa lưu gì: kiểm tra lại số tồn kho rồi bấm Lưu lần nữa.`,
+          { duration: 8000 }
+        );
+        return;
+      }
       toast.error('Lỗi khi lưu sản phẩm: ' + getErrorMessage(err));
     } finally {
       setIsSaving(false);

@@ -58,6 +58,8 @@ export async function fetchExpertThreads(params: {
   status?: ThreadStatus;
   unread?: boolean;
   assigned?: 'me' | 'none';
+  /** Tìm theo tên, SĐT nông dân, tên bệnh hoặc câu hỏi. */
+  q?: string;
   page?: number;
   page_size?: number;
 }): Promise<ThreadList> {

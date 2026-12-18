@@ -26,6 +26,7 @@ import {
   CartesianGrid,
 } from 'recharts';
 import { toast } from 'sonner';
+import { useQueryClient } from '@tanstack/react-query';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -40,6 +41,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { useAuth } from '@/context/AuthContext';
+import { AdminActionLogCard } from '@/features/admin/users/AdminActionLogCard';
 
 interface AdminUserItem {
   id: string;
@@ -152,6 +154,23 @@ export const AdminUsersPage: React.FC = () => {
     return { total, farmers, admins, locked };
   }, [users]);
 
+  // Đổi quyền / khóa tài khoản luôn hỏi lại: bấm nhầm có thể trao toàn quyền cho người lạ
+  const [pendingAction, setPendingAction] = useState<{ kind: 'role' | 'status'; user: AdminUserItem } | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+  const queryClient = useQueryClient();
+  const confirmPendingAction = async () => {
+    if (!pendingAction) return;
+    setActionBusy(true);
+    try {
+      if (pendingAction.kind === 'role') await handleToggleRole(pendingAction.user);
+      else await handleToggleStatus(pendingAction.user);
+    } finally {
+      setActionBusy(false);
+      setPendingAction(null);
+      void queryClient.invalidateQueries({ queryKey: ['admin-action-logs'] });
+    }
+  };
+
   const handleToggleStatus = async (u: AdminUserItem) => {
     try {
       const nextActive = !u.is_active;
@@ -168,7 +187,7 @@ export const AdminUsersPage: React.FC = () => {
     try {
       await apiClient.patch(`/admin/users/${u.id}/role`, { role: nextRole });
       setUsers((prev) => prev.map((it) => (it.id === u.id ? { ...it, role: nextRole } : it)));
-      toast.success(`Đã chuyển vai trò của ${u.email} sang ${nextRole}.`);
+      toast.success(`Đã chuyển ${u.email} sang ${nextRole === 'ADMIN' ? 'quản trị viên' : 'nông dân'}.`);
     } catch (err) {
       toast.error(getErrorMessage(err));
     }
@@ -200,6 +219,7 @@ export const AdminUsersPage: React.FC = () => {
         new_password: newPassword.trim(),
       });
       toast.success(`Đã đặt lại mật khẩu cho ${resetTarget.email}.`);
+      void queryClient.invalidateQueries({ queryKey: ['admin-action-logs'] });
       setResetTarget(null);
       setNewPassword('');
     } catch (err) {
@@ -378,8 +398,9 @@ export const AdminUsersPage: React.FC = () => {
                             variant="ghost"
                             disabled={isSelf}
                             className="h-7 px-2 text-xs gap-1"
-                            onClick={() => handleToggleRole(u)}
-                            title={u.role === 'ADMIN' ? 'Hạ xuống FARMER' : 'Nâng lên ADMIN'}
+                            onClick={() => setPendingAction({ kind: 'role', user: u })}
+                            title={u.role === 'ADMIN' ? 'Hạ xuống nông dân' : 'Nâng lên quản trị viên'}
+                            aria-label={`${u.role === 'ADMIN' ? 'Hạ xuống nông dân' : 'Nâng lên quản trị viên'}: ${u.email}`}
                           >
                             <Shield className="w-3.5 h-3.5" />
                           </Button>
@@ -392,6 +413,7 @@ export const AdminUsersPage: React.FC = () => {
                               setNewPassword('');
                             }}
                             title="Đặt lại mật khẩu"
+                            aria-label={`Đặt lại mật khẩu: ${u.email}`}
                           >
                             <KeyRound className="w-3.5 h-3.5" />
                           </Button>
@@ -404,8 +426,9 @@ export const AdminUsersPage: React.FC = () => {
                                 ? 'text-rose-600 hover:bg-rose-500/10'
                                 : 'text-emerald-600 hover:bg-emerald-500/10'
                             }`}
-                            onClick={() => handleToggleStatus(u)}
+                            onClick={() => setPendingAction({ kind: 'status', user: u })}
                             title={u.is_active ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}
+                            aria-label={`${u.is_active ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}: ${u.email}`}
                           >
                             {u.is_active ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
                           </Button>
@@ -472,6 +495,59 @@ export const AdminUsersPage: React.FC = () => {
           </div>
         </div>
       </Card>
+
+      <AdminActionLogCard />
+
+      <Dialog open={pendingAction !== null} onOpenChange={(open) => !open && !actionBusy && setPendingAction(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold">
+              {pendingAction?.kind === 'role'
+                ? pendingAction.user.role === 'ADMIN'
+                  ? 'Hạ quyền xuống nông dân?'
+                  : 'Nâng lên quản trị viên?'
+                : pendingAction?.user.is_active
+                  ? 'Khóa tài khoản này?'
+                  : 'Mở khóa tài khoản này?'}
+            </DialogTitle>
+            <DialogDescription className="text-sm">
+              <span className="block font-medium text-foreground">
+                {pendingAction?.user.full_name || pendingAction?.user.email} ({pendingAction?.user.email})
+              </span>
+              {pendingAction?.kind === 'role'
+                ? pendingAction.user.role === 'ADMIN'
+                  ? 'Người này sẽ mất quyền vào trang quản trị ngay lần tải trang tới.'
+                  : 'Người này sẽ có TOÀN QUYỀN quản trị: xem SĐT, địa chỉ nông dân, sửa kho thuốc, đổi quyền và khóa người khác. Chỉ nâng khi chắc chắn đây là người trong nhóm.'
+                : pendingAction?.user.is_active
+                  ? 'Người này sẽ không đăng nhập và dùng web được nữa cho tới khi mở khóa.'
+                  : 'Người này sẽ đăng nhập và dùng web lại được.'}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" size="sm" onClick={() => setPendingAction(null)} disabled={actionBusy} className="text-xs">
+              Hủy
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => void confirmPendingAction()}
+              disabled={actionBusy}
+              className={
+                pendingAction?.kind === 'role' && pendingAction.user.role !== 'ADMIN'
+                  ? 'text-xs bg-rose-600 hover:bg-rose-700 text-white'
+                  : 'text-xs'
+              }
+            >
+              {pendingAction?.kind === 'role'
+                ? pendingAction.user.role === 'ADMIN'
+                  ? 'Hạ quyền'
+                  : 'Nâng quyền'
+                : pendingAction?.user.is_active
+                  ? 'Khóa tài khoản'
+                  : 'Mở khóa'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Dialog Thống kê mua hàng gọn nhẹ */}
       <Dialog open={activityModalOpen} onOpenChange={setActivityModalOpen}>

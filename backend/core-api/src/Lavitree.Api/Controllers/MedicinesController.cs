@@ -13,6 +13,7 @@ using Microsoft.Extensions.Logging;
 using System.Text.Json.Serialization;
 using System.Security.Claims;
 using Lavitree.Api.Security;
+using Lavitree.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Lavitree.Infrastructure.Persistence;
 using Lavitree.Application.DTOs;
@@ -435,6 +436,10 @@ public class MedicinesController : ControllerBase
         [JsonPropertyName("stock_quantity")]
         public int? StockQuantity { get; set; }
 
+        /// <summary>Số tồn admin nhìn thấy khi mở form. Khác số hiện tại (vừa có đơn) thì trả 409, không ghi đè.</summary>
+        [JsonPropertyName("expected_stock_quantity")]
+        public int? ExpectedStockQuantity { get; set; }
+
         [JsonPropertyName("availability")]
         public string? Availability { get; set; }
 
@@ -737,13 +742,15 @@ public class MedicinesController : ControllerBase
             product.Unit = string.IsNullOrWhiteSpace(dto.Unit) ? "Chai" : dto.Unit.Trim();
         }
 
+        int? newStock = null;
         if (dto.StockQuantity.HasValue)
         {
             if (dto.StockQuantity.Value < 0)
             {
                 return BadRequest(new { detail = "Số lượng tồn kho không được âm." });
             }
-            product.StockQuantity = dto.StockQuantity.Value;
+            // Ghi ở cuối bằng câu UPDATE có điều kiện, không gán vào entity (tránh ghi đè số đơn vừa trừ)
+            newStock = dto.StockQuantity.Value;
         }
 
         if (!string.IsNullOrWhiteSpace(dto.Availability))
@@ -844,6 +851,40 @@ public class MedicinesController : ControllerBase
                     ProductId = product.Id
                 });
             }
+        }
+
+        if (newStock is int stock)
+        {
+            var expected = dto.ExpectedStockQuantity ?? product.StockQuantity;
+            var updated = await _dbContext.Products
+                .Where(p => p.Id == product.Id && p.StockQuantity == expected)
+                .ExecuteUpdateAsync(set => set.SetProperty(p => p.StockQuantity, stock));
+            if (updated == 0)
+            {
+                var latest = await _dbContext.Products.AsNoTracking()
+                    .Where(p => p.Id == product.Id)
+                    .Select(p => p.StockQuantity)
+                    .FirstOrDefaultAsync();
+                return Conflict(new
+                {
+                    code = "STOCK_CHANGED",
+                    current_stock_quantity = latest,
+                    detail = $"Tồn kho vừa thay đổi (hiện còn {latest}), có thể do đơn hàng mới. Chưa lưu gì: hãy xem lại số rồi lưu lại."
+                });
+            }
+            if (stock != expected)
+            {
+                AdminAudit.Add(_dbContext, User, AdminActions.ProductStock, "PRODUCT", product.Id, $"{product.Name}: tồn kho {expected} → {stock}");
+            }
+            product.StockQuantity = stock;
+            _dbContext.Entry(product).Property(p => p.StockQuantity).IsModified = false;
+        }
+
+        var allowedEntry = _dbContext.Entry(product).Property(p => p.IsAllowed);
+        if (allowedEntry.IsModified && allowedEntry.OriginalValue != allowedEntry.CurrentValue)
+        {
+            AdminAudit.Add(_dbContext, User, AdminActions.ProductAllowed, "PRODUCT", product.Id,
+                product.IsAllowed ? $"Bật lưu hành {product.Name}" : $"Dừng lưu hành {product.Name}");
         }
 
         product.UpdatedAt = DateTime.UtcNow;

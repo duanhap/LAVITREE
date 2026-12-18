@@ -41,6 +41,18 @@ public static class ExpertThreadRules
     /// <summary>Chuyên gia trả lời một ca chưa ai nhận thì tự nhận ca đó.</summary>
     public static bool AutoClaimsOnReply(string role, Guid? current) => role == Expert && current == null;
 
+    public const int MaxSearchLength = 80;
+
+    /// <summary>Chuỗi tìm ca: bỏ khoảng trắng thừa, bỏ ký tự đại diện của LIKE; rỗng thì không lọc.</summary>
+    public static string? NormalizeSearch(string? q)
+    {
+        if (string.IsNullOrWhiteSpace(q)) return null;
+        var cleaned = string.Join(' ', q.Trim().Replace("%", " ").Replace("_", " ").Replace("\\", " ")
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        if (cleaned.Length == 0) return null;
+        return cleaned.Length > MaxSearchLength ? cleaned[..MaxSearchLength] : cleaned;
+    }
+
     /// <summary>Lọc hàng chờ theo người xử lý: me | none | all (mặc định).</summary>
     public static string? NormalizeAssignedFilter(string? value) =>
         value?.Trim().ToLowerInvariant() switch { "me" => "me", "none" => "none", null or "" or "all" => null, _ => "invalid" };

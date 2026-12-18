@@ -5,6 +5,8 @@ using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using Lavitree.Api.Security;
+using Lavitree.Api.Services;
+using Lavitree.Domain.Entities;
 using Lavitree.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -169,6 +171,10 @@ public class AdminUsersController : ControllerBase
             return NotFound(new { detail = "Không tìm thấy tài khoản." });
         }
 
+        if (!string.Equals(user.Role, role, StringComparison.OrdinalIgnoreCase))
+        {
+            AdminAudit.Add(_dbContext, User, AdminActions.UserRole, "USER", user.Id, $"{user.Email}: {user.Role} → {role}");
+        }
         user.Role = role;
         user.UpdatedAt = DateTime.UtcNow;
         await _dbContext.SaveChangesAsync(cancellationToken);
@@ -196,6 +202,11 @@ public class AdminUsersController : ControllerBase
             return NotFound(new { detail = "Không tìm thấy tài khoản." });
         }
 
+        if (user.IsDeleted == dto.IsActive)
+        {
+            AdminAudit.Add(_dbContext, User, dto.IsActive ? AdminActions.UserUnlock : AdminActions.UserLock, "USER", user.Id,
+                dto.IsActive ? $"Mở khóa {user.Email}" : $"Khóa {user.Email}");
+        }
         user.IsDeleted = !dto.IsActive;
         user.UpdatedAt = DateTime.UtcNow;
         await _dbContext.SaveChangesAsync(cancellationToken);
@@ -226,6 +237,7 @@ public class AdminUsersController : ControllerBase
 
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(pwd);
         user.UpdatedAt = DateTime.UtcNow;
+        AdminAudit.Add(_dbContext, User, AdminActions.UserResetPassword, "USER", user.Id, $"Đặt lại mật khẩu cho {user.Email}");
         await _dbContext.SaveChangesAsync(cancellationToken);
 
         return Ok(new { message = "Đã đặt lại mật khẩu thành công." });

@@ -594,7 +594,18 @@ export const AdminEscalationsPage: React.FC = () => {
       )}
 
       {/* DIALOG THẨM ĐỊNH CA BỆNH KHÓ (TAB 1) */}
-      <Dialog open={!!selectedEscalation} onOpenChange={() => setSelectedEscalation(null)}>
+      <Dialog
+        open={!!selectedEscalation}
+        onOpenChange={(open) => {
+          if (open || reviewTakeover || reviewSubmitting) return;
+          // Đang viết dở thì hỏi trước khi đóng, tránh mất kết luận vì lỡ bấm ra ngoài hoặc Esc
+          const dirty =
+            expertNoteInput.trim() !== (selectedEscalation?.expertNotes ?? '').trim() ||
+            (verdictInput ?? null) !== (selectedEscalation?.expertVerdict ?? null);
+          if (dirty && !window.confirm('Bỏ phần kết luận đang viết dở?')) return;
+          setSelectedEscalation(null);
+        }}
+      >
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold">
@@ -676,7 +687,18 @@ export const AdminEscalationsPage: React.FC = () => {
       </Dialog>
 
       {/* DIALOG PHÊ DUYỆT PHÁC ĐỒ AI LAVI (TAB 2 - HITL + AUDIT TRAIL) */}
-      <Dialog open={!!selectedPlan} onOpenChange={() => setSelectedPlan(null)}>
+      <Dialog
+        open={!!selectedPlan}
+        onOpenChange={(open) => {
+          if (open || reviewTakeover || planSubmitting) return;
+          const original = selectedPlan?.revised_answer || selectedPlan?.draft_answer.replace(/^\[DRAFT_RECOMMENDATION\]\s*/i, '') || '';
+          const dirty =
+            reviewerNotesInput.trim() !== (selectedPlan?.reviewer_notes ?? '').trim() ||
+            revisedAnswerInput.trim() !== original.trim();
+          if (dirty && !window.confirm('Bỏ phần duyệt đang viết dở?')) return;
+          setSelectedPlan(null);
+        }}
+      >
         <DialogContent className="sm:max-w-2xl max-h-[88vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold flex items-center gap-2">
