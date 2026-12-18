@@ -57,8 +57,25 @@ export async function fetchUnreadThreadCount(): Promise<number> {
 export async function fetchExpertThreads(params: {
   status?: ThreadStatus;
   unread?: boolean;
+  assigned?: 'me' | 'none';
   page?: number;
   page_size?: number;
 }): Promise<ThreadList> {
   return (await apiClient.get<ThreadList>(`${BASE}/admin`, { params })).data;
+}
+
+/** Nhận xử lý ca. force=true để nhận lại ca người khác đang giữ (đã hỏi xác nhận). */
+export async function claimThread(id: string, force = false): Promise<{ assigned_expert_id: string; assigned_expert_name?: string | null }> {
+  return (await apiClient.post(`${BASE}/${id}/claim`, null, { params: force ? { force: true } : undefined })).data;
+}
+
+/** Trả ca về "chưa ai nhận". */
+export async function releaseThread(id: string): Promise<void> {
+  await apiClient.delete(`${BASE}/${id}/claim`);
+}
+
+/** Lỗi 409 "ca đang do người khác xử lý": trả về tên người đó, còn lại null. */
+export function assignedElsewhereName(err: unknown): string | null {
+  const data = (err as { response?: { status?: number; data?: { code?: string; assigned_expert_name?: string } } })?.response;
+  return data?.status === 409 && data.data?.code === 'ASSIGNED_TO_OTHER' ? data.data.assigned_expert_name || 'Chuyên gia khác' : null;
 }

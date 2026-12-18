@@ -88,6 +88,12 @@ public class ExpertThreadService : IExpertThreadService
         _db.ExpertThreadMessages.Add(message);
         thread.Status = ExpertThreadRules.NextStatus(thread.Status, senderRole, kind);
         thread.LastActivityAt = message.CreatedAt;
+        if (ExpertThreadRules.AutoClaimsOnReply(senderRole, thread.AssignedExpertId))
+        {
+            // Trả lời đầu tiên (kể cả kết luận ca khám, duyệt phiếu chat) = nhận ca
+            thread.AssignedExpertId = senderId;
+            thread.AssignedAt = now;
+        }
         // Không đụng mốc đã đọc: gửi tin không có nghĩa là đã đọc tin vừa tới
         return message;
     }

@@ -366,6 +366,9 @@ public class LavitreeDbContext : DbContext
             entity.HasOne(e => e.User).WithMany().HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(e => e.DiagnosisRecord).WithMany().HasForeignKey(e => e.DiagnosisRecordId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(e => e.PlanApproval).WithMany().HasForeignKey(e => e.PlanApprovalId).OnDelete(DeleteBehavior.Cascade);
+            // Xóa tài khoản chuyên gia thì ca trở về "chưa ai nhận", không mất ca
+            entity.HasOne(e => e.AssignedExpert).WithMany().HasForeignKey(e => e.AssignedExpertId).OnDelete(DeleteBehavior.SetNull);
+            entity.HasIndex(e => new { e.AssignedExpertId, e.LastActivityAt }).HasDatabaseName("IX_ExpertThreads_Assignee_Activity");
         });
         modelBuilder.Entity<ExpertThreadMessage>(entity =>
         {

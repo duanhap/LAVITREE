@@ -137,8 +137,14 @@ public class DiagnoseController : ControllerBase
     /// </summary>
     [HttpPatch("{id:guid}/expert-review")]
     [Authorize(Policy = AuthPolicies.AdminOnly)]
-    public async Task<IActionResult> ReviewEscalation(Guid id, [FromBody] ExpertReviewDto dto, CancellationToken cancellationToken) =>
-        ToActionResult(await _diagnosisService.ReviewAsync(id, GetUserId(), dto, cancellationToken));
+    public async Task<IActionResult> ReviewEscalation(Guid id, [FromBody] ExpertReviewDto dto, CancellationToken cancellationToken)
+    {
+        var result = await _diagnosisService.ReviewAsync(id, GetUserId(), dto, cancellationToken);
+        // Chuyên gia khác đang giữ ca: trả 409 kèm tên để giao diện hỏi "nhận lại ca?" rồi gửi lại với take_over=true
+        if (result.Status == ServiceStatus.Conflict && result.Value?.AssignedExpertName is { } holder)
+            return Conflict(new { code = ExpertThreadRules.AssignedToOtherCode, assigned_expert_name = holder, detail = result.Detail });
+        return ToActionResult(result);
+    }
 
     private Guid? GetUserId()
     {

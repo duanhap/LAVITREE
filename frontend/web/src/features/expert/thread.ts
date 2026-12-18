@@ -21,6 +21,10 @@ export interface ThreadPage {
   my_role: ThreadRole;
   has_more: boolean;
   my_last_read_at?: string | null;
+  /** Chỉ chuyên gia nhận: ai đang xử lý ca (null = chưa ai nhận). */
+  assigned_expert_id?: string | null;
+  assigned_expert_name?: string | null;
+  assigned_at?: string | null;
   messages: ThreadMessage[];
 }
 
@@ -32,6 +36,8 @@ export interface ThreadListItem {
   last_activity_at: string;
   farmer_name?: string | null;
   farmer_phone?: string | null;
+  assigned_expert_id?: string | null;
+  assigned_expert_name?: string | null;
   diagnosis_id?: string | null;
   approval_id?: string | null;
   title: string;
@@ -47,6 +53,9 @@ export interface ThreadList {
   page: number;
   page_size: number;
   unread_threads: number;
+  /** Ca còn mở do mình giữ / chưa ai nhận (chỉ ở hàng chờ chuyên gia). */
+  mine_open?: number | null;
+  unassigned_open?: number | null;
   status_counts: { waiting: number; discussing: number; closed: number };
   items: ThreadListItem[];
 }
@@ -173,3 +182,16 @@ export function formatThreadTime(dateInput: string | null | undefined, now: Date
 
 /** Trang /consultations báo đang mở một đoạn chat, để khung ngoài ẩn menu dưới và thanh tab trên điện thoại. */
 export const CONSULTATION_THREAD_ACTIVE_EVENT = 'lavitree:consultation-thread-active';
+
+export type AssignmentState = 'none' | 'mine' | 'other';
+
+/** Ai đang xử lý ca, nhìn từ phía người đang xem. */
+export function assignmentView(
+  assignedId: string | null | undefined,
+  assignedName: string | null | undefined,
+  meId: string | null | undefined
+): { state: AssignmentState; label: string } {
+  if (!assignedId) return { state: 'none', label: 'Chưa ai nhận' };
+  if (meId && assignedId.toLowerCase() === meId.toLowerCase()) return { state: 'mine', label: 'Bạn đang xử lý' };
+  return { state: 'other', label: `Đang xử lý: ${assignedName || 'chuyên gia khác'}` };
+}

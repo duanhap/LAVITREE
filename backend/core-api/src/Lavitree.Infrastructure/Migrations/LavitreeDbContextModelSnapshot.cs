@@ -886,6 +886,12 @@ namespace Lavitree.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("AssignedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("AssignedExpertId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -929,6 +935,9 @@ namespace Lavitree.Infrastructure.Migrations
                     b.HasIndex("PlanApprovalId")
                         .IsUnique()
                         .HasDatabaseName("UX_ExpertThreads_PlanApproval");
+
+                    b.HasIndex("AssignedExpertId", "LastActivityAt")
+                        .HasDatabaseName("IX_ExpertThreads_Assignee_Activity");
 
                     b.HasIndex("Status", "LastActivityAt")
                         .HasDatabaseName("IX_ExpertThreads_Status_Activity");
@@ -1977,6 +1986,11 @@ namespace Lavitree.Infrastructure.Migrations
 
             modelBuilder.Entity("Lavitree.Domain.Entities.ExpertThread", b =>
                 {
+                    b.HasOne("Lavitree.Domain.Entities.User", "AssignedExpert")
+                        .WithMany()
+                        .HasForeignKey("AssignedExpertId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Lavitree.Domain.Entities.DiagnosisRecord", "DiagnosisRecord")
                         .WithMany()
                         .HasForeignKey("DiagnosisRecordId")
@@ -1992,6 +2006,8 @@ namespace Lavitree.Infrastructure.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("AssignedExpert");
 
                     b.Navigation("DiagnosisRecord");
 

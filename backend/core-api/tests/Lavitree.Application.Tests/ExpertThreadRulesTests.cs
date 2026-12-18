@@ -60,4 +60,42 @@ public class ExpertThreadRulesTests
         Assert.Single(queue);
         Assert.Equal(farmer, queue[0].UserId);
     }
+
+    [Fact]
+    public void Claim_rules()
+    {
+        var me = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        Assert.Equal(ExpertThreadRules.ClaimOutcome.Claimed, ExpertThreadRules.Claim(null, me, force: false));
+        Assert.Equal(ExpertThreadRules.ClaimOutcome.AlreadyMine, ExpertThreadRules.Claim(me, me, force: false));
+        Assert.Equal(ExpertThreadRules.ClaimOutcome.TakenByOther, ExpertThreadRules.Claim(other, me, force: false));
+        Assert.Equal(ExpertThreadRules.ClaimOutcome.TakenOver, ExpertThreadRules.Claim(other, me, force: true));
+    }
+
+    [Fact]
+    public void Only_an_expert_reply_on_an_unassigned_case_claims_it()
+    {
+        Assert.True(ExpertThreadRules.AutoClaimsOnReply("EXPERT", null));
+        Assert.False(ExpertThreadRules.AutoClaimsOnReply("EXPERT", Guid.NewGuid()));
+        Assert.False(ExpertThreadRules.AutoClaimsOnReply("FARMER", null));
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData("all", null)]
+    [InlineData("ME", "me")]
+    [InlineData(" none ", "none")]
+    [InlineData("someone", "invalid")]
+    public void Assigned_filter(string? input, string? expected) =>
+        Assert.Equal(expected, ExpertThreadRules.NormalizeAssignedFilter(input));
+
+    [Fact]
+    public void Held_by_other_only_when_someone_else_holds_the_case()
+    {
+        var me = Guid.NewGuid();
+        Assert.False(ExpertThreadRules.HeldByOther(null, me));
+        Assert.False(ExpertThreadRules.HeldByOther(me, me));
+        Assert.True(ExpertThreadRules.HeldByOther(Guid.NewGuid(), me));
+    }
 }

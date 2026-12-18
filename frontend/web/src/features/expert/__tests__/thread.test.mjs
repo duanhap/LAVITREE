@@ -98,3 +98,11 @@ test('74-2: formatThreadTime chỉ ghi giờ nếu trong ngày', () => {
   assert.equal(formatThreadTime(sameDay, now), '09:05');
   assert.equal(formatThreadTime(prevDay, now), '14/12 18:30');
 });
+
+test('assignmentView says who handles the case, from the viewer side', async () => {
+  const { assignmentView } = await import('../thread.ts');
+  assert.deepEqual(assignmentView(null, null, 'u1'), { state: 'none', label: 'Chưa ai nhận' });
+  assert.deepEqual(assignmentView('U1', 'An', 'u1'), { state: 'mine', label: 'Bạn đang xử lý' });
+  assert.deepEqual(assignmentView('u2', 'Bình', 'u1'), { state: 'other', label: 'Đang xử lý: Bình' });
+  assert.equal(assignmentView('u2', null, 'u1').label, 'Đang xử lý: chuyên gia khác');
+});

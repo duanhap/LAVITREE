@@ -31,6 +31,11 @@ public class ExpertThread : BaseEntity
     public DateTime? FarmerLastReadAt { get; set; }
     public DateTime? ExpertLastReadAt { get; set; }
 
+    /// <summary>Chuyên gia đang xử lý ca (bấm "Nhận ca" hoặc trả lời đầu tiên). Null = chưa ai nhận.</summary>
+    public Guid? AssignedExpertId { get; set; }
+    public User? AssignedExpert { get; set; }
+    public DateTime? AssignedAt { get; set; }
+
     public ICollection<ExpertThreadMessage> Messages { get; set; } = new List<ExpertThreadMessage>();
 }
 

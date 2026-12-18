@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CheckCheck, ImagePlus, Loader2, MessagesSquare, Send, X } from 'lucide-react';
+import { CheckCheck, ImagePlus, Loader2, MessagesSquare, Send, UserCheck, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { getErrorMessage } from '@/lib/api-client';
 import { formatDate } from '@/lib/format';
@@ -7,14 +7,16 @@ import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { TakeoverDialog } from './TakeoverDialog';
 import {
+  assignmentView,
   formatExpertSenderName,
   THREAD_STATUS_LABEL,
   type ThreadMessage,
   type ThreadRole,
   type ThreadStatus,
 } from './thread';
-import type { ThreadCase } from './threadApi';
+import { assignedElsewhereName, claimThread, releaseThread, type ThreadCase } from './threadApi';
 import { useExpertThread } from './useExpertThread';
 
 const MAX_LENGTH = 2000;
@@ -188,6 +190,40 @@ export const ExpertThreadPanel: React.FC<Props> = ({
     setImage(file);
   };
 
+  // "Nhận ca": ai đang xử lý, và hộp hỏi lại khi muốn nhận ca người khác đang giữ
+  const [claiming, setClaiming] = useState(false);
+  const [takeover, setTakeover] = useState<{ name: string; retry: boolean | null } | null>(null);
+
+  const claim = async (force: boolean) => {
+    if (!page) return false;
+    setClaiming(true);
+    try {
+      await claimThread(page.id, force);
+      await reload();
+      return true;
+    } catch (err) {
+      const other = assignedElsewhereName(err);
+      if (other) setTakeover({ name: other, retry: null });
+      else toast.error(getErrorMessage(err));
+      return false;
+    } finally {
+      setClaiming(false);
+    }
+  };
+
+  const release = async () => {
+    if (!page) return;
+    setClaiming(true);
+    try {
+      await releaseThread(page.id);
+      await reload();
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setClaiming(false);
+    }
+  };
+
   const submit = async (conclude: boolean) => {
     const body = text.trim();
     if (inFlight.current || (!body && !image)) return;
@@ -201,11 +237,20 @@ export const ExpertThreadPanel: React.FC<Props> = ({
       setText('');
       setImage(null);
     } catch (err) {
-      toast.error(getErrorMessage(err));
+      const other = assignedElsewhereName(err);
+      // Người khác đang giữ ca: hỏi có nhận lại không, rồi gửi tiếp tin đang soạn
+      if (other) setTakeover({ name: other, retry: conclude });
+      else toast.error(getErrorMessage(err));
     } finally {
       inFlight.current = false;
       setSending(null);
     }
+  };
+
+  const confirmTakeover = async () => {
+    const retry = takeover?.retry ?? null;
+    setTakeover(null);
+    if ((await claim(true)) && retry !== null) await submit(retry);
   };
 
   const expert = page?.my_role === 'EXPERT';
@@ -225,8 +270,56 @@ export const ExpertThreadPanel: React.FC<Props> = ({
           <MessagesSquare className="h-4 w-4 text-primary" aria-hidden="true" />
           {expert ? 'Trao đổi với nông dân' : 'Chat với chuyên gia'}
         </h4>
-        {page && <ThreadStatusBadge status={page.status} />}
+        <span className="flex flex-wrap items-center gap-1.5">
+          {expert && page && page.status !== 'CLOSED' && (() => {
+            const a = assignmentView(page.assigned_expert_id, page.assigned_expert_name, user?.id);
+            return (
+              <>
+                <span
+                  className={cn(
+                    'rounded-full px-2 py-0.5 text-[10px] font-semibold',
+                    a.state === 'none' && 'bg-status-confusion-bg text-status-confusion',
+                    a.state === 'mine' && 'bg-primary/10 text-primary',
+                    a.state === 'other' && 'bg-muted text-muted-foreground'
+                  )}
+                >
+                  {a.label}
+                </span>
+                {a.state === 'mine' ? (
+                  <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-[11px]" disabled={claiming} onClick={() => void release()}>
+                    Trả ca
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={a.state === 'none' ? 'default' : 'outline'}
+                    className="h-7 gap-1 px-2 text-[11px]"
+                    disabled={claiming}
+                    onClick={() =>
+                      a.state === 'other'
+                        ? setTakeover({ name: page.assigned_expert_name || 'Chuyên gia khác', retry: null })
+                        : void claim(false)
+                    }
+                  >
+                    {claiming ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> : <UserCheck className="h-3 w-3" aria-hidden="true" />}
+                    {a.state === 'other' ? 'Nhận lại ca' : 'Nhận ca'}
+                  </Button>
+                )}
+              </>
+            );
+          })()}
+          {page && <ThreadStatusBadge status={page.status} />}
+        </span>
       </header>
+
+      <TakeoverDialog
+        holder={takeover?.name ?? null}
+        busy={claiming}
+        confirmLabel={takeover?.retry != null ? 'Nhận lại ca và gửi' : 'Nhận lại ca'}
+        onCancel={() => setTakeover(null)}
+        onConfirm={() => void confirmTakeover()}
+      />
 
       {error ? (
         <div className="flex flex-wrap items-center justify-between gap-2 p-3 text-xs text-foreground">

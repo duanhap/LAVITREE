@@ -19,6 +19,8 @@ import { toast } from 'sonner';
 import type { EscalationItem } from '@/features/admin/types';
 import type { PlanApprovalItem, PlanApprovalStatus } from '@/features/chat/types';
 import { fetchAdminPlanApprovals, reviewPlanApproval } from '@/features/chat/planApprovalApi';
+import { assignedElsewhereName } from '@/features/expert/threadApi';
+import { TakeoverDialog } from '@/features/expert/TakeoverDialog';
 import { cn } from '@/lib/utils';
 import { ClampedText, ExpertContextView, ImageCaseCard } from '@/features/expert/ExpertContextView';
 import ExpertThreadPanel from '@/features/expert/ExpertThreadPanel';
@@ -121,7 +123,10 @@ export const AdminEscalationsPage: React.FC = () => {
     fetchPlanApprovals(planFilter);
   }, [planFilter, fetchPlanApprovals]);
 
-  const handleSaveExpertReview = async () => {
+  // Ca đang do chuyên gia khác giữ: hỏi "nhận lại ca?" rồi gửi lại cùng nội dung với take_over
+  const [reviewTakeover, setReviewTakeover] = useState<{ name: string; kind: 'diagnosis' | 'plan' } | null>(null);
+
+  const handleSaveExpertReview = async (takeOver = false) => {
     if (!selectedEscalation || !expertNoteInput.trim()) {
       toast.error('Vui lòng nhập kết luận và hướng dẫn điều trị của chuyên gia.');
       return;
@@ -140,6 +145,7 @@ export const AdminEscalationsPage: React.FC = () => {
         ...(verdictInput
           ? { expert_verdict: verdictInput, expert_disease_id: verdictInput === 'INCORRECT' ? verdictDiseaseId : null }
           : {}),
+        ...(takeOver ? { take_over: true } : {}),
       });
 
       setEscalations((prev) =>
@@ -161,7 +167,9 @@ export const AdminEscalationsPage: React.FC = () => {
       window.dispatchEvent(new Event(THREADS_CHANGED_EVENT));
       toast.success('Đã gửi phản hồi phác đồ điều trị của chuyên gia tới nông dân.');
     } catch (err) {
-      toast.error(getErrorMessage(err));
+      const holder = assignedElsewhereName(err);
+      if (holder) setReviewTakeover({ name: holder, kind: 'diagnosis' });
+      else toast.error(getErrorMessage(err));
     } finally {
       setReviewSubmitting(false);
     }
@@ -199,7 +207,7 @@ export const AdminEscalationsPage: React.FC = () => {
     );
   };
 
-  const handleSubmitPlanDecision = async () => {
+  const handleSubmitPlanDecision = async (takeOver = false) => {
     if (!selectedPlan) return;
     if (decisionStatus === 'MODIFIED' && !revisedAnswerInput.trim()) {
       toast.error('Vui lòng nhập nội dung phác đồ đã điều chỉnh.');
@@ -216,6 +224,7 @@ export const AdminEscalationsPage: React.FC = () => {
         status: decisionStatus,
         reviewer_notes: reviewerNotesInput.trim() || null,
         revised_answer: decisionStatus === 'MODIFIED' ? revisedAnswerInput.trim() : null,
+        ...(takeOver ? { take_over: true } : {}),
       });
       setPlanApprovals((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
       if (selectedPlan.status === 'PENDING') {
@@ -225,6 +234,11 @@ export const AdminEscalationsPage: React.FC = () => {
       window.dispatchEvent(new Event(THREADS_CHANGED_EVENT));
       toast.success('Đã lưu quyết định thẩm định HITL và cập nhật ngay tới nông dân.');
     } catch (err) {
+      const holder = assignedElsewhereName(err);
+      if (holder) {
+        setReviewTakeover({ name: holder, kind: 'plan' });
+        return;
+      }
       toast.error(getErrorMessage(err));
       // Nếu 409 Conflict (phiếu vừa được kỹ sư khác duyệt đồng thời), tải lại danh sách mới nhất
       fetchPlanApprovals(planFilter);
@@ -652,7 +666,7 @@ export const AdminEscalationsPage: React.FC = () => {
             <Button
               size="sm"
               disabled={reviewSubmitting}
-              onClick={handleSaveExpertReview}
+              onClick={() => void handleSaveExpertReview()}
               className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold"
             >
               {reviewSubmitting ? 'Đang gửi...' : 'Gửi phản hồi chuyên gia'}
@@ -841,7 +855,7 @@ export const AdminEscalationsPage: React.FC = () => {
               <Button
                 size="sm"
                 disabled={planSubmitting}
-                onClick={handleSubmitPlanDecision}
+                onClick={() => void handleSubmitPlanDecision()}
                 className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold"
               >
                 {planSubmitting ? 'Đang lưu...' : 'Xác nhận & Lưu Audit Trail'}
@@ -850,6 +864,18 @@ export const AdminEscalationsPage: React.FC = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <TakeoverDialog
+        holder={reviewTakeover?.name ?? null}
+        confirmLabel="Nhận lại ca và gửi"
+        busy={reviewSubmitting || planSubmitting}
+        onCancel={() => setReviewTakeover(null)}
+        onConfirm={() => {
+          const kind = reviewTakeover?.kind;
+          setReviewTakeover(null);
+          if (kind === 'diagnosis') void handleSaveExpertReview(true);
+          else if (kind === 'plan') void handleSubmitPlanDecision(true);
+        }}
+      />
     </div>
   );
 };

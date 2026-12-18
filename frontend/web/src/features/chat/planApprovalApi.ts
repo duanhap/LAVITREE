@@ -14,6 +14,8 @@ export interface SubmitPlanApprovalPayload {
 }
 
 export interface ReviewPlanApprovalPayload {
+  /** Đã xác nhận nhận lại ca đang do chuyên gia khác giữ. */
+  take_over?: boolean;
   status: Exclude<PlanApprovalStatus, 'PENDING'>;
   reviewer_notes?: string | null;
   revised_answer?: string | null;

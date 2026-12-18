@@ -49,10 +49,19 @@ public class ExpertReviewDto
     /// <summary>TASK-44: bệnh đúng theo chuyên gia, bắt buộc khi expert_verdict = INCORRECT.</summary>
     [JsonPropertyName("expert_disease_id")]
     public int? ExpertDiseaseId { get; set; }
+
+    /// <summary>Đã xác nhận nhận lại ca đang do chuyên gia khác giữ.</summary>
+    [JsonPropertyName("take_over")]
+    public bool TakeOver { get; set; }
 }
 
 public class ExpertReviewResultDto
 {
+    /// <summary>Chỉ có khi bị chặn vì chuyên gia khác đang giữ ca.</summary>
+    [JsonPropertyName("assigned_expert_name")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AssignedExpertName { get; set; }
+
     [JsonPropertyName("diagnosis_id")]
     public Guid DiagnosisId { get; set; }
 

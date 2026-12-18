@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { ImageIcon, MessageSquareText } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/context/AuthContext';
 import { plainText } from './plainText';
 import {
   formatThreadLabels,
@@ -9,6 +10,7 @@ import {
   lastMessageText,
   type ThreadListItem,
   type ThreadRole,
+  assignmentView,
 } from './thread';
 
 interface Props {
@@ -24,6 +26,8 @@ interface Props {
 export const ThreadListRow: React.FC<Props> = ({ item, role, href, active, onOpen }) => {
   const Icon = item.kind === 'diagnosis' ? ImageIcon : MessageSquareText;
   const { primary, secondary } = formatThreadLabels(item, role);
+  const { user } = useAuth();
+  const assignment = role === 'EXPERT' && item.status !== 'CLOSED' ? assignmentView(item.assigned_expert_id, item.assigned_expert_name, user?.id) : null;
   const className = cn(
     'flex w-full min-w-0 items-center gap-3 rounded-xl border bg-card p-3 text-left transition-colors hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
     active
@@ -65,6 +69,18 @@ export const ThreadListRow: React.FC<Props> = ({ item, role, href, active, onOpe
         <span className="block truncate text-xs text-muted-foreground">
           {plainText(lastMessageText(item, role))}
         </span>
+        {assignment && (
+          <span
+            className={cn(
+              'inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold',
+              assignment.state === 'none' && 'bg-status-confusion-bg text-status-confusion',
+              assignment.state === 'mine' && 'bg-primary/10 text-primary',
+              assignment.state === 'other' && 'bg-muted text-muted-foreground'
+            )}
+          >
+            {assignment.label}
+          </span>
+        )}
       </span>
     </>
   );
