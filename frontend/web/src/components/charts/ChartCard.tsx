@@ -1,9 +1,9 @@
 import React, { useId, useState } from 'react';
-import { AlertCircle, Info, RefreshCw, Table2, BarChart3 } from 'lucide-react';
+import { InfoHint } from '@/components/common/InfoHint';
+import { AlertCircle, RefreshCw, Table2, BarChart3 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
 export interface ChartCardProps {
@@ -101,22 +101,7 @@ export const ChartCard: React.FC<ChartCardProps> = ({
             <CardTitle id={titleId} className="text-base font-semibold">
               {title}
             </CardTitle>
-            {info && (
-              <TooltipProvider delayDuration={150}>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <button
-                      type="button"
-                      className="rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      aria-label={`Cách tính: ${info}`}
-                    >
-                      <Info className="h-3.5 w-3.5" />
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent className="max-w-xs text-xs leading-relaxed">{info}</TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
-            )}
+            {info && <InfoHint term={typeof title === 'string' ? title : 'biểu đồ'} text={info} />}
           </div>
           {subtitle && <div className="mt-0.5 text-xs text-muted-foreground">{subtitle}</div>}
         </div>

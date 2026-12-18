@@ -1,4 +1,5 @@
 import React from 'react';
+import { GLOSSARY } from '@/features/admin/glossary/glossary';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ChartCard, ChartLegend, ChartTooltipBox, axisProps, chartColors, gridProps } from '@/components/charts';
 import type { ErrorBreakdownItem, ToolLatencyStat } from './types';
@@ -22,7 +23,7 @@ export const ToolLatencyChart: React.FC<BreakdownProps<ToolLatencyStat>> = ({ it
     <ChartCard
       title="Độ trễ theo tool"
       subtitle="P50 / P95 mỗi lần gọi tool"
-      info="Lấy từ tool_durations của từng trace (trace cũ trước TASK-43 không có nên bị bỏ qua). Lỗi đếm theo mã MCP_<TOOL>_FAILED."
+      info={`${GLOSSARY.toolLatency} ${GLOSSARY.latencyPercentiles} Lấy từ tool_durations của từng trace (trace cũ trước TASK-43 không có nên bị bỏ qua). Lỗi đếm theo mã MCP_<TOOL>_FAILED.`}
       ariaLabel="Biểu đồ thanh ngang độ trễ P50 và P95 theo tool"
       loading={loading}
       error={error}

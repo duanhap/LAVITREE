@@ -1,3 +1,5 @@
+using Lavitree.Domain.Entities;
+
 namespace Lavitree.Application.Services;
 
 /// <summary>TASK-71 phần 2: trạng thái của một ca hỏi chuyên gia. Hàm thuần để kiểm thử.</summary>
@@ -16,6 +18,13 @@ public static class ExpertThreadRules
 
     public const int MaxBodyLength = 2000;
     public const int MaxPageSize = 50;
+
+    /// <summary>
+    /// Hàng chờ của chuyên gia bỏ ca do chính người đó tạo: mở ca của mình thì họ là nông dân,
+    /// mốc "chuyên gia đã đọc" không bao giờ tiến nên số đỏ sáng mãi. Ca vẫn còn ở phía nông dân.
+    /// </summary>
+    public static IQueryable<ExpertThread> ExpertQueueFor(IQueryable<ExpertThread> threads, Guid expertUserId) =>
+        threads.Where(t => t.UserId != expertUserId);
 
     /// <summary>Trả lời cũ hơn mốc này lúc tạo cuộc trao đổi thì coi như nông dân đã xem (trước đó mốc xem nằm ở từng máy).</summary>
     public static readonly TimeSpan BackfillUnreadWindow = TimeSpan.FromDays(7);

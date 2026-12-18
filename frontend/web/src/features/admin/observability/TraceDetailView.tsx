@@ -1,4 +1,6 @@
 import React, { useMemo, useState } from 'react';
+import { GLOSSARY } from '@/features/admin/glossary/glossary';
+import { InfoHint } from '@/components/common/InfoHint';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -233,7 +235,7 @@ export const TraceDetailView: React.FC<TraceDetailViewProps> = ({ trace }) => {
               {formatDurationMs(trace.total_duration_ms)}
             </div>
             <div className="text-[11px] text-muted-foreground tabular-nums">
-              TTFT: <span className="font-mono text-foreground">{formatDurationMs(trace.ttft_ms)}</span>
+              TTFT <InfoHint term="TTFT" text={GLOSSARY.ttft} />: <span className="font-mono text-foreground">{formatDurationMs(trace.ttft_ms)}</span>
             </div>
             {ttftEqualsTotal && (
               <p className="text-[10px] text-muted-foreground leading-snug pt-0.5">
@@ -246,7 +248,7 @@ export const TraceDetailView: React.FC<TraceDetailViewProps> = ({ trace }) => {
         <Card className="lg:col-span-3 border-border bg-card">
           <CardContent className="p-4 space-y-1.5">
             <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-              <span>Token Gemini</span>
+              <span className="flex items-center gap-1">Token Gemini <InfoHint term="token" text={GLOSSARY.token} /></span>
               <Cpu className="w-4 h-4 text-primary" />
             </div>
             <div className="text-2xl font-bold text-foreground tabular-nums">
@@ -556,6 +558,7 @@ export const TraceDetailView: React.FC<TraceDetailViewProps> = ({ trace }) => {
             <div className="font-bold text-foreground text-sm flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-primary" />
               <span>Kiểm toán An toàn BVTV & HITL</span>
+              <InfoHint term="HITL" text={GLOSSARY.hitl} />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
               <div className="rounded-lg bg-muted/30 border border-border p-3">

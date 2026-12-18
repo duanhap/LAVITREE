@@ -1,4 +1,6 @@
 import React from 'react';
+import { GLOSSARY } from '@/features/admin/glossary/glossary';
+import { InfoHint } from '@/components/common/InfoHint';
 import { Activity, Clock, Coins, Database, ShieldCheck, Timer, TriangleAlert, WifiOff } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
@@ -14,13 +16,18 @@ export interface KpiTileProps {
   sub?: React.ReactNode;
   tone?: 'default' | 'bad' | 'good';
   title?: string;
+  /** Giải thích bằng lời thường, hiện qua nút "i" cạnh tên chỉ số. */
+  hint?: React.ReactNode;
 }
 
-export const KpiTile: React.FC<KpiTileProps> = ({ label, icon: Icon, value, sub, tone = 'default', title }) => (
+export const KpiTile: React.FC<KpiTileProps> = ({ label, icon: Icon, value, sub, tone = 'default', title, hint }) => (
   <Card className="border-border bg-card">
     <CardContent className="space-y-1 p-3.5" title={title}>
       <div className="flex items-center justify-between text-xs text-muted-foreground">
-        <span>{label}</span>
+        <span className="flex items-center gap-1">
+          {label}
+          {hint && <InfoHint term={label} text={hint} />}
+        </span>
         <Icon className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
       </div>
       <div
@@ -50,31 +57,32 @@ export const MonitoringKpis: React.FC<MonitoringKpisProps> = ({ summary }) => {
 
   return (
     <div role="group" aria-label="Chỉ số chính" className="grid grid-cols-2 gap-3 md:grid-cols-4">
-      <KpiTile label="Request" icon={Activity} value={summary ? total.toLocaleString('vi-VN') : '—'} sub={`${summary?.window_hours ?? '—'} giờ qua`} />
+      <KpiTile label="Request" hint={GLOSSARY.request} icon={Activity} value={summary ? total.toLocaleString('vi-VN') : '—'} sub={`${summary?.window_hours ?? '—'} giờ qua`} />
       <KpiTile
         label="Tỷ lệ thành công"
         icon={ShieldCheck}
         value={formatPct(success)}
         tone={success === null ? 'default' : slo?.within_slo ? 'good' : 'bad'}
         sub={slo ? `SLO ${formatPct(slo.target_success_rate_pct)}` : undefined}
-        title="Request tốt = không lỗi VÀ độ trễ ≤ ngưỡng SLO"
+        hint={`${GLOSSARY.slo} Ở đây lượt tốt = không lỗi và trả lời trong ngưỡng thời gian.`}
       />
       <KpiTile
         label="P50 / P95 / P99"
         icon={Clock}
         value={<span className={p95Bad ? 'text-destructive' : undefined}>{formatMs(k.p95_latency_ms)}</span>}
         sub={`P50 ${formatMs(k.p50_latency_ms)} · P99 ${formatMs(k.p99_latency_ms)}`}
-        title={`P95 chỉ trace qua Gemini (loại cache/offline): ${formatMs(k.p95_latency_ms_llm_only)}`}
+        hint={`${GLOSSARY.latencyPercentiles} Riêng các lượt thật sự gọi Gemini: P95 ${formatMs(k.p95_latency_ms_llm_only)}.`}
       />
       <KpiTile
         label="TTFT P50 / P95"
         icon={Timer}
         value={formatMs(k.ttft_p50_ms)}
         sub={`P95 ${formatMs(k.ttft_p95_ms)} · không tính cache/offline`}
-        title="Thời gian tới chữ đầu tiên, chỉ tính trace đi qua Gemini thật (loại cache hit và offline)"
+        hint={`${GLOSSARY.ttft} Chỉ tính lượt gọi Gemini thật.`}
       />
       <KpiTile
         label="Tỷ lệ lỗi"
+        hint="Lượt hỏi bị lỗi (có mã lỗi), kể cả lượt phải trả lời bằng dự phòng offline."
         icon={TriangleAlert}
         value={formatPct(k.error_rate_pct)}
         tone={(k.error_rate_pct ?? 0) > 2 ? 'bad' : 'default'}
@@ -82,6 +90,7 @@ export const MonitoringKpis: React.FC<MonitoringKpisProps> = ({ summary }) => {
       />
       <KpiTile
         label="Tỷ lệ offline"
+        hint={GLOSSARY.offline}
         icon={WifiOff}
         value={formatPct(k.offline_rate_pct)}
         tone={(k.offline_rate_pct ?? 0) > 20 ? 'bad' : 'default'}
@@ -92,13 +101,14 @@ export const MonitoringKpis: React.FC<MonitoringKpisProps> = ({ summary }) => {
         icon={Database}
         value={formatPct(k.cache_hit_rate_pct)}
         sub={`Đồng bộ stream ${formatPct(k.stream_final_sync_rate_pct)}`}
-        title="Trúng cache: trên các trace có ghi cờ cache (trace cũ trước TASK-43 bị bỏ qua). Đồng bộ stream: tỷ lệ trace stream khớp bản cuối."
+        hint={`${GLOSSARY.cache} Đồng bộ stream: % lượt mà chữ hiện dần khớp với câu trả lời cuối.`}
       />
       <KpiTile
         label="Chi phí ước tính"
+        hint={GLOSSARY.cost}
         icon={Coins}
         value={k.cost_configured ? formatUsd(k.est_cost_usd) : <span className="text-sm font-medium text-muted-foreground">Chưa cấu hình đơn giá</span>}
-        sub={k.cost_configured ? 'theo đơn giá trong env, token thinking tính giá output' : 'đặt GEMINI_PRICE_*_PER_1M_USD'}
+        sub={k.cost_configured ? 'theo bảng giá Gemini trong cấu hình' : 'chưa cài bảng giá Gemini'}
       />
     </div>
   );

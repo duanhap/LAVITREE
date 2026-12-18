@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { GLOSSARY } from '@/features/admin/glossary/glossary';
 import { Link } from 'react-router-dom';
 import {
   Bar,
@@ -196,7 +197,7 @@ export const VisionLatencyChart: React.FC<RowChartProps> = ({ rows, data, loadin
     <ChartCard
       title="Độ trễ"
       subtitle={`P95 thời gian nông dân chờ và P95 riêng model · SLO ${formatMs(slo)}`}
-      info="Tổng thời gian đo ở Core, từ lúc nhận request đến lúc trả kết quả (gồm upload, gọi ai-service, lưu DB). Thời gian model do ai-service tự báo. Đường nét đứt là ngưỡng VISION_SLO_LATENCY_MS."
+      info={`${GLOSSARY.visionP95} Tổng thời gian đo ở Core, từ lúc nhận request đến lúc trả kết quả (gồm upload, gọi ai-service, lưu DB). Thời gian model do ai-service tự báo. Đường nét đứt là ngưỡng SLO.`}
       ariaLabel="Biểu đồ đường P95 tổng thời gian và P95 model theo thời gian, có đường ngưỡng SLO"
       loading={loading}
       error={error}

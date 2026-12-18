@@ -1,4 +1,5 @@
 using Lavitree.Application.Services;
+using Lavitree.Domain.Entities;
 using Xunit;
 
 namespace Lavitree.Application.Tests;
@@ -41,5 +42,22 @@ public class ExpertThreadRulesTests
         Assert.Equal("Dùng Trichoderma.\n\nSắp hái.", ExpertThreadRules.PlanConclusionText("MODIFIED", " Dùng Trichoderma. ", "Sắp hái."));
         Assert.Contains("Đốm vòng", ExpertThreadRules.DiagnosisConclusionText("INCORRECT", "Đốm vòng", "Cắt lá."));
         Assert.Equal("Cắt lá.", ExpertThreadRules.DiagnosisConclusionText(null, null, "Cắt lá."));
+    }
+
+    [Fact]
+    public void Expert_queue_hides_cases_the_expert_opened_as_a_farmer()
+    {
+        var admin = Guid.NewGuid();
+        var farmer = Guid.NewGuid();
+        var threads = new[]
+        {
+            new ExpertThread { UserId = admin },
+            new ExpertThread { UserId = farmer },
+        }.AsQueryable();
+
+        var queue = ExpertThreadRules.ExpertQueueFor(threads, admin).ToList();
+
+        Assert.Single(queue);
+        Assert.Equal(farmer, queue[0].UserId);
     }
 }

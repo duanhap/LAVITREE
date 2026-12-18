@@ -1,4 +1,6 @@
 import React from 'react';
+import { GLOSSARY } from '@/features/admin/glossary/glossary';
+import { InfoHint } from '@/components/common/InfoHint';
 import { Link } from 'react-router-dom';
 import { Bot, ChevronRight, CircleAlert, CircleCheck, WifiOff } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -50,7 +52,7 @@ export const AgentHealthCard: React.FC = () => {
                   <dd className="text-xl font-bold tabular-nums text-foreground">{formatCount(k.total_requests)}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-muted-foreground">P95</dt>
+                  <dt className="flex items-center gap-1 text-xs text-muted-foreground">P95 <InfoHint term="P95" text={GLOSSARY.p95} /></dt>
                   <dd className="text-xl font-bold tabular-nums text-foreground">{formatLatency(k.p95_latency_ms)}</dd>
                 </div>
                 <div>
