@@ -58,4 +58,10 @@ public class AdminStatsController : ControllerBase
 
         return Ok(result);
     }
+
+    /// <summary>GET /api/v1/admin/stats/todo — số việc đang chờ cho menu trái và "Việc cần làm".</summary>
+    [HttpGet("todo")]
+    [ProducesResponseType(typeof(AdminTodoCountsDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetTodo(CancellationToken cancellationToken) =>
+        Ok(await _stats.GetTodoCountsAsync(cancellationToken));
 }

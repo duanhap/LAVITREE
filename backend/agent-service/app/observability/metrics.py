@@ -129,6 +129,16 @@ def compute_observability_summary(
         "window_hours": window_hours,
         "active_prompt_version": active_prompt_version,
         "active_model": active_model,
+        # Bảng giá đang dùng để tính chi phí (USD / 1 triệu token), để admin và người xem biết căn cứ
+        "pricing": (
+            {
+                "input_per_1m_usd": prices["input"],
+                "output_per_1m_usd": prices["output"],
+                "cached_per_1m_usd": prices["cached"],
+            }
+            if prices
+            else None
+        ),
         "slo": {
             "target_latency_ms": target_latency_ms,
             "target_success_rate_pct": target_success_rate_pct,

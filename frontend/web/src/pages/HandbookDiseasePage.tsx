@@ -618,7 +618,7 @@ export const HandbookDiseasePage: React.FC = () => {
               </div>
               <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
                 <Button asChild size="sm" variant="outline" className="h-8 text-xs border-orange-500/40 hover:bg-orange-500/10 text-orange-800 dark:text-orange-200">
-                  <Link to="/admin/diseases">Biên tập lại</Link>
+                  <Link to="/admin/handbook">Biên tập lại</Link>
                 </Button>
                 <Button
                   size="sm"

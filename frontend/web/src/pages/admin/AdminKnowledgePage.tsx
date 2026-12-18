@@ -76,8 +76,12 @@ export const AdminKnowledgePage: React.FC = () => {
   // ==================== STATE DUYỆT TRI THỨC ==================== 
   const [sources, setSources] = useState<KnowledgeSourceItem[]>([]);
   const [loadingSources, setLoadingSources] = useState<boolean>(false);
-  const [sourceFilterPlant, setSourceFilterPlant] = useState<string>(savedFilters?.plant || 'ALL');
-  const [sourceFilterClass, setSourceFilterClass] = useState<string>(savedFilters?.diseaseClass || 'ALL');
+  const [sourceFilterPlant, setSourceFilterPlant] = useState<string>(
+    new URLSearchParams(window.location.search).get('classCode') ? 'ALL' : savedFilters?.plant || 'ALL'
+  );
+  // Mở từ nút "Nguồn" ở Sổ tay bệnh thì lọc sẵn đúng bệnh
+  const urlClassCode = useMemo(() => new URLSearchParams(window.location.search).get('classCode'), []);
+  const [sourceFilterClass, setSourceFilterClass] = useState<string>(urlClassCode || savedFilters?.diseaseClass || 'ALL');
   const [sourceOriginFilter, setSourceOriginFilter] = useState<'ALL' | 'Việt Nam' | 'Quốc tế'>(savedFilters?.origin || 'ALL');
   const [sourceApprovalFilter, setSourceApprovalFilter] = useState<'ALL' | 'APPROVED' | 'PENDING'>(savedFilters?.approval || 'ALL');
   const [sourceSearch, setSourceSearch] = useState<string>(savedFilters?.search || '');

@@ -206,3 +206,25 @@ export function hasInteriorGap(values: ReadonlyArray<number | null | undefined>)
   for (let i = first + 1; i < last; i++) if (values[i] === null || values[i] === undefined) return true;
   return false;
 }
+
+/** Bảng giá Gemini agent-service đang dùng (USD / 1 triệu token). */
+export interface GeminiPricing {
+  input_per_1m_usd: number;
+  output_per_1m_usd: number;
+  cached_per_1m_usd: number;
+}
+
+/** "0,30" kiểu Việt Nam, giữ 2 chữ số lẻ để đọc giá USD rõ ràng. */
+const priceNum = (v: number): string => v.toFixed(2).replace('.', ',');
+
+/** Dòng giá hiển thị: "Vào 0,30 · Ra 2,50 · Cached 0,03 USD / 1 triệu token". */
+export function formatPricingLine(p: GeminiPricing | null | undefined): string | null {
+  if (!p) return null;
+  return `Vào ${priceNum(p.input_per_1m_usd)} · Ra ${priceNum(p.output_per_1m_usd)} · Cached ${priceNum(p.cached_per_1m_usd)} USD / 1 triệu token`;
+}
+
+/** Chi phí trung bình mỗi lượt hỏi; null khi chưa có giá hoặc chưa có lượt nào. */
+export function costPerRequest(totalUsd: number | null | undefined, requests: number | null | undefined): number | null {
+  if (totalUsd === null || totalUsd === undefined || !requests || requests <= 0) return null;
+  return totalUsd / requests;
+}

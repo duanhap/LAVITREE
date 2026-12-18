@@ -15,8 +15,7 @@ import {
   ShieldAlert,
   LogOut,
   FileText,
-  Image as ImageIcon,
-  Microscope,
+  BookOpen,
   PanelLeftClose,
   PanelLeftOpen,
   Moon,
@@ -30,28 +29,73 @@ import logoImg from '@/assets/brand/lavitree-logo-64.webp';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 import { useAdminTheme } from './useAdminTheme';
 import { AiAlertDot } from '@/features/admin/monitoring/AiAlertDot';
+import { useAdminTodo } from '@/features/admin/overview/useAdminTodo';
+
+type BadgeKey = 'expert' | 'orders' | 'stock' | 'knowledge' | 'handbook';
 
 interface AdminNavItem {
   name: string;
   to: string;
   icon: React.ElementType;
+  badge?: BadgeKey;
 }
 
-const adminNavItems: AdminNavItem[] = [
-  { name: 'Tổng quan', to: '/admin', icon: LayoutDashboard },
-  { name: 'Nhập bài báo', to: '/admin/ingest', icon: FileText },
-  { name: 'Duyệt tri thức', to: '/admin/knowledge', icon: Database },
-  { name: 'Danh mục bệnh', to: '/admin/diseases', icon: Microscope },
-  { name: 'Ảnh triệu chứng', to: '/admin/images', icon: ImageIcon },
-  { name: 'Ca chuyên gia', to: '/admin/escalations', icon: UserCheck },
-  { name: 'Kho vật tư & thuốc', to: '/admin/inventory', icon: Package },
-  { name: 'Đơn hàng', to: '/admin/orders', icon: ShoppingCart },
-  { name: 'Quan sát AI', to: '/admin/traces', icon: Activity },
-  { name: 'Người dùng & Quyền', to: '/admin/users', icon: Users },
+interface AdminNavGroup {
+  title?: string;
+  items: AdminNavItem[];
+}
+
+/** Menu theo việc: việc hằng ngày lên đầu, tri thức theo đúng thứ tự làm, hệ thống cuối. */
+const adminNavGroups: AdminNavGroup[] = [
+  { items: [{ name: 'Tổng quan', to: '/admin', icon: LayoutDashboard }] },
+  {
+    title: 'Việc hằng ngày',
+    items: [
+      { name: 'Ca chuyên gia', to: '/admin/escalations', icon: UserCheck, badge: 'expert' },
+      { name: 'Đơn hàng', to: '/admin/orders', icon: ShoppingCart, badge: 'orders' },
+      { name: 'Kho thuốc & vật tư', to: '/admin/inventory', icon: Package, badge: 'stock' },
+    ],
+  },
+  {
+    title: 'Tri thức',
+    items: [
+      { name: 'Nhập bài báo', to: '/admin/ingest', icon: FileText },
+      { name: 'Duyệt tri thức', to: '/admin/knowledge', icon: Database, badge: 'knowledge' },
+      { name: 'Sổ tay bệnh', to: '/admin/handbook', icon: BookOpen, badge: 'handbook' },
+    ],
+  },
+  {
+    title: 'Hệ thống',
+    items: [
+      { name: 'Sức khỏe AI', to: '/admin/traces', icon: Activity },
+      { name: 'Người dùng & Quyền', to: '/admin/users', icon: Users },
+    ],
+  },
 ];
+
+/** Đỏ = có người đang chờ (nông dân, đơn); vàng = việc nội bộ nên làm. */
+const BADGE_STYLE: Record<BadgeKey, { tone: 'red' | 'amber'; label: (n: number) => string }> = {
+  expert: { tone: 'red', label: (n) => `${n} ca có tin mới của nông dân` },
+  orders: { tone: 'red', label: (n) => `${n} đơn chờ xác nhận` },
+  stock: { tone: 'amber', label: (n) => `${n} thuốc sắp hết hàng` },
+  knowledge: { tone: 'amber', label: (n) => `${n} đoạn tri thức chờ duyệt` },
+  handbook: { tone: 'amber', label: (n) => `${n} bài sổ tay cần rà soát` },
+};
 
 export const AdminShell: React.FC = () => {
   const expertUnread = useUnreadThreads('expert');
+  const { data: todo } = useAdminTodo();
+  const badgeCount = (key?: BadgeKey): number => {
+    if (!key) return 0;
+    if (key === 'expert') return expertUnread;
+    if (!todo) return 0;
+    return {
+      orders: todo.pendingOrders,
+      stock: todo.lowStockCount,
+      knowledge: todo.pendingKnowledgeSources,
+      handbook: todo.handbookNeedsReview,
+    }[key];
+  };
   const { user } = useCurrentUser();
   const navigate = useNavigate();
   const location = useLocation();
@@ -116,40 +160,56 @@ export const AdminShell: React.FC = () => {
         </div>
 
         {/* Nav List */}
-        <nav className="flex-1 px-2 py-3 space-y-1 overflow-y-auto">
-          {adminNavItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.to === '/admin'}
-                onClick={() => setMobileOpen(false)}
-                title={isMini ? item.name : undefined}
-                className={({ isActive }) =>
-                  cn(
-                    'flex items-center rounded-lg text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                    isMini ? 'justify-center p-2.5' : 'space-x-3 px-3 py-2',
-                    isActive
-                      ? 'bg-secondary text-primary font-bold shadow-2xs'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
-                  )
-                }
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                {!isMini && <span className="truncate">{item.name}</span>}
-                {item.to === '/admin/traces' && <AiAlertDot mini={isMini} />}
-                {item.to === '/admin/escalations' && expertUnread > 0 && (
-                  <span
-                    aria-label={`${expertUnread} ca có tin mới của nông dân`}
-                    className="!ml-auto min-w-4 rounded-full bg-red-600 px-1.5 text-center text-[10px] font-bold leading-4 text-white"
+        <nav className="flex-1 px-2 py-3 overflow-y-auto" aria-label="Menu quản trị">
+          {adminNavGroups.map((group, gi) => (
+            <div key={group.title ?? gi} className={cn('space-y-1', gi > 0 && (isMini ? 'mt-2 border-t border-border pt-2' : 'mt-4'))}>
+              {group.title && !isMini && (
+                <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">
+                  {group.title}
+                </div>
+              )}
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const count = badgeCount(item.badge);
+                const style = item.badge ? BADGE_STYLE[item.badge] : null;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.to === '/admin'}
+                    onClick={() => setMobileOpen(false)}
+                    title={isMini ? item.name : undefined}
+                    className={({ isActive }) =>
+                      cn(
+                        'relative flex items-center rounded-lg text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                        isMini ? 'justify-center p-2.5' : 'space-x-3 px-3 py-2',
+                        isActive
+                          ? 'bg-secondary text-primary font-bold shadow-2xs'
+                          : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
+                      )
+                    }
                   >
-                    {badgeText(expertUnread)}
-                  </span>
-                )}
-              </NavLink>
-            );
-          })}
+                    <Icon className="w-4 h-4 shrink-0" />
+                    {!isMini && <span className="truncate">{item.name}</span>}
+                    {item.to === '/admin/traces' && <AiAlertDot mini={isMini} />}
+                    {style && count > 0 && (
+                      <span
+                        aria-label={style.label(count)}
+                        title={style.label(count)}
+                        className={cn(
+                          'min-w-4 rounded-full px-1.5 text-center text-[10px] font-bold leading-4',
+                          isMini ? 'absolute right-0.5 top-0.5' : '!ml-auto',
+                          style.tone === 'red' ? 'bg-red-600 text-white' : 'bg-amber-400 text-amber-950'
+                        )}
+                      >
+                        {badgeText(count)}
+                      </span>
+                    )}
+                  </NavLink>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         {/* Back to User Portal & Profile */}

@@ -114,3 +114,21 @@ public class LowStockItemDto
     public string Name { get; set; } = string.Empty;
     public int StockQuantity { get; set; }
 }
+
+/// <summary>
+/// Số việc đang chờ admin, không phụ thuộc kỳ thống kê. Dùng cho số trên menu trái và "Việc cần làm".
+/// </summary>
+public class AdminTodoCountsDto
+{
+    /// <summary>Đơn ở trạng thái PENDING (chờ xác nhận).</summary>
+    public int PendingOrders { get; set; }
+    /// <summary>Thuốc đang bán có tồn dưới ngưỡng (cùng điều kiện InventoryRules.IsLowStock).</summary>
+    public int LowStockCount { get; set; }
+    public int LowStockThreshold { get; set; }
+    /// <summary>Đoạn tri thức chưa được duyệt.</summary>
+    public int PendingKnowledgeSources { get; set; }
+    /// <summary>Bài sổ tay bị đánh dấu NEEDS_REVIEW (nguồn thay đổi).</summary>
+    public int HandbookNeedsReview { get; set; }
+    /// <summary>Ca khám ảnh cần chuyên gia mà chưa thẩm định.</summary>
+    public int PendingEscalations { get; set; }
+}

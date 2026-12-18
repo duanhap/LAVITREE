@@ -22,9 +22,8 @@ const RegisterPage = React.lazy(() => import('@/pages/RegisterPage'));
 const AdminShell = React.lazy(() => import('./AdminShell'));
 const HistoryPage = React.lazy(() => import('@/pages/HistoryPage'));
 const AdminIngestPage = React.lazy(() => import('@/pages/admin/AdminIngestPage'));
-const AdminImagesPage = React.lazy(() => import('@/pages/admin/AdminImagesPage'));
 const AdminKnowledgePage = React.lazy(() => import('@/pages/admin/AdminKnowledgePage'));
-const AdminDiseasesPage = React.lazy(() => import('@/pages/admin/AdminDiseasesPage'));
+const AdminHandbookHubPage = React.lazy(() => import('@/pages/admin/AdminHandbookHubPage'));
 const AdminEscalationsPage = React.lazy(() => import('@/pages/admin/AdminEscalationsPage'));
 const AdminInventoryPage = React.lazy(() => import('@/pages/admin/AdminInventoryPage'));
 const AdminProductDetailPage = React.lazy(() => import('@/pages/admin/AdminProductDetailPage'));
@@ -84,6 +83,15 @@ const ScrollToTopOnNavigate: React.FC = () => {
     if (navigationType !== 'POP') window.scrollTo(0, 0);
   }, [pathname, navigationType]);
   return null;
+};
+
+
+/** Chuyển sang đường mới, giữ query string cũ. */
+const RedirectKeepQuery: React.FC<{ to: string; extra?: string }> = ({ to, extra }) => {
+  const { search } = useLocation();
+  const rest = search.replace(/^\?/, '');
+  const query = [extra, rest].filter(Boolean).join('&');
+  return <Navigate to={query ? `${to}?${query}` : to} replace />;
 };
 
 export const AppRouter: React.FC = () => {
@@ -260,21 +268,16 @@ export const AppRouter: React.FC = () => {
           }
         />
         <Route
-          path="/admin/diseases"
+          path="/admin/handbook"
           element={
             <Suspense fallback={<PageSkeleton variant="list" />}>
-              <AdminDiseasesPage />
+              <AdminHandbookHubPage />
             </Suspense>
           }
         />
-        <Route
-          path="/admin/images"
-          element={
-            <Suspense fallback={<PageSkeleton variant="list" />}>
-              <AdminImagesPage />
-            </Suspense>
-          }
-        />
+        {/* Đường cũ: gộp vào "Sổ tay bệnh", giữ nguyên tham số (vd. ?add=true&plant=... từ trang nhập bài) */}
+        <Route path="/admin/diseases" element={<RedirectKeepQuery to="/admin/handbook" />} />
+        <Route path="/admin/images" element={<RedirectKeepQuery to="/admin/handbook" extra="tab=images" />} />
         <Route
           path="/admin/escalations"
           element={
