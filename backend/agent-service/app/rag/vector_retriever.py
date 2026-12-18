@@ -41,6 +41,9 @@ class MultilingualEmbeddingFunction:
                 self.model = SentenceTransformer(self.model_name, local_files_only=local_files)
             except TypeError:
                 self.model = SentenceTransformer(self.model_name)
+            # Chặn tràn RAM khi reindex: bge-m3 mặc định nhận 8192 token, một đoạn dài trong lô 32 đoạn
+            # làm attention trên CPU tốn hơn 7 GB và máy chủ 8 GB giết tiến trình (OOM, 18/12/2026).
+            self.model.max_seq_length = int(os.environ.get("EMBEDDING_MAX_SEQ_LENGTH", "1024"))
             self.dimension = self.model.get_sentence_embedding_dimension()
             logger.info(f"SentenceTransformer loaded successfully. Model: {self.model_name}, Dimension: {self.dimension}")
         except Exception as e:
@@ -58,6 +61,7 @@ class MultilingualEmbeddingFunction:
             input,
             convert_to_numpy=True,
             normalize_embeddings=True,
+            batch_size=int(os.environ.get("EMBEDDING_BATCH_SIZE", "8")),
             show_progress_bar=False
         )
         return embeddings.tolist()
