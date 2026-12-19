@@ -46,6 +46,7 @@ import { ReferenceImageGallery } from './ReferenceImageGallery';
 import { ProductSuggestionCards } from './ProductSuggestionCards';
 import { StatusChip } from './StatusChip';
 import { HeatmapDialogButton } from './HeatmapDialogButton';
+import { formatConfidence } from '@/features/diagnose/confidence';
 import { ResultStatusBadge } from '@/features/diagnose/components/ResultStatusBadge';
 import { AskExpertBar } from '@/features/expert/AskExpertBar';
 import { AnswerExpertThread, LatestConclusion } from '@/features/expert/AnswerExpertThread';
@@ -444,9 +445,11 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               <span>{message.image_diagnosis.disease_name}</span>
               <span className="text-muted-foreground">·</span>
               <span className="text-muted-foreground">{message.image_diagnosis.plant_name}</span>
-              <span className="text-emerald-700 dark:text-emerald-400 font-bold ml-auto">
-                {Math.round(message.image_diagnosis.confidence * 100)}% độ tin cậy
-              </span>
+              {message.image_diagnosis.status !== 'ood' && (
+                <span className="text-emerald-700 dark:text-emerald-400 font-bold ml-auto">
+                  {formatConfidence(message.image_diagnosis.confidence)} độ tin cậy
+                </span>
+              )}
             </div>
 
             {message.image_diagnosis.warning && (

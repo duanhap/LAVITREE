@@ -2,7 +2,7 @@ import React, { useId, useState } from 'react';
 import { Camera, Check, X } from 'lucide-react';
 
 /**
- * Người dùng thử 17/12: hướng dẫn chụp ảnh ngay cạnh chỗ chọn ảnh, bằng hình vẽ "đúng / sai".
+ * Người dùng thử 17/12: hướng dẫn chụp ảnh ngay trên chỗ chọn ảnh, bằng hình vẽ "đúng / sai".
  * Ẩn được và nhớ trong máy (localStorage); ẩn rồi vẫn còn một dòng nhỏ để mở lại. Không thêm bước nào vào lúc tải ảnh.
  */
 export const PHOTO_GUIDE_KEY = 'lavitree_photo_guide_hidden';
@@ -82,7 +82,7 @@ export const PhotoGuide: React.FC = () => {
       <button
         type="button"
         onClick={() => setAndRemember(false)}
-        className="mb-2 inline-flex items-center gap-1.5 self-center text-xs font-semibold text-primary hover:underline cursor-pointer"
+        className="mx-auto flex min-h-11 items-center gap-1.5 text-xs font-semibold text-primary hover:underline cursor-pointer"
       >
         <Camera className="h-3.5 w-3.5" /> Xem cách chụp ảnh cho đúng
       </button>
@@ -90,18 +90,19 @@ export const PhotoGuide: React.FC = () => {
   }
 
   return (
-    <section aria-label="Cách chụp ảnh lá" className="mb-3 rounded-xl border border-border bg-secondary/40 p-3">
-      <div className="mb-2 flex items-start justify-between gap-2">
-        <p className="text-sm font-bold text-foreground">Chụp thế này để Lavi xem đúng</p>
-        <button
-          type="button"
-          onClick={() => setAndRemember(true)}
-          className="shrink-0 rounded-full border border-border bg-card px-2.5 py-1 text-xs font-semibold text-foreground hover:bg-secondary cursor-pointer"
-        >
-          Đã hiểu, ẩn đi
-        </button>
-      </div>
-      <ul className="grid grid-cols-4 gap-2">
+    <section
+      aria-label="Cách chụp ảnh lá"
+      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-xl border border-border bg-card p-3 shadow-sm sm:p-4 lg:grid-cols-[minmax(0,1fr)_auto_auto] lg:gap-x-8 lg:px-5"
+    >
+      <p className="text-sm font-bold text-foreground lg:self-end lg:text-lg">Chụp thế này để Lavi xem đúng</p>
+      <button
+        type="button"
+        onClick={() => setAndRemember(true)}
+        className="shrink-0 rounded-full border border-border bg-card px-2.5 py-1 text-xs font-semibold text-foreground hover:bg-secondary cursor-pointer lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:px-3.5 lg:py-2"
+      >
+        Đã hiểu, ẩn đi
+      </button>
+      <ul className="col-span-2 grid grid-cols-4 gap-2 lg:col-span-1 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:w-[26rem] lg:gap-3">
         {EXAMPLES.map(ex => (
           <li key={ex.kind} className="flex flex-col items-center gap-1 text-center">
             <div
@@ -124,7 +125,7 @@ export const PhotoGuide: React.FC = () => {
           </li>
         ))}
       </ul>
-      <p className="mt-2 text-xs leading-relaxed text-foreground">
+      <p className="col-span-2 text-xs leading-relaxed text-foreground lg:col-span-1 lg:col-start-1 lg:row-start-2 lg:self-start lg:text-sm">
         Chụp gần <b>một lá</b>, cách chừng một gang tay. Đứng chỗ <b>đủ sáng</b>, để lá chiếm gần hết khung, giữ máy{' '}
         <b>chắc tay</b> cho ảnh khỏi mờ.
       </p>

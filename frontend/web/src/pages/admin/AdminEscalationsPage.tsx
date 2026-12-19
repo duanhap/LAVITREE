@@ -1,3 +1,4 @@
+import { formatConfidence } from '@/features/diagnose/confidence';
 import React, { useState, useEffect, useCallback } from 'react';
 import { GLOSSARY } from '@/features/admin/glossary/glossary';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -428,7 +429,7 @@ export const AdminEscalationsPage: React.FC = () => {
                         </div>
                       )}
                       <div className="flex-1 text-[11px] space-y-1">
-                        <div>Độ tin cậy AI: <strong>{(item.confidence * 100).toFixed(1)}%</strong></div>
+                        <div>Độ tin cậy AI: <strong>{formatConfidence(item.confidence)}</strong></div>
                         {item.expertNotes ? (
                           <div className="text-emerald-800 dark:text-emerald-300 font-medium bg-emerald-50 dark:bg-emerald-950/40 p-1.5 rounded border border-emerald-200 dark:border-emerald-800/60 line-clamp-2">
                             BS: {item.expertNotes}
@@ -640,7 +641,7 @@ export const AdminEscalationsPage: React.FC = () => {
 
               <ExpertVerdictPicker
                 predictedClassCode={selectedEscalation.classCode}
-                predictedLabel={`${selectedEscalation.diseaseName} · ${(selectedEscalation.confidence * 100).toFixed(1)}%`}
+                predictedLabel={`${selectedEscalation.diseaseName} · ${formatConfidence(selectedEscalation.confidence)}`}
                 verdict={verdictInput}
                 diseaseId={verdictDiseaseId}
                 onVerdictChange={(v) => {

@@ -1127,7 +1127,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
             id: `asst-${Date.now() + 1}`,
             role: 'assistant',
             content: diagData.is_ood
-              ? `⚠️ ${warningText || 'Ảnh bạn gửi có vẻ không phải lá của các cây trồng Lavi hỗ trợ nhận diện.'}\n\nBạn vui lòng chụp lại cận cảnh một phiến lá bị bệnh (cách 15–20cm, đủ ánh sáng, lá chiếm phần lớn khung hình) nhé!`
+              ? `⚠️ Ảnh này không giống lá cây Lavi nhận ra được.\n\nBạn vui lòng chụp lại cận cảnh một phiến lá bị bệnh (cách 15–20cm, đủ ánh sáng, lá chiếm phần lớn khung hình) nhé!`
               : '⚠️ Lavi chưa nhận diện được bệnh từ ảnh này. Bạn vui lòng chụp lại rõ nét hơn nhé!',
             timestamp: nowStr,
             receivedFinal: true,
@@ -1137,7 +1137,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
               plant_name: 'Không rõ',
               class_code: 'OOD',
               confidence: 0,
-              warning: warningText,
+              warning: diagData.is_ood ? null : warningText,
             },
           };
           setMessages(prev => [...prev, userMsg, assistantMsg]);

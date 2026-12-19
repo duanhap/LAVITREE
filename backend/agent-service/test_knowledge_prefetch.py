@@ -216,3 +216,11 @@ def test_asking_about_another_plant_does_not_load_the_attached_disease():
         message="Cây bưởi bị vàng lá thì làm sao?", disease_code=BLIGHT,
     )
     assert calls == []
+
+
+@pytest.mark.parametrize("value,expected", [
+    (0.9965, "99,65%"), (0.99996, "99,99%"), (1.0, "trên 99,99%"), (0.57, "57,00%"), (None, "0,00%"),
+])
+def test_confidence_is_never_rounded_up(value, expected):
+    from app.agent.react_agent import _confidence_text
+    assert _confidence_text(value) == expected

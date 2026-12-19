@@ -231,14 +231,14 @@ class PlantPredictor:
             "class_code": top1_class_code,
             "plant_name": top1_info.get("plant_name", ""),
             "disease_name": top1_info.get("disease_name", ""),
-            "confidence": round(confidence, 4),
+            "confidence": round(confidence, 6),
             "confusion_group": ood_eval["confusion_group"],
         }
 
         top3 = [
             {
                 "class_code": self.idx_to_class.get(str(idx.item()), "Unknown"),
-                "confidence": round(float(prob.item()), 4),
+                "confidence": round(float(prob.item()), 6),
             }
             for prob, idx in zip(top_prob, top_idx)
         ]

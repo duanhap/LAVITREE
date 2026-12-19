@@ -1,3 +1,4 @@
+import { formatConfidence } from '@/features/diagnose/confidence';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
@@ -322,7 +323,7 @@ export const AdminUserDetailPage: React.FC = () => {
                     pagedDiagnoses.map((d) => (
                       <tr key={d.id} className="hover:bg-muted/30">
                         <td className="p-3 font-semibold">{d.predicted_class}</td>
-                        <td className="p-3">{(d.confidence * 100).toFixed(1)}%</td>
+                        <td className="p-3">{formatConfidence(d.confidence)}</td>
                         <td className="p-3">
                           {d.requires_expert ? (
                             <Badge variant="outline" className="bg-amber-500/10 text-amber-700 border-amber-500/30 text-[10px]">
