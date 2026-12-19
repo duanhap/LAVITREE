@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Bell, CalendarDays, History, PanelLeftClose, PanelLeftOpen, Sun, UserCheck } from 'lucide-react';
+import { CalendarDays, History, LayoutDashboard, PanelLeftClose, PanelLeftOpen, UserCheck } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/button';
 import { badgeText } from '@/features/diagnose/expertReplies';
@@ -22,7 +22,7 @@ const GROUPS: Array<{ title: string; items: GardenNavItem[] }> = [
   {
     title: 'Chăm vườn',
     items: [
-      { to: '/garden', label: 'Hôm nay', short: 'Hôm nay', icon: Sun },
+      { to: '/garden', label: 'Tổng quan', short: 'Tổng quan', icon: LayoutDashboard, badge: 'alerts' },
       { to: '/garden/plans', label: 'Lịch & kế hoạch', short: 'Kế hoạch', icon: CalendarDays },
       { to: '/history', label: 'Lịch sử khám', short: 'Lịch sử', icon: History },
     ],
@@ -30,7 +30,6 @@ const GROUPS: Array<{ title: string; items: GardenNavItem[] }> = [
   {
     title: 'Trao đổi',
     items: [
-      { to: '/garden/alerts', label: 'Thông báo', short: 'Thông báo', icon: Bell, badge: 'alerts' },
       { to: '/consultations', label: 'Chat chuyên gia', short: 'Chuyên gia', icon: UserCheck, badge: 'expert' },
     ],
   },
@@ -84,10 +83,10 @@ export const GardenLayout: React.FC = () => {
     );
   }
 
-  const counts = { alerts: gardenAlerts + expertUnread, expert: expertUnread };
+  const counts = { alerts: gardenAlerts, expert: expertUnread };
   const badgeOf = (item: GardenNavItem) => (item.badge ? badgeText(counts[item.badge]) : null);
   const badgeLabel = (item: GardenNavItem) =>
-    item.badge === 'expert' ? `${counts.expert} ca có tin mới` : `${counts.alerts} thông báo cần xem`;
+    item.badge === 'expert' ? `${counts.expert} ca có tin mới` : `${counts.alerts} việc cần xem`;
 
   const toggle = () => {
     if (isChat) {

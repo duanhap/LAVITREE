@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Eye, EyeOff, History, MapPin, MessageSquarePlus, Sprout, UserCheck } from 'lucide-react';
+import { Eye, EyeOff, History, MapPin, MessageSquarePlus, Sprout } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -9,8 +9,7 @@ import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
 import { askLaviUrl } from './askUrl';
 import { CarePlanCalendar } from './CarePlanCalendar';
-import { CarePlanProposalCard } from './CarePlanActionCards';
-import { RainRecheckList } from './RainRecheckList';
+import type { RainMoveResult } from './RainRecheckList';
 import { CarePlanTimelineDialog } from '@/features/diagnose/components/CarePlanTimelineDialog';
 import { findOverdueSteps } from '@/features/diagnose/recoveryHelpers';
 import { calendarRange, nextTodoStep, planColorMap } from './calendar';
@@ -20,10 +19,13 @@ import {
   extractCarePlanError,
   fetchCareCalendar,
   fetchCarePlanProposals,
+  fetchRainRecheck,
   updateCarePlanStep,
+  type CarePlanCalendarData,
 } from './carePlanApi';
 import { notifyCarePlansChanged } from './carePlanEvents';
-import { isRainRecheck } from './rainRecheck';
+import { patchStep, replacePlan } from './planCache';
+import { isRainRecheck, noSafeDateWarnings, pendingRainMoves } from './rainRecheck';
 import { formatDateDdMm, todayIso } from './scheduleText';
 import { STEP_TYPE_META } from './stepMeta';
 import { plantEmoji } from './plantEmoji';
@@ -43,10 +45,9 @@ import {
   sprayDeadlineSoon,
   toggleHidden,
 } from './hubFilter';
-import type { CarePlan, CarePlanStep } from './types';
+import type { CarePlan, CarePlanProposal, CarePlanStep } from './types';
+import { GardenNotices } from '@/features/garden/GardenNotices';
 import { GardenToday } from '@/features/garden/GardenToday';
-import { NewPlanButton } from '@/features/garden/NewPlanButton';
-import { useGardenAlerts } from '@/features/garden/useGardenAlerts';
 import type { GardenView } from '@/features/garden/gardenNav';
 import { useUnreadThreads } from '@/features/expert/useUnreadThreads';
 
@@ -66,8 +67,8 @@ const safeStorage = (): Storage | null => {
 
 /**
  * TASK-70, TASK-75: phần kế hoạch của "Vườn của tôi", mỗi mục trong menu hiện một phần:
- * "Hôm nay", "Lịch & kế hoạch" (lịch tuần ở trên, nút mắt ở danh sách dưới bật / tắt ngay trên lịch) và "Thông báo".
- * Dùng lại CarePlanCalendar, RainRecheckList và CarePlanProposalCard, không viết bản thứ hai.
+ * "Tổng quan" (thông báo, việc hôm nay và lịch tuần trên một trang) và "Lịch & kế hoạch" (lọc, bật / tắt từng kế hoạch).
+ * Dời hay đánh dấu việc thì sửa ngay dữ liệu trên màn hình rồi mới tải lại ngầm, vì tải cả lịch mất vài giây.
  */
 export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
   const queryClient = useQueryClient();
@@ -89,6 +90,13 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
     staleTime: 0,
   });
 
+  const rainQuery = useQuery({
+    queryKey: [...CARE_PLANS_KEY, 'rain-recheck'],
+    queryFn: fetchRainRecheck,
+    staleTime: 0,
+    enabled: view === 'today',
+  });
+
   const plans = useMemo(() => calendarQuery.data?.plans ?? [], [calendarQuery.data]);
   const proposals = useMemo(() => proposalsQuery.data ?? [], [proposalsQuery.data]);
   const otherProposals = proposals.filter((p) => !isRainRecheck(p));
@@ -107,9 +115,14 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
   const [showAllPlans, setShowAllPlans] = useState(false);
   // Thẻ bị ẩn nằm sau nút "Xem thêm" vẫn được đếm và báo ra
   const hiddenBelow = listPlans.slice(PLAN_LIST_PREVIEW).filter((p) => unticked.has(p.id)).length;
-  const [rainCount, setRainCount] = useState(0);
-  const gardenAlerts = useGardenAlerts(true);
   const expertUnread = useUnreadThreads();
+  const noticeCount =
+    expertUnread +
+    overdueItems.length +
+    pendingRainMoves(rainQuery.data).length +
+    noSafeDateWarnings(rainQuery.data).length +
+    otherProposals.length;
+  const [focus, setFocus] = useState<{ stepId: string; date: string } | null>(null);
   const [timelinePlan, setTimelinePlan] = useState<{ id: string; title: string } | null>(null);
 
   useEffect(() => {
@@ -136,41 +149,75 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
     [calendarQuery.data, locationWeatherQuery.data]
   );
 
-  // Đổi ở đây thì lịch chung tải lại (react-query) và khung chat cũng tải lại (sự kiện)
-  const changed = () => {
-    void queryClient.invalidateQueries({ queryKey: CARE_PLANS_KEY });
-    notifyCarePlansChanged();
-  };
+  // Khung vườn (GardenLayout) và khung chat nghe sự kiện này để tải lại ngầm
+  const changed = notifyCarePlansChanged;
+  const calendarKey = [...CARE_PLANS_KEY, 'calendar', range.from, range.to];
+  const proposalsKey = [...CARE_PLANS_KEY, 'proposals', 'PENDING'];
+  const editCalendar = (edit: (data: CarePlanCalendarData | undefined) => CarePlanCalendarData | undefined) =>
+    queryClient.setQueryData<CarePlanCalendarData>(calendarKey, edit);
+  const dropProposal = (id: string) =>
+    queryClient.setQueryData<CarePlanProposal[]>(proposalsKey, (list) => list?.filter((p) => p.id !== id));
+  // Lần tải cũ đang chạy mà về sau sẽ ghi đè ngày vừa đổi
+  const stopLoading = () =>
+    Promise.all([
+      queryClient.cancelQueries({ queryKey: calendarKey }),
+      queryClient.cancelQueries({ queryKey: proposalsKey }),
+    ]);
 
   const applyProposal = async (id: string) => {
     const res = await applyCarePlanProposal(id);
+    await stopLoading();
+    editCalendar((data) => replacePlan(data, res.plan));
+    dropProposal(id);
     toast.success('Đã áp dụng đề xuất vào kế hoạch.');
     changed();
     return res;
   };
   const dismissProposal = async (id: string) => {
     const res = await dismissCarePlanProposal(id);
+    await stopLoading();
+    dropProposal(id);
     toast.info('Đã bỏ qua đề xuất.');
     changed();
     return res;
   };
+  const rainChanged = async ({ move, applied, plan }: RainMoveResult) => {
+    if (applied) {
+      const date = move.to_date.slice(0, 10);
+      await stopLoading();
+      editCalendar((data) => (plan ? replacePlan(data, plan) : patchStep(data, move.plan_id, move.step_id, { scheduled_date: date })));
+      dropProposal(move.proposal_id);
+      setFocus({ stepId: move.step_id, date });
+    }
+    changed();
+  };
 
-  const moveStep = async (planId: string, stepId: string, date: string) => {
-    const plan = plans.find((p) => p.id === planId);
+  /** Sửa ngay trên màn hình, gửi máy chủ, rồi lấy bản máy chủ trả về. Máy chủ từ chối thì trả lại như cũ. */
+  const saveStep = async (planId: string, stepId: string, patch: Partial<Pick<CarePlanStep, 'scheduled_date' | 'status'>>) => {
+    await stopLoading();
+    const latest = queryClient.getQueryData<CarePlanCalendarData>(calendarKey);
+    const plan = latest?.plans.find((p) => p.id === planId);
+    editCalendar((data) => patchStep(data, planId, stepId, patch));
     try {
-      return await updateCarePlanStep(planId, stepId, { scheduled_date: date, row_version: plan?.row_version });
+      const saved = await updateCarePlanStep(planId, stepId, { ...patch, row_version: plan?.row_version });
+      editCalendar((data) => replacePlan(data, saved));
+      return saved;
+    } catch (err) {
+      editCalendar((data) => replacePlan(data, plan));
+      throw err;
     } finally {
       changed();
     }
   };
+  const moveStep = (planId: string, stepId: string, date: string) => {
+    setFocus({ stepId, date });
+    return saveStep(planId, stepId, { scheduled_date: date });
+  };
   const toggleStep = async (planId: string, step: CarePlanStep) => {
-    const plan = plans.find((p) => p.id === planId);
     try {
-      await updateCarePlanStep(planId, step.id, { status: step.status === 'DONE' ? 'TODO' : 'DONE', row_version: plan?.row_version });
+      await saveStep(planId, step.id, { status: step.status === 'DONE' ? 'TODO' : 'DONE' });
     } catch (err) {
       toast.error(extractCarePlanError(err).detail);
-    } finally {
-      changed();
     }
   };
   if (calendarQuery.isLoading) {
@@ -187,8 +234,27 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
     );
   }
 
-  if (plans.length === 0 && view !== 'alerts') {
+  const notices = (
+    <GardenNotices
+      count={noticeCount}
+      expertUnread={expertUnread}
+      overdue={overdueItems}
+      proposals={otherProposals}
+      plans={plans}
+      onMoveToToday={async (item) => {
+        await moveStep(item.planId, item.stepId, today);
+        toast.success(`Đã dời "${item.stepTitle}" sang hôm nay.`);
+      }}
+      onRainChanged={(result) => void rainChanged(result)}
+      onApply={applyProposal}
+      onDismiss={dismissProposal}
+    />
+  );
+
+  if (plans.length === 0) {
     return (
+      <div className="space-y-5">
+      {view === 'today' && noticeCount > 0 && notices}
       <Card className="border-dashed border-border">
         <CardContent className="space-y-3 p-5">
           <p className="flex items-center gap-2 font-semibold text-foreground">
@@ -201,10 +267,10 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
           </ol>
           <div className="flex flex-wrap gap-2">
             <Button asChild size="sm"><Link to="/">Khám lá</Link></Button>
-            {view !== 'plans' && <NewPlanButton variant="outline" />}
           </div>
         </CardContent>
       </Card>
+      </div>
     );
   }
 
@@ -244,6 +310,21 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
     </div>
   );
 
+  const calendarOf = (calendarPlans: CarePlan[]) => (
+    <CarePlanCalendar
+      plans={calendarPlans}
+      proposals={proposals.filter((p) => !p.care_plan_id || calendarPlans.some((sp) => sp.id === p.care_plan_id))}
+      loaded={!calendarQuery.isFetching}
+      onAskStep={(plan, step) => navigate(askLaviUrl(plan, step))}
+      onToggleStep={toggleStep}
+      onMoveStep={moveStep}
+      onOpenPlan={(plan) => navigate(planUrl(plan))}
+      weatherByLocation={weatherMap}
+      planColors={colors}
+      focus={focus}
+    />
+  );
+
   return (
     <div className="space-y-5">
       {view === 'today' && (
@@ -251,109 +332,13 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
           plans={plans}
           today={today}
           weather={calendarQuery.data?.weather ?? []}
-          alertCount={gardenAlerts}
+          noticeCount={noticeCount}
+          expertUnread={expertUnread}
+          notices={notices}
+          calendar={calendarOf(plans)}
           onToggleStep={toggleStep}
           askUrl={askLaviUrl}
         />
-      )}
-
-      {/* Thông báo: gom từ dữ liệu đang có, xử lý xong thì tự hết */}
-      {view === 'alerts' && (
-        <section aria-label="Thông báo" className="space-y-3">
-          {expertUnread > 0 && (
-            <Link
-              to="/consultations"
-              className="flex min-h-11 items-center gap-2.5 rounded-xl border border-primary/40 bg-card px-3.5 py-2.5 text-sm font-medium text-foreground hover:border-primary"
-            >
-              <UserCheck className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-              <span className="min-w-0 flex-1">{expertUnread} ca có tin mới của chuyên gia</span>
-              <span className="shrink-0 text-xs font-semibold text-primary">Mở chat</span>
-            </Link>
-          )}
-          {(() => {
-            if (overdueItems.length === 0) return null;
-            return (
-              <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50/80 dark:bg-amber-950/25 px-3.5 py-2.5 text-xs text-amber-950 dark:text-amber-100">
-                <div className="flex items-center gap-2 font-medium">
-                  <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
-                  <span>{overdueItems.length} việc quá hạn cần xem hoặc dời lịch sang hôm nay.</span>
-                </div>
-                <ul className="space-y-1.5">
-                  {overdueItems.map((item) => {
-                    const plan = plans.find((p) => p.id === item.planId);
-                    const step = plan?.steps.find((s) => s.id === item.stepId);
-                    return (
-                      <li
-                        key={`${item.planId}-${item.stepId}`}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-background/80 px-2.5 py-1.5 border border-amber-200/80"
-                      >
-                        <div className="min-w-0">
-                          <p className="font-semibold text-foreground truncate">{item.stepTitle}</p>
-                          <p className="text-[11px] text-muted-foreground truncate">
-                            {item.planTitle} · Hạn {formatDateDdMm(item.scheduledDate).slice(0, 5)}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={async () => {
-                              try {
-                                await moveStep(item.planId, item.stepId, today);
-                                toast.success('Đã dời việc sang hôm nay.');
-                              } catch (err) {
-                                toast.error(extractCarePlanError(err).detail);
-                              }
-                            }}
-                            className="h-7 px-2.5 text-[11px] cursor-pointer"
-                          >
-                            Dời sang hôm nay
-                          </Button>
-                          {plan && step && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => navigate(planUrl(plan))}
-                              className="h-7 px-2 text-[11px] cursor-pointer"
-                            >
-                              Mở kế hoạch
-                            </Button>
-                          )}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            );
-          })()}
-          <RainRecheckList
-            refreshKey={proposals.map((p) => p.id).join('|') + plans.map((p) => p.row_version).join('|')}
-            onChanged={changed}
-            onCountChange={setRainCount}
-          />
-          {otherProposals.map((prop) => (
-            <CarePlanProposalCard
-              key={prop.id}
-              proposalId={prop.id}
-              carePlanId={prop.care_plan_id}
-              carePlanTitle={prop.care_plan_title}
-              summary={prop.summary}
-              operations={prop.operations}
-              previewLastSafeSprayDate={prop.preview_last_safe_spray_date}
-              liveProposal={prop}
-              currentPlan={plans.find((p) => p.id === prop.care_plan_id) || null}
-              compact
-              onApply={applyProposal}
-              onDismiss={dismissProposal}
-            />
-          ))}
-          {expertUnread === 0 && overdueItems.length === 0 && rainCount === 0 && otherProposals.length === 0 && (
-            <p className="rounded-xl border border-border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">Không có thông báo nào cần xem.</p>
-          )}
-        </section>
       )}
 
       {/* TASK-76: lịch tuần nằm ngay trên danh sách, cùng một bộ lọc địa điểm */}
@@ -374,17 +359,7 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
                   </button>
                 </p>
               ) : (
-                <CarePlanCalendar
-                  plans={shownPlans}
-                  proposals={proposals.filter((p) => !p.care_plan_id || shownPlans.some((sp) => sp.id === p.care_plan_id))}
-                  loaded={!calendarQuery.isFetching}
-                  onAskStep={(plan, step) => navigate(askLaviUrl(plan, step))}
-                  onToggleStep={toggleStep}
-                  onMoveStep={moveStep}
-                  onOpenPlan={(plan) => navigate(planUrl(plan))}
-                  weatherByLocation={weatherMap}
-                  planColors={colors}
-                />
+                calendarOf(shownPlans)
               )}
             </CardContent>
           </Card>

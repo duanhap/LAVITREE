@@ -98,11 +98,12 @@ TTS_WINDOW_SECONDS = int(os.getenv("TTS_WINDOW_SECONDS", "600"))
 tts_limiter = GuestRateLimiter(limit=TTS_LIMIT, window_seconds=TTS_WINDOW_SECONDS, quota_kind="tts")
 
 
-def enforce_tts_quota(user_ctx: "UserContext") -> None:
+def enforce_tts_quota(user_ctx: "UserContext", prepare: bool = False) -> None:
     if TTS_LIMIT <= 0:
         return
     key = f"user:{user_ctx.user_id}" if user_ctx.user_id else f"ip:{user_ctx.client_ip}"
-    tts_limiter.check_and_increment(key)
+    # Đọc sẵn tính riêng, không ăn vào số lần bấm nghe của người dùng
+    tts_limiter.check_and_increment(f"prepare:{key}" if prepare else key)
 
 
 def get_client_ip(request: Request) -> str:

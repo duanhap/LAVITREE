@@ -44,6 +44,17 @@ if (typeof document !== 'undefined') {
   });
 }
 
+/** Câu trả lời vừa xong: nhờ máy chủ đọc sẵn mấy câu đầu để lúc bấm nghe có tiếng ngay. Hỏng thì bỏ qua. */
+export function prepareSpeech(text: string, voice: string): void {
+  if (!text) return;
+  const token = localStorage.getItem('lavitree_token');
+  fetch('/api/v1/agent/tts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify({ text, voice, prepare: true }),
+  }).catch(() => {});
+}
+
 function decodeClip(base64: string): Blob {
   const raw = atob(base64);
   const bytes = new Uint8Array(raw.length);

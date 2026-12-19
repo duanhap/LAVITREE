@@ -51,6 +51,8 @@ interface CarePlanCalendarProps {
   weatherByLocation?: Record<string, PlanWeatherSlots>;
   /** TASK-70: tô viền trái mỗi việc theo màu của kế hoạch (lịch chung nhiều vườn). */
   planColors?: Record<string, PlanColor>;
+  /** Việc vừa dời: lịch nhảy tới tuần đó và làm nổi việc ấy trong vài giây. Mỗi lần dời truyền một object mới. */
+  focus?: { stepId: string; date: string } | null;
 }
 
 const DAY_LABELS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
@@ -73,6 +75,7 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
   onOpenPlan,
   weatherByLocation,
   planColors,
+  focus,
 }) => {
   const today = todayIso();
   const [monday, setMonday] = useState(() => weekStart(today));
@@ -100,6 +103,15 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
     }
     knownDates.current = calendarSignatures(items);
   }, [items, loaded]);
+
+  const [flashId, setFlashId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focus) return;
+    setMonday(weekStart(focus.date));
+    setFlashId(focus.stepId);
+    const timer = setTimeout(() => setFlashId(null), 4000);
+    return () => clearTimeout(timer);
+  }, [focus]);
 
   // Dự báo mưa theo buổi: một địa điểm một lúc; nhiều địa điểm thì cho chọn
   const locations = useMemo(() => weatherLocations(plans), [plans]);
@@ -206,7 +218,8 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
           item.pending && 'border-dashed border-2',
           item.pending === 'remove' && 'opacity-50 line-through',
           (item.done || item.skipped) && 'opacity-50 line-through',
-          selectedKey === item.key && 'ring-2 ring-primary'
+          selectedKey === item.key && 'ring-2 ring-primary',
+          flashId !== null && item.stepId === flashId && !item.pending && 'ring-2 ring-primary ring-offset-2 ring-offset-card motion-safe:animate-pulse'
         )}
       >
         {item.rainMove && (

@@ -89,7 +89,8 @@ class TestSynthesis:
                 await asyncio.sleep(5)  # cách thử đầu bị treo
             return b"A"
 
-        with patch.object(tts, "_synthesize_once", fake), patch.object(tts, "TTS_HEDGE_DELAY_S", 0.05):
+        with patch.object(tts, "_synthesize_once", fake), patch.object(tts, "TTS_HEDGE_DELAY_S", 0.05), \
+                patch.object(tts, "TTS_BACKUP_VOICE", "off"):
             started = time.perf_counter()
             audio, _ = _run(tts.synthesize_speech("Lá cà chua bị mốc sương."))
         assert audio == b"A"

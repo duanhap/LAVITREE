@@ -8,7 +8,7 @@ import logging
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Literal, Optional, AsyncGenerator, List, Dict, Any
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -22,7 +22,7 @@ from app.agent.prompts import AGRI_AGENT_SYSTEM_PROMPT
 from app.agent.react_agent import react_agent
 from app.agent import admin_access
 from app.agent.auth import enforce_guest_quota, enforce_tts_quota, get_user_context, validate_conversation_owner
-from app.agent.tts import TTS_MAX_INPUT_CHARS, TTS_STREAM_BUDGET_S, SpeechJob, TtsUnavailable, stream_speech, synthesize_speech
+from app.agent.tts import TTS_MAX_INPUT_CHARS, TTS_STREAM_BUDGET_S, SpeechJob, TtsUnavailable, prepare_speech, stream_speech, synthesize_speech
 from app.agent.gemini_client import gemini_client
 from app.agent.trace_logger import trace_logger
 from app.observability import monitoring
@@ -484,13 +484,15 @@ class TtsRequest(BaseModel):
     rate: Optional[str] = Field("+0%", max_length=16)
     # true: trả từng đoạn (mỗi dòng một JSON) để web phát ngay đoạn đầu; false: một file MP3 cả bài
     stream: bool = False
+    # true: chỉ đọc sẵn vài đoạn đầu ở máy chủ, trả 202 ngay; web gọi khi câu trả lời vừa xong để lúc bấm nghe có tiếng ngay
+    prepare: bool = False
 
 
 TTS_UNAVAILABLE_HEADER = "X-Lavi-Tts"
 
 
 @app.post("/api/v1/agent/tts")
-async def text_to_speech(payload: TtsRequest, request: Request):
+async def text_to_speech(payload: TtsRequest, request: Request, background: BackgroundTasks):
     """
     POST /api/v1/agent/tts: đọc câu trả lời bằng giọng AI (edge-tts), giọng vi-VN-HoaiMyNeural / vi-VN-NamMinhNeural.
     Không bắt buộc đăng nhập (khách cũng nghe được), giới hạn theo tài khoản hoặc IP (TTS_LIMIT / TTS_WINDOW_SECONDS).
@@ -498,7 +500,13 @@ async def text_to_speech(payload: TtsRequest, request: Request):
     stream=true: 200 với application/x-ndjson, mỗi dòng một sự kiện start / chunk / ping / end / error; một lần bấm
     nghe vẫn chỉ là một yêu cầu nên chỉ tính một lượt.
     """
-    enforce_tts_quota(get_user_context(request))
+    enforce_tts_quota(get_user_context(request), prepare=payload.prepare)
+    if payload.prepare:
+        try:
+            background.add_task(prepare_speech, SpeechJob(payload.text, payload.voice, payload.rate, TTS_STREAM_BUDGET_S))
+        except ValueError:
+            pass
+        return Response(status_code=202)
     if payload.stream:
         try:
             job = SpeechJob(payload.text, payload.voice, payload.rate, TTS_STREAM_BUDGET_S)

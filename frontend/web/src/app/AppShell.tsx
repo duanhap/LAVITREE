@@ -138,7 +138,7 @@ export const AppShell: React.FC = () => {
               <span className="font-bold text-xl tracking-tight text-primary font-sans leading-none">
                 Lavitree
               </span>
-              <span className="text-[11px] text-muted-foreground font-medium mt-0.5">
+              <span className="hidden text-[11px] text-muted-foreground font-medium mt-0.5 lg:block">
                 Bác sĩ cây trồng
               </span>
             </div>
@@ -154,14 +154,14 @@ export const AppShell: React.FC = () => {
                   to={item.to}
                   className={({ isActive }) =>
                     cn(
-                      'flex items-center space-x-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      'flex items-center whitespace-nowrap px-2 lg:space-x-2 lg:px-3.5 py-2 rounded-lg text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                       isActive || inGarden(item.to)
                         ? 'bg-secondary text-primary shadow-2xs font-semibold'
                         : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
                     )
                   }
                 >
-                  <Icon className="w-4 h-4" />
+                  <Icon className="hidden w-4 h-4 lg:block" />
                   <span>{item.name}</span>
                   {item.to === '/garden' && expertBadge && (
                     <span
@@ -210,7 +210,7 @@ export const AppShell: React.FC = () => {
                       </span>
                     )}
                     </span>
-                    <span className="text-sm font-medium max-w-[120px] truncate text-foreground">
+                    <span className="hidden text-sm font-medium max-w-[120px] truncate text-foreground lg:inline">
                       {user.fullName || user.email.split('@')[0]}
                     </span>
                   </Button>
@@ -271,8 +271,33 @@ export const AppShell: React.FC = () => {
           <div className="flex md:hidden items-center justify-between w-full">
             <Link to="/" className="flex min-w-0 items-center space-x-2">
               <img src={logoImg} alt="Lavitree Logo" className="w-8 h-8 shrink-0 object-contain" />
-              <span className="truncate font-bold text-lg tracking-tight text-primary font-sans">Lavitree</span>
+              <span className="hidden truncate font-bold text-lg tracking-tight text-primary font-sans phone:inline">Lavitree</span>
             </Link>
+            {/* Cửa sổ hẹp trên máy tính: đủ 5 mục, chỉ hiện biểu tượng, rê chuột thấy tên */}
+            <nav aria-label="Điều hướng chính" className="flex items-center phone:hidden">
+              {navItems.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  title={item.name}
+                  aria-label={item.name}
+                  className={({ isActive }) =>
+                    cn(
+                      'relative flex h-9 w-9 items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      isActive || inGarden(item.to) ? 'bg-secondary text-primary' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+                    )
+                  }
+                >
+                  <item.icon className="h-4.5 w-4.5" aria-hidden="true" />
+                  {((item.to === '/garden' && expertBadge) || (item.to === '/store' && cartCount > 0)) && (
+                    <span
+                      aria-hidden="true"
+                      className={cn('absolute right-1 top-1 h-2 w-2 rounded-full', item.to === '/garden' ? 'bg-red-600' : 'bg-primary')}
+                    />
+                  )}
+                </NavLink>
+              ))}
+            </nav>
             <div className="flex shrink-0 items-center gap-2">
             <LargeTextToggle compact className="h-8 px-2.5" />
             {isAuthenticated ? (
@@ -316,8 +341,8 @@ export const AppShell: React.FC = () => {
           "relative z-10 flex-1 w-full",
           isFullHeightRoute
             ? cn(
-                "flex-1 min-h-0 p-0 m-0 max-w-none overflow-hidden md:pb-0",
-                isConsultationsThreadMobile ? "pb-0" : "pb-16"
+                "flex-1 min-h-0 p-0 m-0 max-w-none overflow-hidden",
+                isConsultationsThreadMobile ? "pb-0" : "phone:pb-16"
               )
             : isGardenRoute
               ? 'max-w-none'
@@ -333,13 +358,14 @@ export const AppShell: React.FC = () => {
       {/* Trong "Vườn của tôi" (đã đăng nhập) không hiện chân trang, giống trang quản trị */}
       {!isFullHeightRoute && !(isGardenRoute && isAuthenticated) && <AppFooter />}
 
-      {/* ================= MOBILE BOTTOM TAB BAR (< 768px) ================= */}
+      {/* ================= THANH MENU DƯỚI: CHỈ ĐIỆN THOẠI (màn cảm ứng < 768px) ================= */}
+      {/* Cửa sổ trình duyệt thu hẹp trên máy tính không hiện thanh này: menu nằm trên đầu trang */}
       {/* Fixed at bottom, 5 items matching screens.md section 3; ẩn khi đang mở đoạn chat chuyên gia để ô nhập không bị che */}
       <nav
         aria-label="Điều hướng chính di động"
         className={cn(
-          "md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-card/95 backdrop-blur-md border-t border-border flex items-center justify-around px-1 shadow-lg",
-          isConsultationsThreadMobile && "hidden"
+          "hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-card/95 backdrop-blur-md border-t border-border items-center justify-around px-1 shadow-lg",
+          !isConsultationsThreadMobile && "phone:flex"
         )}
       >
         {navItems.map((item) => {

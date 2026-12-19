@@ -41,7 +41,6 @@ const GARDEN_VIEWS: Array<[string, GardenView | 'plan']> = [
   ['/garden', 'today'],
   ['/garden/plans', 'plans'],
   ['/garden/plans/:planId', 'plan'],
-  ['/garden/alerts', 'alerts'],
 ];
 const ConsultationsPage = React.lazy(() => import('@/pages/ConsultationsPage'));
 const AccountPage = React.lazy(() => import('@/pages/AccountPage'));
@@ -128,7 +127,8 @@ export const AppRouter: React.FC = () => {
               }
             />
           ))}
-          {/* TASK-76: lịch tuần đã gộp vào mục Kế hoạch */}
+          {/* TASK-76: lịch tuần đã gộp vào mục Kế hoạch; Thông báo đã gộp vào Tổng quan */}
+          <Route path="/garden/alerts" element={<Navigate to="/garden" replace />} />
           <Route path="/garden/calendar" element={<Navigate to="/garden/plans" replace />} />
           {/* W-07 & W-08: Lịch sử khám bệnh cá nhân & Chi tiết */}
           <Route
