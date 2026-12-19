@@ -67,6 +67,7 @@ from app.agent.gemini_client import gemini_client
 from app.agent.trace_logger import trace_logger, clean_payload_for_client
 from app.agent.trace_explain import build_thought, clean_model_thought, describe_action, summarize_observation
 from app.agent.expert_review import assess_expert_review, image_case_metadata
+from app.agent.unsupported import unsupported_answer, unsupported_expert_review, unsupported_subject
 from app.agent.product_cards import build_suggested_products
 from app.agent.follow_up import build_follow_ups, offered_memory
 from app.mcp.client import CoreApiClient
@@ -804,6 +805,12 @@ class ReActAgent:
             model_name=gemini_client.model_name,
         )
 
+        # Cây / bệnh sổ tay không có: trả lời ngay, không tốn lượt Gemini và không khuyên khi không có tài liệu
+        if image_context is None and not plan_id and not wants_plan:
+            subject = unsupported_subject(message)
+            if subject:
+                return (yield from self._unsupported_events(context, subject))
+
         # 0. KIỂM TRA PHI-SAFE RESPONSE CACHE (TASK-36 / TASK-38: lượt có plan_id TUYỆT ĐỐI không được cache)
         # Không cache câu nhờ tạo kế hoạch (bản lưu không kèm thẻ đề xuất) và câu trả lời theo hồ sơ riêng của vườn
         if not wants_plan and not farming_preferences and not plan_id and not (session_ctx.get("history") or []) and image_context is None:
@@ -831,6 +838,60 @@ class ReActAgent:
                 context, steps, "Trợ lý AI gặp sự cố. Tự động hạ cấp phác đồ IPM cục bộ.",
                 error_code="UNEXPECTED_ERROR"
             ))
+
+    def _unsupported_events(self, context: Dict[str, Any], subject: str) -> Generator[AgentEvent, None, AgentResponse]:
+        """Câu trả lời cố định cho cây / bệnh ngoài sổ tay (0 token Gemini), kèm đề nghị hỏi chuyên gia."""
+        # Bệnh đang nhớ của phiên không liên quan tới câu này
+        context = {**context, "disease_code": None}
+        thought_msg = "Lavi chưa có tài liệu cho câu hỏi này nên đề nghị hỏi chuyên gia."
+        yield ("thought", {"step": 1, "thought": thought_msg})
+        answer = unsupported_answer(subject)
+        expert_review = unsupported_expert_review()
+        stm_memory.record_turn(
+            context["conv_id"],
+            context["message"],
+            answer,
+            owner_id=context["owner_id"],
+            location=context["location"],
+            harvest_days_left=context["harvest_days"],
+            separate_lot=bool(context.get("other_lot")),
+            assistant_metadata={
+                "trace_id": context["trace_id"],
+                "location": context["location"],
+                "harvest_days_left": context["harvest_days"],
+                "is_draft_recommendation": True,
+                "citations": [],
+                "expert_review": expert_review,
+                "is_offline_fallback": False,
+            },
+        )
+        elapsed_ms = (time.perf_counter() - context["start_time"]) * 1000.0
+        response = AgentResponse(
+            conversation_id=context["conv_id"],
+            final_answer=answer,
+            steps=[
+                AgentStep(step_order=1, type="thought", thought=thought_msg, duration_ms=elapsed_ms),
+                AgentStep(
+                    step_order=2,
+                    type="guardrail_check",
+                    guardrail_name="unsupported_subject",
+                    status="ANSWERED_WITHOUT_MODEL",
+                    reason=f"Sổ tay chưa có {subject}.",
+                    duration_ms=elapsed_ms,
+                ),
+            ],
+            citations=[],
+            is_offline_fallback=False,
+            latency_ms=elapsed_ms,
+            trace_id=context["trace_id"],
+            expert_review=expert_review,
+        )
+        response.follow_up_questions = _follow_ups(context, response)
+        self._log_trace(
+            context, response, blocked_medicines=[], allowed_medicines=[],
+            total_tokens=0, input_tokens=0, output_tokens=0, ttft_ms=elapsed_ms,
+        )
+        return response
 
     def _cache_hit_events(
         self,

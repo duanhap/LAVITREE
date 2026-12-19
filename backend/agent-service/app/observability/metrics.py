@@ -243,8 +243,8 @@ def sum_cost_usd(rows: Iterable[Dict[str, Any]], prices: Optional[Dict[str, floa
 
 
 def is_llm_trace(row: Dict[str, Any]) -> bool:
-    """Trace đi qua Gemini thật: không trả từ cache và không chạy chế độ dự phòng offline."""
-    return row.get("cache_hit") is not True and not row.get("is_offline_fallback")
+    """Trace đi qua Gemini thật: không trả từ cache, không dự phòng offline, không phải câu cố định (0 token)."""
+    return row.get("cache_hit") is not True and not row.get("is_offline_fallback") and row.get("total_tokens") != 0
 
 
 def is_error_row(row: Dict[str, Any]) -> bool:

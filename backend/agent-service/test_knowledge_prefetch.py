@@ -161,11 +161,10 @@ def test_other_plant_does_not_get_this_plants_disease(message, expected):
 
 
 def test_rice_rust_does_not_load_corn_handbook():
-    _, prompts, calls = _run(
-        [[MockChunk([MockPart(text="Sổ tay chưa có bệnh này trên lúa.")])]], {},
-        message="Lúa bị gỉ sắt thì làm sao?",
-    )
-    assert calls == [] and "Corn" not in prompts[0][-1]["parts"][0]["text"]
+    # Lúa không có trong sổ tay: trả lời cố định, không tra sổ tay ngô và không gọi Gemini
+    events, prompts, calls = _run([], {}, message="Lúa bị gỉ sắt thì làm sao?")
+    assert calls == [] and prompts == []
+    assert "bệnh trên cây lúa" in dict(events)["final_answer"]["answer"]
 
 
 def test_asking_about_another_plant_does_not_load_the_attached_disease():
