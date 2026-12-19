@@ -76,7 +76,7 @@ def test_known_disease_answers_in_one_gemini_turn():
     events, prompts, calls = _run(
         [[MockChunk([MockPart(text="Bạn ngắt bỏ lá bệnh. ")]), MockChunk([MockPart(text="Tưới gốc vào buổi sáng.")])]],
         {"lookup_disease_knowledge": _ok("lookup_disease_knowledge", LOOKUP)},
-        message="Cách xử lý bệnh này?", disease_code=BLIGHT,
+        message="Bệnh này có lây không?", disease_code=BLIGHT,
     )
     assert len(prompts) == 1 and calls == ["lookup_disease_knowledge"]
     sent = prompts[0][-1]["parts"][0]["text"]
@@ -89,25 +89,68 @@ def test_known_disease_answers_in_one_gemini_turn():
     assert "".join(_deltas_after_last_reset(events)) == final["answer"]
 
 
-def test_blocked_medicine_still_never_leaks():
-    store = {"total": 1, "disease_code": BLIGHT, "is_fallback": False, "items": [{
-        "name": "Ridomil Gold 68WG", "active_ingredient": "Metalaxyl + Mancozeb", "medicine_type": "Hóa học",
-        "phi_days": 14, "dosage_instruction": "Pha 50g cho 16 lít nước",
+def _store(**extra):
+    return {"total": 1, "disease_code": BLIGHT, "is_fallback": False, "items": [{
+        "id": 7, "name": "Ridomil Gold 68WG", "active_ingredient": "Metalaxyl + Mancozeb", "medicine_type": "Hóa học",
+        "phi_days": 14, "is_allowed": True, "price": 1000, "dosage_instruction": "Pha 50g cho 16 lít nước", **extra,
     }]}
+
+
+def _both(store):
+    return {"lookup_disease_knowledge": _ok("lookup_disease_knowledge", LOOKUP),
+            "query_pesticide_store": _ok("query_pesticide_store", store)}
+
+
+def test_medicine_question_also_gets_the_store_in_one_turn():
+    dose = "Pha 50g cho 16 lít nước"
     events, prompts, calls = _run(
-        [
-            [MockChunk([MockPart(function_call=MockFunctionCall("query_pesticide_store", {"disease_code": BLIGHT}))])],
-            [MockChunk([MockPart(text="Bạn ngắt bỏ lá bệnh. ")]), MockChunk([MockPart(text="Phun Ri")]),
-             MockChunk([MockPart(text="domil Gold 50g cho 16 lít nước.")])],
-        ],
-        {"lookup_disease_knowledge": _ok("lookup_disease_knowledge", LOOKUP),
-         "query_pesticide_store": _ok("query_pesticide_store", store)},
-        message="Dùng thuốc gì?", disease_code=BLIGHT, harvest_days_left=3,
+        [[MockChunk([MockPart(text="Ridomil Gold 68WG pha 50g cho 16 lít nước.")])]],
+        _both(_store(image_url="https://x.org/a.png", resolved_usage={"scope": "PACKAGE", "dosage_instruction": dose})),
+        message="Dùng thuốc gì?", disease_code=BLIGHT, harvest_days_left=30,
     )
-    assert len(prompts) == 2 and calls == ["lookup_disease_knowledge", "query_pesticide_store"]
-    # Không đoạn nào được nêu thuốc như lời khuyên, kể cả đoạn bị xóa sau đó
+    assert len(prompts) == 1 and sorted(calls) == ["lookup_disease_knowledge", "query_pesticide_store"]
+    sent = prompts[0][-1]["parts"][0]["text"]
+    assert sent.count(dose) == 1 and "a.png" not in sent  # không gửi trùng liều, không gửi link ảnh
+    assert "CHỈ được nêu thuốc có trong danh sách này" in sent and "VẪN BẮT BUỘC" not in sent
+    final = dict(events)["final_answer"]
+    assert "50g" in final["answer"]  # liều có trong kho thì không bị gỡ
+    assert final["suggested_products"][0]["image_url"] == "https://x.org/a.png"  # thẻ sản phẩm vẫn đủ ảnh
+
+
+def test_blocked_medicine_still_never_leaks():
+    events, prompts, _ = _run(
+        [[MockChunk([MockPart(text="Bạn ngắt bỏ lá bệnh. ")]), MockChunk([MockPart(text="Phun Ri")]),
+          MockChunk([MockPart(text="domil Gold 50g cho 16 lít nước.")])]],
+        _both(_store()), message="Dùng thuốc gì?", disease_code=BLIGHT, harvest_days_left=3,
+    )
+    assert len(prompts) == 1
+    sent = prompts[0][-1]["parts"][0]["text"]
+    assert "Ridomil" not in sent and "50g" not in sent  # thuốc không kịp cách ly bị bỏ trước khi tới mô hình
     body = answer_body("".join(p["token"] for n, p in events if n == "delta"))
     assert "Ridomil" not in body and "50g" not in body
+    assert dict(events)["final_answer"]["guardrail_triggered"] == "HARVEST_BEFORE_PHI_VIOLATION"
+
+
+def test_direct_answer_about_blocked_medicine_comes_first_without_redraw():
+    events, _, _ = _run(
+        [[MockChunk([MockPart(text="Bạn ngắt bỏ lá bệnh. ")]), MockChunk([MockPart(text="Tưới gốc vào buổi sáng.")])]],
+        _both(_store()), message="Phun Ridomil được không?", disease_code=BLIGHT, harvest_days_left=3,
+    )
+    assert not [e for e in events if e[0] == "answer_reset"]
+    text = "".join(p["token"] for n, p in events if n == "delta")
+    assert text.startswith("[DRAFT_RECOMMENDATION] Không nên dùng Ridomil Gold 68WG lúc này")
+    assert text == dict(events)["final_answer"]["answer"]
+
+
+def test_failed_store_prefetch_keeps_the_handbook_and_the_store_rule():
+    bad = MCPCallResponse(tool="query_pesticide_store", is_error=True, result=None, error_code="INTERNAL", error_message="x")
+    _, prompts, _ = _run(
+        [[MockChunk([MockPart(text="Bạn ngắt bỏ lá bệnh.")])]],
+        {**_both(_store()), "query_pesticide_store": bad}, message="Dùng thuốc gì?", disease_code=BLIGHT,
+    )
+    sent = prompts[0][-1]["parts"][0]["text"]
+    assert "SỔ TAY BỆNH ĐÃ TRA SẴN" in sent and "KHO THUỐC ĐÃ TRA SẴN" not in sent
+    assert "VẪN BẮT BUỘC gọi query_pesticide_store" in sent
 
 
 def test_failed_prefetch_leaves_model_free_to_call_the_tool():
@@ -115,7 +158,7 @@ def test_failed_prefetch_leaves_model_free_to_call_the_tool():
                           error_code="INTERNAL", error_message="x")
     events, prompts, _ = _run(
         [[MockChunk([MockPart(text="Bạn ngắt bỏ lá bệnh.")])]],
-        {"lookup_disease_knowledge": bad}, message="Cách xử lý?", disease_code=BLIGHT,
+        {"lookup_disease_knowledge": bad}, message="Bệnh này có lây không?", disease_code=BLIGHT,
     )
     sent = prompts[0][-1]["parts"][0]["text"]
     assert "ĐÃ TRA SẴN" not in sent and "gọi công cụ kiểm tra thông tin trước" in sent

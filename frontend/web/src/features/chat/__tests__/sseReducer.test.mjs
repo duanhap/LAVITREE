@@ -125,3 +125,14 @@ test('TASK-71: final_answer mang theo quyết định hỏi chuyên gia; bản a
   const without = applySseEvent(createInitialSseStreamState(), 'final_answer', { answer: 'a' });
   assert.equal(without.expertReview, null);
 });
+
+test('answer_reset final_sync: giữ chữ đang đọc, thay một lần khi có final_answer', () => {
+  let state = createInitialSseStreamState();
+  state = applySseEvent(state, 'delta', { token: 'Bạn cắt lá bệnh.' });
+  state = applySseEvent(state, 'answer_reset', { step: 2, reason: 'final_sync' });
+  state = applySseEvent(state, 'delta', { token: 'Bạn cắt lá ' });
+  assert.equal(state.accumulatedContent, 'Bạn cắt lá bệnh.');
+  state = applySseEvent(state, 'final_answer', { answer: 'Bạn cắt lá bệnh.\n\n⛔ Cảnh báo' });
+  assert.equal(state.accumulatedContent, 'Bạn cắt lá bệnh.\n\n⛔ Cảnh báo');
+  assert.equal(state.replayContent, null);
+});
