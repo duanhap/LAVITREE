@@ -35,6 +35,7 @@ from app.agent.plan_autoattach import (
     SINGLE,
     fold_text,
     message_mentions_other_crop,
+    names_unlisted_plant,
     pick_plan_for_message,
 )
 from app.agent.memory import extract_user_id_from_owner, stm_memory
@@ -122,6 +123,8 @@ def _prefetch_disease_code(context: Dict[str, Any]) -> Optional[str]:
         code = context.get("main_disease_code")
     if not code or str(code).lower().endswith("healthy"):
         return None
+    if names_unlisted_plant(str(code), str(context.get("message") or "")):
+        return None  # đang xem bệnh cà chua mà hỏi sang lúa, bưởi: đừng đưa sẵn sổ tay cà chua
     return str(code)
 
 
@@ -718,7 +721,7 @@ class ReActAgent:
         switched_session_disease = (
             not (care_plan is not None and not auto_attached)
             and not disease_code
-            and message_mentions_other_crop(session_ctx.get("disease_code"), message)
+            and names_unlisted_plant(session_ctx.get("disease_code"), message)
         )
         switched_plan_crop = bool(active_plans) and all(
             message_mentions_other_crop(str(p.get("plant_name") or ""), message)
@@ -753,6 +756,10 @@ class ReActAgent:
         # UAT Gemini P0-2: người dùng nêu rõ tên bệnh trong câu ("bị mốc sương thì dùng thuốc gì") thì bệnh đó
         # thắng bệnh đang theo dõi (phiên, kế hoạch, ảnh cũ). Nêu mơ hồ (hai bệnh, phủ định) thì giữ nguyên.
         text_disease = disease_from_text(message, current_code=effective_disease)
+        # "Lúa bị gỉ sắt", "sầu riêng bị nhện đỏ": tên bệnh chỉ có ở ngô / cà chua trong danh mục, nhưng câu hỏi nói cây khác.
+        # Không gán mã, nếu không Lavi sẽ lấy sổ tay và thuốc của ngô / cà chua để trả lời cho lúa / sầu riêng.
+        if text_disease and names_unlisted_plant(text_disease, message):
+            text_disease = None
         if text_disease and text_disease != effective_disease:
             logger.info(f"[ReActAgent] User named disease {text_disease}; overriding tracked {effective_disease}.")
             effective_disease = text_disease

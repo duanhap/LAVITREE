@@ -139,3 +139,38 @@ def test_flag_off_keeps_old_flow(monkeypatch):
 ])
 def test_when_to_prefetch(ctx, expected):
     assert _prefetch_disease_code(ctx) == expected
+
+
+@pytest.mark.parametrize("message,expected", [
+    ("Lúa bị gỉ sắt thì làm sao", True),
+    ("Sầu riêng bị nhện đỏ chữa thế nào", True),
+    ("Bưởi bị nhện đỏ chữa thế nào", True),
+    ("Ngô bị gỉ sắt thì làm sao", False),
+    ("Ngô trồng cạnh ruộng lúa bị gỉ sắt", False),
+    ("Cà chua trồng cạnh bưởi bị nhện đỏ", False),
+    ("Bị nhện đỏ thì làm sao", False),
+    ("Bị nhện đỏ điều trị thế nào", False),
+    ("Lá bị nhện đỏ, đọc nhãn thuốc rồi tiến hành phun được không", False),
+    ("Cây điều bị nhện đỏ", True),
+])
+def test_other_plant_does_not_get_this_plants_disease(message, expected):
+    from app.agent.disease_mentions import disease_from_text
+    from app.agent.plan_autoattach import names_unlisted_plant
+
+    assert names_unlisted_plant(disease_from_text(message), message) is expected
+
+
+def test_rice_rust_does_not_load_corn_handbook():
+    _, prompts, calls = _run(
+        [[MockChunk([MockPart(text="Sổ tay chưa có bệnh này trên lúa.")])]], {},
+        message="Lúa bị gỉ sắt thì làm sao?",
+    )
+    assert calls == [] and "Corn" not in prompts[0][-1]["parts"][0]["text"]
+
+
+def test_asking_about_another_plant_does_not_load_the_attached_disease():
+    _, _, calls = _run(
+        [[MockChunk([MockPart(text="Sổ tay chưa có bệnh này trên bưởi.")])]], {},
+        message="Cây bưởi bị vàng lá thì làm sao?", disease_code=BLIGHT,
+    )
+    assert calls == []

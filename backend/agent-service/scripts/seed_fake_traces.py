@@ -222,7 +222,8 @@ def _make_record(
     waterfall.append({"phase": "Final_Answer", "type": "final_answer", "duration_ms": round(total - ttft - sum(t["duration_ms"] for t in tool_durations), 2)})
 
     record.update(
-        ttft_ms=round(ttft, 2), total_duration_ms=round(total, 2),
+        # Nông dân thấy chữ đầu tiên sau khi các lượt gọi công cụ xong, không phải ngay ở lượt đầu
+        ttft_ms=round(total - generation, 2), total_duration_ms=round(total, 2),
         input_tokens=in_tok, output_tokens=out_tok, total_tokens=in_tok + out_tok + thoughts,
         cached_tokens=cached or None, thoughts_tokens=thoughts or None,
         tools_called=tools, tool_durations=tool_durations, waterfall_steps=waterfall,
@@ -290,8 +291,8 @@ def generate_fake_traces(
             factor = 2.6
         else:
             kind = "cache" if rng.random() < 0.1 else "llm"
-            # none: 20 phút cuối nhanh hơn chút (×0,8) để P95 15 phút nằm chắc dưới ngưỡng 4,5 s.
-            factor = (3.5 if i % 5 == 0 else 1.0) if incident == "latency" else 0.8
+            # none: 20 phút cuối nhanh hơn (×0,5) để P95 15 phút nằm chắc dưới ngưỡng chữ đầu tiên 3 s.
+            factor = (3.5 if i % 5 == 0 else 0.5) if incident == "latency" else 0.5
         records.append(_make_record(rng, epoch, now, kind, latency_factor=factor))
     records.sort(key=lambda r: r["created_epoch"])
     return records
