@@ -68,7 +68,7 @@ export const AgentHealthCard: React.FC = () => {
                   )}
                 >
                   {slo.within_slo ? <CircleCheck className="h-3.5 w-3.5" /> : <CircleAlert className="h-3.5 w-3.5" />}
-                  {slo.within_slo ? 'Đạt SLO' : 'Chưa đạt SLO'} · mục tiêu {formatPct(slo.target_success_rate_pct)}, P95 ≤{' '}
+                  {slo.within_slo ? 'Đạt SLO' : 'Chưa đạt SLO'} · mục tiêu {formatPct(slo.target_success_rate_pct)} thấy chữ đầu trong{' '}
                   {formatLatency(slo.target_latency_ms)}
                 </p>
               )}

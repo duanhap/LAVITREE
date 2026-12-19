@@ -204,6 +204,29 @@ def message_mentions_other_crop(plant_name_or_code: Optional[str], message: str)
     )
 
 
+# Cây hay gặp nhưng không có trong danh mục và cũng không có trong _KNOWN_CROP_PAIRS
+_UNLISTED_PLANTS = re.compile(
+    r"(?<!\w)(?:bưởi|quýt|chuối|chôm chôm|măng cụt|dưa lưới|rau muống|rau cải|khoai mì|khoai lang|cây chè|cao su|"
+    r"đu đủ|hoa lan|hoa cúc|cà tím|đậu phộng|đậu xanh"
+    # Tên trùng chữ thường gặp ("điều trị", "nhãn thuốc", "tiến hành"): chỉ tính khi đi sau chữ chỉ cây
+    r"|(?:cây|vườn|ruộng|lá|quả|trái|gốc|củ) (?:điều(?! trị| kiện| chỉnh| hòa)|nhãn(?! thuốc| mác)|vải|hành|lạc|"
+    r"mít|ổi|chanh|tỏi|sắn|mía|mai))(?!\w)"
+)
+
+
+def names_unlisted_plant(disease_code: Optional[str], message: str) -> bool:
+    """True nếu câu hỏi nói về cây khác cây của mã bệnh, kể cả cây ngoài danh mục. Câu có nhắc cây của mã thì False."""
+    if message_mentions_other_crop(disease_code, message):
+        return True
+    if not disease_code or "___" not in disease_code or not message:
+        return False
+    norm, folded, has_diacritics = _prepare_message(message)
+    prefix = disease_code.split("___", 1)[0]
+    if _plant_in_message(_PLANT_PREFIX_NAMES.get(prefix, prefix.replace("_", " ")), norm, folded, has_diacritics):
+        return False
+    return _UNLISTED_PLANTS.search(norm) is not None
+
+
 def pick_plan_for_message(
     plans: Optional[List[Dict[str, Any]]], message: str
 ) -> Tuple[Optional[Dict[str, Any]], str]:

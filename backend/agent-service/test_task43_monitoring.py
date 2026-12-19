@@ -46,7 +46,7 @@ TEST_ENV = {
     "GEMINI_PRICE_INPUT_PER_1M_USD": None,
     "GEMINI_PRICE_OUTPUT_PER_1M_USD": None,
     "GEMINI_PRICE_CACHED_PER_1M_USD": None,
-    "AGENT_SLO_LATENCY_MS": None,
+    "AGENT_SLO_FIRST_TEXT_MS": None,
     "AGENT_SLO_SUCCESS_RATE_PCT": None,
     "AGENT_SLO_WINDOW_DAYS": None,
 }
@@ -382,7 +382,7 @@ def test_slo_budget_and_burn_rate():
     window.append(_row(now - 2 * 86400, 1000.0, status="error", error_code="GEMINI_UPSTREAM_ERROR"))
     rows_1h = [_row(now - 60 - i, 1000.0) for i in range(18)] + [
         _row(now - 30, 1000.0, status="error", error_code="X"),
-        _row(now - 20, 9000.0),  # chậm hơn SLO cũng là request xấu
+        _row(now - 20, 9000.0, ttft_ms=9000.0),  # chữ đầu tiên hiện chậm hơn SLO cũng là request xấu
     ]
     slo = compute_slo_status(
         window_rows=window + rows_1h,
@@ -428,12 +428,12 @@ def test_slo_window_truncated_flag():
 
 
 def test_slo_config_from_env(monkeypatch):
-    monkeypatch.setenv("AGENT_SLO_LATENCY_MS", "3000")
+    monkeypatch.setenv("AGENT_SLO_FIRST_TEXT_MS", "2000")
     monkeypatch.setenv("AGENT_SLO_SUCCESS_RATE_PCT", "99")
     monkeypatch.setenv("AGENT_SLO_WINDOW_DAYS", "14")
-    assert load_slo_config() == {"target_latency_ms": 3000.0, "target_success_rate_pct": 99.0, "window_days": 14}
-    monkeypatch.delenv("AGENT_SLO_LATENCY_MS")
-    assert load_slo_config()["target_latency_ms"] == 4500.0
+    assert load_slo_config() == {"target_latency_ms": 2000.0, "target_success_rate_pct": 99.0, "window_days": 14}
+    monkeypatch.delenv("AGENT_SLO_FIRST_TEXT_MS")
+    assert load_slo_config()["target_latency_ms"] == 3000.0
 
 
 # --------------------------------------------------------------------------- 2.5 cảnh báo
@@ -460,7 +460,7 @@ def test_alerts_require_min_requests():
 
 def test_alerts_latency_offline_burn_and_stream_rules():
     now = FIXED_NOW
-    rows = [_row(now - 20 * i - 5, 9000.0) for i in range(15)]
+    rows = [_row(now - 20 * i - 5, 9000.0, ttft_ms=9000.0) for i in range(15)]
     rows += [_row(now - 25 * i - 7, 800.0, is_offline_fallback=True, status="error", error_code="GEMINI_UPSTREAM_ERROR") for i in range(8)]
     rows += [_row(now - 30 * i - 3, 1000.0, stream_final_mismatch=True) for i in range(12)]
     names = {a["name"] for a in evaluate_alerts(rows, now=now, slo=SLO_DEFAULT, real_streaming_enabled=True)}
@@ -470,9 +470,26 @@ def test_alerts_latency_offline_burn_and_stream_rules():
     assert "AgentStreamFinalSyncHigh" not in names_off
 
 
+def test_slow_total_but_quick_first_text_is_good():
+    from app.observability.metrics import is_good_event, user_wait_ms
+
+    # Trả lời xong sau 9 s nhưng chữ đầu hiện sau 1 s: nông dân không phải chờ lâu
+    assert is_good_event(_row(FIXED_NOW, 9000.0, ttft_ms=1000.0), 3000.0)
+    assert not is_good_event(_row(FIXED_NOW, 9000.0, ttft_ms=3500.0), 3000.0)
+    # Trace cũ không có TTFT: lấy tổng thời gian
+    assert user_wait_ms(_row(FIXED_NOW, 4000.0, ttft_ms=None)) == 4000.0
+
+    store = TraceStore(base_dir=tempfile.mkdtemp(prefix="lavitree_slow_filter_"))
+    for tid, total, ttft in (("quick", 9000.0, 1000.0), ("slow", 9000.0, 5000.0), ("old", 9000.0, None)):
+        store.save_trace({"trace_id": tid, "timestamp": "x", "created_epoch": time.time(), "query": "q",
+                          "total_duration_ms": total, "ttft_ms": ttft})
+    items = store.list_traces(filter_mode="slow", slow_threshold_ms=3000.0)["items"]
+    assert {it["trace_id"] for it in items} == {"slow", "old"}
+
+
 def test_alerts_include_runbook_and_traces_link():
     now = FIXED_NOW
-    rows = [_row(now - 30 * i - 10, 9000.0) for i in range(12)]
+    rows = [_row(now - 30 * i - 10, 9000.0, ttft_ms=9000.0) for i in range(12)]
     alerts = evaluate_alerts(rows, now=now, slo=SLO_DEFAULT, real_streaming_enabled=False)
     assert alerts, "phải có cảnh báo khi P95 = 9 s"
     for alert in alerts:

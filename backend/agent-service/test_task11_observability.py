@@ -233,8 +233,8 @@ class Task11ObservabilityUnitTests(unittest.TestCase):
             },
             {
                 "prompt_version": "v1.0",
-                "ttft_ms": 1400.0,
-                "total_duration_ms": 5200.0,  # exceeds SLO 4500ms
+                "ttft_ms": 3400.0,  # exceeds SLO 3000ms
+                "total_duration_ms": 5200.0,
                 "input_tokens": 700,
                 "output_tokens": 180,
                 "total_tokens": 880,
@@ -264,7 +264,7 @@ class Task11ObservabilityUnitTests(unittest.TestCase):
         self.assertEqual(summary["kpis"]["total_output_tokens"], 300)
         self.assertEqual(summary["kpis"]["total_tokens"], 1500)
         self.assertEqual(summary["kpis"]["p50_latency_ms"], 1200.0)
-        # 2 of 3 rows are <= 4500ms and non-error -> 66.67% < 98% -> within_slo False
+        # 2 of 3 rows show first text <= 3000ms and non-error -> 66.67% < 98% -> within_slo False
         self.assertFalse(summary["slo"]["within_slo"])
         self.assertEqual(len(summary["by_prompt_version"]), 2)
 
@@ -322,6 +322,7 @@ class Task11ObservabilityApiTests(unittest.TestCase):
             self.assertEqual(self.client.get("/api/v1/agent/observability/summary", headers=hdr).status_code, 200)
             self.assertEqual(self.client.get("/api/v1/agent/observability/prompts", headers=hdr).status_code, 200)
 
+    @patch.dict(os.environ, {"AGENT_PREFETCH_KNOWLEDGE": "false"})  # test này kiểm đúng thứ tự tool do mô hình gọi
     @patch.object(gemini_client, "is_available", return_value=True)
     @patch.object(gemini_client, "call_react_turn")
     @patch("app.agent.react_agent.mcp_server.call_tool")

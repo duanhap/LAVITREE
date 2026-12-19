@@ -100,17 +100,18 @@ def _install_stream_test_adapter() -> None:
     if getattr(original_stream, "_lavi_test_adapter", False):
         return
 
-    def adapted_stream(self, contents, tools_declarations=None, system_instruction=None, temperature=None):
+    def adapted_stream(self, contents, tools_declarations=None, system_instruction=None, temperature=None, tool_choice=None):
         # Chỉ chuyển hướng khi test đã giả lập call_react_turn; mọi trường hợp khác (kể cả khóa thật)
         # dùng hàm gốc, để không bao giờ vô tình gọi Gemini thật từ test.
         if not isinstance(self.__dict__.get("call_react_turn"), Mock):
-            yield from original_stream(self, contents, tools_declarations, system_instruction, temperature)
+            yield from original_stream(self, contents, tools_declarations, system_instruction, temperature, tool_choice)
             return
 
         resp = self.call_react_turn(
             contents=contents,
             tools_declarations=tools_declarations,
             system_instruction=system_instruction,
+            **({"tool_choice": tool_choice} if tool_choice is not None else {}),
         )
         usage = getattr(resp, "usage_metadata", None)
         cands = getattr(resp, "candidates", None) or []

@@ -432,7 +432,7 @@ class TraceStore:
         disease_code: Optional[str] = None,
         prompt_version: Optional[str] = None,
         search: Optional[str] = None,
-        slow_threshold_ms: float = 4500.0,
+        slow_threshold_ms: float = 3000.0,
         from_epoch: Optional[float] = None,
         to_epoch: Optional[float] = None,
     ) -> Dict[str, Any]:
@@ -451,7 +451,8 @@ class TraceStore:
         elif mode == "error":
             clauses.append("(status = 'error' OR (error_code IS NOT NULL AND error_code != ''))")
         elif mode == "slow":
-            clauses.append("total_duration_ms > ?")
+            # Cùng cách đo với SLO (metrics.user_wait_ms): chờ tới chữ đầu tiên
+            clauses.append("COALESCE(ttft_ms, total_duration_ms) > ?")
             params.append(slow_threshold_ms)
 
         if disease_code and disease_code.strip():

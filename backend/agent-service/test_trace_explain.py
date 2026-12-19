@@ -233,7 +233,8 @@ def _sse(text):
     return events
 
 
-def test_sse_events_carry_thought_label_and_summary():
+def test_sse_events_carry_thought_label_and_summary(monkeypatch):
+    monkeypatch.setenv("AGENT_PREFETCH_KNOWLEDGE", "false")  # kiểm câu dựng từ tool do mô hình gọi
     from fastapi.testclient import TestClient
 
     from app.agent.auth import guest_limiter

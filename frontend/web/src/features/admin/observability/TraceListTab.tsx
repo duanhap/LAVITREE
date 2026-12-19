@@ -175,7 +175,7 @@ export const TraceListTab: React.FC<TraceListTabProps> = ({
               key={opt.value}
               type="button"
               onClick={() => onFilterChange(opt.value)}
-              title={opt.value === 'slow' ? `Độ trễ > ${formatMs(slowThresholdMs)}` : undefined}
+              title={opt.value === 'slow' ? `Chữ đầu tiên hiện sau hơn ${formatMs(slowThresholdMs)}` : undefined}
               className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
                 filterMode === opt.value
                   ? 'border-primary bg-primary text-primary-foreground'
@@ -327,7 +327,7 @@ export const TraceListTab: React.FC<TraceListTabProps> = ({
                       )}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-right font-mono tabular-nums">
-                      <div className={item.total_duration_ms > slowThresholdMs ? 'font-semibold text-destructive' : 'font-semibold text-foreground'}>
+                      <div className={(item.ttft_ms ?? item.total_duration_ms) > slowThresholdMs ? 'font-semibold text-destructive' : 'font-semibold text-foreground'}>
                         {formatMs(item.total_duration_ms)}
                       </div>
                       <div className="text-[10px] text-muted-foreground">

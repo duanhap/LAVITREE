@@ -18,7 +18,7 @@ from typing import Any, Callable, Dict, List, Optional
 from app.observability.metrics import (
     _align_vn,
     _iso_vn,
-    _latencies,
+    user_wait_ms,
     _percentile,
     burn_rate,
     is_error_row,
@@ -35,7 +35,7 @@ class AlertRule:
     metric: str  # p95_latency | error_rate | offline_rate | fast_burn | stream_final_mismatch_rate
     window_minutes: int
     min_requests: int
-    threshold: Optional[float]  # None = lấy từ SLO (AGENT_SLO_LATENCY_MS)
+    threshold: Optional[float]  # None = lấy từ SLO (AGENT_SLO_FIRST_TEXT_MS)
     runbook: str
     traces_filter: str  # bộ lọc gợi ý cho trang danh sách trace
     description: str
@@ -51,7 +51,7 @@ ALERT_RULES: List[AlertRule] = [
         threshold=None,
         runbook="agent-high-latency.md",
         traces_filter="slow",
-        description="P95 độ trễ 15 phút > ngưỡng SLO (AGENT_SLO_LATENCY_MS)",
+        description="P95 thời gian chờ chữ đầu tiên 15 phút > ngưỡng SLO (AGENT_SLO_FIRST_TEXT_MS)",
     ),
     AlertRule(
         name="AgentHighErrorRate",
@@ -119,7 +119,7 @@ def _stream_known(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 def _metric_value(rule: AlertRule, rows: List[Dict[str, Any]], slo: Dict[str, float]) -> Optional[float]:
     if rule.metric == "p95_latency":
-        return _percentile(_latencies(rows), 95)
+        return _percentile(sorted(user_wait_ms(r) for r in rows), 95)
     if rule.metric == "error_rate":
         return _rate(rows, is_error_row)
     if rule.metric == "offline_rate":
@@ -135,9 +135,9 @@ def _summary(rule: AlertRule, rows: List[Dict[str, Any]], value: float, slo: Dic
     """Câu mô tả TRIỆU CHỨNG người dùng gặp, tiếng Việt."""
     if rule.metric == "p95_latency":
         target = slo["target_latency_ms"]
-        slow_pct = _rate(rows, lambda r: float(r.get("total_duration_ms") or 0.0) > target) or 0.0
+        slow_pct = _rate(rows, lambda r: user_wait_ms(r) > target) or 0.0
         return (
-            f"{_vn_num(slow_pct, 0)}% nông dân phải chờ quá {_vn_num(target / 1000.0)} s "
+            f"{_vn_num(slow_pct, 0)}% nông dân chờ quá {_vn_num(target / 1000.0)} s mới thấy chữ đầu tiên "
             f"trong 15 phút qua (P95 {_vn_num(value / 1000.0)} s)"
         )
     if rule.metric == "error_rate":

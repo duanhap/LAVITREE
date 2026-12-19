@@ -54,7 +54,7 @@ export const MonitoringKpis: React.FC<MonitoringKpisProps> = ({ summary }) => {
   const total = summary?.kpis.total_requests ?? 0;
   const pricingLine = formatPricingLine(summary?.pricing);
   const success = slo?.current_success_rate_pct ?? null;
-  const p95Bad = (k.p95_latency_ms ?? 0) > (slo?.target_latency_ms ?? Infinity);
+  const ttftBad = (k.ttft_p95_ms ?? 0) > (slo?.target_latency_ms ?? Infinity);
 
   return (
     <div role="group" aria-label="Chỉ số chính" className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -65,12 +65,12 @@ export const MonitoringKpis: React.FC<MonitoringKpisProps> = ({ summary }) => {
         value={formatPct(success)}
         tone={success === null ? 'default' : slo?.within_slo ? 'good' : 'bad'}
         sub={slo ? `SLO ${formatPct(slo.target_success_rate_pct)}` : undefined}
-        hint={`${GLOSSARY.slo} Ở đây lượt tốt = không lỗi và trả lời trong ngưỡng thời gian.`}
+        hint={`${GLOSSARY.slo} Ở đây lượt tốt = không lỗi và chữ đầu tiên hiện trong ${formatMs(slo?.target_latency_ms)}.`}
       />
       <KpiTile
         label="P50 / P95 / P99"
         icon={Clock}
-        value={<span className={p95Bad ? 'text-destructive' : undefined}>{formatMs(k.p95_latency_ms)}</span>}
+        value={formatMs(k.p95_latency_ms)}
         sub={`P50 ${formatMs(k.p50_latency_ms)} · P99 ${formatMs(k.p99_latency_ms)}`}
         hint={`${GLOSSARY.latencyPercentiles} Riêng các lượt thật sự gọi Gemini: P95 ${formatMs(k.p95_latency_ms_llm_only)}.`}
       />
@@ -78,7 +78,12 @@ export const MonitoringKpis: React.FC<MonitoringKpisProps> = ({ summary }) => {
         label="TTFT P50 / P95"
         icon={Timer}
         value={formatMs(k.ttft_p50_ms)}
-        sub={`P95 ${formatMs(k.ttft_p95_ms)} · không tính cache/offline`}
+        sub={
+          <>
+            <span className={ttftBad ? 'font-semibold text-destructive' : undefined}>P95 {formatMs(k.ttft_p95_ms)}</span> · mục tiêu{' '}
+            {formatMs(slo?.target_latency_ms)}
+          </>
+        }
         hint={`${GLOSSARY.ttft} Chỉ tính lượt gọi Gemini thật.`}
       />
       <KpiTile
