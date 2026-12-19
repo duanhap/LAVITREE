@@ -2,16 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { formatConfidence } from '../confidence.ts';
 
-test('không làm tròn lên 100%', () => {
-  assert.equal(formatConfidence(0.9996), 'Trên 99%');
-  assert.equal(formatConfidence(1), 'Trên 99%');
-  assert.equal(formatConfidence(99.5), 'Trên 99%');
+test('ghi đúng số mô hình đưa ra, không làm tròn lên', () => {
+  assert.equal(formatConfidence(0.9965), '99,65%');
+  assert.equal(formatConfidence(0.99996), '99,99%');
+  assert.equal(formatConfidence(0.873), '87,30%');
+  assert.equal(formatConfidence(0.57), '57,00%');
+  assert.equal(formatConfidence(99.5), '99,50%');
+  assert.equal(formatConfidence(0), '0,00%');
 });
 
-test('dưới 99% giữ đúng con số', () => {
-  assert.equal(formatConfidence(0.873), '87,3%');
-  assert.equal(formatConfidence(0.99), '99,0%');
-  assert.equal(formatConfidence(0), '0,0%');
+test('không bao giờ ghi 100%', () => {
+  assert.equal(formatConfidence(1), 'Trên 99,99%');
 });
 
 test('thiếu số thì báo không rõ', () => {

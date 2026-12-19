@@ -29,6 +29,21 @@ interface SpeechEvent {
   audio?: string;
 }
 
+let activeSpeech: AbortController | null = null;
+
+/** Mở một lượt đọc mới. Cả web chỉ có một giọng đọc một lúc; chuyển sang tab khác của trình duyệt thì dừng hẳn. */
+export function beginSpeech(): AbortController {
+  activeSpeech?.abort();
+  activeSpeech = new AbortController();
+  return activeSpeech;
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) activeSpeech?.abort();
+  });
+}
+
 function decodeClip(base64: string): Blob {
   const raw = atob(base64);
   const bytes = new Uint8Array(raw.length);

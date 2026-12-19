@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import re
 import time
@@ -136,6 +137,14 @@ def _prefetch_disease_code(context: Dict[str, Any]) -> Optional[str]:
 # Câu hỏi nói rõ là muốn cách chữa / thuốc. Câu hỏi khác ("có lây không") thì không tra kho trước: thuốc bị chặn vì sát
 # ngày hái sẽ kéo theo khối cảnh báo mà người dùng không hỏi tới.
 _ASKS_MEDICINE = re.compile(r"(?<!\w)(?:thuốc|phun|xịt|liều|chữa|điều trị|trị|xử lý|xử lí|khắc phục|phác đồ|chế phẩm)(?!\w)", re.IGNORECASE)
+
+
+def _confidence_text(value: Any) -> str:
+    """Cùng cách ghi với web: hai chữ số, cắt chứ không làm tròn, để 99,65% không thành "100%"."""
+    truncated = math.floor(max(0.0, float(value or 0)) * 10000 + 1e-6) / 100
+    if truncated >= 100:
+        return "trên 99,99%"
+    return f"{truncated:.2f}%".replace(".", ",")
 
 
 def _wants_store_prefetch(message: Optional[str]) -> bool:
@@ -1294,13 +1303,13 @@ class ReActAgent:
             context_lines.append("")
             context_lines.append("[KẾT QUẢ NHẬN DIỆN ẢNH TỪ MÔ HÌNH LAVITREE AI VISION]")
             context_lines.append("Người dùng vừa gửi 1 ảnh chiếc lá. Bạn KHÔNG nhìn thấy ảnh; đây là kết quả của mô hình nhận diện:")
-            context_lines.append(f"- Dự đoán: {img_ctx.get('disease_name', '')} trên {img_ctx.get('plant_name', '')} (mã {img_ctx.get('class_code', '')}), độ tin cậy {img_ctx.get('confidence', 0):.0%}.")
+            context_lines.append(f"- Dự đoán: {img_ctx.get('disease_name', '')} trên {img_ctx.get('plant_name', '')} (mã {img_ctx.get('class_code', '')}), độ tin cậy {_confidence_text(img_ctx.get('confidence'))}.")
             context_lines.append(f"- Trạng thái: {status_text}")
             top3 = img_ctx.get("top3", [])
             if top3 and (is_uncertain or conf_group):
-                top3_str = ", ".join([f"{t.get('disease_name', t.get('class_code', ''))} ({t.get('confidence', 0):.0%})" for t in top3])
+                top3_str = ", ".join([f"{t.get('disease_name', t.get('class_code', ''))} ({_confidence_text(t.get('confidence'))})" for t in top3])
                 context_lines.append(f"- Các khả năng khác trong Top 3: {top3_str}")
-            context_lines.append("LƯU Ý: Luôn bắt đầu câu trả lời bằng cách thông báo: 'Theo kết quả nhận diện ảnh (độ tin cậy xx%)...'. Tuyệt đối không nói 'mình nhìn thấy trong ảnh'.")
+            context_lines.append("LƯU Ý: Luôn bắt đầu câu trả lời bằng cách thông báo: 'Theo kết quả nhận diện ảnh (độ tin cậy xx,xx%)...', chép đúng con số trên, không làm tròn. Tuyệt đối không nói 'mình nhìn thấy trong ảnh'.")
             if is_uncertain:
                 context_lines.append("Vì kết quả KHÔNG CHẮC CHẮN: KHÔNG gọi query_pesticide_store, KHÔNG gợi ý thuốc hóa học. Nêu các khả năng và khuyên chụp lại rõ nét hơn hoặc gửi chuyên gia.")
 

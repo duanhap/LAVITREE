@@ -390,6 +390,9 @@ export const DiagnosePage: React.FC = () => {
         </div>
       </section>
 
+      {/* Hướng dẫn chụp nằm riêng một hàng để không kéo dài hai cột ảnh bên dưới */}
+      {!previewUrl && <PhotoGuide />}
+
       {/* KHỐI 1: BỐ CỤC 2 CỘT (CỘT TRÁI: VÍ DỤ GRAD-CAM SLIDER - CỘT PHẢI: KHUNG TẢI ẢNH LÁ CÂY) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         {/* CỘT TRÁI: VÍ DỤ TƯƠNG TÁC GRAD-CAM HEATMAP (Chiếm 6 cột trên màn lớn, xuống sau trên mobile 73-4) */}
@@ -431,11 +434,22 @@ export const DiagnosePage: React.FC = () => {
             </CardHeader>
             <CardContent className="p-4 pt-1 flex-1 flex flex-col justify-center">
               <ImageCompare
-                originalUrl="/samples/leaf_original.jpg"
-                gradcamUrl="/samples/leaf_gradcam.jpg"
+                originalUrl="/samples/late_blight_original.jpg"
+                gradcamUrl="/samples/late_blight_gradcam.jpg"
                 altText="Mẫu lá cà chua bị bệnh mốc sương và ảnh tô màu chỗ nghi bệnh"
                 showDescription={false}
               />
+              <p className="mt-2 text-center text-[11px] text-muted-foreground">
+                Ảnh lá:{' '}
+                <a
+                  href="https://commons.wikimedia.org/wiki/File:Tomato_late_blight_leaf_sporulating_lesions_1_(5816170621).jpg"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline hover:text-primary"
+                >
+                  Scot Nelson, Wikimedia Commons (CC0)
+                </a>
+              </p>
             </CardContent>
           </Card>
         </div>
@@ -480,7 +494,6 @@ export const DiagnosePage: React.FC = () => {
                   </p>
                 </div>
               )}
-              {!previewUrl && <PhotoGuide />}
               <input
                 type="file"
                 ref={fileInputRef}
