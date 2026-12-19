@@ -236,7 +236,7 @@ export const AdminObservabilityPage: React.FC = () => {
           filterMode={filterMode}
           fromEpoch={fromEpoch}
           toEpoch={toEpoch}
-          slowThresholdMs={summary?.slo.target_latency_ms ?? 4500}
+          slowThresholdMs={summary?.slo.target_latency_ms ?? 3000}
           prompts={promptsQuery.data}
           onFilterChange={(f) => updateParams({ filter: f === 'all' ? null : f })}
           onRangeChange={(from, to) =>

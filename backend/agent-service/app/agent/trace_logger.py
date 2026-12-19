@@ -275,7 +275,7 @@ class TraceLogger:
         search: Optional[str] = None,
         from_epoch: Optional[float] = None,
         to_epoch: Optional[float] = None,
-        slow_threshold_ms: float = 4500.0,
+        slow_threshold_ms: float = 3000.0,
     ) -> Dict[str, Any]:
         return trace_store.list_traces(
             page=page,

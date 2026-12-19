@@ -1,6 +1,6 @@
 # Runbook: `AgentHighLatencyP95` (warning)
 
-**Triệu chứng:** P95 độ trễ trong 15 phút vượt ngưỡng SLO (`AGENT_SLO_LATENCY_MS`, mặc định 4500 ms). Một phần nông dân chờ câu trả lời quá 4,5 s.
+**Triệu chứng:** P95 thời gian chờ chữ đầu tiên trong 15 phút vượt ngưỡng SLO (`AGENT_SLO_FIRST_TEXT_MS`, mặc định 3000 ms). Một phần nông dân chờ quá 3 s mới thấy chữ đầu tiên.
 
 ## 1. Kiểm tra
 1. Tab **Giám sát**, khoảng **1h** hoặc **6h**: biểu đồ **Latency** (P50/P95/P99 so với đường SLO nét đứt) và **TTFT**.

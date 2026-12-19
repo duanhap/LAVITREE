@@ -1675,14 +1675,14 @@ Runbook ở `docs/runbooks/vision-*.md`; gốc link đổi bằng env `VISION_RU
 
 #### 4.2.2. `GET /api/v1/agent/traces` (Danh sách Trace bền vững có phân trang & bộ lọc)
 - **Query params**: `page` (mặc định `1`), `page_size` (`1..100`, mặc định `20`), `filter` (`all | phi | offline | error | slow`), `disease_code`, `prompt_version`, `search`.
-  - TASK-43: `from_epoch`, `to_epoch` (giây Unix, tùy chọn) lọc khung giờ `[from_epoch, to_epoch)`; `to_epoch <= from_epoch` trả `400`. `filter=slow` dùng ngưỡng `AGENT_SLO_LATENCY_MS`.
+  - TASK-43: `from_epoch`, `to_epoch` (giây Unix, tùy chọn) lọc khung giờ `[from_epoch, to_epoch)`; `to_epoch <= from_epoch` trả `400`. `filter=slow` dùng ngưỡng `AGENT_SLO_FIRST_TEXT_MS`.
 - **Response Body (`200 OK`)**: `{ "total": 0, "page": 1, "page_size": 20, "items": [ ... ] }`. Mỗi item có thêm `cache_hit` (`true | false | null` với trace trước TASK-43).
 
 #### 4.2.3. `GET /api/v1/agent/observability/summary?hours=24` (Tổng hợp SLO & KPI)
 - **Query params**: `hours` (`1..720`, mặc định `24`).
 - **Response Body (`200 OK`)**: Trả về `window_hours`, `active_prompt_version`, `active_model`, `slo` (`target_latency_ms`, `target_success_rate_pct`, `current_success_rate_pct`, `within_slo`), `kpis` (`total_requests`, `p50_latency_ms`, `p95_latency_ms`, `avg_ttft_ms`, `tool_call_rate_pct`, `phi_block_count`, `offline_fallback_count`, `error_count`, `total_input_tokens`, `total_output_tokens`, `total_tokens`), `by_prompt_version[]`, `top_tools[]`.
 - **TASK-43 (chỉ thêm, giữ nguyên trường cũ)**:
-  - `slo` lấy từ env `AGENT_SLO_LATENCY_MS` (mặc định 4500), `AGENT_SLO_SUCCESS_RATE_PCT` (mặc định 98).
+  - `slo` lấy từ env `AGENT_SLO_FIRST_TEXT_MS` (mặc định 3000, tính theo `ttft_ms`, thiếu thì lấy tổng thời gian), `AGENT_SLO_SUCCESS_RATE_PCT` (mặc định 98).
   - `kpis` thêm: `p99_latency_ms`, `p95_latency_ms_llm_only`, `ttft_p50_ms`, `ttft_p95_ms` (chỉ trace qua Gemini thật, loại cache hit và offline), `cache_hit_rate_pct`, `error_rate_pct` (`status = error`), `offline_rate_pct`, `stream_final_sync_rate_pct` (mẫu số: trace có `stream_final_mismatch` khác `NULL`), `est_cost_usd` (`null` khi chưa cấu hình đơn giá), `cost_configured`, `total_cached_tokens`. Tỷ lệ có mẫu số rỗng trả `null`.
   - `tool_latency[]`: `{ "tool_name", "calls", "p50_ms", "p95_ms", "error_count" }`, `error_count` đếm theo `error_code = MCP_<TOOL>_FAILED`.
   - `error_breakdown[]`: `{ "error_code", "count" }`.
@@ -1697,7 +1697,7 @@ Runbook ở `docs/runbooks/vision-*.md`; gốc link đổi bằng env `VISION_RU
   {
     "hours": 24, "bucket": "1h", "bucket_seconds": 3600, "timezone": "Asia/Ho_Chi_Minh",
     "from_epoch": 1796806800.0, "to_epoch": 1796893200.0,
-    "target_latency_ms": 4500.0, "cost_configured": false,
+    "target_latency_ms": 3000.0, "cost_configured": false,
     "total_requests": 0, "p95_ms": null, "p95_ms_llm_only": null,
     "series": [
       {
@@ -1719,7 +1719,7 @@ Runbook ở `docs/runbooks/vision-*.md`; gốc link đổi bằng env `VISION_RU
 - **Response Body (`200 OK`)**:
   ```json
   {
-    "target_success_rate_pct": 98.0, "target_latency_ms": 4500.0, "window_days": 7,
+    "target_success_rate_pct": 98.0, "target_latency_ms": 3000.0, "window_days": 7,
     "requests": 0, "good": 0, "sli_pct": null,
     "error_budget_total": 0.0, "error_budget_used": 0, "error_budget_remaining_pct": null,
     "burn_rate_1h": null, "burn_rate_6h": null,
@@ -1727,7 +1727,7 @@ Runbook ở `docs/runbooks/vision-*.md`; gốc link đổi bằng env `VISION_RU
     "trace_coverage_note": "Kho trace giữ tối đa 5000 bản ghi / 30 ngày"
   }
   ```
-  - Request "tốt" giữ định nghĩa TASK-11: không lỗi (`status != error`, không `error_code`) **và** độ trễ ≤ `target_latency_ms`. PHI-blocked không bị tính xấu; offline có `error_code` bị tính xấu.
+  - Request "tốt" giữ định nghĩa TASK-11: không lỗi (`status != error`, không `error_code`) **và** chữ đầu tiên hiện trong `target_latency_ms`. PHI-blocked không bị tính xấu; offline có `error_code` bị tính xấu.
   - `error_budget_total = requests × (1 − target)`, `error_budget_used` = số request xấu, `error_budget_remaining_pct` có thể âm khi đã tiêu quá ngân sách.
   - `burn_rate_X = tỷ lệ xấu trong X giờ ÷ (1 − target)`; `null` khi không có request.
   - `window_truncated: true` khi trace cũ nhất trong kho mới hơn đầu cửa sổ SLO (kho bị cắt bởi giới hạn bản ghi hoặc mới triển khai).
@@ -1741,9 +1741,9 @@ Runbook ở `docs/runbooks/vision-*.md`; gốc link đổi bằng env `VISION_RU
     "alerts": [
       {
         "name": "AgentHighLatencyP95", "severity": "warning",
-        "summary": "35% nông dân phải chờ quá 4,5 s trong 15 phút qua (P95 9,1 s)",
-        "description": "P95 độ trễ 15 phút > ngưỡng SLO (AGENT_SLO_LATENCY_MS)",
-        "value": 9120.4, "threshold": 4500.0, "window_minutes": 15, "requests": 33,
+        "summary": "35% nông dân chờ quá 3 s mới thấy chữ đầu tiên trong 15 phút qua (P95 9,1 s)",
+        "description": "P95 thời gian chờ chữ đầu tiên 15 phút > ngưỡng SLO (AGENT_SLO_FIRST_TEXT_MS)",
+        "value": 9120.4, "threshold": 3000.0, "window_minutes": 15, "requests": 33,
         "since": "2026-12-10T14:05:00+07:00",
         "runbook_url": "https://github.com/duanhap/LAVITREE/blob/main/docs/runbooks/agent-high-latency.md",
         "traces_link": "/admin/traces?tab=traces&from_epoch=1796886420&to_epoch=1796887321&filter=slow"

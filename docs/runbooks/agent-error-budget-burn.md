@@ -3,7 +3,7 @@
 **Triệu chứng:** ngân sách lỗi của SLO (mặc định 98% request "tốt" trong 7 ngày) đang bị đốt **nhanh**:
 `burn_rate_1h > 14.4` **và** `burn_rate_6h > 6` (Day 25, burn-rate nhiều cửa sổ). Giữ tốc độ này thì ngân sách cả cửa sổ cạn trong vài giờ.
 
-Request "tốt" = không lỗi (`status != error`, không `error_code`) **và** độ trễ ≤ `AGENT_SLO_LATENCY_MS`. PHI-blocked không bị tính là xấu; offline có `error_code` bị tính là xấu.
+Request "tốt" = không lỗi (`status != error`, không `error_code`) **và** chữ đầu tiên hiện trong `AGENT_SLO_FIRST_TEXT_MS`. PHI-blocked không bị tính là xấu; offline có `error_code` bị tính là xấu.
 
 ## 1. Kiểm tra
 1. Thẻ **SLO / error budget**: còn bao nhiêu % ngân sách, burn rate 1h/6h. Nếu có ghi chú `window_truncated`, kho trace chưa phủ đủ 7 ngày nên số liệu chỉ mang tính tham khảo.

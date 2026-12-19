@@ -14,7 +14,7 @@ const FAST_BURN_6H = 6;
 
 /** Định nghĩa request tốt, giữ như TASK-11. */
 const SLO_NOTE =
-  'Request tốt = không lỗi (status ≠ error, không có error_code) VÀ độ trễ ≤ ngưỡng. ' +
+  'Request tốt = không lỗi (status ≠ error, không có error_code) VÀ chữ đầu tiên hiện trong ngưỡng (không đòi trả lời xong). ' +
   'Câu trả lời bằng chế độ dự phòng offline (hết quota Gemini, 429, circuit mở) luôn kèm mã lỗi nên được TÍNH LÀ REQUEST XẤU: ' +
   'nông dân vẫn nhận được trả lời nhưng chất lượng kém hơn. Lượt bị chặn vì PHI không tính là lỗi.';
 
@@ -58,7 +58,7 @@ export const SloBudgetCard: React.FC<SloBudgetCardProps> = ({ slo, loading, erro
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Target className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
             <span>
-              SLO {formatPct(slo.target_success_rate_pct)} request tốt (≤ {formatMs(slo.target_latency_ms)}) trong {slo.window_days} ngày
+              SLO {formatPct(slo.target_success_rate_pct)} lượt tốt (thấy chữ đầu trong {formatMs(slo.target_latency_ms)}) trong {slo.window_days} ngày
             </span>
             <InfoHint term="SLO" text={`${GLOSSARY.slo} ${SLO_NOTE}`} />
           </div>

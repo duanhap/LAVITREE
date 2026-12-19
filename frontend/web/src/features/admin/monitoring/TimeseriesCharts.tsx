@@ -137,7 +137,6 @@ export const TrafficChart: React.FC<TimeseriesChartProps> = ({ rows, loading, er
 
 export const LatencyChart: React.FC<TimeseriesChartProps> = ({ rows, data, loading, error, onRetry, onDrilldown }) => {
   const handleClick = useDrillHandler(rows, onDrilldown);
-  const slo = data?.target_latency_ms ?? 4500;
   const series = [
     { key: 'p50_ms', label: 'P50', color: chartColors.series[0] },
     { key: 'p95_ms', label: 'P95', color: chartColors.series[1] },
@@ -147,7 +146,7 @@ export const LatencyChart: React.FC<TimeseriesChartProps> = ({ rows, data, loadi
   return (
     <ChartCard
       title="Độ trễ"
-      subtitle={`P50 / P95 / P99, đường nét đứt đỏ là ngưỡng SLO ${formatMs(slo)}${gaps ? `; ${GAP_NOTE}` : ''}`}
+      subtitle={`P50 / P95 / P99, tính tới lúc trả lời xong${gaps ? `; ${GAP_NOTE}` : ''}`}
       info={`${GLOSSARY.latencyPercentiles} Tính mọi trace (kể cả cache, offline). P95 chỉ trace qua Gemini trong cả khoảng: ${formatMs(data?.p95_ms_llm_only)}. Khung không có request: đường chính bị ngắt; nét đứt mờ cùng màu chỉ nối cho dễ nhìn, không phải số liệu. Bấm một điểm để mở trace đúng khung giờ.`}
       ariaLabel="Biểu đồ đường phân vị độ trễ theo thời gian"
       loading={loading}
@@ -157,13 +156,12 @@ export const LatencyChart: React.FC<TimeseriesChartProps> = ({ rows, data, loadi
       height={CHART_HEIGHT}
       table={<SeriesTable rows={rows} columns={[['Request', (r) => r.requests], ['P50', (r) => formatMs(r.p50_ms)], ['P95', (r) => formatMs(r.p95_ms)], ['P99', (r) => formatMs(r.p99_ms)]]} />}
     >
-      <div className="mb-2"><ChartLegend items={[...series.map((s) => ({ label: s.label, color: s.color })), { label: 'SLO', color: chartColors.danger, dashed: true }]} /></div>
+      <div className="mb-2"><ChartLegend items={series.map((s) => ({ label: s.label, color: s.color }))} /></div>
       <ResponsiveContainer width="100%" height={CHART_HEIGHT}>
         <LineChart data={rows} onClick={handleClick} style={{ cursor: onDrilldown ? 'pointer' : undefined }} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid {...gridProps} />
           {xAxis(rows)}
-          <YAxis {...axisProps} width={50} tickFormatter={formatMsAxis} domain={[0, (max: number) => Math.max(max, slo * 1.15)]} />
-          <ReferenceLine y={slo} stroke={chartColors.danger} strokeDasharray="6 4" strokeWidth={1.5} ifOverflow="extendDomain" />
+          <YAxis {...axisProps} width={50} tickFormatter={formatMsAxis} />
           <Tooltip
             cursor={{ stroke: chartColors.axis, strokeDasharray: '3 3' }}
             content={(args: TooltipArgs) => {
@@ -207,7 +205,8 @@ export const LatencyChart: React.FC<TimeseriesChartProps> = ({ rows, data, loadi
 
 // ---------------------------------------------------------------------------- TTFT
 
-export const TtftChart: React.FC<TimeseriesChartProps> = ({ rows, loading, error, onRetry, onDrilldown }) => {
+export const TtftChart: React.FC<TimeseriesChartProps> = ({ rows, data, loading, error, onRetry, onDrilldown }) => {
+  const slo = data?.target_latency_ms ?? 3000;
   const handleClick = useDrillHandler(rows, onDrilldown);
   const series = [
     { key: 'ttft_p50_ms', label: 'TTFT P50', color: chartColors.series[0] },
@@ -217,7 +216,7 @@ export const TtftChart: React.FC<TimeseriesChartProps> = ({ rows, loading, error
   return (
     <ChartCard
       title="TTFT (thời gian tới chữ đầu tiên)"
-      subtitle={`P50 / P95, không tính cache/offline${gaps ? `; ${GAP_NOTE}` : ''}`}
+      subtitle={`P50 / P95, đường nét đứt đỏ là ngưỡng SLO ${formatMs(slo)}${gaps ? `; ${GAP_NOTE}` : ''}`}
       info={`${GLOSSARY.ttft} Chỉ tính trace đi qua Gemini thật. Trace trả từ cache và trace offline có TTFT gần 0 nên bị loại, tránh kéo phân vị xuống sai.`}
       ariaLabel="Biểu đồ đường TTFT P50 và P95 theo thời gian"
       loading={loading}
@@ -228,12 +227,13 @@ export const TtftChart: React.FC<TimeseriesChartProps> = ({ rows, loading, error
       height={CHART_HEIGHT}
       table={<SeriesTable rows={rows} columns={[['TTFT P50', (r) => formatMs(r.ttft_p50_ms)], ['TTFT P95', (r) => formatMs(r.ttft_p95_ms)]]} />}
     >
-      <div className="mb-2"><ChartLegend items={series.map((s) => ({ label: s.label, color: s.color }))} /></div>
+      <div className="mb-2"><ChartLegend items={[...series.map((s) => ({ label: s.label, color: s.color })), { label: 'SLO', color: chartColors.danger, dashed: true }]} /></div>
       <ResponsiveContainer width="100%" height={CHART_HEIGHT}>
         <LineChart data={rows} onClick={handleClick} style={{ cursor: onDrilldown ? 'pointer' : undefined }} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid {...gridProps} />
           {xAxis(rows)}
-          <YAxis {...axisProps} width={50} tickFormatter={formatMsAxis} />
+          <YAxis {...axisProps} width={50} tickFormatter={formatMsAxis} domain={[0, (max: number) => Math.max(max, slo * 1.15)]} />
+          <ReferenceLine y={slo} stroke={chartColors.danger} strokeDasharray="6 4" strokeWidth={1.5} ifOverflow="extendDomain" />
           <Tooltip
             cursor={{ stroke: chartColors.axis, strokeDasharray: '3 3' }}
             content={(args: TooltipArgs) => {

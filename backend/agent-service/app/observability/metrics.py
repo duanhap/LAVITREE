@@ -13,7 +13,8 @@ from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-DEFAULT_SLO_LATENCY_MS = 4500.0
+# Mục tiêu tính theo lúc nông dân thấy chữ đầu tiên, không phải lúc trả lời xong
+DEFAULT_SLO_LATENCY_MS = 3000.0
 DEFAULT_SLO_SUCCESS_RATE_PCT = 98.0
 DEFAULT_SLO_WINDOW_DAYS = 7
 
@@ -70,9 +71,7 @@ def compute_observability_summary(
     good_events = sum(
         1
         for r in rows
-        if r.get("status") != "error"
-        and not r.get("error_code")
-        and float(r.get("total_duration_ms") or 0.0) <= target_latency_ms
+        if is_good_event(r, target_latency_ms)
     )
 
     current_success_rate = round((good_events / total) * 100.0, 2) if total > 0 else None
@@ -169,8 +168,8 @@ def _float_env(name: str, default: Optional[float]) -> Optional[float]:
 
 
 def load_slo_config() -> Dict[str, float]:
-    """SLO đọc từ env, mặc định giữ đúng giá trị cũ trong code (4500 ms, 98%, 7 ngày)."""
-    latency = _float_env("AGENT_SLO_LATENCY_MS", DEFAULT_SLO_LATENCY_MS) or DEFAULT_SLO_LATENCY_MS
+    """SLO đọc từ env, mặc định chữ đầu tiên trong 3000 ms, 98%, 7 ngày."""
+    latency = _float_env("AGENT_SLO_FIRST_TEXT_MS", DEFAULT_SLO_LATENCY_MS) or DEFAULT_SLO_LATENCY_MS
     success = _float_env("AGENT_SLO_SUCCESS_RATE_PCT", DEFAULT_SLO_SUCCESS_RATE_PCT) or DEFAULT_SLO_SUCCESS_RATE_PCT
     window = _float_env("AGENT_SLO_WINDOW_DAYS", float(DEFAULT_SLO_WINDOW_DAYS)) or float(DEFAULT_SLO_WINDOW_DAYS)
     return {
@@ -252,12 +251,18 @@ def is_error_row(row: Dict[str, Any]) -> bool:
     return row.get("status") == "error"
 
 
+def user_wait_ms(row: Dict[str, Any]) -> float:
+    """Thời gian nông dân chờ tới chữ đầu tiên. Trace cũ không có TTFT thì lấy tổng thời gian (chờ xong mới thấy chữ)."""
+    ttft = row.get("ttft_ms")
+    return float(ttft if ttft is not None else row.get("total_duration_ms") or 0.0)
+
+
 def is_good_event(row: Dict[str, Any], target_latency_ms: float) -> bool:
-    """Giữ nguyên định nghĩa `good_events` của TASK-11: không lỗi VÀ độ trễ ≤ ngưỡng SLO."""
+    """Lượt tốt: không lỗi VÀ chữ đầu tiên hiện trong ngưỡng SLO."""
     return (
         row.get("status") != "error"
         and not row.get("error_code")
-        and float(row.get("total_duration_ms") or 0.0) <= target_latency_ms
+        and user_wait_ms(row) <= target_latency_ms
     )
 
 

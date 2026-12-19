@@ -147,7 +147,8 @@ def run_agent(monkeypatch):
     return run
 
 
-def test_turn_saves_decision_with_the_message(run_agent):
+def test_turn_saves_decision_with_the_message(run_agent, monkeypatch):
+    monkeypatch.setenv("AGENT_REAL_STREAMING", "false")  # run_agent chỉ giả lập call_react_turn
     response, meta = run_agent("Chào Lavi", "Chào bạn! Bạn cần Lavi xem giúp cây nào?")
     assert response.final_answer.startswith(DRAFT_RECOMMENDATION_TAG)  # nhãn vẫn gắn như cũ
     assert meta["expert_review"]["eligible"] is False and meta["image_case"] is None

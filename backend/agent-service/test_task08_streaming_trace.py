@@ -156,6 +156,7 @@ class Task08StreamingTraceTests(unittest.TestCase):
         return events
 
     # --- 1. KIỂM THỬ LUỒNG STREAMING SSE CHUẨN SSOT ---
+    @patch.dict(os.environ, {"AGENT_PREFETCH_KNOWLEDGE": "false"})  # test này kiểm đúng thứ tự tool do mô hình gọi
     @patch.object(gemini_client, "is_available", return_value=True)
     @patch.object(gemini_client, "call_react_turn")
     @patch("app.agent.react_agent.mcp_server.call_tool")
@@ -255,8 +256,14 @@ class Task08StreamingTraceTests(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
 
         events = self.parse_sse_events(resp.text)
-        delta_tokens = [e[1]["token"] for e in events if e[0] == "delta"]
-        accumulated_text = "".join(delta_tokens)
+        # Stream thật có thể xóa phần đã hiện (answer_reset) rồi phát lại bản đã hậu kiểm.
+        # Phần bị xóa nông dân vẫn kịp đọc, nên cũng không được có tên thuốc bị chặn.
+        resets = [i for i, e in enumerate(events) if e[0] == "answer_reset"]
+        cut = resets[-1] if resets else 0
+        early_text = "".join(e[1]["token"] for e in events[:cut] if e[0] == "delta")
+        self.assertNotIn("Ridomil", early_text)
+        self.assertNotIn("50g", early_text)
+        accumulated_text = "".join(e[1]["token"] for e in events[cut:] if e[0] == "delta")
 
         # Hậu kiểm phải thay thế hoặc loại bỏ triệt để tên thuốc hóa học.
         # UAT2 P1-3: người dùng hỏi đích danh Ridomil nên câu đầu là câu trả lời thẳng do hệ thống viết (không liều)
