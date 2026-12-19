@@ -66,6 +66,9 @@ export interface ImageDiagnosisInfo {
   confidence: number;
   warning?: string | null;
   diagnosis_id?: string | null;
+  /** Ảnh gốc và ảnh tô màu. Khách nhận dạng data:, chỉ giữ trong phiên trang, không ghi vào localStorage. */
+  original_image_url?: string | null;
+  gradcam_image_url?: string | null;
 }
 
 export interface ImageContextTop {

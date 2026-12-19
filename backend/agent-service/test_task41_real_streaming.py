@@ -362,6 +362,50 @@ class Task41RealStreamingTests(unittest.TestCase):
         final_ev = [p for name, p in events if name == "final_answer"][-1]
         self.assertTrue(final_ev["is_offline_fallback"])
         self.assertTrue(final_ev["answer"].startswith(DRAFT_RECOMMENDATION_TAG))
+        self.assertEqual(mock_stream.call_count, 2)
+
+    @patch.dict(os.environ, {"AGENT_REAL_STREAMING": "true"})
+    @patch.object(gemini_client, "is_available", return_value=True)
+    @patch.object(gemini_client, "stream_react_turn")
+    def test_05b_midstream_error_retries_turn_once(self, mock_stream, _mock_avail):
+        """503 giữa chừng: gọi lại một lần, câu cuối chỉ chứa bản viết lại."""
+        calls = []
+
+        def flaky(**_kwargs):
+            calls.append(1)
+            if len(calls) == 1:
+                yield MockChunk([MockPart(text="Bản dở dang bị đứt. ")])
+                err = RuntimeError("503 UNAVAILABLE")
+                err.code = 503
+                raise err
+            yield MockChunk([MockPart(text="Luôn đọc kỹ nhãn trước khi dùng.")])
+
+        mock_stream.side_effect = flaky
+        events = _collect_stream(
+            self.agent, message="Nguyên tắc 4 đúng là gì?", conversation_id="conv-t41-05b",
+            disease_code=None, harvest_days_left=None, owner_id="user:farmer-1",
+        )
+        final_ev = [p for name, p in events if name == "final_answer"][-1]
+        self.assertEqual(len(calls), 2)
+        self.assertFalse(final_ev["is_offline_fallback"])
+        self.assertNotIn("dở dang", final_ev["answer"])
+        self.assertEqual("".join(_deltas_after_last_reset(events)), final_ev["answer"])
+
+    @patch.dict(os.environ, {"AGENT_REAL_STREAMING": "true"})
+    @patch.object(gemini_client, "is_available", return_value=True)
+    @patch.object(gemini_client, "stream_react_turn")
+    def test_05c_midstream_timeout_is_not_retried(self, mock_stream, _mock_avail):
+        def timed_out(**_kwargs):
+            yield MockChunk([MockPart(text="Câu đầu. ")])
+            raise TimeoutError("timed out")
+
+        mock_stream.side_effect = timed_out
+        events = _collect_stream(
+            self.agent, message="Nguyên tắc 4 đúng là gì?", conversation_id="conv-t41-05c",
+            disease_code=None, harvest_days_left=None, owner_id="user:farmer-1",
+        )
+        self.assertEqual(mock_stream.call_count, 1)
+        self.assertTrue([p for name, p in events if name == "final_answer"][-1]["is_offline_fallback"])
 
     def test_06_stream_react_turn_retries_only_before_first_chunk(self):
         """Lỗi trước chunk đầu có retry backoff; lỗi sau chunk đầu KHÔNG retry."""

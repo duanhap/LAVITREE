@@ -42,7 +42,7 @@ import {
   type CarePlanStep,
 } from '@/features/carePlans/types';
 import LeafCropper from '@/features/diagnose/components/LeafCropper';
-import { prepareImageForUpload } from '@/features/diagnose/prepare-image';
+import { fileToDataUrl, prepareImageForUpload } from '@/features/diagnose/prepare-image';
 import { getResultStatus } from '@/features/diagnose/status';
 import type { DiagnoseResponse } from '@/features/diagnose/types';
 import { useAgentChat } from '@/features/chat/useAgentChat';
@@ -76,6 +76,7 @@ import {
   readStoredSessions,
   removeFromGuestStorage,
   sessionsStorageKey,
+  dropInlineImages,
   TEMP_SESSION_ID,
   adoptConversationId,
   mergeServerSessions,
@@ -263,13 +264,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     try {
       const cleaned = sessions.map(s => ({
         ...s,
-        messages: s.messages.map(m => {
-          if (m.image_url?.startsWith('data:') || m.image_url?.startsWith('blob:')) {
-            const { image_url, ...rest } = m;
-            return rest;
-          }
-          return m;
-        }),
+        messages: s.messages.map(dropInlineImages),
       }));
       // Hết dung lượng: bỏ dần phiên cũ nhất (giữ ít nhất phiên mới nhất) rồi thử lại, báo người dùng 1 lần
       let toSave = cleaned;
@@ -1169,6 +1164,12 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
           diagnosis_id: diagData.diagnosis_id ?? null,
         };
 
+        const gradcamUrl = diagData.visual_evidence?.gradcam_image_url || null;
+        // Khách: máy chủ không lưu ảnh nên dùng chính ảnh vừa gửi để so sánh, chỉ giữ trong phiên trang
+        const originalUrl = gradcamUrl
+          ? storedImageUrl || (await fileToDataUrl(processedFile).catch(() => null))
+          : null;
+
         const imageDiagnosis: ImageDiagnosisInfo = {
           status: resultStatus,
           disease_name: result.disease_name,
@@ -1177,6 +1178,8 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
           confidence: result.confidence,
           warning: warningText,
           diagnosis_id: diagData.diagnosis_id,
+          original_image_url: originalUrl,
+          gradcam_image_url: gradcamUrl,
         };
 
         // TASK-25 A0: câu mặc định trung tính, không khẳng định bệnh thay cho kết quả nhận diện

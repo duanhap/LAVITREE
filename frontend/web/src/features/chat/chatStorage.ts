@@ -1,4 +1,4 @@
-import type { ChatSession } from './types';
+import type { ChatMessage, ChatSession } from './types';
 
 /** Khóa của khách; tài khoản đã đăng nhập dùng khóa riêng để máy dùng chung không lộ lịch sử của nhau. */
 const GUEST_SESSIONS_KEY = 'lavitree_chat_sessions_v2';
@@ -29,6 +29,23 @@ export function ageHarvestDays(session: ChatSession, nowMs: number = Date.now())
   };
 }
 
+const isInlineImage = (url?: string | null) => !!url && (url.startsWith('data:') || url.startsWith('blob:'));
+
+/** TASK-25: bỏ ảnh dạng data: (base64) hoặc blob: trước khi lưu, vì chúng làm tràn bộ nhớ 5MB. */
+export function dropInlineImages(message: ChatMessage): ChatMessage {
+  let m = message;
+  if (isInlineImage(m.image_url)) {
+    const { image_url: _dropped, ...rest } = m;
+    m = rest;
+  }
+  const diag = m.image_diagnosis;
+  if (diag && (isInlineImage(diag.original_image_url) || isInlineImage(diag.gradcam_image_url))) {
+    const { original_image_url: _original, gradcam_image_url: _gradcam, ...rest } = diag;
+    m = { ...m, image_diagnosis: rest };
+  }
+  return m;
+}
+
 export function readStoredSessions(userId: string | null): ChatSession[] {
   try {
     const saved = localStorage.getItem(sessionsStorageKey(userId));
@@ -40,14 +57,7 @@ export function readStoredSessions(userId: string | null): ChatSession[] {
         .filter(s => userId || !s.fromServer)
         .map(s => ({
           ...s,
-          // TASK-25: Dọn dẹp triệt để các URL dạng data: (base64) hoặc blob: cũ làm tràn bộ nhớ 5MB
-          messages: (s.messages || []).map(m => {
-            if (m.image_url?.startsWith('data:') || m.image_url?.startsWith('blob:')) {
-              const { image_url: _dropped, ...rest } = m;
-              return rest;
-            }
-            return m;
-          }),
+          messages: (s.messages || []).map(dropInlineImages),
         }))
         .map(s => ageHarvestDays(s))
     );

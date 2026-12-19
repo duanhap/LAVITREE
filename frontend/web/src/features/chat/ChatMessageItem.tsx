@@ -45,6 +45,7 @@ import laviAvatarImg from '@/assets/brand/lavi-avatar-96.webp';
 import { ReferenceImageGallery } from './ReferenceImageGallery';
 import { ProductSuggestionCards } from './ProductSuggestionCards';
 import { StatusChip } from './StatusChip';
+import { HeatmapDialogButton } from './HeatmapDialogButton';
 import { ResultStatusBadge } from '@/features/diagnose/components/ResultStatusBadge';
 import { AskExpertBar } from '@/features/expert/AskExpertBar';
 import { AnswerExpertThread, LatestConclusion } from '@/features/expert/AnswerExpertThread';
@@ -452,6 +453,14 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-md p-1.5">
                 {message.image_diagnosis.warning}
               </p>
+            )}
+
+            {message.image_diagnosis.gradcam_image_url && message.image_diagnosis.original_image_url && (
+              <HeatmapDialogButton
+                originalUrl={message.image_diagnosis.original_image_url}
+                gradcamUrl={message.image_diagnosis.gradcam_image_url}
+                diseaseName={message.image_diagnosis.disease_name}
+              />
             )}
 
             {message.image_diagnosis.diagnosis_id && (
