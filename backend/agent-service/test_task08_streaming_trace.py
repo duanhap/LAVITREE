@@ -11,6 +11,7 @@ Bộ kiểm thử nghiệm thu toàn diện cho TASK-08:
 """
 
 import os
+import re
 import sys
 import tempfile
 from unittest.mock import patch, MagicMock
@@ -261,7 +262,9 @@ class Task08StreamingTraceTests(unittest.TestCase):
         resets = [i for i, e in enumerate(events) if e[0] == "answer_reset"]
         cut = resets[-1] if resets else 0
         early_text = "".join(e[1]["token"] for e in events[:cut] if e[0] == "delta")
-        self.assertNotIn("Ridomil", early_text)
+        # Ngoại lệ duy nhất: câu trả lời thẳng "Không nên dùng Ridomil..." do hệ thống viết, được phát ngay từ đầu.
+        system_line = re.compile(r"Không nên dùng Ridomil lúc này: thuốc cần cách ly \d+ ngày, còn 2 ngày nữa là hái\.")
+        self.assertNotIn("Ridomil", system_line.sub("", early_text))
         self.assertNotIn("50g", early_text)
         accumulated_text = "".join(e[1]["token"] for e in events[cut:] if e[0] == "delta")
 

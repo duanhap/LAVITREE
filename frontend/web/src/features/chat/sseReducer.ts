@@ -11,6 +11,8 @@ import type { ExpertReviewInfo } from '../expert/types';
 export interface SseStreamState {
   conversationId: string | null;
   accumulatedContent: string;
+  /** Khác null: máy chủ đang phát lại bản cuối; giữ chữ cũ trên màn hình tới khi final_answer thay một lần */
+  replayContent: string | null;
   traceSteps: TraceStep[];
   receivedFinal: boolean;
   citations?: Citation[];
@@ -34,6 +36,7 @@ export function createInitialSseStreamState(): SseStreamState {
   return {
     conversationId: null,
     accumulatedContent: '',
+    replayContent: null,
     traceSteps: [],
     receivedFinal: false,
     citations: undefined,
@@ -116,6 +119,9 @@ export function applySseEvent(
 
     case 'delta':
       if (typeof data.token === 'string' && data.token.length > 0) {
+        if (state.replayContent !== null) {
+          return { ...state, replayContent: state.replayContent + data.token };
+        }
         return {
           ...state,
           accumulatedContent: state.accumulatedContent + data.token,
@@ -124,9 +130,14 @@ export function applySseEvent(
       return state;
 
     case 'answer_reset':
+      // final_sync: câu trả lời đã viết xong, chỉ thay bằng bản đã kiểm lần cuối. Xóa rồi hiện lại làm chữ "nhảy".
+      if (data.reason === 'final_sync' && state.accumulatedContent) {
+        return { ...state, replayContent: '' };
+      }
       return {
         ...state,
         accumulatedContent: '',
+        replayContent: null,
       };
 
     case 'plan_update': {
@@ -176,7 +187,8 @@ export function applySseEvent(
         accumulatedContent:
           typeof data.answer === 'string' && data.answer.length > 0
             ? data.answer
-            : state.accumulatedContent,
+            : state.replayContent || state.accumulatedContent,
+        replayContent: null,
         receivedFinal: true,
         citations: data.citations as Citation[] | undefined,
         referenceImages: (data.reference_images as ReferenceImage[] | undefined) || [],
