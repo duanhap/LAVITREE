@@ -23,6 +23,48 @@ namespace Lavitree.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Lavitree.Domain.Entities.AdminActionLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("TargetId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("TargetType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("IX_AdminActionLogs_CreatedAt");
+
+                    b.HasIndex("ActorUserId", "CreatedAt")
+                        .HasDatabaseName("IX_AdminActionLogs_Actor_CreatedAt");
+
+                    b.ToTable("AdminActionLogs", (string)null);
+                });
+
             modelBuilder.Entity("Lavitree.Domain.Entities.BannedSubstance", b =>
                 {
                     b.Property<int>("Id")
@@ -1783,6 +1825,16 @@ namespace Lavitree.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_VisionInferenceLogs_Outcome", "\"Outcome\" IN ('CONFIDENT', 'UNCERTAIN', 'OOD', 'INVALID_IMAGE', 'AI_UNAVAILABLE', 'STORAGE_ERROR', 'INTERNAL_ERROR')");
                         });
+                });
+
+            modelBuilder.Entity("Lavitree.Domain.Entities.AdminActionLog", b =>
+                {
+                    b.HasOne("Lavitree.Domain.Entities.User", "Actor")
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Actor");
                 });
 
             modelBuilder.Entity("Lavitree.Domain.Entities.BannedSubstanceDecision", b =>

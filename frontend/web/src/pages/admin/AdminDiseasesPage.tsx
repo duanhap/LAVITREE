@@ -388,30 +388,33 @@ export const AdminDiseasesPage: React.FC<{ embedded?: boolean }> = ({ embedded =
                             variant="outline"
                             size="sm"
                             onClick={() => navigate(`/admin/handbook?tab=images&plant=${encodeURIComponent(d.plantName)}&filterClass=${encodeURIComponent(d.classCode)}`)}
-                            className="h-8 text-xs gap-1 border-border hover:border-primary/50"
+                            className="h-8 px-2 text-xs gap-1 border-border hover:border-primary/50"
                             title="Xem và thêm ảnh triệu chứng của bệnh này"
+                            aria-label={`Ảnh triệu chứng: ${d.commonNameVi}`}
                           >
                             <ImageIcon className="w-3.5 h-3.5" />
-                            <span>Ảnh</span>
                           </Button>
                           <Button
                             variant="outline"
                             size="sm"
                             onClick={() => navigate(`/admin/knowledge?classCode=${encodeURIComponent(d.classCode)}`)}
-                            className="h-8 text-xs gap-1 border-border hover:border-primary/50"
+                            className="h-8 px-2 text-xs gap-1 border-border hover:border-primary/50"
                             title="Các đoạn tri thức làm căn cứ cho bệnh này"
+                            aria-label={`Nguồn tri thức (${d.approvedKnowledgeCount} đoạn): ${d.commonNameVi}`}
                           >
                             <Database className="w-3.5 h-3.5" />
-                            <span>Nguồn ({d.approvedKnowledgeCount})</span>
+                            <span className="tabular-nums">{d.approvedKnowledgeCount}</span>
                           </Button>
                           <Button
                             variant="outline"
                             size="sm"
                             onClick={() => handleOpenEdit(d)}
-                            className="h-8 text-xs gap-1 border-border hover:border-primary/50"
+                            className="h-8 px-2 text-xs gap-1 border-border hover:border-primary/50"
+                            title="Sửa tên bệnh, tác nhân"
+                            aria-label={`Sửa thông tin bệnh: ${d.commonNameVi}`}
                           >
                             <Edit3 className="w-3.5 h-3.5" />
-                            <span>Sửa</span>
+                            <span className="hidden 2xl:inline">Sửa</span>
                           </Button>
                         </div>
                       </td>

@@ -98,4 +98,13 @@ public class ExpertThreadRulesTests
         Assert.False(ExpertThreadRules.HeldByOther(me, me));
         Assert.True(ExpertThreadRules.HeldByOther(Guid.NewGuid(), me));
     }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("   ", null)]
+    [InlineData(" Nguyễn  Văn ", "Nguyễn Văn")]
+    [InlineData("09%12_3", "09 12 3")]
+    [InlineData("%%", null)]
+    public void Search_term_is_trimmed_and_wildcard_free(string? input, string? expected) =>
+        Assert.Equal(expected, ExpertThreadRules.NormalizeSearch(input));
 }

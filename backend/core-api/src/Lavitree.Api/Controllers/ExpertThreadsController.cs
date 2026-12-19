@@ -1,3 +1,4 @@
+using Lavitree.Api.Services;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -183,7 +184,7 @@ public class ExpertThreadsController : ControllerBase
     [HttpGet("admin")]
     [Authorize(Policy = AuthPolicies.AdminOnly)]
     public async Task<IActionResult> ForExpert(
-        [FromQuery] string? status = null, [FromQuery] bool unread = false, [FromQuery] string? assigned = null,
+        [FromQuery] string? status = null, [FromQuery] bool unread = false, [FromQuery] string? assigned = null, [FromQuery] string? q = null,
         [FromQuery] int page = 1, [FromQuery(Name = "page_size")] int pageSize = 20, CancellationToken ct = default)
     {
         var assignedFilter = ExpertThreadRules.NormalizeAssignedFilter(assigned);
@@ -192,7 +193,19 @@ public class ExpertThreadsController : ControllerBase
         if (normalized != null && !ExpertThreadRules.IsStatus(normalized)) return BadRequest(new { detail = "Trạng thái lọc không hợp lệ." });
         if (CurrentUserId() is not { } adminId) return Unauthorized(new { detail = "Không xác định được tài khoản." });
         await _threads.EnsureMissingAsync(null, ct);
-        return await ListAsync(ExpertThreadRules.ExpertQueueFor(Live(), adminId), asExpert: true, normalized, unread, page, pageSize, ct, assignedFilter, adminId);
+        var scope = ExpertThreadRules.ExpertQueueFor(Live(), adminId);
+        // Tìm theo tên, SĐT nông dân, tên bệnh hoặc câu hỏi (không phân biệt hoa thường)
+        var term = ExpertThreadRules.NormalizeSearch(q);
+        if (term != null)
+        {
+            var like = $"%{term}%";
+            scope = scope.Where(t =>
+                EF.Functions.ILike(t.User.FullName, like)
+                || (t.User.Phone != null && EF.Functions.ILike(t.User.Phone, like))
+                || (t.DiagnosisRecord != null && EF.Functions.ILike(t.DiagnosisRecord.Disease.CommonNameVi, like))
+                || (t.PlanApproval != null && EF.Functions.ILike(t.PlanApproval.UserQuestion, like)));
+        }
+        return await ListAsync(scope, asExpert: true, normalized, unread, page, pageSize, ct, assignedFilter, adminId);
     }
 
     /// <summary>GET /api/v1/expert-threads/unread-count — số ca có tin mới của nông dân đang đăng nhập (cho số đỏ).</summary>
@@ -414,11 +427,18 @@ public class ExpertThreadsController : ControllerBase
         if (thread == null) return Missing();
         if (role != ExpertThreadRules.Expert) return BadRequest(new { detail = "Đây là ca của chính bạn, không nhận xử lý được." });
         var me = CurrentUserId()!.Value;
+        var previous = thread.AssignedExpertId;
 
         if (!await TryClaimAsync(id, me, force, ct))
         {
             var owner = await _db.ExpertThreads.Where(t => t.Id == id).Select(t => t.AssignedExpertId).FirstOrDefaultAsync(ct);
             if (owner is { } other && other != me) return await AssignedElsewhereAsync(other, ct);
+        }
+        else if (force && previous is { } prior && prior != me)
+        {
+            var priorName = await _db.Users.Where(u => u.Id == prior).Select(u => u.FullName).FirstOrDefaultAsync(ct) ?? "chuyên gia khác";
+            AdminAudit.Add(_db, User, AdminActions.CaseTakeover, "CASE", id, $"Nhận lại ca đang do {priorName} xử lý");
+            await _db.SaveChangesAsync(ct);
         }
         var name = await _db.Users.Where(u => u.Id == me).Select(u => u.FullName).FirstOrDefaultAsync(ct);
         return Ok(new { assigned_expert_id = me, assigned_expert_name = name });

@@ -45,6 +45,7 @@ public class LavitreeDbContext : DbContext
     public DbSet<CarePlanProposal> CarePlanProposals => Set<CarePlanProposal>();
 
     public DbSet<VisionInferenceLog> VisionInferenceLogs => Set<VisionInferenceLog>();
+    public DbSet<AdminActionLog> AdminActionLogs => Set<AdminActionLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -557,6 +558,18 @@ public class LavitreeDbContext : DbContext
         });
 
         // TASK-44: log suy luận nhận diện ảnh (chỉ metadata) và kết luận chuyên gia
+        modelBuilder.Entity<AdminActionLog>(entity =>
+        {
+            entity.ToTable("AdminActionLogs");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Action).IsRequired().HasMaxLength(40);
+            entity.Property(e => e.TargetType).IsRequired().HasMaxLength(20);
+            entity.Property(e => e.TargetId).HasMaxLength(64);
+            entity.Property(e => e.Summary).IsRequired().HasMaxLength(300);
+            entity.HasIndex(e => e.CreatedAt).HasDatabaseName("IX_AdminActionLogs_CreatedAt");
+            entity.HasIndex(e => new { e.ActorUserId, e.CreatedAt }).HasDatabaseName("IX_AdminActionLogs_Actor_CreatedAt");
+            entity.HasOne(e => e.Actor).WithMany().HasForeignKey(e => e.ActorUserId).OnDelete(DeleteBehavior.SetNull);
+        });
         modelBuilder.Entity<VisionInferenceLog>(entity =>
         {
             entity.ToTable("VisionInferenceLogs", t =>
