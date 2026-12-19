@@ -357,6 +357,7 @@ class StreamFilterContext:
     forbidden_terms: frozenset
     sourced_doses: frozenset
     disease_names: Dict[str, str]
+    pack_sizes: Optional["re.Pattern[str]"] = None
 
 
 def build_stream_filter_context(
@@ -365,6 +366,7 @@ def build_stream_filter_context(
     allowed_medicines: Optional[List[Dict[str, Any]]] = None,
     evidence_texts: Iterable[str] = (),
     disease_names: Optional[Dict[str, str]] = None,
+    product_names: Iterable[str] = (),
 ) -> StreamFilterContext:
     effective_harvest_days, allowed_terms, phi_terms, banned_terms, forbidden_terms = build_filter_terms(
         harvest_days_left=harvest_days_left,
@@ -380,6 +382,7 @@ def build_stream_filter_context(
         forbidden_terms=frozenset(forbidden_terms),
         sourced_doses=frozenset(sourced_doses),
         disease_names=dict(disease_names or {}),
+        pack_sizes=build_pack_size_pattern(product_names),
     )
 
 
@@ -440,15 +443,16 @@ def filter_stream_segment(segment: str, ctx: StreamFilterContext) -> Tuple[str, 
 
     # 3. Đoạn chỉ nêu liều lượng (không phải sinh học, không chứa thuốc được phép) -> giữ lại, không phát sớm
     # vì có thể thuộc thuốc vi phạm nằm ở đoạn sau.
+    dose_text = _without_pack_sizes(core, ctx.pack_sizes)
     if (
-        _DOSE_PATTERN.search(core) is not None
+        _DOSE_PATTERN.search(dose_text) is not None
         and not _BIOLOGICAL_PATTERN.search(core)
         and not any(_contains_term(core, term) for term in ctx.allowed_terms)
     ):
         return "hold_dose", ""
 
     # 4. Liều lượng phải có trong nguồn đã tra (evidence_texts)
-    seg_doses = _extract_doses(core)
+    seg_doses = _extract_doses(dose_text)
     if seg_doses and not (seg_doses <= ctx.sourced_doses):
         return "drop_unsourced_dose", ""
 
@@ -626,6 +630,40 @@ def direct_answer_for_blocked_question(
     return lines
 
 
+# "Ortiva 600SC 100ml cho bình 16 lít", "Antafungal 250g/gốc": số đứng sau tên lúc này là liều pha, không phải quy cách gói
+_DOSE_USE_AFTER = (
+    r"(?!\s*/|\s+(?:cho|với|vào|trong|mỗi|trên|pha|hòa)\s+(?:mỗi\s+|một\s+|1\s+)?(?:\d|bình|nước|lít|sào|ha(?!\w)|gốc|công|m2))"
+)
+
+
+def build_pack_size_pattern(product_names: Iterable[str]) -> Optional["re.Pattern[str]"]:
+    """
+    UAT 20/12 lỗi 1: tên "Thuốc trừ bệnh Ortiva® 600SC 100ml" có sẵn quy cách gói "100ml". Bộ lọc liều tưởng đó là
+    liều pha nên xóa cả dòng "Phun Ortiva..." trong lịch. Mẫu này khớp đúng TÊN thuốc đã biết (kho, kế hoạch), kể cả
+    khi Lavi bỏ bớt chữ đầu ("Ortiva 600SC 100ml"). Liều nằm ngoài tên vẫn bị kiểm như cũ.
+    """
+    variants: Set[str] = set()
+    for name in product_names:
+        for dose in _DOSE_PATTERN.finditer(name or ""):
+            size = dose.group(0)
+            before = re.findall(r"[^\s®™]+", name[:dose.start()])
+            for i in range(len(before)):
+                head = before[i:]
+                # Phải còn ít nhất một chữ của tên riêng ("Ortiva"), không chấp nhận mỗi "600SC 100ml"
+                if not any(re.match(r"[^\W\d_]{4,}$", w) and w[0].isupper() for w in head):
+                    break
+                words = [re.escape(w) for w in head] + [re.sub(r"\s+", r"\\s*", re.escape(size).replace("\\ ", " "))]
+                variants.add(r"[\s®™]+".join(words))
+    if not variants:
+        return None
+    ordered = sorted(variants, key=len, reverse=True)
+    return re.compile(rf"(?<!\w)(?:{'|'.join(ordered)})(?!\w){_DOSE_USE_AFTER}", re.IGNORECASE)
+
+
+def _without_pack_sizes(text: str, pack_sizes: Optional["re.Pattern[str]"]) -> str:
+    return pack_sizes.sub(" ", text) if pack_sizes is not None else text
+
+
 def _extract_doses(text: str) -> Set[Tuple[str, str]]:
     """Các liều (số hoặc khoảng, đơn vị) trong văn bản, chuẩn hóa dấu thập phân, gạch nối và cách viết đơn vị."""
     doses: Set[Tuple[str, str]] = set()
@@ -637,15 +675,20 @@ def _extract_doses(text: str) -> Set[Tuple[str, str]]:
     return doses
 
 
-def strip_unsourced_dosage(response_text: str, evidence_texts: Iterable[str]) -> str:
+def strip_unsourced_dosage(
+    response_text: str,
+    evidence_texts: Iterable[str],
+    product_names: Iterable[str] = (),
+) -> str:
     """
     Bỏ các câu nêu liều lượng không xuất hiện trong nguồn đã tra (tài liệu, kho thuốc hoặc lượt trước).
     So theo từng liều trọn vẹn, không so chuỗi con: nguồn "25 g" không chứng minh cho "5 g".
     """
     sourced = build_sourced_doses(evidence_texts)
+    pack_sizes = build_pack_size_pattern(product_names)
 
     def is_unsourced(segment: str) -> bool:
-        return not _extract_doses(segment) <= sourced
+        return not _extract_doses(_without_pack_sizes(segment, pack_sizes)) <= sourced
 
     if not any(is_unsourced(seg) for line in response_text.splitlines() for seg in _split_segments(line)):
         return response_text

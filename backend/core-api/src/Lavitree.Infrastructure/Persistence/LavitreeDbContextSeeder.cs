@@ -101,6 +101,24 @@ public static class LavitreeDbContextSeeder
         }
     }
 
+    /// <summary>Nhóm tác nhân suy từ mã lớp. Vàng lá gân xanh (greening) do vi khuẩn Candidatus Liberibacter.</summary>
+    public static string PathogenTypeFor(string classCode, string loai)
+    {
+        if (loai.Equals("Khỏe", StringComparison.OrdinalIgnoreCase)) return "Khỏe mạnh";
+        if (IsCitrusGreening(classCode) || classCode.Contains("Bacterial", StringComparison.OrdinalIgnoreCase)) return "Vi khuẩn";
+        if (classCode.Contains("virus", StringComparison.OrdinalIgnoreCase)) return "Virus";
+        if (classCode.Contains("mites", StringComparison.OrdinalIgnoreCase)) return "Nhện hại";
+        return "Nấm";
+    }
+
+    /// <summary>Chỉ sửa đúng một dòng biết chắc là sai; giá trị khác do quản trị viên đặt thì giữ nguyên.</summary>
+    public static bool NeedsPathogenFix(string classCode, string? currentType) =>
+        IsCitrusGreening(classCode) && string.Equals(currentType?.Trim(), "Nấm", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsCitrusGreening(string classCode) =>
+        classCode.Contains("Huanglongbing", StringComparison.OrdinalIgnoreCase)
+        || classCode.Contains("Citrus_greening", StringComparison.OrdinalIgnoreCase);
+
     private static async Task SeedPlantCategoriesAndDiseasesAsync(LavitreeDbContext context, string csvPath)
     {
         var lines = await File.ReadAllLinesAsync(csvPath, Encoding.UTF8);
@@ -186,29 +204,7 @@ public static class LavitreeDbContextSeeder
                 var captureTip = row["Capture_Tip"];
                 var tenBenh = row["Ten_Benh_VN"];
 
-                string pathogenType;
-                if (loai.Equals("Khỏe", StringComparison.OrdinalIgnoreCase))
-                {
-                    pathogenType = "Khỏe mạnh";
-                }
-                else if (classCode.Contains("Huanglongbing", StringComparison.OrdinalIgnoreCase)
-                         || classCode.Contains("Citrus_greening", StringComparison.OrdinalIgnoreCase)
-                         || classCode.Contains("Bacterial", StringComparison.OrdinalIgnoreCase))
-                {
-                    pathogenType = "Vi khuẩn";
-                }
-                else if (classCode.Contains("virus", StringComparison.OrdinalIgnoreCase))
-                {
-                    pathogenType = "Virus";
-                }
-                else if (classCode.Contains("mites", StringComparison.OrdinalIgnoreCase))
-                {
-                    pathogenType = "Nhện hại";
-                }
-                else
-                {
-                    pathogenType = "Nấm";
-                }
+                var pathogenType = PathogenTypeFor(classCode, loai);
 
                 var disease = new Disease
                 {
@@ -228,6 +224,13 @@ public static class LavitreeDbContextSeeder
                 existingDiseases[classCode] = disease;
                 diseaseAdded = true;
                 Console.WriteLine($"[Seeder] Adding Disease: {classCode} ({tenBenh})");
+            }
+            else if (NeedsPathogenFix(classCode, existingDiseases[classCode].PathogenType))
+            {
+                // UAT 20/12: dữ liệu cũ ghi vàng lá gân xanh là "Nấm" (giá trị mặc định); tác nhân thật là vi khuẩn
+                existingDiseases[classCode].PathogenType = "Vi khuẩn";
+                diseaseAdded = true;
+                Console.WriteLine($"[Seeder] Fixing pathogen type: {classCode} -> Vi khuẩn");
             }
         }
 

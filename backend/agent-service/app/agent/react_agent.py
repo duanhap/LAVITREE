@@ -8,9 +8,10 @@ import uuid
 import asyncio
 import logging
 import contextvars
+from datetime import timedelta
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
-from typing import Any, AsyncGenerator, Dict, Generator, List, Optional, Tuple
+from typing import Any, AsyncGenerator, Dict, Generator, List, Optional, Set, Tuple
 from dataclasses import dataclass, field
 
 from app.observability.prompt_registry import prompt_registry
@@ -30,7 +31,19 @@ from app.agent.plan_intent import (
     PLAN_TOOLS,
     wants_new_plan,
 )
-from app.agent.vn_dates import build_date_context, describe_date, fix_today_mentions
+from app.agent.crop_correction import (
+    correction_in_history,
+    corrected_code,
+    find_crop_correction,
+    without_negated_crop,
+)
+from app.agent.vn_dates import (
+    build_date_context,
+    describe_date,
+    fix_harvest_date_mismatch,
+    fix_today_mentions,
+    today_vn,
+)
 from app.agent.plan_autoattach import (
     MANY,
     PLANT_MATCH,
@@ -72,6 +85,7 @@ from app.agent.gemini_client import can_retry_midstream, gemini_client
 from app.agent.trace_logger import trace_logger, clean_payload_for_client
 from app.agent.trace_explain import build_thought, clean_model_thought, describe_action, summarize_observation
 from app.agent.expert_review import assess_expert_review, image_case_metadata
+from app.rag.pipeline import ALL_38_MODEL_CLASSES
 from app.agent.unsupported import unsupported_answer, unsupported_expert_review, unsupported_subject
 from app.agent.product_cards import build_suggested_products
 from app.agent.follow_up import build_follow_ups, offered_memory
@@ -211,6 +225,28 @@ def _build_merged_model_content(raw_contents: List[Any], collected_parts: List[A
     except Exception:
         pass
     return SimpleNamespace(role="model", parts=collected_parts)
+
+
+def _collect_product_names(*sources: Any) -> List[str]:
+    """Tên thuốc đã biết trong lượt (kho, kế hoạch, kết quả công cụ): để không nhầm "100ml" trong tên với liều pha."""
+    names: Set[str] = set()
+
+    def _walk(node: Any, depth: int = 0) -> None:
+        if depth > 8:
+            return
+        if isinstance(node, dict):
+            for key in ("product_name", "name"):
+                if isinstance(node.get(key), str) and node[key].strip():
+                    names.add(node[key].strip())
+            for value in node.values():
+                _walk(value, depth + 1)
+        elif isinstance(node, (list, tuple)):
+            for value in node:
+                _walk(value, depth + 1)
+
+    for source in sources:
+        _walk(source)
+    return sorted(names)
 
 
 def _collect_evidence_texts(
@@ -690,7 +726,7 @@ class ReActAgent:
         active_plans: Optional[List[Dict[str, Any]]] = None
         if care_plan is None and not plan_id and auth_user_id and not wants_plan:
             active_plans = core_api_client.list_active_care_plans_quick(auth_user_id)
-            picked, reason = pick_plan_for_message(active_plans, message)
+            picked, reason = pick_plan_for_message(active_plans, without_negated_crop(message))
             if picked is not None:
                 care_plan = core_api_client.fetch_farmer_care_plan(auth_user_id, str(picked["id"]))
                 if care_plan is not None:
@@ -813,6 +849,39 @@ class ReActAgent:
         if text_disease and text_disease != effective_disease:
             logger.info(f"[ReActAgent] User named disease {text_disease}; overriding tracked {effective_disease}.")
             effective_disease = text_disease
+        # UAT 20/12 lỗi 2: "đây là cà chua chứ không phải khoai tây" là sửa kết quả khám, đổi mã bệnh sang đúng cây.
+        # Lượt sau web vẫn có thể gửi kèm mã cũ của ảnh, nên xét cả lời đính chính trước đó trong cuộc trò chuyện.
+        known_correction = find_crop_correction(message)
+        crop_correction = known_correction
+        if known_correction is None:
+            known_correction = correction_in_history(session_ctx.get("history") or [])
+        if known_correction and care_plan is not None and not auto_attached:
+            # Đang chọn đúng kế hoạch ghi cây bị phủ định: người dùng có thể đang sửa chính kế hoạch đó, giữ luồng cũ
+            plan_plant = fold_text(str(care_plan.get("plant_name") or ""))
+            if not plan_plant or plan_plant in fold_text(known_correction.wrong_name):
+                known_correction = crop_correction = None
+        if crop_correction and not disease_code:
+            # Bệnh đang nói tới là bệnh của lần khám vừa rồi, không phải bệnh của kế hoạch tự gắn
+            tracked = session_ctx.get("disease_code")
+            if tracked and str(tracked).startswith(f"{crop_correction.wrong}___"):
+                effective_disease = tracked
+        elif (
+            known_correction and not crop_correction and not disease_code and not text_disease
+            and not (care_plan is not None and not auto_attached)
+            and session_disease and known_correction.right
+            and str(session_disease).startswith(f"{known_correction.right}___")
+        ):
+            # Vừa thống nhất "cà chua bị đốm vòng" thì câu sau vẫn nói về bệnh đó, không nhảy sang bệnh của kế hoạch tự gắn
+            effective_disease = session_disease
+        if known_correction:
+            fixed_disease = corrected_code(effective_disease, known_correction, ALL_38_MODEL_CLASSES)
+            if fixed_disease != effective_disease:
+                logger.info(f"[ReActAgent] Crop corrected by user: {effective_disease} -> {fixed_disease}")
+            effective_disease = fixed_disease
+            text_disease = corrected_code(text_disease, known_correction, ALL_38_MODEL_CLASSES)
+            disease_code = corrected_code(disease_code, known_correction, ALL_38_MODEL_CLASSES)
+            if crop_correction and effective_disease:
+                disease_code = disease_code or effective_disease
         # Mã chính của lượt: người dùng nêu, ảnh / request, hoặc kế hoạch đang chọn. Bệnh nhớ từ phiên chỉ là gợi ý,
         # không được khóa ảnh mẫu khi lượt này tra và kết luận bệnh khác.
         main_disease = text_disease or disease_code or (plan_disease if care_plan is not None and not auto_attached else None) or None
@@ -833,6 +902,7 @@ class ReActAgent:
             text_disease_code=text_disease,
             other_lot=other_lot,
             harvest_note=harvest_note,
+            crop_correction=crop_correction,
             main_disease_code=main_disease,
             location=effective_location, harvest_days=effective_harvest_days, owner_id=owner_id, start_time=start_time,
             auth_user_id=auth_user_id,
@@ -1144,6 +1214,10 @@ class ReActAgent:
         history = session_ctx.get("history") or []
         memory_summary = session_ctx.get("summary")
         tools_decl = mcp_server.to_gemini_declarations()
+        crop_correction = context.get("crop_correction")
+        if crop_correction:
+            # Người dùng sửa kết quả khám, không nhờ sửa kế hoạch: lượt này không đưa công cụ ghi kế hoạch
+            tools_decl = [t for t in tools_decl if t.get("name") not in PLAN_TOOLS]
 
         context_lines = [
             f"BỐI CẢNH CA BỆNH:",
@@ -1156,6 +1230,19 @@ class ReActAgent:
             context_lines.append("")
         if disease_code:
             context_lines.append(f"- Mã bệnh chẩn đoán: {disease_code}")
+        if crop_correction:
+            right = crop_correction.right_name
+            context_lines.append(
+                f"- NGƯỜI DÙNG ĐÍNH CHÍNH: cây trong ảnh "
+                + (f"là {right}, không phải {crop_correction.wrong_name}" if right else f"không phải {crop_correction.wrong_name}")
+                + ". Máy khám đã nhầm cây. Xin lỗi ngắn, rồi "
+                + (
+                    f"tư vấn lại theo bệnh {disease_code} của {right}; nói rõ đây là suy ra từ vết bệnh, nên so với ảnh mẫu."
+                    if disease_code and right
+                    else "hỏi vết bệnh trông thế nào (và là cây gì nếu chưa nói) hoặc mời chụp lại ảnh rõ hơn. Không dùng lại kết luận cũ."
+                )
+                + " KHÔNG sửa kế hoạch chăm vườn, vì người dùng không nhờ."
+            )
         if location:
             context_lines.append(f"- Vị trí địa lý vườn cây: {location}")
         if effective_harvest_days is not None:
@@ -1199,6 +1286,13 @@ class ReActAgent:
                 dth = care_plan.get("days_to_harvest")
                 dth_str = f" (còn {dth} ngày)" if dth is not None else ""
                 context_lines.append(f"- Ngày thu hoạch dự kiến: {describe_date(care_plan.get('harvest_date'))}{dth_str}")
+                if effective_harvest_days is not None and dth is not None and str(dth) != str(effective_harvest_days):
+                    said_date = today_vn() + timedelta(days=effective_harvest_days)
+                    context_lines.append(
+                        f"  -> KHÁC với số ngày người dùng nói: còn {effective_harvest_days} ngày, tức {said_date:%d/%m/%Y}. "
+                        f"Tính theo {effective_harvest_days} ngày. KHÔNG ghi ngày thu hoạch của kế hoạch cạnh "
+                        f"\"{effective_harvest_days} ngày nữa\"; nếu nhắc tới thì nói rõ kế hoạch đang ghi ngày khác và hỏi có muốn đổi không."
+                    )
             else:
                 context_lines.append("- Ngày thu hoạch dự kiến: Chưa có (áp dụng an toàn tối đa — không gợi ý thuốc hóa học)")
             if care_plan.get("last_safe_spray_date"):
@@ -1589,6 +1683,9 @@ class ReActAgent:
                     allowed_medicines=allowed_medicines,
                     evidence_texts=evidence_before_turn,
                     disease_names=disease_names,
+                    product_names=_collect_product_names(
+                        care_plan, allowed_medicines, blocked_medicines, [s.tool_output for s in steps]
+                    ),
                 )
                 # Hai phần hệ thống luôn đặt ở đầu bản cuối (ngày thu hoạch đang tính theo, câu trả lời thẳng về thuốc bị
                 # chặn): phát sẵn theo đúng thứ tự đó để khỏi xóa cả bài rồi hiện lại
@@ -2111,6 +2208,12 @@ class ReActAgent:
         final_answer_text, wrong_today_dates = fix_today_mentions(final_answer_text)
         if wrong_today_dates:
             logger.warning(f"[ReActAgent] Corrected 'hôm nay' pointing at other dates: {wrong_today_dates}")
+        # "còn 3 ngày nữa là thu hoạch (ngày 20/01/2027)" khi người dùng nói 3 ngày còn kế hoạch ghi 20/01
+        final_answer_text, harvest_date_fixed = fix_harvest_date_mismatch(
+            final_answer_text, effective_harvest_days, (care_plan or {}).get("harvest_date")
+        )
+        if harvest_date_fixed:
+            logger.warning("[ReActAgent] Corrected plan harvest date glued to the user's harvest window.")
         # Công cụ lỗi: thêm tối đa một dòng ngắn (nếu câu trả lời chưa tự nói)
         final_answer_text = append_tool_outage_note(final_answer_text, failed_tools)
         # Câu trả lời cho nông dân không dùng chữ viết tắt "PHI" (trace vẫn giữ)
@@ -2118,7 +2221,13 @@ class ReActAgent:
 
         # Liều lượng phải có trong tài liệu đã tra, kho thuốc đã lọc (gồm resolved_usage theo cây/bệnh) hoặc lượt trước
         evidence_texts = _collect_evidence_texts(collected_citations, allowed_medicines, history)
-        final_answer_text = strip_unsourced_dosage(final_answer_text, evidence_texts)
+        final_answer_text = strip_unsourced_dosage(
+            final_answer_text,
+            evidence_texts,
+            product_names=_collect_product_names(
+                care_plan, allowed_medicines, blocked_medicines, [s.tool_output for s in steps]
+            ),
+        )
 
         final_answer_text = humanize_disease_codes(final_answer_text, disease_names)
 

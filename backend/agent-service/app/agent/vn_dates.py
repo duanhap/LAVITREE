@@ -130,6 +130,38 @@ def fix_today_mentions(text: str, today: Optional[date] = None) -> Tuple[str, Li
     return _TODAY_MENTION.sub(_replace, text or ""), fixed
 
 
+def fix_harvest_date_mismatch(
+    text: str, harvest_days: Optional[int], plan_date: object, today: Optional[date] = None
+) -> Tuple[str, bool]:
+    """
+    UAT 20/12 lỗi 3: người dùng nói "3 ngày nữa hái" nhưng kế hoạch ghi 20/01/2027, mô hình ghép thành
+    "còn 3 ngày nữa là đến kỳ thu hoạch (ngày 20/01/2027)". Đổi ngày đứng sau "N ngày" thành hôm nay + N.
+    Câu đang đối chiếu hai ngày ("chứ không phải 20/01", "kế hoạch ghi 20/01") thì giữ nguyên.
+    """
+    found = parse_iso_date(plan_date)
+    if not text or harvest_days is None or found is None:
+        return text, False
+    base = today or today_vn()
+    target = base + timedelta(days=harvest_days)
+    if target == found:
+        return text, False
+    pattern = re.compile(
+        rf"(?P<lead>(?<!\d){harvest_days}\s+ngày(?P<gap>[^.\n]{{0,70}}?))"
+        rf"(?<!\d)0?{found.day}\s*/\s*0?{found.month}(?:\s*/\s*{found.year})?(?![\d/])",
+        re.IGNORECASE,
+    )
+    changed = False
+
+    def _replace(m: "re.Match[str]") -> str:
+        nonlocal changed
+        if re.search(r"(?<!\w)(?:không|khác|thay vì|nhưng|còn|kế hoạch|chứ)(?!\w)", m.group("gap"), re.IGNORECASE):
+            return m.group(0)
+        changed = True
+        return m.group("lead") + _dmy(target)
+
+    return pattern.sub(_replace, text), changed
+
+
 def _fold(text: str) -> str:
     import unicodedata
 

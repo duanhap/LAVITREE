@@ -16,6 +16,12 @@ _PRUNING = r"(?!\s+(?:tỉa|bỏ|lá|cành|ngọn|chồi|nhánh|cỏ|giảm|nư�
 HARVEST_WORDS = rf"thu hoạch|thu hoach|thu trái|thu trai|(?:hái|cắt){_PRUNING}"
 # B2: "hai" không dấu vừa là "hái" vừa là số 2, nên chỉ coi là "hái" khi đứng ngay sau "mới / nữa / thì / sẽ / được"
 _HAI_UNACCENTED = r"(?:(?<=moi )|(?<=mới )|(?<=nua )|(?<=nữa )|(?<=thi )|(?<=thì )|(?<=se )|(?<=sẽ )|(?<=duoc )|(?<=được ))hai"
+# UAT 20/12 lỗi 3: "3 ngay nua toi hai roi" (tôi hái rồi), "mai hai roi". Sau "toi" mà đi kèm đơn vị đếm ("toi hai ngay") là số 2
+_HAI_SUBJECT = (
+    r"(?:(?<=toi )|(?<=minh )|(?<=em )|(?<=nha )|(?<=la ))hai"
+    r"(?!\s+(?:ngay|tuan|thang|nam|lan|cay|vuon|lo|loai|vu|sao|ba|muoi|tram|dua|vo|ben|mat|goc|canh|thuoc|ngày|tuần|tháng|lần|cây))"
+    r"|hai(?=\s+roi(?!\w))"
+)
 
 _NUMBER_WORDS = {
     "một": 1, "hai": 2, "ba": 3, "bốn": 4, "năm": 5,
@@ -38,7 +44,7 @@ _UNIT = "|".join(_UNIT_DAYS)
 _HALF = r"(?:\s+(rưỡi|ruoi))?"
 _GAP = r"[^.,;!?\n]{0,20}?"
 _RELATIVE = "|".join(sorted(_RELATIVE_DAYS, key=len, reverse=True))
-_HARVEST = rf"(?<!\w)(?:{HARVEST_WORDS}|{_HAI_UNACCENTED})(?!\w)"
+_HARVEST = rf"(?<!\w)(?:{HARVEST_WORDS}|{_HAI_UNACCENTED}|{_HAI_SUBJECT})(?!\w)"
 _COUNT_PATTERNS = [
     re.compile(rf"(?<!\w)({_NUMBER})\s*({_UNIT})(?!\w){_HALF}{_GAP}{_HARVEST}", re.IGNORECASE),
     re.compile(rf"{_HARVEST}{_GAP}(?<!\w)({_NUMBER})\s*({_UNIT})(?!\w){_HALF}", re.IGNORECASE),
