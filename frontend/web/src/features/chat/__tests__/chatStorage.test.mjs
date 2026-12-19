@@ -13,7 +13,7 @@ globalThis.localStorage = new Proxy(
     getOwnPropertyDescriptor: (_t, k) => (store.has(k) ? { enumerable: true, configurable: true } : undefined),
   }
 );
-const { ageHarvestDays, clearAccountChatStorage, readStoredSessions, removeFromGuestStorage, sessionsStorageKey, LOCATION_STORAGE_KEY } =
+const { ageHarvestDays, clearAccountChatStorage, dropInlineImages, readStoredSessions, removeFromGuestStorage, sessionsStorageKey, LOCATION_STORAGE_KEY } =
   await import('../chatStorage.ts');
 
 const session = (id, days, extra = {}) => ({
@@ -51,4 +51,12 @@ test('đăng xuất xóa lịch sử tài khoản và địa phương, giữ l�
   store.set(LOCATION_STORAGE_KEY, 'Đà Lạt');
   clearAccountChatStorage();
   assert.deepEqual([...store.keys()], [sessionsStorageKey(null)]);
+});
+
+test('ảnh tô màu dạng base64 của khách không ghi vào bộ nhớ, link ảnh đã lưu thì giữ', () => {
+  const msg = diag => ({ id: 'm', role: 'assistant', content: 'x', timestamp: '', image_diagnosis: { disease_name: 'Mốc sương', ...diag } });
+  const guest = dropInlineImages(msg({ original_image_url: 'data:image/jpeg;base64,AA', gradcam_image_url: 'data:image/jpeg;base64,BB' }));
+  assert.deepEqual(guest.image_diagnosis, { disease_name: 'Mốc sương' });
+  const saved = msg({ original_image_url: 'https://x/a.jpg', gradcam_image_url: 'https://x/b.jpg' });
+  assert.equal(dropInlineImages(saved), saved);
 });

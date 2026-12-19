@@ -67,7 +67,7 @@ from app.agent.response_cache import (
     is_eligible_for_cache,
     response_cache,
 )
-from app.agent.gemini_client import gemini_client
+from app.agent.gemini_client import can_retry_midstream, gemini_client
 from app.agent.trace_logger import trace_logger, clean_payload_for_client
 from app.agent.trace_explain import build_thought, clean_model_thought, describe_action, summarize_observation
 from app.agent.expert_review import assess_expert_review, image_case_metadata
@@ -1633,55 +1633,72 @@ class ReActAgent:
                             first_text_delta_time = time.perf_counter()
                     return emitted
 
-                try:
-                    for chunk in gemini_client.stream_react_turn(
-                        contents=contents,
-                        tools_declarations=tools_decl,
-                        system_instruction=context["system_prompt"],
-                        **turn_options
-                    ):
-                        chunk_usage = _extract_usage_details(chunk)
-                        if any(v is not None for v in chunk_usage.values()):
-                            usage = chunk_usage
+                retried_midstream = False
+                while True:
+                    got_chunk = False
+                    try:
+                        for chunk in gemini_client.stream_react_turn(
+                            contents=contents,
+                            tools_declarations=tools_decl,
+                            system_instruction=context["system_prompt"],
+                            **turn_options
+                        ):
+                            got_chunk = True
+                            chunk_usage = _extract_usage_details(chunk)
+                            if any(v is not None for v in chunk_usage.values()):
+                                usage = chunk_usage
 
-                        cands = getattr(chunk, "candidates", None) or []
-                        if not cands or not cands[0].content or not getattr(cands[0].content, "parts", None):
+                            cands = getattr(chunk, "candidates", None) or []
+                            if not cands or not cands[0].content or not getattr(cands[0].content, "parts", None):
+                                continue
+                            c_content = cands[0].content
+                            raw_contents.append(c_content)
+
+                            for part in c_content.parts:
+                                collected_parts.append(part)
+                                if getattr(part, "function_call", None):
+                                    function_calls.append(part.function_call)
+                                    if turn_emitted_delta:
+                                        yield ("answer_reset", {"step": current_iteration, "reason": "tool_call"})
+                                        turn_emitted_delta = False
+                                        hitl_tag_emitted = False
+                                        streamed_deltas.clear()
+                                        first_text_delta_time = None
+                                        seg_buffer = ""
+                                elif getattr(part, "text", None):
+                                    text_parts.append(part.text)
+                                    if not function_calls:
+                                        seg_buffer += part.text
+                                        ready_segs, seg_buffer = split_stream_ready_segments(seg_buffer, flush=False)
+                                        for seg in ready_segs:
+                                            decision, out_seg = filter_stream_segment(seg, filter_ctx)
+                                            if decision == "emit" and out_seg:
+                                                for ev in _emit_segment_events(out_seg):
+                                                    yield ev
+                    except Exception as e:
+                        logger.error(f"[ReActAgent] Upstream Gemini stream failed during ReAct turn: {e}")
+                        if turn_emitted_delta:
+                            yield ("answer_reset", {"step": current_iteration, "reason": "upstream_error"})
+                            streamed_deltas.clear()
+                            first_text_delta_time = None
+                        # Đứt giữa chừng: viết lại từ đầu đúng một lần (lỗi trước đoạn đầu đã được client tự thử lại)
+                        if got_chunk and not retried_midstream and can_retry_midstream(
+                            e, time.perf_counter() - call_start
+                        ):
+                            retried_midstream = True
+                            logger.warning("[ReActAgent] Gemini stream broke mid-answer; retrying the turn once.")
+                            raw_contents, collected_parts, function_calls, text_parts = [], [], [], []
+                            usage = dict.fromkeys(usage)
+                            seg_buffer = ""
+                            hitl_tag_emitted = False
+                            turn_emitted_delta = False
                             continue
-                        c_content = cands[0].content
-                        raw_contents.append(c_content)
-
-                        for part in c_content.parts:
-                            collected_parts.append(part)
-                            if getattr(part, "function_call", None):
-                                function_calls.append(part.function_call)
-                                if turn_emitted_delta:
-                                    yield ("answer_reset", {"step": current_iteration, "reason": "tool_call"})
-                                    turn_emitted_delta = False
-                                    hitl_tag_emitted = False
-                                    streamed_deltas.clear()
-                                    first_text_delta_time = None
-                                    seg_buffer = ""
-                            elif getattr(part, "text", None):
-                                text_parts.append(part.text)
-                                if not function_calls:
-                                    seg_buffer += part.text
-                                    ready_segs, seg_buffer = split_stream_ready_segments(seg_buffer, flush=False)
-                                    for seg in ready_segs:
-                                        decision, out_seg = filter_stream_segment(seg, filter_ctx)
-                                        if decision == "emit" and out_seg:
-                                            for ev in _emit_segment_events(out_seg):
-                                                yield ev
-                except Exception as e:
-                    logger.error(f"[ReActAgent] Upstream Gemini stream failed during ReAct turn: {e}")
-                    if turn_emitted_delta:
-                        yield ("answer_reset", {"step": current_iteration, "reason": "upstream_error"})
-                        streamed_deltas.clear()
-                        first_text_delta_time = None
-                    circuit_breaker.record_failure(e)
-                    return (yield from self._offline_events(
-                        context, steps, "Lỗi kết nối AI upstream. Tự động hạ cấp phác đồ IPM cục bộ.",
-                        error_code="GEMINI_UPSTREAM_ERROR"
-                    ))
+                        circuit_breaker.record_failure(e)
+                        return (yield from self._offline_events(
+                            context, steps, "Lỗi kết nối AI upstream. Tự động hạ cấp phác đồ IPM cục bộ.",
+                            error_code="GEMINI_UPSTREAM_ERROR"
+                        ))
+                    break
 
                 call_duration = (time.perf_counter() - call_start) * 1000.0
                 if not collected_parts:

@@ -68,6 +68,11 @@ def _retry_budget_seconds() -> float:
         return 8.0
 
 
+def can_retry_midstream(exc: Exception, elapsed_seconds: float) -> bool:
+    """Luồng đứt sau khi đã nhận chữ: chỉ đáng gọi lại khi lỗi nhất thời và còn trong hạn chờ thử lại."""
+    return _max_retries() > 0 and elapsed_seconds < _retry_budget_seconds() and is_transient_gemini_error(exc)
+
+
 def is_transient_gemini_error(exc: Exception) -> bool:
     """
     Phân loại lỗi nhất thời đáng thử lại (DAY25 / TASK-37 BUG-303):
@@ -246,8 +251,8 @@ class GeminiAgentClient:
         """
         Thực hiện một lượt gọi Gemini dạng streaming (`generate_content_stream`, TASK-41 mục 2.2a/e).
         - Chỉ thử lại (Exponential Backoff + Jitter trong GEMINI_RETRY_BUDGET_SECONDS) khi CHƯA nhận chunk nào.
-        - Nếu lỗi xảy ra SAU khi đã yield ít nhất 1 chunk: fail-fast (KHÔNG retry) để ReActAgent phát
-          `answer_reset` (nếu đã gửi delta) và hạ cấp sang Offline IPM.
+        - Nếu lỗi xảy ra SAU khi đã yield ít nhất 1 chunk: KHÔNG retry ở đây. ReActAgent phát `answer_reset`
+          (nếu đã gửi delta), gọi lại cả lượt một lần, vẫn lỗi mới hạ cấp sang Offline IPM.
         """
         if not self.is_available():
             raise ConnectionError("Google GenAI client is not configured or unavailable.")
