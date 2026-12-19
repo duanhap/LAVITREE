@@ -22,7 +22,7 @@ import {
   ShieldCheck,
   ShieldAlert,
   Volume2,
-  VolumeX,
+  Square,
 } from 'lucide-react';
 import { DRAFT_TAG, stripDraftTag } from './draftTag';
 import {
@@ -35,7 +35,7 @@ import {
 import { splitSafetyBlock } from './safetyBlock';
 import { FollowUpQuestions } from './FollowUpQuestions';
 import { prepareSpeechText, TTS_PLAYBACK_ERROR, ttsFailureMessage, ttsPartialMessage } from './ttsText';
-import { createClipPlayer, replay, speak, type SpeechResult } from './ttsStream';
+import { beginSpeech, createClipPlayer, replay, speak, type SpeechResult } from './ttsStream';
 import { ChatMessage, Citation, PlanApprovalItem } from './types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -80,7 +80,6 @@ interface ChatMessageItemProps {
 
 // Bộ nhớ đệm âm thanh MP3 Neural TTS đã tạo (tránh gọi lại API khi nghe lại)
 const ttsClipCache = new Map<string, Blob[]>();
-let activeSpeech: AbortController | null = null;
 
 interface GroupedCitation {
   key: string;
@@ -166,6 +165,8 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isLoadingAudio, setIsLoadingAudio] = useState(false);
   const speechRef = useRef<AbortController | null>(null);
+  // Sang trang khác hoặc mở cuộc chat khác thì dừng đọc: nút dừng đã mất theo tin nhắn
+  useEffect(() => () => speechRef.current?.abort(), []);
   const [ttsError, setTtsError] = useState<string | null>(null);
   const [selectedVoice, setSelectedVoice] = useState<'vi-VN-HoaiMyNeural' | 'vi-VN-NamMinhNeural'>('vi-VN-HoaiMyNeural');
 
@@ -192,10 +193,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
     const cleanSpeech = prepareSpeechText(displayContent);
     if (!cleanSpeech) return;
 
-    // Dừng tin nhắn khác đang đọc (nếu có)
-    activeSpeech?.abort();
-    const controller = new AbortController();
-    activeSpeech = controller;
+    const controller = beginSpeech();
     speechRef.current = controller;
     setTtsError(null);
 
@@ -226,7 +224,6 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
       });
     }
 
-    if (activeSpeech === controller) activeSpeech = null;
     setIsLoadingAudio(false);
     setIsSpeaking(false);
     if (result.status === 'done') {
@@ -323,7 +320,13 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
 
       <div className="flex-1 min-w-0 bg-card text-card-foreground border border-border rounded-2xl rounded-tl-none p-3.5 sm:p-4 shadow-xs space-y-3">
         {/* Header tin nhắn AI */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2">
+        <div
+          className={cn(
+            'flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2',
+            // Đang đọc: ghim nút dừng ở đầu khung để cuộn xuống theo bài vẫn bấm được
+            (isSpeaking || isLoadingAudio) && 'sticky -top-4 z-10 bg-card pt-2'
+          )}
+        >
           <div className="flex items-center gap-2">
             <span className="font-semibold text-sm text-foreground flex items-center gap-1.5">
               Lavi
@@ -356,27 +359,26 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                   size="sm"
                   onClick={handleToggleSpeak}
                   className={cn(
-                    "h-6 px-2 text-xs gap-1 rounded-md text-muted-foreground hover:text-foreground transition-colors",
-                    isSpeaking && "text-emerald-600 bg-emerald-100/70 dark:bg-emerald-950/50 font-medium",
-                    isLoadingAudio && "opacity-80"
+                    "h-8 px-2.5 text-xs gap-1.5 rounded-md text-muted-foreground hover:text-foreground transition-colors",
+                    (isSpeaking || isLoadingAudio) && "bg-amber-600 text-white hover:bg-amber-700 hover:text-white font-semibold",
                   )}
                   aria-busy={isLoadingAudio}
                   title={isSpeaking ? "Dừng đọc" : isLoadingAudio ? "Đang tạo giọng đọc, bấm để hủy" : `Nghe đọc câu trả lời bằng giọng AI (${selectedVoice === 'vi-VN-HoaiMyNeural' ? 'Nữ - Hoài My' : 'Nam - Nam Minh'})`}
                 >
                   {isLoadingAudio ? (
                     <>
-                      <Loader2 className="w-3 h-3 animate-spin text-emerald-600" />
-                      <span className="text-[11px]">Đang tạo giọng đọc…</span>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Đang tạo giọng… Bấm để thôi</span>
                     </>
                   ) : isSpeaking ? (
                     <>
-                      <VolumeX className="w-3 h-3 text-emerald-600 animate-pulse" />
-                      <span className="hidden sm:inline text-[11px] text-emerald-600">Dừng</span>
+                      <Square className="w-3 h-3 fill-current" />
+                      <span>Dừng đọc</span>
                     </>
                   ) : (
                     <>
-                      <Volume2 className="w-3 h-3 text-emerald-600" />
-                      <span className="hidden sm:inline text-[11px]">Đọc AI</span>
+                      <Volume2 className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Đọc AI</span>
                     </>
                   )}
                 </Button>

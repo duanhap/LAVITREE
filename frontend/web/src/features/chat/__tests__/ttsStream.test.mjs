@@ -113,3 +113,18 @@ test('đọc dở dang thì nói rõ; có cảnh báo ⛔ thì nhắc xem phần
   assert.match(ttsPartialMessage('⚠️ Chú ý'), /cảnh báo an toàn/);
   assert.match(ttsPartialMessage('Tỉa lá.'), /^Mới đọc được một phần/);
 });
+
+test('chuyển sang tab khác của trình duyệt thì dừng, và chỉ có một giọng đọc một lúc', async () => {
+  const listeners = {};
+  globalThis.document = { hidden: false, addEventListener: (name, fn) => { listeners[name] = fn; } };
+  const { beginSpeech } = await import('../ttsStream.ts?visibility');
+  const first = beginSpeech();
+  const second = beginSpeech();
+  assert.equal(first.signal.aborted, true);
+  listeners.visibilitychange();
+  assert.equal(second.signal.aborted, false);
+  globalThis.document.hidden = true;
+  listeners.visibilitychange();
+  assert.equal(second.signal.aborted, true);
+  delete globalThis.document;
+});

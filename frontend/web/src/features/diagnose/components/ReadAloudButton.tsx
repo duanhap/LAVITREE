@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Loader2, RotateCcw, Square, Volume2 } from 'lucide-react';
-import { createClipPlayer, replay, speak, type SpeechResult } from '@/features/chat/ttsStream';
+import { beginSpeech, createClipPlayer, replay, speak, type SpeechResult } from '@/features/chat/ttsStream';
 import { prepareSpeechText, TTS_PLAYBACK_ERROR, ttsFailureMessage } from '@/features/chat/ttsText';
 
 /**
@@ -57,8 +57,7 @@ export const ReadAloudButton: React.FC<{ text: string }> = ({ text }) => {
   const play = async () => {
     const clean = prepareSpeechText(text);
     if (!clean) return;
-    controllerRef.current?.abort();
-    const controller = new AbortController();
+    const controller = beginSpeech();
     controllerRef.current = controller;
     setError(null);
 
@@ -98,7 +97,7 @@ export const ReadAloudButton: React.FC<{ text: string }> = ({ text }) => {
         setError(TTS_PLAYBACK_ERROR);
       } else if (result.status === 'failed') {
         if (result.played === 0) {
-          const retry = new AbortController();
+          const retry = beginSpeech();
           controllerRef.current = retry;
           setPhase('playing');
           const ok = await speakWithDeviceVoice(clean, retry.signal, () => setPhase('playing'));
