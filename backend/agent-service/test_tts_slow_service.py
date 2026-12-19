@@ -30,7 +30,8 @@ SCALE = 0.01
 
 @pytest.fixture(autouse=True)
 def scaled_clock(monkeypatch):
-    for name in ("TTS_HEDGE_DELAY_S", "TTS_ATTEMPT_TIMEOUT_S", "TTS_FIRST_AUDIO_TIMEOUT_S", "TTS_RETRY_PAUSE_S"):
+    for name in ("TTS_HEDGE_DELAY_S", "TTS_ATTEMPT_TIMEOUT_S", "TTS_FIRST_AUDIO_TIMEOUT_S", "TTS_RETRY_PAUSE_S",
+                 "TTS_BACKUP_AFTER_S"):
         monkeypatch.setattr(tts, name, getattr(tts, name) * SCALE)
     # Giới hạn tối thiểu 1 giây cho mỗi lần thử không ảnh hưởng: dịch vụ giả luôn trả lời nhanh hơn thế
     monkeypatch.setattr(tts, "TTS_STEADY_VOICE_S", 0.6)
@@ -130,7 +131,7 @@ def test_dead_vietnamese_voice_without_backup_ends_in_an_error_within_the_budget
     assert len(service.calls) < 60 * 2.5
 
 
-@pytest.mark.parametrize("voice,expected", [(HOAI_MY, "Ava"), (NAM_MINH, "Brian")])
+@pytest.mark.parametrize("voice,expected", [(HOAI_MY, "Emma"), (NAM_MINH, "Brian")])
 def test_dead_vietnamese_voice_with_backup_reads_everything(monkeypatch, voice, expected):
     monkeypatch.setattr(tts, "TTS_BACKUP_VOICE", BACKUP)
     healthy = tuple(BACKUP.split(","))
@@ -147,9 +148,52 @@ def test_dead_vietnamese_voice_with_backup_reads_everything(monkeypatch, voice, 
 
 def test_backup_is_not_used_while_the_chosen_voice_works(monkeypatch):
     monkeypatch.setattr(tts, "TTS_BACKUP_VOICE", BACKUP)
-    service = SlowService(reject=0.0)
+    calls = []
+
+    async def service(text, voice, rate, first):
+        calls.append(voice)
+        return b"x"  # có tiếng trước TTS_BACKUP_AFTER_S
+
     listen(service)
-    assert not any("Multilingual" in v for _, v in service.calls)
+    assert calls and not any("Multilingual" in v for v in calls)
+
+
+def test_slow_chosen_voice_is_overtaken_by_the_backup(monkeypatch):
+    """Đo 19/12/2026: giọng Việt hỏng 3/4 lần gọi nên người nghe phải chờ tới ~20 giây. Nay tối đa 0,5 giây + thời gian của giọng dự phòng."""
+    monkeypatch.setattr(tts, "TTS_BACKUP_VOICE", BACKUP)
+
+    async def service(text, voice, rate, first):
+        if "Emma" in voice:
+            return b"x"
+        await asyncio.sleep(20 * SCALE)
+        raise RuntimeError("ConnectionClosedBeforeAudio")
+
+    events, first = listen(service)
+    assert events[-1] == {"type": "end"} and first < 10  # 0,5 giây cộng sai số đồng hồ của máy kiểm thử
+    assert {e["voice"] for e in events if e["type"] == "chunk"} == {"en-US-EmmaMultilingualNeural"}
+
+
+def test_prepared_answer_starts_from_cache(monkeypatch):
+    monkeypatch.setattr(tts, "TTS_BACKUP_VOICE", BACKUP)
+    calls = []
+
+    async def service(text, voice, rate, first):
+        calls.append(text)
+        if "Emma" not in voice:
+            raise RuntimeError("ConnectionClosedBeforeAudio")
+        return b"x"
+
+    with patch.object(tts, "_synthesize_once", service):
+        with TestClient(app) as client:
+            r = client.post("/api/v1/agent/tts", json={"text": LONG, "prepare": True})
+            assert r.status_code == 202 and r.content == b""
+            assert client.post("/api/v1/agent/tts", json={"text": "***", "prepare": True}).status_code == 202
+    assert calls and all(any(t.startswith(c[:20]) for c in CHUNKS[: tts.TTS_PREPARE_CHUNKS]) for t in calls)
+    calls.clear()
+    # Hết hạn "giọng chính đang hỏng" thì bài đã đọc sẵn vẫn phát từ bộ nhớ đệm
+    tts.voice_health.clear()
+    listen(service)
+    assert not any(t.startswith(CHUNKS[0][:20]) for t in calls)
 
 
 def test_chosen_voice_gets_another_chance_later(monkeypatch):
@@ -217,15 +261,15 @@ def test_library_does_not_retry_on_its_own():
 def test_backup_is_on_by_default_and_off_disables_it():
     script = ("import app.agent.tts as t; print(t.backup_voice(t.VOICES[0]), t.backup_voice(t.VOICES[1]))")
     results = {}
-    for value in (None, "", "off", "en-US-EmmaMultilingualNeural"):
+    for value in (None, "", "off", "en-US-AvaMultilingualNeural"):
         env = {k: v for k, v in os.environ.items() if k != "TTS_BACKUP_VOICE"}
         if value is not None:
             env["TTS_BACKUP_VOICE"] = value
         results[value] = subprocess.run([sys.executable, "-c", script], env=env, capture_output=True, text=True).stdout.strip()
-    default = "en-US-AvaMultilingualNeural en-US-BrianMultilingualNeural"
+    default = "en-US-EmmaMultilingualNeural en-US-BrianMultilingualNeural"
     assert results[None] == results[""] == default
     assert results["off"] == "None None"
-    assert results["en-US-EmmaMultilingualNeural"] == "en-US-EmmaMultilingualNeural en-US-EmmaMultilingualNeural"
+    assert results["en-US-AvaMultilingualNeural"] == "en-US-AvaMultilingualNeural en-US-AvaMultilingualNeural"
 
 
 def test_once_the_backup_takes_over_it_stays_for_the_rest(monkeypatch):
@@ -250,7 +294,7 @@ def test_old_voice_is_kept_when_the_backup_cannot_redo_a_chunk(monkeypatch):
 
     async def service(text, voice, rate, first):
         # Đoạn đầu chỉ đọc được bằng giọng dự phòng, các đoạn sau chỉ bằng giọng chính
-        if (text.startswith(CHUNKS[0][:15])) != ("Ava" in voice):
+        if (text.startswith(CHUNKS[0][:15])) != ("Emma" in voice):
             raise RuntimeError("ConnectionClosedBeforeAudio")
         return b"x"
 
@@ -280,3 +324,27 @@ class TestEndpoint:
 
     def test_nothing_to_read_is_400(self):
         assert TestClient(app).post("/api/v1/agent/tts", json={"text": "⛔ 🌿", "stream": True}).status_code == 400
+
+
+def test_press_while_preparing_waits_for_the_same_work(monkeypatch):
+    monkeypatch.setattr(tts, "TTS_BACKUP_VOICE", BACKUP)
+    calls = []
+
+    async def service(text, voice, rate, first):
+        calls.append(text)
+        await asyncio.sleep(0.003)
+        return b"x"
+
+    async def go():
+        prepare = asyncio.create_task(tts.prepare_speech(tts.SpeechJob(LONG, HOAI_MY, None, 5)))
+        await asyncio.sleep(0.001)
+        events = [e async for e in tts.stream_speech(tts.SpeechJob(LONG, HOAI_MY, None, 5))]
+        await prepare
+        return events
+
+    monkeypatch.setattr(tts, "TTS_BACKUP_AFTER_S", 1)
+    monkeypatch.setattr(tts, "TTS_HEDGE_DELAY_S", 1)
+    with patch.object(tts, "_synthesize_once", service):
+        events = asyncio.run(go())
+    assert events[-1] == {"type": "end"} and tts._preparing == {}
+    assert calls.count(CHUNKS[0]) == 1

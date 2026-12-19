@@ -5,6 +5,8 @@
  * làm chữ sáng màu hiện trên nền trắng (không đọc được). Chỉ bật `dark:` khi có class `.dark`.
  */
 @custom-variant dark (&:where(.dark, .dark *));
+/* Điện thoại: màn hẹp VÀ dùng ngón tay. Cửa sổ trình duyệt thu hẹp trên máy tính (dùng chuột) không tính */
+@custom-variant phone (@media (width < 48rem) and (pointer: coarse));
 
 @layer base {
   :root {

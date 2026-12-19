@@ -17,9 +17,8 @@ const GARDEN_GUEST_BENEFITS = [
 ];
 
 const VIEW_TEXT: Record<GardenView, { title: string; description: string }> = {
-  today: { title: 'Hôm nay', description: 'Việc cần làm trong vườn hôm nay và mấy ngày tới.' },
+  today: { title: 'Vườn của tôi', description: 'Việc cần xem, việc hôm nay và lịch tuần, tất cả ở một chỗ.' },
   plans: { title: 'Lịch & kế hoạch', description: 'Lịch tuần của mọi kế hoạch, bên dưới là từng kế hoạch để mở xem và sửa.' },
-  alerts: { title: 'Thông báo', description: 'Những việc cần bạn xem. Xử lý xong thì thông báo tự hết.' },
 };
 
 /** TASK-73, TASK-75: các mục kế hoạch của "Vườn của tôi". Menu nằm ở GardenLayout. */
@@ -82,7 +81,7 @@ export const GardenPage: React.FC<{ view: GardenView | 'plan' }> = ({ view }) =>
           <h1 className="text-xl font-bold text-foreground sm:text-2xl">{title}</h1>
           <p className="text-xs text-muted-foreground sm:text-sm">{description}</p>
         </div>
-        {view === 'plans' && <NewPlanButton />}
+        <NewPlanButton />
       </div>
       <CarePlanHub view={view} />
     </div>

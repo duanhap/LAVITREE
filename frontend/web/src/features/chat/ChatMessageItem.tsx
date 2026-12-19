@@ -35,7 +35,7 @@ import {
 import { splitSafetyBlock } from './safetyBlock';
 import { FollowUpQuestions } from './FollowUpQuestions';
 import { prepareSpeechText, TTS_PLAYBACK_ERROR, ttsFailureMessage, ttsPartialMessage } from './ttsText';
-import { beginSpeech, createClipPlayer, replay, speak, type SpeechResult } from './ttsStream';
+import { beginSpeech, createClipPlayer, prepareSpeech, replay, speak, type SpeechResult } from './ttsStream';
 import { ChatMessage, Citation, PlanApprovalItem } from './types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -142,6 +142,12 @@ const WaitingSeconds: React.FC = () => {
   return seconds > 0 ? <span className="tabular-nums text-muted-foreground">· {seconds} giây</span> : null;
 };
 
+/** Phần chữ người dùng thấy: bỏ nhãn kỹ thuật và câu khuyến cáo lặp lại (đã có thanh ghi chú cố định dưới khung chat). */
+const visibleAnswer = (content: string) =>
+  stripDraftTag(content)
+    .replace(/(?:\r?\n)*\s*Đây là gợi ý tham khảo, không thay thế tư vấn của chuyên gia\.?/gi, '')
+    .trim();
+
 export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   message,
   diseaseCode,
@@ -169,6 +175,17 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   useEffect(() => () => speechRef.current?.abort(), []);
   const [ttsError, setTtsError] = useState<string | null>(null);
   const [selectedVoice, setSelectedVoice] = useState<'vi-VN-HoaiMyNeural' | 'vi-VN-NamMinhNeural'>('vi-VN-HoaiMyNeural');
+  // Chỉ đọc sẵn câu vừa trả lời xong trong lượt này, không phải tin cũ mở lại
+  const wasStreaming = useRef(false);
+  useEffect(() => {
+    if (isUser) return;
+    if (message.isStreaming) {
+      wasStreaming.current = true;
+    } else if (wasStreaming.current) {
+      wasStreaming.current = false;
+      prepareSpeech(prepareSpeechText(visibleAnswer(message.content)), selectedVoice);
+    }
+  }, [isUser, message.isStreaming, message.content, selectedVoice]);
 
   const groupedCitations = useMemo(() => groupCitations(message.citations), [message.citations]);
   const totalExcerptsCount = useMemo(
@@ -303,10 +320,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   const showDraftChip =
     isDraft && !isReviewed && (expertReview?.eligible !== false || Boolean(message.guardrail_triggered));
   // Token kỹ thuật được thay bằng nhãn "Bản nháp" phía trên;
-  // Loại bỏ câu khuyến cáo lặp lại ở cuối vì đã chuyển thành thanh ghi chú cố định bên dưới khung chat
-  const displayContent = stripDraftTag(message.content)
-    .replace(/(?:\r?\n)*\s*Đây là gợi ý tham khảo, không thay thế tư vấn của chuyên gia\.?/gi, '')
-    .trim();
+  const displayContent = visibleAnswer(message.content);
   // UAT Gemini P1-6: khối ⛔ do hệ thống chèn hiện thành khung cảnh báo riêng
   const { body: answerBody, warning: safetyWarning } = splitSafetyBlock(displayContent);
 

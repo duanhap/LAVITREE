@@ -1,7 +1,7 @@
 /**
  * TASK-75: phần tính toán của menu "Vườn của tôi". File thuần, không import alias, để test bằng node --test.
  */
-export type GardenView = 'today' | 'plans' | 'alerts';
+export type GardenView = 'today' | 'plans';
 
 const GARDEN_PREFIXES = ['/garden', '/history', '/consultations'];
 

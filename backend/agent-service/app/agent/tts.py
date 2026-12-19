@@ -20,6 +20,12 @@ MỘT kết nối, trong khi giọng khác gọi xen kẽ cùng lúc vẫn chạ
 - Thử quay vòng tới hạn chót thay vì bỏ cuộc sau 4 cách.
 - stream_speech trả từng đoạn theo đúng thứ tự ngay khi có, nên người nghe không phải chờ cả bài.
 - TTS_BACKUP_VOICE: giọng dự phòng khi giọng tiếng Việt đang hỏng.
+
+Đo ngày 19/12/2026 trên máy chủ thật: giọng Việt hỏng 9/12 lần gọi (mỗi lần mất ~3 giây), Ava và Emma được 12/12,
+nhưng Ava tạo tiếng chậm hơn Emma 2-3 lần. Người dùng
+phải chờ tới ~20 giây mới nghe được. Vì vậy:
+- Giọng chính chưa có tiếng sau TTS_BACKUP_AFTER_S giây thì gọi luôn giọng dự phòng, giọng nào có tiếng trước thì dùng.
+- prepare_speech: web báo trước khi câu trả lời vừa xong, máy chủ đọc sẵn các đoạn đầu để lúc bấm là có tiếng ngay.
 """
 
 from __future__ import annotations
@@ -52,6 +58,10 @@ TTS_FIRST_AUDIO_TIMEOUT_S = float(os.getenv("TTS_FIRST_AUDIO_TIMEOUT_S", "15"))
 TTS_ATTEMPT_TIMEOUT_S = float(os.getenv("TTS_ATTEMPT_TIMEOUT_S", "18"))
 # Chưa xong sau ngần này giây thì chạy thêm một cách thử song song cho cùng đoạn
 TTS_HEDGE_DELAY_S = float(os.getenv("TTS_HEDGE_DELAY_S", "2.5"))
+# Giọng chính chưa có tiếng sau ngần này giây (hoặc hỏng sớm hơn) thì gọi thêm giọng dự phòng
+TTS_BACKUP_AFTER_S = float(os.getenv("TTS_BACKUP_AFTER_S", "0.5"))
+# Số đoạn đầu đọc sẵn khi câu trả lời vừa xong
+TTS_PREPARE_CHUNKS = 2
 TTS_INFLIGHT_PER_CHUNK = max(1, int(os.getenv("TTS_INFLIGHT_PER_CHUNK", "2")))
 TTS_TOTAL_BUDGET_S = float(os.getenv("TTS_TOTAL_BUDGET_S", "25"))
 # Trả từng đoạn: người nghe đã có âm thanh trong lúc chờ, nên được thử lâu hơn
@@ -66,7 +76,8 @@ TTS_MAX_CONNECTIONS = max(1, int(os.getenv("TTS_MAX_CONNECTIONS", "16")))
 # CHỈ dùng giọng đã nghe thử bằng tiếng Việt: tên "Multilingual" không bảo đảm. Đo 15/12/2026 bằng cách cho máy chép lại:
 # Ava / Emma / Brian (tài liệu Microsoft ghi có vi-VN) đọc đúng; Vivienne / Remy (fr-FR) đọc chữ Việt thành tiếng Pháp vô nghĩa,
 # người nghe mất cả câu "cách ly 7 ngày".
-DEFAULT_BACKUP_VOICES = "en-US-AvaMultilingualNeural,en-US-BrianMultilingualNeural"
+# Đo 19/12/2026 trên máy chủ thật, đoạn 150 ký tự: Emma xong sau 4-7 giây, Ava 11-18 giây, nên giọng nữ dự phòng là Emma.
+DEFAULT_BACKUP_VOICES = "en-US-EmmaMultilingualNeural,en-US-BrianMultilingualNeural"
 TTS_BACKUP_VOICE = os.getenv("TTS_BACKUP_VOICE", "").strip() or DEFAULT_BACKUP_VOICES
 # Đã đổi sang giọng dự phòng mà đoạn sau lại có bằng giọng cũ: chờ tối đa ngần này giây để đọc lại cho đều giọng
 TTS_STEADY_VOICE_S = float(os.getenv("TTS_STEADY_VOICE_S", "8"))
@@ -76,6 +87,7 @@ TTS_VOICE_DOWN_S = 300.0
 TTS_PARALLEL = max(1, int(os.getenv("TTS_PARALLEL", "4")))
 TTS_CHUNK_TARGET = 160
 TTS_CHUNK_MAX = 240
+TTS_FIRST_CHUNK_MIN, TTS_FIRST_CHUNK_MAX = 20, 110
 TTS_CACHE_MAX_BYTES = int(os.getenv("TTS_CACHE_MAX_BYTES", str(24 * 1024 * 1024)))
 # Văn bản không dấu ("Hello ba con", "Thuoc Ridomil ... cach ly 7 ngay"): giọng tiếng Việt thường bị từ chối
 ASCII_FALLBACK_VOICE = "en-US-AriaNeural"
@@ -110,6 +122,10 @@ class _VoiceHealth:
         self._fails[voice] = self._fails.get(voice, 0) + 1
         if self._fails[voice] >= TTS_VOICE_DOWN_AFTER:
             self._down_until[voice] = time.monotonic() + TTS_VOICE_DOWN_S
+
+    def lost_to_backup(self, voice: str) -> None:
+        """Giọng dự phòng có tiếng trước: các đoạn sau dùng thẳng giọng dự phòng cho đều giọng."""
+        self._down_until.setdefault(voice, time.monotonic() + TTS_VOICE_DOWN_S)
 
     def worked(self, voice: str) -> None:
         # Đang coi là hỏng thì một lần may mắn chưa đủ để đổi lại, kẻo giọng đổi qua đổi lại
@@ -222,6 +238,19 @@ def split_tts_chunks(text: str, target: int = TTS_CHUNK_TARGET, hard_max: int = 
             buf = f"{buf} {piece}".strip()
     if buf:
         chunks.append(buf)
+    return _short_start(chunks)
+
+
+def _short_start(chunks: List[str]) -> List[str]:
+    """Đoạn đầu chỉ còn câu đầu: dịch vụ tạo xong câu ngắn sớm hơn nhiều, người nghe có tiếng ngay trong lúc chờ phần sau."""
+    if not chunks or len(chunks[0]) <= TTS_FIRST_CHUNK_MAX:
+        return chunks
+    for match in _SENTENCE_END.finditer(chunks[0]):
+        end = match.end()
+        if end > TTS_FIRST_CHUNK_MAX:
+            break
+        if end >= TTS_FIRST_CHUNK_MIN:
+            return [chunks[0][:end].strip(), chunks[0][end:].strip()] + chunks[1:]
     return chunks
 
 
@@ -313,7 +342,7 @@ def _cached_chunk(chunk: str, voice: str, rate: str) -> Optional[Tuple[bytes, st
     if audio:
         return audio, voice
     backup = backup_voice(voice)
-    if backup and voice_health.is_down(voice):
+    if backup:
         audio = audio_cache.get(audio_cache.key(chunk, backup, rate))
         if audio:
             return audio, backup
@@ -349,7 +378,9 @@ async def _synthesize_chunk(
 
     def next_attempt() -> Tuple[str, str, str]:
         nonlocal primary_used, backup_used
-        if backup and (backup_only or (voice_health.is_down(voice) and backup_used <= primary_used + 2)):
+        # Giọng chính đang hỏng thì ưu tiên giọng dự phòng; còn lại hai giọng thay phiên, giọng chính đi trước
+        ahead = 2 if voice_health.is_down(voice) else -1
+        if backup and (backup_only or backup_used <= primary_used + ahead):
             backup_used += 1
             return chunk, backup, rate
         attempt = primary[primary_used % len(primary)]
@@ -370,7 +401,8 @@ async def _synthesize_chunk(
             if can_start and now >= next_start_at:
                 attempt = next_attempt()
                 running[asyncio.create_task(run(*attempt))] = (attempt[1], len(attempt[0]))
-                next_start_at = now + TTS_HEDGE_DELAY_S
+                waiting_for_primary = bool(backup) and attempt[1] == voice
+                next_start_at = now + (min(TTS_BACKUP_AFTER_S, TTS_HEDGE_DELAY_S) if waiting_for_primary else TTS_HEDGE_DELAY_S)
                 continue
             wake = deadline - now
             if can_start:
@@ -385,6 +417,8 @@ async def _synthesize_chunk(
                 audio = b"" if error else task.result()
                 if audio:
                     voice_health.worked(attempt_voice)
+                    if attempt_voice == backup and not backup_only:
+                        voice_health.lost_to_backup(voice)
                     if attempt_voice in (voice, backup):
                         audio_cache.put(audio_cache.key(chunk, attempt_voice, rate), audio)
                     return audio, attempt_voice
@@ -423,6 +457,9 @@ class SpeechJob:
         semaphore = asyncio.Semaphore(TTS_PARALLEL)
 
         async def run(chunk: str) -> Tuple[bytes, str]:
+            preparing = _preparing.get(audio_cache.key(chunk, self.voice, self.rate))
+            if preparing is not None:
+                await asyncio.wait([preparing], timeout=self.budget_s / 2)  # xong thì kết quả nằm trong bộ nhớ đệm
             async with semaphore:
                 return await _synthesize_chunk(chunk, self.voice, self.rate, deadline)
 
@@ -460,6 +497,27 @@ async def synthesize_speech(text: str, voice: Optional[str] = None, rate: Option
         await job.stop()
     job.log(len(job.chunks))
     return b"".join(by_text[c][0] for c in job.chunks), job.voice
+
+
+# Đoạn đang được đọc sẵn: người dùng bấm nghe giữa chừng thì chờ phần đang làm, không làm lại từ đầu
+_preparing: Dict[str, "asyncio.Task[Tuple[bytes, str]]"] = {}
+
+
+async def prepare_speech(job: SpeechJob) -> None:
+    """Đọc sẵn vài đoạn đầu vào bộ nhớ đệm. Hỏng thì thôi: lúc người dùng bấm nghe sẽ thử lại như thường."""
+    deadline = asyncio.get_running_loop().time() + TTS_TOTAL_BUDGET_S
+    tasks = {}
+    for chunk in job.chunks[:TTS_PREPARE_CHUNKS]:
+        key = audio_cache.key(chunk, job.voice, job.rate)
+        if key not in _preparing:
+            tasks[key] = _preparing[key] = asyncio.create_task(_synthesize_chunk(chunk, job.voice, job.rate, deadline))
+    try:
+        results = await asyncio.gather(*tasks.values(), return_exceptions=True)
+    finally:
+        for key in tasks:
+            _preparing.pop(key, None)
+    ready = sum(not isinstance(r, BaseException) for r in results)
+    logger.info(f"[TTS] prepared {ready}/{len(results)} chunks")
 
 
 async def stream_speech(job: SpeechJob) -> AsyncIterator[Dict[str, Any]]:
