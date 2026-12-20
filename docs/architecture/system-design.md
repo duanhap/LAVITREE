@@ -4,52 +4,60 @@
 
 ---
 
+> Tất cả sơ đồ ở một chỗ: [diagrams.md](diagrams.md).
+
 ## 1. SƠ ĐỒ KIẾN TRÚC TỔNG THỂ (HIGH-LEVEL ARCHITECTURE)
 
 Hệ thống được thiết kế theo mô hình **Microservices định hướng miền (Domain-Driven Microservices)**, hỗ trợ triển khai cục bộ (Local Container Deployment) qua Docker Compose phục vụ môi trường ngoại tuyến.
 
 > **Nguyên tắc Chuẩn hóa Dữ liệu (Single Source of Truth - SSOT)**: Toàn bộ cấu trúc JSON Request và Response giữa các phân hệ (Client $\leftrightarrow$ Core API $\leftrightarrow$ AI Vision & Agent) được quy định thống nhất và duy nhất tại [api-contracts.md](api-contracts.md). Các tài liệu khác chỉ đóng vai trò tham chiếu.
 
-```text
-┌────────────────────────────────────────────────────────────────────────┐
-│                        TẦNG GIAO DIỆN (CLIENTS)                        │
-│                                                                        │
-│   [📱 Mobile Android App]                  [💻 Web Portal & Admin]     │
-│   (Kotlin, Jetpack Compose, CameraX)       (React 18, Vite, TypeScript)│
-└──────────────────┬─────────────────────────────────┬───────────────────┘
-                   │                                 │
-                   │ RESTful / JSON / Multipart      │
-                   ▼                                 ▼
-┌────────────────────────────────────────────────────────────────────────┐
-│               TẦNG ĐIỀU PHỐI NGHIỆP VỤ (CORE GATEWAY)                 │
-│                                                                        │
-│   [⚙️ Core API Service] (ASP.NET Core 8 Web API - Port 5000:8080)       │
-│   - Kiến trúc Clean Architecture, CQRS (MediatR), JWT Auth            │
-│   - Quản lý Nghiệp vụ: Chẩn đoán, Đơn hàng, Tri thức, Lịch sử          │
-│   - Điều phối luồng gọi AI & lưu vết kết quả xuống PostgreSQL          │
-│   - Quản lý lưu trữ đối tượng qua S3 Client (MinIO Storage)            │
-└───────┬──────────────────────┬───────────────────────────────┬─────────┘
-        │                      │                               │
-HTTP / Internal         HTTP / Internal                  S3 API / Internal
-        ▼                      ▼                               ▼
-┌──────────────────┐ ┌───────────────────────────────────────────┐ ┌─────────────────┐
-│ AI VISION ENGINE │ │       AUTONOMOUS AGRI-AGENT SERVICE       │ │ OBJECT STORAGE  │
-│ [🧠 AI Service]  │ │ [🤖 Agent Service] (FastAPI - Port 8001)  │ │ [📦 MinIO S3]   │
-│ (FastAPI:8000)   │ │ - Vòng lặp ReAct (Thought-Action-Obs)     │ │ (Port 9000/9001)│
-│ - ConvNeXt-Tiny  │ │ - MCP Server Tools (Weather, Store, PHI)  │ │ - Bucket:       │
-│ - Grad-CAM XAI   │ │ - Boundary Guardrails (PHI, HITL - DAY 2) │ │   lavitree-     │
-│ - OOD Filter     │ │ - Waterfall Trace Log & Streaming SSE     │ │   diagnoses     │
-└───────┬──────────┘ └─────────────────────┬─────────────────────┘ └─────────┬───────┘
-        │                                  │                                 │
-        └──────────────────────────────────┼─────────────────────────────────┘
-                                           ▼
-┌────────────────────────────────────────────────────────────────────────┐
-│                   TẦNG DỮ LIỆU QUAN HỆ (PERSISTENCE)                   │
-│                                                                        │
-│   [🐘 PostgreSQL Database] (Port 5432 - Supabase / Local Container)    │
-│   - 10 bảng chuẩn hóa 3NF: Diseases, Treatments, KnowledgeSources...   │
-│   - Lưu trữ metadata và URL tham chiếu ảnh từ MinIO                    │
-└────────────────────────────────────────────────────────────────────────┘
+```mermaid
+%%{init: {'theme':'base','themeVariables':{'primaryColor':'#E8F5E9','primaryTextColor':'#1B3A24','primaryBorderColor':'#2F6B3C','lineColor':'#5B7F65','secondaryColor':'#FFF8E1','tertiaryColor':'#F4FAF5','fontFamily':'Be Vietnam Pro, Segoe UI, sans-serif'}}}%%
+flowchart TB
+    subgraph CLIENT["Người dùng"]
+        direction LR
+        WEB["Web<br/>React 18, Vite, TypeScript"]
+        APP["Android<br/>Kotlin, Jetpack Compose"]
+    end
+    NGINX["nginx<br/>định tuyến, giới hạn lượt gọi"]
+    subgraph SERVICE["Dịch vụ"]
+        direction LR
+        CORE["Core API<br/>ASP.NET Core 8"]
+        AGENT["Trợ lý Lavi<br/>FastAPI, vòng lặp ReAct"]
+        VISION["Nhận diện ảnh<br/>FastAPI, ConvNeXt-Tiny"]
+    end
+    subgraph STORE["Dữ liệu"]
+        direction LR
+        PG[("PostgreSQL")]
+        S3[("Kho ảnh<br/>chuẩn S3")]
+        VEC[("ChromaDB + BM25")]
+    end
+    GEMINI["Google Gemini"]
+    WEATHER["Dịch vụ thời tiết"]
+
+    WEB --> NGINX
+    APP --> NGINX
+    NGINX -->|"/api"| CORE
+    NGINX -->|"/api/v1/agent/chat (SSE)"| AGENT
+    CORE -->|"ảnh lá"| VISION
+    CORE -->|"lập chỉ mục tri thức"| AGENT
+    AGENT -->|"tra dữ liệu, đề xuất kế hoạch"| CORE
+    CORE --> PG
+    CORE --> S3
+    AGENT --> VEC
+    AGENT --> GEMINI
+    AGENT --> WEATHER
+    classDef ui fill:#E3F2FD,stroke:#1565C0,color:#0D2B4E
+    classDef core fill:#E8F5E9,stroke:#2E7D32,color:#1B3A24
+    classDef ai fill:#FFF3E0,stroke:#E65100,color:#4A2300
+    classDef data fill:#F3E5F5,stroke:#6A1B9A,color:#33104A
+    classDef ext fill:#ECEFF1,stroke:#546E7A,color:#263238
+    class WEB,APP,NGINX ui
+    class CORE core
+    class AGENT,VISION ai
+    class PG,S3,VEC data
+    class GEMINI,WEATHER ext
 ```
 
 ---
@@ -57,26 +65,30 @@ HTTP / Internal         HTTP / Internal                  S3 API / Internal
 ## 2. LUỒNG XỬ LÝ CHẨN ĐOÁN KHÉP KÍN (END-TO-END DIAGNOSIS PIPELINE)
 
 ```mermaid
+%%{init: {'theme':'base','themeVariables':{'primaryColor':'#E8F5E9','primaryTextColor':'#1B3A24','primaryBorderColor':'#2F6B3C','lineColor':'#5B7F65','secondaryColor':'#FFF8E1','tertiaryColor':'#F4FAF5','fontFamily':'Be Vietnam Pro, Segoe UI, sans-serif'}}}%%
 sequenceDiagram
     autonumber
-    actor Farmer as Nông Dân (Mobile / Web)
-    participant Core as Core API (.NET 8)
-    participant MinIO as MinIO Storage (S3:9000)
-    participant Vision as AI Vision (FastAPI:8000)
-    participant Agent as Agri-Agent (FastAPI:8001)
-    participant DB as PostgreSQL (10 Bảng)
+    actor F as Nông dân
+    participant C as Core API
+    participant V as Nhận diện ảnh
+    participant S as Kho ảnh
+    participant D as PostgreSQL
 
-    Farmer->>Core: 1. Gửi ảnh lá chụp qua khung ngắm (POST /api/v1/diagnose)
-    Core->>MinIO: 2. Upload ảnh lá gốc vào bucket 'lavitree-diagnoses'
-    Core->>Vision: 3. Chuyển tiếp ảnh (POST /api/v1/predict?include_heatmap=true)
-    Vision->>Vision: 4. ConvNeXt-Tiny suy luận, tính Grad-CAM, gắn cờ OOD / bất định
-    Vision-->>Core: 5. Trả về JSON (Top-1, Top-3, Confusion group, Warning, Base64 Heatmap)
-    Core->>MinIO: 6. Giải mã Base64 & Upload ảnh Grad-CAM vào bucket 'lavitree-diagnoses'
-    Core->>DB: 7. Truy vấn hướng dẫn xử lý chuẩn IPM & vật tư đặc trị theo ClassCode
-    Core->>Agent: 8. [Tùy chọn] Gọi Agent tổng hợp lời khuyên cá nhân hóa
-    Agent-->>Core: 9. Trả về hướng dẫn chi tiết
-    Core->>DB: 10. Lưu lượt khám vào DiagnosisRecords (kèm URL ảnh gốc & Grad-CAM từ MinIO)
-    Core-->>Farmer: 11. Trả về kết quả chẩn đoán + URL ảnh MinIO + Hướng dẫn IPM + Gợi ý vật tư phù hợp
+    F->>C: Gửi ảnh lá
+    C->>C: Kiểm tra tệp và quyền với kế hoạch (nếu có)
+    C->>V: Chuyển ảnh để nhận diện
+    V->>V: Lọc ảnh không phải lá, đoán bệnh, tạo Grad-CAM
+    V-->>C: Top-1, Top-3, độ tin cậy, cảnh báo, Grad-CAM
+    alt Không phải lá cây được hỗ trợ
+        C-->>F: Mời chụp lại, không lưu ảnh
+    else Nhận ra lá cây
+        C->>D: Tra cách xử lý và vật tư của bệnh
+        opt Đã đăng nhập
+            C->>S: Lưu ảnh gốc (đã xóa metadata) và Grad-CAM
+            C->>D: Lưu lượt khám
+        end
+        C-->>F: Kết quả, vùng nghi bệnh, cách xử lý
+    end
 ```
 
 ---
@@ -86,70 +98,44 @@ sequenceDiagram
 1. **Cơ chế Fallback Ngoại Tuyến (Graceful Degradation - Kế thừa DAY 2)**:
    - Nếu mất kết nối internet hoặc không có LLM API Key: Hệ thống **tự động fallback về dữ liệu tĩnh** trong PostgreSQL (112 nguồn bài báo từ `KnowledgeSources_rows.csv` và hướng dẫn xử lý chuẩn IPM). Đảm bảo hội đồng chấm thi luôn xem được demo mà không phụ thuộc internet.
 2. **Nguyên tắc "Cửa ngõ duy nhất" (Single Entrypoint Gateway)**:
-   - Các ứng dụng Client (Web/Mobile) chỉ giao tiếp trực tiếp với `core-api:5000`. 
-   - `ai-service` và `agent-service` là các microservices nội bộ (internal services) được bảo vệ, chỉ nhận lời gọi từ Core API.
+   - Client chỉ gọi qua nginx. nginx chuyển nghiệp vụ tới `core-api`, riêng chat, đọc giọng và giám sát thì chuyển thẳng tới `agent-service` (danh sách đường dẫn cố định, đường khác trả 404).
+   - `ai-service` là dịch vụ nội bộ, chỉ Core API gọi.
 3. **Cơ chế Chống Đoán Bừa (Uncertainty Safeguard)**:
-   - Ảnh bị bộ lọc OOD đánh dấu thì không trả kết quả bệnh; ảnh có độ tin cậy $< 70\%$ gắn `is_uncertain` và khuyến nghị chụp lại cận cảnh 15–20cm; lớp dễ nhầm luôn hiện Top-3. Mọi kết quả chỉ là gợi ý tham khảo. Chi tiết: `docs/spec/classes.md`.
+   - Ảnh bị bộ lọc OOD đánh dấu thì không trả kết quả bệnh; ảnh có độ tin cậy $< 90\%$ gắn `is_uncertain` và khuyến nghị chụp lại cận cảnh 15–20cm; lớp dễ nhầm luôn hiện Top-3. Mọi kết quả chỉ là gợi ý tham khảo. Chi tiết: `docs/spec/classes.md`.
 
 ---
 
 ## 4. KIẾN TRÚC TÁC TỬ NÔNG NGHIỆP THÔNG MINH (AGRI-AGENT ARCHITECTURE)
 *Hiện thực hóa toàn diện nghiên cứu 27 DAY từ thư mục `extract/` vào `backend/agent-service` (Port 8001)*
 
-```text
-       ┌────────────────────────────────────────────────────────┐
-       │             CLIENT REQUEST (Web / Mobile)              │
-       │    "Cà chua của tôi bị đốm nâu, 2 ngày nữa thu hoạch,  │
-       │     chiều nay trời mưa thì nên xử lý thế nào?"         │
-       └───────────────────────────┬────────────────────────────┘
-                                   │
-                                   ▼
-┌──────────────────────────────────────────────────────────────────────┐
-│        AGRI-AGENT SERVICE (FastAPI:8001) - REACT ENGINE              │
-│                                                                      │
-│  ┌────────────────────────────────────────────────────────────────┐  │
-│  │ 1. BOUNDARY GUARDRAILS (DAY 2)                                 │  │
-│  │ • Lọc Off-topic (chỉ nhận câu hỏi nông nghiệp cây trồng)        │  │
-│  │ • Rà soát an toàn PHI (Sát ngày thu hoạch <= 3 ngày: CHẶN THUỐC)│  │
-│  └───────────────────────────────┬────────────────────────────────┘  │
-│                                  │                                   │
-│  ┌───────────────────────────────▼────────────────────────────────┐  │
-│  │ 2. VÒNG LẶP REACT (Reasoning + Acting - DAY 3)                 │  │
-│  │                                                                │  │
-│  │  THOUGHT 1: Cần kiểm tra thời tiết xem có mưa chiều nay không? │  │
-│  │  ACTION 1:  Gọi MCP Tool `check_weather_risk(location="Hà Nam")│  │
-│  │  OBSERV 1:  "Mưa rào 25mm vào 16:00, độ ẩm 90%"                 │  │
-│  │                                                                │  │
-│  │  THOUGHT 2: Trời mưa to -> hoãn phun thuốc. Cây thu hoạch sau  │  │
-│  │             2 ngày -> vi phạm PHI thuốc hóa học (7 ngày).      │  │
-│  │  ACTION 2:  Gọi MCP Tool `lookup_disease_knowledge` tìm biện   │  │
-│  │             pháp sinh học/cơ học thay thế.                     │  │
-│  │  OBSERV 2:  "Cắt tỉa lá bệnh, bôi vôi đặc, dùng Nano Bạc"      │  │
-│  │                                                                │  │
-│  │  FINAL:     Tổng hợp lời khuyên kèm thẻ [DRAFT_RECOMMENDATION] │  │
-│  └───────────────────────────────┬────────────────────────────────┘  │
-│                                  │                                   │
-│  ┌───────────────────────────────▼────────────────────────────────┐  │
-│  │ 3. TRUYỀN PHÁT & GIÁM SÁT SUY LUẬN (OBSERVABILITY)             │  │
-│  │ • Streaming SSE (First Token < 0.4s) ra màn hình Chat          │  │
-│  │ • Ghi nhận Waterfall Trace Log (DAY 3) vào `trace_waterfall.json│  │
-│  └────────────────────────────────────────────────────────────────┘  │
-└──────────────────────────────────────────────────────────────────────┘
+```mermaid
+%%{init: {'theme':'base','themeVariables':{'primaryColor':'#E8F5E9','primaryTextColor':'#1B3A24','primaryBorderColor':'#2F6B3C','lineColor':'#5B7F65','secondaryColor':'#FFF8E1','tertiaryColor':'#F4FAF5','fontFamily':'Be Vietnam Pro, Segoe UI, sans-serif'}}}%%
+flowchart TB
+    Q(["Câu hỏi"]) --> G1{"Đúng phạm vi<br/>nông nghiệp?"}
+    G1 -- "Không" --> R0(["Từ chối lịch sự"])
+    G1 -- "Có" --> M["Nạp ngữ cảnh<br/>hội thoại, vườn, kế hoạch"]
+    M --> L["Gemini suy luận"]
+    L -->|"cần dữ liệu"| T["Gọi công cụ"]
+    T -->|"kết quả"| L
+    L -->|"đủ dữ liệu"| G2{"Qua chốt an toàn?<br/>cách ly, chất cấm, liều"}
+    G2 -- "Không" --> FIX["Chặn hoặc đổi sang<br/>cách không dùng thuốc"]
+    G2 -- "Có" --> A(["Trả lời kèm nguồn"])
+    FIX --> A
+    A -.->|"nông dân bấm gửi"| E["Chuyên gia duyệt"]
+    classDef ui fill:#E3F2FD,stroke:#1565C0,color:#0D2B4E
+    classDef core fill:#E8F5E9,stroke:#2E7D32,color:#1B3A24
+    classDef ai fill:#FFF3E0,stroke:#E65100,color:#4A2300
+    classDef data fill:#F3E5F5,stroke:#6A1B9A,color:#33104A
+    classDef ext fill:#ECEFF1,stroke:#546E7A,color:#263238
+    class Q,A,R0 ui
+    class M,L,T ai
+    class G1,G2,FIX core
+    class E data
 ```
 
-### Danh mục 4 Công cụ MCP Chuẩn hóa (MCP Tool Catalog)
-1. **`lookup_disease_knowledge`**:
-   - Tham số: `disease_code` *(string)*, `query_type` *(string: symptoms | treatment | bio_alternative)*.
-   - Đầu ra: Trích xuất tri thức chuẩn từ PostgreSQL / 112 bài báo đối chứng.
-2. **`check_weather_risk`**:
-   - Tham số: `location` *(string)*, `forecast_hours` *(int, default: 24)*.
-   - Đầu ra: Tỷ lệ mưa, độ ẩm, sức gió và khuyến cáo phun thuốc (ĐẠT / NGUY CƠ RỬA TRÔI).
-3. **`query_pesticide_store`**:
-   - Tham số: `active_ingredient` *(string)*, `max_price` *(int, optional)*.
-   - Đầu ra: Tên thương phẩm được phép lưu hành, quy cách gói, giá bán và tình trạng tồn kho.
-4. **`verify_phi_safety`**:
-   - Tham số: `harvest_days_left` *(int)*, `product_phi_days` *(int)*.
-   - Đầu ra: `is_safe` *(boolean)*, `warning_message` *(string nếu vi phạm an toàn vệ sinh thực phẩm)*.
+### Công cụ của Lavi
+
+Lavi có 10 công cụ, chia nhóm tra cứu, an toàn và kế hoạch. Bảng đầy đủ: [diagrams.md](diagrams.md#3-trợ-lý-lavi). Tham số lấy từ `backend/agent-service/app/mcp/server.py`.
 
 ---
 
