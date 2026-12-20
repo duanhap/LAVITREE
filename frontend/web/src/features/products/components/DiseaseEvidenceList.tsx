@@ -578,7 +578,7 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
                       ) : (
                         <>
                           <span className={`font-semibold ${crop.ruleItem.is_verified ? 'text-status-ok' : 'text-status-confusion'}`}>
-                            {crop.ruleItem.is_verified ? 'Đã duyệt theo nhãn' : 'Chờ duyệt: so với nhãn rồi bấm Duyệt. Chưa duyệt thì hệ thống chưa dùng liều này để xếp lịch phun.'}
+                            {crop.ruleItem.is_verified ? 'Đã duyệt theo nhãn' : 'Chờ duyệt: so với nhãn rồi bấm Duyệt. Chưa duyệt thì Lavi không nêu liều này và không dùng để xếp lịch phun.'}
                           </span>
                           {onVerifyDiseaseRule && (
                             <Button

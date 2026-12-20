@@ -1049,7 +1049,7 @@ export const AdminProductDetailPage: React.FC = () => {
                   </p>
                   {/^Trên cây\s/i.test(productDosage?.trim() || '') && (
                     <p className="text-[11px] text-amber-700 dark:text-amber-400">
-                      Chưa có liều bao bì: câu trên là liều của một cây (tạo từ gợi ý) để Lavi đọc. Điền liều bao bì ở "Chỉnh sửa thông tin" nếu có nhãn của hãng.
+                      Chưa có liều bao bì: câu trên là liều của một cây (chép từ gợi ý) nên Lavi không đọc. Điền liều bao bì ở "Chỉnh sửa thông tin" nếu có nhãn của hãng.
                     </p>
                   )}
                   <p className="text-[11px] text-muted-foreground">
