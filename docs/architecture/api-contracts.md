@@ -2003,3 +2003,21 @@ Code tính toàn bộ ngày, số lần, liều; Lavi chỉ đề xuất và gi�
 - `GET /api/v1/care-plans/{id}/timeline` (JWT bắt buộc; kế hoạch của người khác trả `404`):
   - Trả về hành trình hồi phục gắn với kế hoạch: `{ care_plan_id, care_plan_title, plant_name, harvest_date, diagnoses[], completed_steps[], events[] }`.
   - `events[]` hợp nhất theo thời gian các mốc `DIAGNOSIS`, `STEP_DONE`, `EXPERT_CONCLUSION` và `HARVEST_MILESTONE`.
+
+### 4.9. Ca chuyên gia (`/api/v1/expert-threads`)
+Bắt buộc JWT. Nông dân chỉ xem được ca của mình. Ca của người khác trả `404`.
+
+| Phương thức & đường dẫn | Ai dùng | Mô tả |
+|---|---|---|
+| `GET /mine` | Nông dân | Danh sách ca của mình |
+| `GET /timeline` | Nông dân, chuyên gia | Một dòng thời gian gộp mọi ca của một nông dân |
+| `GET /farmers?view=open\|mine\|closed\|all&q=&page=&page_size=` | Admin | Hàng chờ gom theo nông dân: `{ total, counts: { open, mine, closed }, items: [{ farmer_id, farmer_name, farmer_phone, cases[] }] }` |
+| `GET /admin` | Admin | Danh sách ca dạng phẳng |
+| `GET /unread-count`, `GET /by-case` | Cả hai | Số ca chưa đọc; tìm ca theo nguồn |
+| `GET /{id}/messages` | Cả hai | Tin nhắn của một ca |
+| `POST /{id}/messages`, `POST /{id}/messages/image` | Cả hai | Gửi chữ hoặc ảnh. `reply_to_id` là tin được trích dẫn, khác ca thì trả `400` |
+| `POST /{id}/claim`, `DELETE /{id}/claim` | Admin | Nhận ca, trả ca. Ca đã có người khác giữ thì trả `409` |
+| `POST /{id}/conclusion` | Admin | Gửi kết luận và chốt ca |
+| `POST /{id}/read` | Cả hai | Đánh dấu đã đọc |
+
+`GET /api/v1/medicines/usage-rules` (chỉ Admin) trả mọi liều dùng kèm `product_name`, phục vụ tab Duyệt liều.

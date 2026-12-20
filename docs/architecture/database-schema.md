@@ -1,28 +1,83 @@
 # 🗄️ THIẾT KẾ CƠ SỞ DỮ LIỆU POSTGRESQL (DATABASE-SCHEMA.MD)
-## Hệ thống Lavitree — Chuẩn hóa 10 Bảng dữ liệu quan hệ (3NF)
-*Khớp 100% với LavitreeDbContext và Entity Framework Core Migrations trong `backend/core-api`*
+## Hệ thống Lavitree — 30 bảng dữ liệu quan hệ
+*Sơ đồ đối chiếu với `LavitreeDbContextModelSnapshot` ngày 20/12/2026. Khi phần mô tả cột khác code thì tin code.*
 
 ---
 
 ## 1. SƠ ĐỒ THỰC THỂ QUAN HỆ (ERD - ENTITY RELATIONSHIP DIAGRAM)
 
+Hệ thống có 30 bảng, chia 4 nhóm để dễ đọc.
+
+#### Tri thức bệnh và cây
+
 ```mermaid
+%%{init: {'theme':'base','themeVariables':{'primaryColor':'#E8F5E9','primaryTextColor':'#1B3A24','primaryBorderColor':'#2F6B3C','lineColor':'#5B7F65','secondaryColor':'#FFF8E1','tertiaryColor':'#F4FAF5','fontFamily':'Be Vietnam Pro, Segoe UI, sans-serif'}}}%%
 erDiagram
-    PlantCategories ||--o{ Diseases : "có nhiều loại bệnh"
-    Diseases ||--o{ TreatmentPlans : "hướng dẫn xử lý IPM"
-    Diseases ||--o{ DiseaseProducts : "liên kết thuốc đặc trị"
-    Products ||--o{ DiseaseProducts : "điều trị bệnh"
-    Diseases ||--o{ DiagnosisRecords : "ghi nhận kết quả"
-    Users ||--o{ DiagnosisRecords : "chủ sở hữu lượt khám"
-    Users ||--o{ Orders : "đặt mua thuốc"
-    Orders ||--o{ OrderItems : "chứa chi tiết"
-    Products ||--o{ OrderItems : "được đặt mua"
-    KnowledgeSources }o--|| Diseases : "liên kết qua ModelClass"
+    PlantCategories ||--o{ Diseases : "có"
+    Diseases ||--o{ TreatmentPlans : "cách xử lý"
+    Diseases ||--o| HandbookDiseases : "bài sổ tay"
+    KnowledgeSources ||--o{ ProductSuggestions : "gợi ý vật tư"
 ```
+
+`KnowledgeSources` và `KnowledgeImages` nối với `Diseases` bằng mã lớp bệnh (`ModelClass`), không có khóa ngoại.
+
+#### Vật tư, liều dùng và đơn hàng
+
+```mermaid
+%%{init: {'theme':'base','themeVariables':{'primaryColor':'#E8F5E9','primaryTextColor':'#1B3A24','primaryBorderColor':'#2F6B3C','lineColor':'#5B7F65','secondaryColor':'#FFF8E1','tertiaryColor':'#F4FAF5','fontFamily':'Be Vietnam Pro, Segoe UI, sans-serif'}}}%%
+erDiagram
+    Users ||--o{ Orders : "đặt"
+    Orders ||--|{ OrderItems : "gồm"
+    Products ||--o{ OrderItems : "được mua"
+    Products ||--o{ DiseaseProducts : "dùng cho"
+    Diseases ||--o{ DiseaseProducts : "được xử lý bằng"
+    Products ||--o{ ProductUsageRules : "liều dùng"
+    PlantCategories |o--o{ ProductUsageRules : "theo cây"
+    Diseases |o--o{ ProductUsageRules : "theo bệnh"
+    BannedSubstances ||--o{ BannedSubstanceDecisions : "căn cứ"
+```
+
+#### Khám bệnh và kế hoạch chăm vườn
+
+```mermaid
+%%{init: {'theme':'base','themeVariables':{'primaryColor':'#E8F5E9','primaryTextColor':'#1B3A24','primaryBorderColor':'#2F6B3C','lineColor':'#5B7F65','secondaryColor':'#FFF8E1','tertiaryColor':'#F4FAF5','fontFamily':'Be Vietnam Pro, Segoe UI, sans-serif'}}}%%
+erDiagram
+    Users |o--o{ DiagnosisRecords : "khám"
+    Diseases |o--o{ DiagnosisRecords : "kết quả"
+    CarePlans |o--o{ DiagnosisRecords : "theo dõi"
+    Users ||--o{ CarePlans : "sở hữu"
+    PlantCategories |o--o{ CarePlans : "cây trồng"
+    CarePlans ||--o{ CarePlanSteps : "các bước"
+    CarePlans ||--o{ CarePlanRevisions : "lịch sử sửa"
+    CarePlans |o--o{ CarePlanProposals : "Lavi đề xuất"
+    Products |o--o{ CarePlanSteps : "vật tư"
+    Users ||--o{ CareSchedulePreferences : "cài đặt lịch"
+    Users ||--o{ CareScheduleBusyDates : "ngày bận"
+```
+
+`VisionInferenceLogs` ghi nhật ký nhận diện, không có khóa ngoại.
+
+#### Trò chuyện và chuyên gia
+
+```mermaid
+%%{init: {'theme':'base','themeVariables':{'primaryColor':'#E8F5E9','primaryTextColor':'#1B3A24','primaryBorderColor':'#2F6B3C','lineColor':'#5B7F65','secondaryColor':'#FFF8E1','tertiaryColor':'#F4FAF5','fontFamily':'Be Vietnam Pro, Segoe UI, sans-serif'}}}%%
+erDiagram
+    Users |o--o{ ChatSessions : "trò chuyện"
+    ChatSessions ||--o{ ChatMessages : "tin nhắn"
+    Users ||--o| FarmerProfiles : "hồ sơ vườn"
+    Users |o--o{ ChatPlanApprovals : "gửi duyệt"
+    Users ||--o{ ExpertThreads : "hỏi chuyên gia"
+    DiagnosisRecords |o--o{ ExpertThreads : "từ ca khám"
+    ChatPlanApprovals |o--o{ ExpertThreads : "từ câu trả lời"
+    ExpertThreads ||--o{ ExpertThreadMessages : "trao đổi"
+    Users |o--o{ AdminActionLogs : "thao tác quản trị"
+```
+
+`ExpertThreadMessages.ReplyToId` trỏ tới tin được trích dẫn, không đặt khóa ngoại.
 
 ---
 
-## 2. CHI TIẾT 10 BẢNG DỮ LIỆU CHUẨN HÓA
+## 2. CHI TIẾT CÁC BẢNG
 
 ### Nhóm 1: Tri thức Bệnh & Cây trồng (Core Domain Knowledge)
 
@@ -457,6 +512,41 @@ Lưu trữ kế hoạch chăm sóc theo từng cây hoặc lô của nông dân 
 
 - **Chỉ mục**: `UX_CareScheduleBusyDates_User_Date` (UNIQUE trên `("UserId", "Date")`).
 - **Migration**: `20261211131827_AddCareScheduler` (chỉ thêm bảng / cột và nới CHECK `StepType`; không xóa dữ liệu).
+
+### Nhóm 10: Ca chuyên gia và nhật ký
+
+#### Bảng `ExpertThreads`
+Một lần nông dân hỏi chuyên gia. Gắn với một ca khám hoặc một câu trả lời của Lavi.
+
+| Cột | Kiểu C# | Mô tả |
+|---|---|---|
+| `Id` | `Guid` | Khóa chính |
+| `UserId` | `Guid` | Nông dân hỏi |
+| `DiagnosisRecordId`, `PlanApprovalId` | `Guid?` | Nguồn của ca |
+| `Status` | `string` | `WAITING`, `DISCUSSING`, `CLOSED` |
+| `AssignedExpertId`, `AssignedAt` | `Guid?`, `DateTime?` | Chuyên gia đã nhận ca và lúc nhận |
+| `FarmerLastReadAt`, `ExpertLastReadAt` | `DateTime?` | Mốc đã đọc của mỗi bên |
+| `LastActivityAt` | `DateTime` | Lần hoạt động gần nhất |
+
+#### Bảng `ExpertThreadMessages`
+| Cột | Kiểu C# | Mô tả |
+|---|---|---|
+| `Id` | `long` | Khóa chính, tăng dần |
+| `ThreadId` | `Guid` | Thuộc ca nào |
+| `SenderUserId`, `SenderName`, `SenderRole` | `Guid?`, `string`, `string` | Người gửi, vai trò `FARMER` hoặc `EXPERT` |
+| `Kind` | `string` | `TEXT`, `CONCLUSION`, `REOPENED` |
+| `Body`, `ImageUrl` | `string`, `string?` | Nội dung và ảnh |
+| `ClientId` | `string?` | Mã phía web để gửi lại không bị trùng |
+| `ReplyToId` | `long?` | Tin được trích dẫn, phải cùng ca |
+| `CreatedAt` | `DateTime` | Lúc gửi |
+
+#### Bảng `AdminActionLogs`
+Nhật ký thao tác quản trị: `ActorUserId` (ai làm), `Action` (việc gì), `TargetType` và `TargetId` (trên cái gì), `Summary`, `CreatedAt`.
+
+#### Bảng `VisionInferenceLogs`
+Nhật ký mỗi lần nhận diện: `Outcome`, `Top1ClassCode`, `Confidence`, `EnergyScore`, `VegetationRatio`, `ConfusionGroup`, `ModelVersion`, `InferenceMs`, `TotalMs`, `ImageBytes`, `DiagnosisRecordId`, `ErrorCode`.
+
+---
 
 ## 3. CHIẾN LƯỢC SEED DATA (NẠP DỮ LIỆU BAN ĐẦU)
 
