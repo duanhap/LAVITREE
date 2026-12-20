@@ -7,6 +7,7 @@ import { CarePlanProposalCard } from '@/features/carePlans/CarePlanActionCards';
 import { extractCarePlanError } from '@/features/carePlans/carePlanApi';
 import { RainRecheckList, type RainMoveResult } from '@/features/carePlans/RainRecheckList';
 import { formatDateDdMm } from '@/features/carePlans/scheduleText';
+import { STALE_AFTER_DAYS, splitOverdue } from './gardenNav';
 import type { ApplyCarePlanProposalResponse, CarePlan, CarePlanProposal } from '@/features/carePlans/types';
 import type { OverdueStepItem } from '@/features/diagnose/recoveryHelpers';
 
@@ -17,7 +18,9 @@ interface Props {
   pastHarvest: CarePlan[];
   proposals: CarePlanProposal[];
   plans: CarePlan[];
+  today: string;
   onMoveToToday: (item: OverdueStepItem) => Promise<unknown>;
+  onMarkDone: (item: OverdueStepItem) => Promise<unknown>;
   onRainChanged: (result: RainMoveResult) => void;
   onApply: (id: string) => Promise<ApplyCarePlanProposalResponse>;
   onDismiss: (id: string) => Promise<unknown>;
@@ -25,6 +28,62 @@ interface Props {
 
 /** Trễ nhiều thì chỉ hiện chừng này việc, xử lý xong việc nào thì việc sau hiện lên. */
 const OVERDUE_LIMIT = 5;
+
+/** Việc quá hạn theo mức ưu tiên: mới trễ ở trên, trễ lâu gom lại ở cuối vì thường là quên đánh dấu. */
+const OverdueNotices: React.FC<Pick<Props, 'overdue' | 'today' | 'onMoveToToday' | 'onMarkDone'>> = ({ overdue, today, onMoveToToday, onMarkDone }) => {
+  const { recent, stale } = splitOverdue(overdue, today);
+  // Thẻ mất và lịch đổi ngay khi bấm; máy chủ từ chối thì thẻ hiện lại kèm lý do
+  const run = (action: Promise<unknown>) => void action.catch((err) => toast.error(extractCarePlanError(err).detail));
+  const list = (items: OverdueStepItem[], staleList: boolean) => (
+    <>
+      <ul className="space-y-1.5">
+        {items.slice(0, OVERDUE_LIMIT).map((item) => (
+          <li key={`${item.planId}-${item.stepId}`} className="space-y-1.5 rounded-lg border border-border bg-card p-2">
+            <div className="min-w-0">
+              <p className="break-words font-semibold text-foreground">{item.stepTitle}</p>
+              <p className="break-words text-muted-foreground">
+                <Link to={`/garden/plans/${encodeURIComponent(item.planId)}`} className="hover:text-primary hover:underline">
+                  {item.planTitle}
+                </Link>{' '}
+                · Hạn {formatDateDdMm(item.scheduledDate)}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <Button type="button" size="sm" variant={staleList ? 'default' : 'outline'} className="h-8 px-2.5 text-xs" onClick={() => run(onMarkDone(item))}>
+                Đã làm rồi
+              </Button>
+              <Button type="button" size="sm" variant={staleList ? 'outline' : 'default'} className="h-8 px-2.5 text-xs" onClick={() => run(onMoveToToday(item))}>
+                Dời sang hôm nay
+              </Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {items.length > OVERDUE_LIMIT && <p>Còn {items.length - OVERDUE_LIMIT} việc nữa. Xử lý xong các việc trên thì sẽ hiện tiếp.</p>}
+    </>
+  );
+  return (
+    <>
+      {recent.length > 0 && (
+        <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50/80 p-2.5 text-xs text-amber-950 dark:bg-amber-950/25 dark:text-amber-100">
+          <p className="flex items-center gap-1.5 font-bold">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+            Ưu tiên: {recent.length} việc vừa quá hạn
+          </p>
+          {list(recent, false)}
+        </div>
+      )}
+      {stale.length > 0 && (
+        <details className="order-last rounded-xl border border-border bg-card p-2.5 text-xs text-muted-foreground">
+          <summary className="min-h-8 cursor-pointer font-semibold text-foreground">
+            {stale.length} việc trễ hơn {STALE_AFTER_DAYS} ngày, có thể bạn quên đánh dấu
+          </summary>
+          <div className="mt-2 space-y-2">{list(stale, true)}</div>
+        </details>
+      )}
+    </>
+  );
+};
 
 /** "Cần bạn xem": mọi thông báo của vườn, xử lý ngay tại chỗ. Xử lý xong thì thẻ tự mất. */
 export const GardenNotices: React.FC<Props> = ({
@@ -34,12 +93,14 @@ export const GardenNotices: React.FC<Props> = ({
   pastHarvest,
   proposals,
   plans,
+  today,
   onMoveToToday,
+  onMarkDone,
   onRainChanged,
   onApply,
   onDismiss,
 }) => (
-  <section id="can-xem" aria-labelledby="garden-notices" className="scroll-mt-32 space-y-2">
+  <section id="can-xem" aria-labelledby="garden-notices" className="flex scroll-mt-32 flex-col gap-2">
     <h2 id="garden-notices" className="flex items-center gap-2 text-base font-bold text-foreground">
       Cần bạn xem
       {count > 0 && (
@@ -73,44 +134,7 @@ export const GardenNotices: React.FC<Props> = ({
         </Button>
       </div>
     ))}
-    {overdue.length > 0 && (
-      <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50/80 p-2.5 text-xs text-amber-950 dark:bg-amber-950/25 dark:text-amber-100">
-        <p className="flex items-center gap-1.5 font-bold">
-          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
-          {overdue.length} việc quá hạn
-        </p>
-        <ul className="space-y-1.5">
-          {overdue.slice(0, OVERDUE_LIMIT).map((item) => (
-            <li
-              key={`${item.planId}-${item.stepId}`}
-              className="space-y-1.5 rounded-lg border border-amber-200/80 bg-card p-2 dark:border-amber-900"
-            >
-              <div className="min-w-0">
-                <p className="break-words font-semibold text-foreground">{item.stepTitle}</p>
-                <p className="break-words text-muted-foreground">
-                  <Link to={`/garden/plans/${encodeURIComponent(item.planId)}`} className="hover:text-primary hover:underline">
-                    {item.planTitle}
-                  </Link>{' '}
-                  · Hạn {formatDateDdMm(item.scheduledDate)}
-                </p>
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                className="h-8 px-2.5 text-xs"
-                onClick={() => {
-                  // Thẻ mất và lịch đổi ngay khi bấm; máy chủ từ chối thì thẻ hiện lại kèm lý do
-                  onMoveToToday(item).catch((err) => toast.error(extractCarePlanError(err).detail));
-                }}
-              >
-                Dời sang hôm nay
-              </Button>
-            </li>
-          ))}
-        </ul>
-        {overdue.length > OVERDUE_LIMIT && <p>Còn {overdue.length - OVERDUE_LIMIT} việc nữa. Xử lý xong các việc trên thì sẽ hiện tiếp.</p>}
-      </div>
-    )}
+    <OverdueNotices overdue={overdue} today={today} onMoveToToday={onMoveToToday} onMarkDone={onMarkDone} />
     <RainRecheckList onChanged={onRainChanged} />
     {proposals.map((prop) => (
       <CarePlanProposalCard

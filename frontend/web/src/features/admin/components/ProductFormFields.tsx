@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { isHealthyClass } from '@/features/products/groupEvidence';
 import {
   ImageOff,
   Check,
@@ -506,7 +507,7 @@ export const ProductFormFields: React.FC<ProductFormFieldsProps> = ({
               >
                 <option value="">+ Thêm bệnh hại cho sản phẩm này...</option>
                 {availableDiseases
-                  .filter((d) => !(data.target_diseases || []).includes(d.classCode))
+                  .filter((d) => !isHealthyClass(d.classCode) && !(data.target_diseases || []).includes(d.classCode))
                   .map((d) => (
                     <option key={d.classCode} value={d.classCode}>
                       {d.plantName} – {d.commonNameVi}

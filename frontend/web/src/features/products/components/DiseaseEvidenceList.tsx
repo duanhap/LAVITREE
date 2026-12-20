@@ -38,13 +38,14 @@ import { DiseaseUsageRule, type SaveDiseaseRulePayload } from './DiseaseUsageRul
 import { UsageProfileEditor } from '@/features/admin/components/UsageProfileEditor';
 import type { GroupedDiseaseRow, ProductUsageRuleItem } from '../types';
 import type { UsageProfile, DiseaseUsageRuleProfile } from '@/features/admin/lib/usage-profile';
-import { isUsageEmpty, emptyUsageProfile, formatUsageText } from '@/features/admin/lib/usage-profile';
+import { isUsageEmpty, emptyUsageProfile, formatUsageText, hasDose, missingForSchedule, splitDescriptionDosage } from '@/features/admin/lib/usage-profile';
 import {
   buildCropDosagePrompt,
   parseCropDosageJson,
   keyMentionSentences,
   type ResearchEvidence,
 } from '@/features/admin/lib/product-research';
+import { isHealthyClass } from '../groupEvidence';
 import { toast } from 'sonner';
 
 interface Props {
@@ -96,7 +97,11 @@ interface CropGroupData {
   cropRule?: DiseaseUsageRuleProfile | null;
   cropDosageText: string;
   cropProfile?: UsageProfile | null;
+  /** Dòng liều chung của cây trong bảng liều (có mã để duyệt, xóa) */
+  ruleItem?: ProductUsageRuleItem;
 }
+
+const plantKey = (name?: string | null) => (name || '').trim().replace(/^cây\s+/i, '').toLowerCase();
 
 export const DiseaseEvidenceList: React.FC<Props> = ({
   rows,
@@ -176,11 +181,7 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
       const group = map.get(key)!;
       group.diseases.push(row);
 
-      const ruleItem = usageRules?.find(
-        (r) =>
-          (r.class_code && r.class_code.toLowerCase() === row.modelClass.toLowerCase()) ||
-          (r.disease_name && r.disease_name.toLowerCase() === row.diseaseName.toLowerCase())
-      );
+      const ruleItem = usageRules?.find((r) => r.class_code?.toLowerCase() === row.modelClass.toLowerCase());
       const legacyRule =
         diseaseRules?.[row.modelClass] ||
         Object.entries(diseaseRules || {}).find(
@@ -221,6 +222,26 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
           group.cropProfile = defaultProfile;
         }
       }
+    }
+
+    // Cây có liều nhưng không còn bệnh nào: vẫn hiện để admin sửa hoặc xóa liều đó
+    for (const r of usageRules ?? []) {
+      const key = plantKey(r.plant_name);
+      if (r.scope !== 'plant' || !key || map.has(key)) continue;
+      const name = (r.plant_name || '').replace(/^Cây\s+/i, '');
+      map.set(key, {
+        plantName: name,
+        rawPlantName: name,
+        diseases: [],
+        cropRule: { scope: 'plant', dosage_instruction: r.dosage_instruction, usage_profile: r.profile, source_url: r.source_url },
+        cropDosageText: r.dosage_instruction?.trim() || '',
+        cropProfile: r.profile,
+      });
+    }
+    for (const group of map.values()) {
+      group.ruleItem = usageRules?.find((r) => r.scope === 'plant' && plantKey(r.plant_name) === plantKey(group.plantName));
+      // Liều cũ tạo từ gợi ý còn lẫn đoạn "Mô tả: ..." của sản phẩm: ở đây chỉ cần phần hướng dẫn dùng
+      group.cropDosageText = splitDescriptionDosage(group.cropDosageText).dosage;
     }
 
     // Chưa có chữ: chỉ lấy dose_text khi phiếu thuộc riêng cây/bệnh này.
@@ -328,6 +349,9 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
         sourceUrl: cropEditSourceUrl.trim() || undefined,
       });
       setEditingCropPlant(null);
+      if (!hasDose(cropEditProfile)) toast.warning('Đã lưu, nhưng chưa duyệt được: thiếu lượng thuốc hoặc đơn vị (g, ml...).');
+    } catch {
+      // Trang cha đã báo lỗi; giữ form mở để sửa tiếp
     } finally {
       setIsSavingCrop(false);
     }
@@ -346,11 +370,11 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
 
   // Lọc các bệnh chưa có trong danh sách cho modal "+ Thêm bệnh"
   const existingClasses = useMemo(() => {
-    return new Set(rows.map((r) => r.modelClass.toLowerCase()));
+    return new Set(rows.filter((r) => r.isRecommended).map((r) => r.modelClass.toLowerCase()));
   }, [rows]);
 
   const unassignedClasses = useMemo(() => {
-    return availableClasses.filter((c) => !existingClasses.has(c.classCode.toLowerCase()));
+    return availableClasses.filter((c) => !isHealthyClass(c.classCode) && !existingClasses.has(c.classCode.toLowerCase()));
   }, [availableClasses, existingClasses]);
 
   const filteredUnassignedClasses = useMemo(() => {
@@ -364,8 +388,8 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
     );
   }, [unassignedClasses, diseaseSearchTerm]);
 
-  if (rows.length === 0) {
-    return (
+  // Khung trang lúc trống (hộp "Thêm bệnh" ở cuối trang vẫn phải được vẽ ra, nếu không nút bấm không có tác dụng)
+  const emptyView = (
       <div className="py-8">
         <EmptyState
           title="Thuốc này chưa gắn với bệnh hại nào"
@@ -384,16 +408,18 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
           </div>
         )}
       </div>
-    );
-  }
+  );
+  const treatedCount = rows.filter((r) => r.isRecommended && !isHealthyClass(r.modelClass)).length;
 
   return (
     <div className="space-y-5">
+      {cropGroups.length === 0 ? emptyView : (
+      <>
       {/* Thanh công cụ danh sách bệnh */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl border border-border bg-card">
         <div>
           <h3 className="font-bold text-foreground text-sm sm:text-base">
-            Danh sách bệnh điều trị ({rows.length} bệnh trên {cropGroups.length} cây trồng)
+            Danh sách bệnh điều trị ({treatedCount} bệnh trên {cropGroups.length} cây trồng)
           </h3>
           <p className="text-xs text-muted-foreground mt-0.5">
             Quản lý liều lượng theo từng loại cây trồng và danh mục bệnh hại đặc trị tương ứng.
@@ -472,7 +498,7 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
                         Cây {crop.plantName}
                       </h4>
                       <Badge className="bg-primary/10 text-primary border border-primary/20 text-[11px] font-bold">
-                        {crop.diseases.length} bệnh đặc trị
+                        {crop.diseases.filter((d) => d.isRecommended && !isHealthyClass(d.modelClass)).length} bệnh đặc trị
                       </Badge>
                     </div>
                     <p className="text-xs text-muted-foreground mt-0.5">
@@ -522,10 +548,60 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
                           <span>Chỉnh sửa liều Cây {crop.plantName}</span>
                         </Button>
 
-                        {/* TASK-29: không còn nút "Đồng bộ cho n bệnh": mọi bệnh của cây tự dùng liều chung này */}
+                        {crop.ruleItem && onResetDiseaseRule && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              if (!crop.ruleItem || !confirm(`Xóa liều chung của Cây ${crop.plantName}?`)) return;
+                              onResetDiseaseRule(crop.plantName, crop.ruleItem.id)
+                                .then(() => toast.success(`Đã xóa liều Cây ${crop.plantName}.`))
+                                .catch(() => undefined);
+                            }}
+                            className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive"
+                          >
+                            <Trash2 className="mr-1 h-3 w-3" /> Xóa liều
+                          </Button>
+                        )}
                       </div>
                     )}
                   </div>
+
+                  {/* Liều của cây đang ở bước nào, cần làm gì tiếp */}
+                  {mode === 'admin' && !isEditingCrop && (
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      {!crop.ruleItem || !hasDose(crop.ruleItem.profile) ? (
+                        <span className="font-semibold text-status-confusion">
+                          Chưa có số liều. Bấm &quot;Chỉnh sửa liều&quot;, điền lượng thuốc, đơn vị và lượng nước theo nhãn.
+                        </span>
+                      ) : (
+                        <>
+                          <span className={`font-semibold ${crop.ruleItem.is_verified ? 'text-status-ok' : 'text-status-confusion'}`}>
+                            {crop.ruleItem.is_verified ? 'Đã duyệt theo nhãn' : 'Chờ duyệt: so với nhãn rồi bấm Duyệt'}
+                          </span>
+                          {onVerifyDiseaseRule && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={crop.ruleItem.is_verified ? 'outline' : 'default'}
+                              onClick={() => {
+                                if (crop.ruleItem) onVerifyDiseaseRule(crop.ruleItem.id, !crop.ruleItem.is_verified).catch(() => undefined);
+                              }}
+                              className="h-7 gap-1 px-3 text-xs font-bold"
+                            >
+                              <Check className="h-3 w-3" /> {crop.ruleItem.is_verified ? 'Bỏ duyệt' : 'Duyệt'}
+                            </Button>
+                          )}
+                          {missingForSchedule(crop.ruleItem.profile).length > 0 && (
+                            <span className="text-muted-foreground">
+                              Chưa xếp lịch được: thiếu {missingForSchedule(crop.ruleItem.profile).join(' và ')}.
+                            </span>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
 
                   {/* Khi đang chỉnh sửa liều cây (Mở trực tiếp form 1-click, dùng UsageProfileEditor chuẩn như form gán/tạo sản phẩm) */}
                   {isEditingCrop ? (
@@ -755,7 +831,7 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
                 <div className="space-y-3">
                   <div className="flex items-center justify-between border-b border-border/60 pb-2">
                     <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-                      Danh mục bệnh hại trên Cây {crop.plantName} ({crop.diseases.length} bệnh):
+                      Bệnh và bài báo trên Cây {crop.plantName}:
                     </span>
                     <span className="text-[11px] text-muted-foreground">
                       Bấm vào bệnh để xem căn cứ trích dẫn
@@ -768,13 +844,11 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
                       const isCustomizing = customizingDiseaseClass === row.modelClass;
 
                       // Kiểm tra xem bệnh này có quy tắc riêng độc lập không
-                      const ruleItem = usageRules?.find(
-                        (r) =>
-                          (r.class_code && r.class_code.toLowerCase() === row.modelClass.toLowerCase()) ||
-                          (r.disease_name && r.disease_name.toLowerCase() === row.diseaseName.toLowerCase())
-                      );
+                      const ruleItem = usageRules?.find((r) => r.class_code?.toLowerCase() === row.modelClass.toLowerCase());
+                      // diseaseRules trả cả liều chung của cây (scope "plant"): đó không phải liều riêng của bệnh
                       const legacyRule = diseaseRules?.[row.modelClass];
-                      const effectiveRule = ruleItem || legacyRule;
+                      const effectiveRule = ruleItem || (legacyRule?.scope === 'plant' ? null : legacyRule);
+                      const healthy = isHealthyClass(row.modelClass);
 
                       const isVerified = Boolean(effectiveRule?.is_verified);
                       const actionGroup = ruleItem?.action_group;
@@ -811,7 +885,7 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
                                     className="font-bold text-sm text-foreground hover:text-primary transition-colors hover:underline truncate"
                                     title="Xem trang chi tiết bệnh này trong Sổ tay"
                                   >
-                                    {row.diseaseName}
+                                    {healthy ? 'Bài nói về cây khỏe mạnh (không phải bệnh)' : row.diseaseName}
                                   </Link>
 
                                   {actionGroup && (
@@ -826,7 +900,11 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
                                 </div>
 
                                 <div className="flex items-center gap-2 flex-wrap">
-                                  {hasSpecificOverride ? (
+                                  {!row.isRecommended ? (
+                                    <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[10.5px] font-semibold text-muted-foreground">
+                                      {healthy ? 'Chỉ là bài báo' : 'Chưa gắn, chỉ có bài báo nhắc tới'}
+                                    </span>
+                                  ) : hasSpecificOverride ? (
                                     <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-amber-700 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">
                                       <ShieldAlert className="w-3 h-3" />
                                       <span>Liều riêng đặc thù</span>
@@ -860,7 +938,12 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
 
                             {/* Các nút hành động cho bệnh */}
                             <div className="flex items-center gap-1.5 shrink-0">
-                              {mode === 'admin' && onSaveDiseaseRule && (
+                              {mode === 'admin' && onAddDisease && !row.isRecommended && !healthy && (
+                                <Button type="button" variant="outline" size="sm" onClick={() => void onAddDisease(row.modelClass)} className="h-7 px-2 text-[11px]">
+                                  <Plus className="mr-1 h-3 w-3" /> Gắn bệnh này
+                                </Button>
+                              )}
+                              {mode === 'admin' && onSaveDiseaseRule && row.isRecommended && !healthy && (
                                 <Button
                                   type="button"
                                   variant="ghost"
@@ -908,7 +991,7 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
                                 plantName={row.plantName}
                                 diseaseName={row.diseaseName}
                                 rule={effectiveRule}
-                                defaultProfile={defaultProfile}
+                                defaultProfile={crop.cropProfile || defaultProfile}
                                 defaultDosage={crop.cropDosageText || defaultDosage}
                                 isSupply={isSupply}
                                 phiDays={phiDays}
@@ -960,6 +1043,9 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
           );
         })}
       </div>
+
+      </>
+      )}
 
       {/* MODAL THÊM BỆNH ĐIỀU TRỊ */}
       <Dialog open={addDiseaseModalOpen} onOpenChange={setAddDiseaseModalOpen}>
@@ -1043,7 +1129,8 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
               <span>Gỡ bệnh khỏi danh mục điều trị?</span>
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground mt-2 leading-relaxed">
-              Bạn có chắc muốn gỡ bệnh <strong>{confirmRemoveClass?.diseaseName}</strong> (Cây {confirmRemoveClass?.plantName}) khỏi sản phẩm này? Mọi phiếu quy tắc cách dùng riêng của bệnh này cũng sẽ bị hủy.
+              Bạn có chắc muốn gỡ bệnh <strong>{confirmRemoveClass?.diseaseName}</strong> (Cây {confirmRemoveClass?.plantName}) khỏi sản phẩm này? Liều riêng của bệnh này (nếu có) cũng bị xóa.
+              {confirmRemoveClass && confirmRemoveClass.articles.length > 0 && ` ${confirmRemoveClass.articles.length} bài báo đang gắn sẽ quay về mục "Gợi ý vật tư từ bài báo".`}
             </DialogDescription>
           </DialogHeader>
 

@@ -71,6 +71,9 @@ export function extractSentenceWithMention(
 /**
  * Gom nhóm căn cứ và bệnh áp dụng cho sản phẩm (Hàm thuần - SSOT TASK-21)
  */
+/** Lớp "cây khỏe mạnh" của model ảnh: không phải bệnh nên không gắn thuốc. */
+export const isHealthyClass = (classCode?: string | null): boolean => /healthy$/i.test((classCode || '').trim());
+
 export function groupProductEvidence(
   diseases: ProductDiseaseInfo[],
   evidences: ProductEvidenceItem[],

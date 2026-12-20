@@ -16,6 +16,25 @@ interface StepLike {
   scheduled_date: string | null;
   step_order?: number;
 }
+/** Trễ quá chừng này ngày thì nhiều khả năng là làm rồi mà quên đánh dấu, không phải việc gấp. */
+export const STALE_AFTER_DAYS = 7;
+
+/** Chia việc quá hạn theo mức ưu tiên: mới trễ (gần nhất đứng trước) và trễ lâu (xếp cuối). */
+export function splitOverdue<T extends { scheduledDate: string }>(items: ReadonlyArray<T>, today: string): { recent: T[]; stale: T[] } {
+  const daysLate = (d: string) => Math.round((Date.parse(today) - Date.parse(d.slice(0, 10))) / 86_400_000);
+  const sorted = [...items].sort((a, b) => b.scheduledDate.localeCompare(a.scheduledDate));
+  return {
+    recent: sorted.filter((i) => daysLate(i.scheduledDate) <= STALE_AFTER_DAYS),
+    stale: sorted.filter((i) => daysLate(i.scheduledDate) > STALE_AFTER_DAYS),
+  };
+}
+
+/** Số đỏ: mỗi việc mới trễ tính 1, cả nhóm trễ lâu chỉ tính 1 để không lấn át việc gấp. */
+export function overdueNoticeCount(items: ReadonlyArray<{ scheduledDate: string }>, today: string): number {
+  const { recent, stale } = splitOverdue(items, today);
+  return recent.length + (stale.length > 0 ? 1 : 0);
+}
+
 /** Kế hoạch còn đang chạy nhưng ngày hái đã qua, trễ nhất đứng trước: cần sửa ngày hái hoặc kết thúc vụ. */
 export function pastHarvestPlans<P extends { harvest_date: string | null }>(plans: ReadonlyArray<P>, today: string): P[] {
   return plans

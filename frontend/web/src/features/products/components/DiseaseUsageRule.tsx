@@ -339,7 +339,7 @@ export const DiseaseUsageRule: React.FC<Props> = ({
               <span>
                 {hasCustomRule
                   ? 'Tóm tắt phiếu lịch phun riêng:'
-                  : 'Đang áp dụng phiếu cách dùng mặc định của sản phẩm:'}
+                  : 'Đang dùng liều chung:'}
               </span>
             </div>
             <p className="font-medium text-foreground leading-relaxed">
