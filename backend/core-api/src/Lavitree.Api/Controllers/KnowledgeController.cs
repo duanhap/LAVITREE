@@ -360,6 +360,7 @@ public class KnowledgeController : ControllerBase
             return NotFound(new { detail = "Không tìm thấy nguồn tri thức." });
         }
 
+        var wasApproved = source.IsManualApproved;
         source.IsManualApproved = dto.IsApproved;
         if (!string.IsNullOrWhiteSpace(dto.ReviewerNotes))
         {
@@ -369,7 +370,8 @@ public class KnowledgeController : ControllerBase
 
         await _dbContext.SaveChangesAsync();
 
-        if (!dto.IsApproved)
+        // Đoạn chưa từng được duyệt thì bài sổ tay không dựa vào nó, không cần rà soát lại
+        if (!dto.IsApproved && wasApproved)
         {
             await InvalidateHandbookArticlesAsync(new[] { source.ModelClass }, source.SourceTitle, "bỏ duyệt");
         }
@@ -406,6 +408,7 @@ public class KnowledgeController : ControllerBase
         }
 
         var now = DateTime.UtcNow;
+        var affectedClasses = sources.Where(s => s.IsManualApproved).Select(s => s.ModelClass).ToList();
         foreach (var s in sources)
         {
             s.IsManualApproved = dto.IsApproved;
@@ -420,7 +423,6 @@ public class KnowledgeController : ControllerBase
 
         if (!dto.IsApproved)
         {
-            var affectedClasses = sources.Select(s => s.ModelClass);
             await InvalidateHandbookArticlesAsync(affectedClasses, "nhiều nguồn", "bỏ duyệt");
         }
 
@@ -654,12 +656,16 @@ public class KnowledgeController : ControllerBase
             return Ok(new { source_id = source.Id, is_manual_approved = source.IsManualApproved, reindex_status = "skipped" });
         }
 
+        var wasApproved = source.IsManualApproved;
         source.IsManualApproved = false;
         source.ReviewerNotes = "Đã sửa đoạn, chờ duyệt lại";
         source.UpdatedAt = DateTime.UtcNow;
         await _dbContext.SaveChangesAsync();
 
-        await InvalidateHandbookArticlesAsync(new[] { source.ModelClass }, source.SourceTitle, "sửa nội dung và thu hồi duyệt");
+        if (wasApproved)
+        {
+            await InvalidateHandbookArticlesAsync(new[] { source.ModelClass }, source.SourceTitle, "sửa nội dung và thu hồi duyệt");
+        }
 
         var reindexStatus = await TriggerReindexAsync(source.Id.ToString(), "unapprove");
         return Ok(new { source_id = source.Id, is_manual_approved = false, reindex_status = reindexStatus });
@@ -1095,7 +1101,10 @@ public class KnowledgeController : ControllerBase
 
         await _dbContext.SaveChangesAsync();
 
-        await InvalidateHandbookArticlesAsync(new[] { item.ModelClass }, item.SourceTitle, "xóa");
+        if (item.IsManualApproved)
+        {
+            await InvalidateHandbookArticlesAsync(new[] { item.ModelClass }, item.SourceTitle, "xóa");
+        }
 
         await TriggerReindexAsync(item.Id.ToString(), "delete");
 
@@ -1140,7 +1149,7 @@ public class KnowledgeController : ControllerBase
 
         await _dbContext.SaveChangesAsync();
 
-        await InvalidateHandbookArticlesAsync(items.Select(s => s.ModelClass), "nhiều nguồn", "xóa");
+        await InvalidateHandbookArticlesAsync(items.Where(s => s.IsManualApproved).Select(s => s.ModelClass), "nhiều nguồn", "xóa");
 
         // Agent chỉ nhận action approve/unapprove/delete/manual (Literal trong app/main.py);
         // "batch_delete" bị 422 → không reindex → Lavi vẫn trích đoạn đã xóa. Agent rebuild toàn bộ nên dùng "delete".
@@ -2186,7 +2195,7 @@ public class KnowledgeController : ControllerBase
             foreach (var hb in handbooks)
             {
                 hb.Status = "NEEDS_REVIEW";
-                hb.ReviewReason = $"Đoạn trích nguồn '{sourceTitle}' vừa bị {action} vào {now:dd/MM/yyyy HH:mm}. Vui lòng rà soát lại căn cứ khoa học của bài cẩm nang.";
+                hb.ReviewReason = $"Đoạn trích nguồn '{sourceTitle}' bị {action} lúc {now.AddHours(7):HH:mm dd/MM/yyyy}. Vui lòng rà soát lại căn cứ khoa học của bài cẩm nang.";
                 hb.UpdatedAt = now;
             }
 

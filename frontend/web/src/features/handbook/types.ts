@@ -96,3 +96,35 @@ export interface DiseaseArticle {
   totalUniqueSources: number;
   latestUpdatedAt: string | null;
 }
+
+export interface FaqItem {
+  question: string;
+  answer: string;
+}
+
+/** Đoạn trích đã duyệt của bệnh, dùng làm căn cứ khi soạn bài. */
+export interface ApprovedKnowledgeSnippet {
+  id: string;
+  sourceTitle: string;
+  sourceUrl: string;
+  unitType: string;
+  evidenceText: string;
+  organization: string;
+}
+
+/** Đoạn trích bài từng dựa vào nhưng nay bị bỏ duyệt, bị sửa hoặc bị xóa. */
+export interface WithdrawnSnippet extends ApprovedKnowledgeSnippet {
+  isDeleted: boolean;
+  updatedAt: string;
+}
+
+export interface HandbookArticleData {
+  title: string;
+  summary?: string | null;
+  content_markdown: string;
+  author_name: string;
+  faq_json?: string;
+  status: 'DRAFT' | 'PUBLISHED' | 'NEEDS_REVIEW';
+  review_reason?: string | null;
+  last_reviewed_at?: string | null;
+}
