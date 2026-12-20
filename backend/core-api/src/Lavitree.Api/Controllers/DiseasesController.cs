@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Lavitree.Api.Security;
+using Lavitree.Application.Services;
 using Lavitree.Domain.Entities;
 using Lavitree.Infrastructure.Persistence;
 
@@ -131,7 +132,7 @@ public class DiseasesController : ControllerBase
                 dp.Product.Price,
                 Unit = dp.Product.Unit ?? "Chai",
                 dp.Product.ImageUrl,
-                dp.Product.DosageInstruction
+                DosageInstruction = UsageRuleResolver.GeneralDosageText(dp.Product.DosageInstruction)
             })
         };
 
@@ -178,7 +179,7 @@ public class DiseasesController : ControllerBase
                 dp.Product.Price,
                 Unit = dp.Product.Unit ?? "Chai",
                 dp.Product.ImageUrl,
-                dp.Product.DosageInstruction
+                DosageInstruction = UsageRuleResolver.GeneralDosageText(dp.Product.DosageInstruction)
             })
         };
 

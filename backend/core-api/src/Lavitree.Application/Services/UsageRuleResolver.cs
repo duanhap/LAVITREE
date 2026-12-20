@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Lavitree.Application.DTOs;
 using Lavitree.Domain.Entities;
 
@@ -18,6 +19,12 @@ public static class UsageRuleResolver
 {
     /// <summary>Bệnh đã gắn với vật tư, đủ để tra liều.</summary>
     public readonly record struct LinkedDisease(int DiseaseId, int PlantId, string ClassCode);
+
+    // Trang Admin từng chép liều của một cây ("Trên cây X ...") vào ô liều chung của sản phẩm
+    private static readonly Regex CopiedCropDose = new(@"(\A|Hướng dẫn sử dụng:)\s*Trên cây\s.*\z", RegexOptions.Singleline | RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>Liều chung cho nông dân xem: bỏ bản chép liều cây, vì bản chép không qua bước duyệt. Cùng luật với Lavi (client.py).</summary>
+    public static string GeneralDosageText(string? text) => CopiedCropDose.Replace(text ?? string.Empty, "$1").Trim();
 
     /// <param name="rules">Các dòng chưa xóa của MỘT vật tư.</param>
     public static ProductUsageRule? Resolve(IEnumerable<ProductUsageRule> rules, int diseaseId, int plantId)
