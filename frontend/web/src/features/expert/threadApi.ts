@@ -1,4 +1,5 @@
 import apiClient from '@/lib/api-client';
+import { prepareImageForUpload } from '@/features/diagnose/prepare-image';
 import type { FarmerQueue, QueueView, ThreadList, ThreadMessage, ThreadPage, ThreadStatus, TimelinePage } from './thread';
 
 export type ThreadCase = { diagnosisId: string } | { approvalId: string };
@@ -44,7 +45,7 @@ export async function sendThreadMessage(
 ): Promise<SentMessage> {
   if (image) {
     const form = new FormData();
-    form.append('image', image);
+    form.append('image', await prepareImageForUpload(image));
     form.append('body', body);
     form.append('client_id', clientId);
     if (replyToId) form.append('reply_to_id', String(replyToId));

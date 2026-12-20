@@ -1,5 +1,7 @@
 const MAX_EDGE_PX = 1600;
-const JPEG_QUALITY = 0.9;
+const JPEG_QUALITIES = [0.9, 0.8, 0.7, 0.6];
+// nginx trên máy chủ thật trả 413 với ảnh nặng (mặc định của nginx là 1 MB cho cả request), nên giữ ảnh dưới mức đó
+const MAX_UPLOAD_BYTES = 950 * 1024;
 
 /**
  * Vẽ lại ảnh trước khi tải lên: xoay đúng chiều chụp, thu nhỏ cạnh dài và loại bỏ toàn bộ EXIF/GPS.
@@ -19,9 +21,11 @@ export async function prepareImageForUpload(file: File): Promise<File> {
     if (!context) return file;
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
 
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, 'image/jpeg', JPEG_QUALITY)
-    );
+    let blob: Blob | null = null;
+    for (const quality of JPEG_QUALITIES) {
+      blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+      if (!blob || blob.size <= MAX_UPLOAD_BYTES) break;
+    }
     if (!blob) return file;
 
     const baseName = file.name.replace(/\.[^.]+$/, '') || 'leaf';

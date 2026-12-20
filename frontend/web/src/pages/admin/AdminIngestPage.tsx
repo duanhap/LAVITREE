@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
+import { prepareImageForUpload } from '@/features/diagnose/prepare-image';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -1317,6 +1318,7 @@ export const AdminIngestPage: React.FC = () => {
     try {
       setSubmittingImage(true);
       let successCount = 0;
+      let lastError: unknown = null;
       const createdImages: KnowledgeImageItem[] = [];
 
       if (newImageMode === 'URL') {
@@ -1348,6 +1350,7 @@ export const AdminIngestPage: React.FC = () => {
             createdImages.push(res.data);
             successCount++;
           } catch (err) {
+            lastError = err;
             console.error('Lỗi lưu ảnh URL:', url, err);
           }
         }
@@ -1367,7 +1370,7 @@ export const AdminIngestPage: React.FC = () => {
             formData.append('PlantPart', newImagePlantPart);
             formData.append('Credit', newImageCredit.trim());
             formData.append('IsManualApproved', 'true');
-            formData.append('File', f);
+            formData.append('File', await prepareImageForUpload(f));
 
             const res = await apiClient.post<KnowledgeImageItem>('/knowledge/images', formData, {
               headers: { 'Content-Type': 'multipart/form-data' },
@@ -1375,6 +1378,7 @@ export const AdminIngestPage: React.FC = () => {
             createdImages.push(res.data);
             successCount++;
           } catch (err) {
+            lastError = err;
             console.error('Lỗi tải tệp ảnh:', f.name, err);
           }
         }
@@ -1389,7 +1393,7 @@ export const AdminIngestPage: React.FC = () => {
         setNewImageFilePreviews([]);
         setNewImageCaption('');
       } else {
-        toast.error('Không thể lưu ảnh nào. Vui lòng kiểm tra lại URL hoặc định dạng tệp ảnh.');
+        toast.error(`Không lưu được ảnh nào: ${getErrorMessage(lastError)}`);
       }
     } catch (err) {
       toast.error(getErrorMessage(err));
