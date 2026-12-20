@@ -117,6 +117,9 @@ export function getErrorMessage(error: unknown): string {
     if (status === 404) {
       return serverMessage || 'Không tìm thấy dữ liệu hoặc trang yêu cầu.';
     }
+    if (status === 413) {
+      return 'Tệp quá nặng nên máy chủ không nhận. Vui lòng chọn tệp nhỏ hơn.';
+    }
     if (status === 422) {
       return serverMessage || 'Ảnh bị lỗi hoặc không thể đọc được. Vui lòng chụp lại.';
     }
