@@ -363,6 +363,12 @@ export const StorePage: React.FC = () => {
           .slice(0, 6)
           .map((x) => x.p);
   const filteredProducts = nearProducts.length > 0 ? nearProducts : exactProducts;
+  // So chữ không hiểu được câu tả bệnh ("lá có đốm nâu viền vàng"): chuyển câu đó sang Lavi, người dùng tự bấm gửi
+  const askLavi = searchTerm.trim() && (
+    <Button asChild variant="link" className="ml-1 h-auto p-0 align-baseline">
+      <Link to={`/chat?message=${encodeURIComponent(`Cửa hàng có sản phẩm nào phù hợp với: ${searchTerm.trim()}?`)}`}>Hỏi Lavi</Link>
+    </Button>
+  );
   const hasFilter = typeFilter !== 'ALL' || phiFilter || rainFilter || onlySellingFilter || Boolean(selectedDisease);
 
   // Xử lý gửi đơn hàng COD
@@ -648,12 +654,14 @@ export const StorePage: React.FC = () => {
           >
             Xem tất cả sản phẩm
           </Button>
+          {askLavi}
         </div>
       ) : (
         <>
         {nearProducts.length > 0 && (
           <p role="status" className="text-sm text-muted-foreground">
             Không có sản phẩm khớp hẳn với &ldquo;{searchTerm.trim()}&rdquo;. Có phải bạn tìm:
+            {askLavi}
           </p>
         )}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">

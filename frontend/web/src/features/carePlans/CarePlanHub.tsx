@@ -49,7 +49,7 @@ import {
 import type { CarePlan, CarePlanProposal, CarePlanStep } from './types';
 import { GardenNotices } from '@/features/garden/GardenNotices';
 import { GardenToday } from '@/features/garden/GardenToday';
-import { pastHarvestPlans } from '@/features/garden/gardenNav';
+import { overdueNoticeCount, pastHarvestPlans } from '@/features/garden/gardenNav';
 import type { GardenView } from '@/features/garden/gardenNav';
 import { useUnreadThreads } from '@/features/expert/useUnreadThreads';
 
@@ -130,7 +130,7 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
   const expertUnread = useUnreadThreads();
   const noticeCount =
     expertUnread +
-    overdueItems.length +
+    overdueNoticeCount(overdueItems, today) +
     pastHarvest.length +
     pendingRainMoves(rainQuery.data).length +
     noSafeDateWarnings(rainQuery.data).length +
@@ -262,12 +262,17 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
       count={noticeCount}
       expertUnread={expertUnread}
       overdue={overdueItems}
+      today={today}
       pastHarvest={pastHarvest}
       proposals={otherProposals}
       plans={plans}
       onMoveToToday={async (item) => {
         await moveStep(item.planId, item.stepId, today);
         toast.success(`Đã dời "${item.stepTitle}" sang hôm nay.`);
+      }}
+      onMarkDone={async (item) => {
+        await saveStep(item.planId, item.stepId, { status: 'DONE' });
+        toast.success(`Đã đánh dấu xong "${item.stepTitle}".`);
       }}
       onRainChanged={(result) => void rainChanged(result)}
       onApply={applyProposal}

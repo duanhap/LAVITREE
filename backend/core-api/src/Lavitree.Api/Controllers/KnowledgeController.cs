@@ -1874,7 +1874,8 @@ public class KnowledgeController : ControllerBase
                 s.ProductId = product.Id;
                 s.ResolvedAt = DateTime.UtcNow;
 
-                if (!string.IsNullOrWhiteSpace(s.ModelClass))
+                // Bài về "cây khỏe mạnh" vẫn là căn cứ của sản phẩm, nhưng không phải bệnh để gắn thuốc
+                if (!string.IsNullOrWhiteSpace(s.ModelClass) && !s.ModelClass.Trim().EndsWith("healthy", StringComparison.OrdinalIgnoreCase))
                 {
                     diseaseCodesToLink.Add(s.ModelClass.Trim());
                 }

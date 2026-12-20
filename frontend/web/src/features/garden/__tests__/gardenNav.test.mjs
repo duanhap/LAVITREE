@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isGardenPath, pastHarvestPlans, stepsOfToday, upcomingSteps } from '../gardenNav.ts';
+import { isGardenPath, overdueNoticeCount, pastHarvestPlans, splitOverdue, stepsOfToday, upcomingSteps } from '../gardenNav.ts';
 
 const step = (id, status, scheduled_date) => ({ id, status, scheduled_date });
 const plans = [
@@ -38,4 +38,13 @@ test('Kế hoạch đã qua ngày hái: trễ nhất đứng trước, hái đú
     { id: 'chuaco', harvest_date: null },
   ];
   assert.deepEqual(pastHarvestPlans(list, '2026-12-20').map((p) => p.id), ['lau', 'moiqua']);
+});
+
+test('Việc quá hạn: mới trễ đứng trước, trễ hơn 7 ngày gom xuống cuối và chỉ tính 1', () => {
+  const items = ['2026-11-16', '2026-12-12', '2026-12-13', '2026-12-19'].map((scheduledDate) => ({ scheduledDate }));
+  const { recent, stale } = splitOverdue(items, '2026-12-20');
+  assert.deepEqual(recent.map((i) => i.scheduledDate), ['2026-12-19', '2026-12-13']);
+  assert.deepEqual(stale.map((i) => i.scheduledDate), ['2026-12-12', '2026-11-16']);
+  assert.equal(overdueNoticeCount(items, '2026-12-20'), 3);
+  assert.equal(overdueNoticeCount([], '2026-12-20'), 0);
 });

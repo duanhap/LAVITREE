@@ -48,7 +48,7 @@ import {
   verifyUsageRule,
   deleteUsageRule,
 } from '@/features/products/api';
-import { groupProductEvidence } from '@/features/products/groupEvidence';
+import { groupProductEvidence, isHealthyClass } from '@/features/products/groupEvidence';
 import type {
   ProductDetailResponse,
   ProductEvidenceItem,
@@ -234,6 +234,7 @@ export const AdminProductDetailPage: React.FC = () => {
         image_url: p.image_url || '',
         info_source_url: p.info_source_url || '',
         is_allowed: p.is_allowed ?? false,
+        target_diseases: p.target_diseases || [],
       };
 
       setFormData(initialData);
@@ -248,6 +249,14 @@ export const AdminProductDetailPage: React.FC = () => {
   useEffect(() => {
     loadProductData();
   }, [loadProductData]);
+
+  // Gắn, gỡ bệnh ở tab 2 thì form tab 1 phải theo, nếu không lần lưu sau sẽ trả về danh sách cũ
+  useEffect(() => {
+    const codes = product?.target_diseases;
+    if (!codes) return;
+    setFormData((prev) => ({ ...prev, target_diseases: codes }));
+    setInitialFormData((prev) => (prev ? { ...prev, target_diseases: codes } : prev));
+  }, [product?.target_diseases]);
 
   // So sánh xem Tab 1 có thay đổi chưa lưu không
   const isDirty = useMemo(() => {
@@ -264,6 +273,7 @@ export const AdminProductDetailPage: React.FC = () => {
       formData.image_url !== initialFormData.image_url ||
       formData.info_source_url !== initialFormData.info_source_url ||
       formData.is_allowed !== initialFormData.is_allowed ||
+      (formData.target_diseases ?? []).join() !== (initialFormData.target_diseases ?? []).join() ||
       (formData.dosage_instruction ?? '') !== (initialFormData.dosage_instruction ?? '') ||
       JSON.stringify(formData.usage_profile ?? null) !== JSON.stringify(initialFormData.usage_profile ?? null)
     );
@@ -365,9 +375,14 @@ export const AdminProductDetailPage: React.FC = () => {
         payload.expected_stock_quantity = initialFormData.stock_quantity;
       }
 
-      const updated = await updateProduct(productId, payload);
+      const diseasesChanged = (formData.target_diseases ?? []).join() !== (initialFormData?.target_diseases ?? []).join();
+      if (diseasesChanged) payload.target_diseases = formData.target_diseases ?? [];
 
-      setProduct((prev) => (prev ? { ...prev, ...updated } : updated));
+      const updated = await updateProduct(productId, payload);
+      // Câu trả lời của lệnh lưu không có tên bệnh, tên cây: đổi bệnh thì lấy lại sản phẩm
+      const fresh = diseasesChanged ? await getProduct(productId).catch(() => updated) : updated;
+
+      setProduct((prev) => (prev ? { ...prev, ...fresh } : fresh));
       setInitialFormData(formData);
       setIsEditingInfo(false);
       toast.success('Đã lưu thông tin sản phẩm thành công!');
@@ -576,10 +591,19 @@ export const AdminProductDetailPage: React.FC = () => {
         setUsageRules((prev) => prev.filter((r) => r.id !== targetRule.id));
       }
 
+      // Bài báo còn gắn thì dòng bệnh vẫn hiện như chưa gỡ. Một lần gỡ trả về mọi đoạn cùng bài, nên gọi một lần cho mỗi bài
+      const bySource = new Map(
+        evidences
+          .filter((ev) => ev.model_class?.toLowerCase() === modelClass.toLowerCase())
+          .map((ev) => [ev.knowledge_source_id ?? ev.suggestion_id, ev.suggestion_id] as const)
+      );
+      for (const suggestionId of bySource.values()) await unlinkProductSuggestion(suggestionId);
+      if (bySource.size > 0) setEvidences(await getProductEvidence(productId));
+
       // Tải lại để bản xem liều (usage_profile.disease_rules) bỏ bệnh vừa gỡ
       const refreshedAfterRemove = await getProduct(productId);
       setProduct({ ...refreshedAfterRemove, target_diseases: nextCodes, diseases: newDiseases });
-      toast.success(`Đã bỏ bệnh ${modelClass} khỏi danh sách điều trị của thuốc.`);
+      toast.success('Đã gỡ khỏi sản phẩm.');
     } catch (err: unknown) {
       toast.error('Lỗi khi gỡ bệnh: ' + getErrorMessage(err));
     }
@@ -825,7 +849,7 @@ export const AdminProductDetailPage: React.FC = () => {
                 : 'border-transparent text-muted-foreground hover:text-foreground'
             }`}
           >
-            <span>Bệnh điều trị &amp; Liều lượng ({diseaseRows.length})</span>
+            <span>Bệnh điều trị &amp; Liều lượng ({diseaseRows.filter((r) => r.isRecommended && !isHealthyClass(r.modelClass)).length})</span>
           </button>
         </div>
       </div>
@@ -882,6 +906,7 @@ export const AdminProductDetailPage: React.FC = () => {
                           image_url: product.image_url || '',
                           info_source_url: product.info_source_url || '',
                           is_allowed: product.is_allowed ?? false,
+                          target_diseases: product.target_diseases || [],
                         });
                         setIsEditingInfo(true);
                       }}
@@ -1090,7 +1115,8 @@ export const AdminProductDetailPage: React.FC = () => {
                 <ProductFormFields
                   data={formData}
                   onChange={setFormData}
-                  showTargetDiseases={false}
+                  showTargetDiseases
+                  availableDiseases={diseases}
                   aiImageCandidates={aiImageCandidates}
                   aiSourceLinks={aiSourceLinks}
                   aiNotes={aiNotes}

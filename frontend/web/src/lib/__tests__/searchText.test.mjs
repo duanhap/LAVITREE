@@ -52,3 +52,8 @@ test('gõ sai một ký tự vẫn gợi ý được; chữ ngắn và chữ kh�
 test('tên cũ của bệnh đốm mục tiêu vẫn tìm ra', () => {
   assert.ok(matchesSearch('đốm mắt chim', ['Bệnh đốm mục tiêu (Target spot)']));
 });
+
+test('tên dài cho gõ sai hai ký tự', () => {
+  assert.ok(nearScore('trichodecmo', ['Trichoderma Bacillus']) >= 0.5);
+  assert.equal(nearScore('tricyclazole', ['Trichoderma Bacillus']), 0);
+});
