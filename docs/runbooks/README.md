@@ -5,6 +5,7 @@ Quy tắc nằm ở `backend/agent-service/app/observability/alert_rules.py`. M�
 
 | Cảnh báo | Mức | Runbook |
 |---|---|---|
+| `AgentDown` (trang admin tự dựng khi Lavi không trả lời) | critical | [agent-down.md](agent-down.md) |
 | `AgentHighLatencyP95` | warning | [agent-high-latency.md](agent-high-latency.md) |
 | `AgentHighErrorRate` | critical | [agent-high-error-rate.md](agent-high-error-rate.md) |
 | `AgentHighOfflineFallback` | critical | [agent-offline-fallback.md](agent-offline-fallback.md) |

@@ -25,6 +25,7 @@ import {
   emptyUsageProfile,
   formatUsageText,
   formatUsageProfileSummary,
+  hasDose,
   isUsageEmpty,
 } from '@/features/admin/lib/usage-profile';
 import type { ProductUsageRuleItem } from '../types';
@@ -315,7 +316,8 @@ export const DiseaseUsageRule: React.FC<Props> = ({
                   type="button"
                   size="sm"
                   variant={isVerified ? 'outline' : 'default'}
-                  disabled={isVerifying}
+                  disabled={isVerifying || (!isVerified && !hasDose(ruleProfile))}
+                  title={!isVerified && !hasDose(ruleProfile) ? 'Thiếu liều, hãy ghi liều theo nhãn trước' : undefined}
                   onClick={() => handleToggleVerify(!isVerified)}
                   className={`h-7 text-xs font-semibold shrink-0 gap-1.5 self-start sm:self-auto ${
                     isVerified

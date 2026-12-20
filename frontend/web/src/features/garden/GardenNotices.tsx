@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, UserCheck } from 'lucide-react';
+import { AlertTriangle, CalendarX, UserCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { CarePlanProposalCard } from '@/features/carePlans/CarePlanActionCards';
@@ -14,6 +14,7 @@ interface Props {
   count: number;
   expertUnread: number;
   overdue: OverdueStepItem[];
+  pastHarvest: CarePlan[];
   proposals: CarePlanProposal[];
   plans: CarePlan[];
   onMoveToToday: (item: OverdueStepItem) => Promise<unknown>;
@@ -22,11 +23,15 @@ interface Props {
   onDismiss: (id: string) => Promise<unknown>;
 }
 
+/** Trễ nhiều thì chỉ hiện chừng này việc, xử lý xong việc nào thì việc sau hiện lên. */
+const OVERDUE_LIMIT = 5;
+
 /** "Cần bạn xem": mọi thông báo của vườn, xử lý ngay tại chỗ. Xử lý xong thì thẻ tự mất. */
 export const GardenNotices: React.FC<Props> = ({
   count,
   expertUnread,
   overdue,
+  pastHarvest,
   proposals,
   plans,
   onMoveToToday,
@@ -56,6 +61,18 @@ export const GardenNotices: React.FC<Props> = ({
         <span className="shrink-0 text-xs font-semibold text-primary">Mở chat</span>
       </Link>
     )}
+    {pastHarvest.map((plan) => (
+      <div key={plan.id} className="space-y-1.5 rounded-xl border border-amber-300 bg-amber-50/80 p-2.5 text-xs text-amber-950 dark:bg-amber-950/25 dark:text-amber-100">
+        <p className="flex items-start gap-1.5 font-bold">
+          <CalendarX className="h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+          <span className="min-w-0 break-words">{plan.title}: đã qua ngày hái {formatDateDdMm(plan.harvest_date as string)}</span>
+        </p>
+        <p>Nếu chưa hái, hãy sửa lại ngày hái. Nếu hái rồi, hãy kết thúc kế hoạch.</p>
+        <Button asChild size="sm" className="h-8 px-2.5 text-xs">
+          <Link to={`/garden/plans/${encodeURIComponent(plan.id)}`}>Mở kế hoạch</Link>
+        </Button>
+      </div>
+    ))}
     {overdue.length > 0 && (
       <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50/80 p-2.5 text-xs text-amber-950 dark:bg-amber-950/25 dark:text-amber-100">
         <p className="flex items-center gap-1.5 font-bold">
@@ -63,7 +80,7 @@ export const GardenNotices: React.FC<Props> = ({
           {overdue.length} việc quá hạn
         </p>
         <ul className="space-y-1.5">
-          {overdue.map((item) => (
+          {overdue.slice(0, OVERDUE_LIMIT).map((item) => (
             <li
               key={`${item.planId}-${item.stepId}`}
               className="space-y-1.5 rounded-lg border border-amber-200/80 bg-card p-2 dark:border-amber-900"
@@ -74,7 +91,7 @@ export const GardenNotices: React.FC<Props> = ({
                   <Link to={`/garden/plans/${encodeURIComponent(item.planId)}`} className="hover:text-primary hover:underline">
                     {item.planTitle}
                   </Link>{' '}
-                  · Hạn {formatDateDdMm(item.scheduledDate).slice(0, 5)}
+                  · Hạn {formatDateDdMm(item.scheduledDate)}
                 </p>
               </div>
               <Button
@@ -91,6 +108,7 @@ export const GardenNotices: React.FC<Props> = ({
             </li>
           ))}
         </ul>
+        {overdue.length > OVERDUE_LIMIT && <p>Còn {overdue.length - OVERDUE_LIMIT} việc nữa. Xử lý xong các việc trên thì sẽ hiện tiếp.</p>}
       </div>
     )}
     <RainRecheckList onChanged={onRainChanged} />

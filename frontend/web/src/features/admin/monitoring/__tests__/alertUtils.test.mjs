@@ -139,3 +139,13 @@ test('formatWindowMinutes và sinceLabel', () => {
   assert.equal(sinceLabel('2026-12-04T15:55:00+07:00', 10080), '04/12');
   assert.equal(sinceLabel('2026-12-11T15:55:00+07:00', 30), '15:55');
 });
+
+test('Lavi không trả lời: 5xx và quá giờ là chết; 401, 403, mất mạng của admin thì không kết luận', async () => {
+  const { agentDownAlert, isAgentDown } = await import('../alertUtils.ts');
+  for (const status of [500, 502, 503, 504]) assert.equal(isAgentDown({ response: { status } }), true, String(status));
+  assert.equal(isAgentDown({ code: 'ECONNABORTED' }), true);
+  for (const e of [null, undefined, { response: { status: 401 } }, { response: { status: 403 } }, { code: 'ERR_NETWORK' }]) assert.equal(isAgentDown(e), false);
+  const alert = agentDownAlert(Date.UTC(2026, 11, 20, 6, 30));
+  assert.equal(alert.severity, 'critical');
+  assert.equal(alert.since.slice(11, 16), '13:30'); // giờ Việt Nam
+});

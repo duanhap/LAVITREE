@@ -49,6 +49,7 @@ import {
 import type { CarePlan, CarePlanProposal, CarePlanStep } from './types';
 import { GardenNotices } from '@/features/garden/GardenNotices';
 import { GardenToday } from '@/features/garden/GardenToday';
+import { pastHarvestPlans } from '@/features/garden/gardenNav';
 import type { GardenView } from '@/features/garden/gardenNav';
 import { useUnreadThreads } from '@/features/expert/useUnreadThreads';
 
@@ -111,6 +112,7 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
   const proposals = useMemo(() => proposalsQuery.data ?? [], [proposalsQuery.data]);
   const otherProposals = proposals.filter((p) => !isRainRecheck(p));
   const overdueItems = findOverdueSteps(plans, today);
+  const pastHarvest = pastHarvestPlans(plans, today);
   const colors = useMemo(() => planColorMap(plans), [plans]);
 
   // Bộ lọc 2 cấp: địa điểm → tích từng kế hoạch. Ghi nhớ theo người dùng; lưu danh sách BỎ tích nên kế hoạch mới mặc định hiện.
@@ -129,6 +131,7 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
   const noticeCount =
     expertUnread +
     overdueItems.length +
+    pastHarvest.length +
     pendingRainMoves(rainQuery.data).length +
     noSafeDateWarnings(rainQuery.data).length +
     otherProposals.length;
@@ -259,6 +262,7 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
       count={noticeCount}
       expertUnread={expertUnread}
       overdue={overdueItems}
+      pastHarvest={pastHarvest}
       proposals={otherProposals}
       plans={plans}
       onMoveToToday={async (item) => {

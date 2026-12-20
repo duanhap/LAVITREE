@@ -6,6 +6,7 @@ import { CARE_PLANS_CHANGED_EVENT } from '@/features/carePlans/carePlanEvents';
 import { isRainRecheck, noSafeDateWarnings, pendingRainMoves } from '@/features/carePlans/rainRecheck';
 import { todayIso } from '@/features/carePlans/scheduleText';
 import { findOverdueSteps } from '@/features/diagnose/recoveryHelpers';
+import { pastHarvestPlans } from './gardenNav';
 
 /**
  * TASK-75: số việc chờ xem của vườn (quá hạn, dời vì mưa, đề xuất của Lavi), dùng cho số đỏ ở menu.
@@ -44,6 +45,7 @@ export function useGardenAlerts(enabled: boolean): number {
   if (!enabled) return 0;
   return (
     findOverdueSteps(calendar.data?.plans ?? [], today).length +
+    pastHarvestPlans(calendar.data?.plans ?? [], today).length +
     (proposals.data ?? []).filter((p) => !isRainRecheck(p)).length +
     pendingRainMoves(rain.data).length +
     noSafeDateWarnings(rain.data).length

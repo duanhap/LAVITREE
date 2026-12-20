@@ -15,7 +15,7 @@ public partial class CarePlanService
 {
     /// <summary>Kế hoạch <paramref name="planId"/> không phải của người dùng (hoặc không còn chạy) thì null → 404.</summary>
     public async Task<CarePlanCalendarResponse?> GetCalendarAsync(
-        Guid userId, DateOnly from, DateOnly to, Guid? planId, CancellationToken ct, string? weatherLocation = null)
+        Guid userId, DateOnly from, DateOnly to, Guid? planId, CancellationToken ct, string? weatherLocation = null, bool includeOverdue = false)
     {
         var error = CareCalendar.RangeError(from, to);
         if (error != null) throw new CarePlanValidationException(error, 422, "to");
@@ -28,7 +28,7 @@ public partial class CarePlanService
             if (plans.Count == 0) return null;
         }
 
-        CareCalendar.KeepStepsInRange(plans, from, to);
+        CareCalendar.KeepStepsInRange(plans, from, to, includeOverdue);
         var response = new CarePlanCalendarResponse { From = from, To = to, Plans = plans };
         foreach (var (location, planIds) in CareCalendar.GroupByLocation(plans, weatherLocation))
         {

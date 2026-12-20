@@ -21,12 +21,15 @@ public static class CareCalendar
     }
 
     /// <summary>Giữ bước trong khoảng ngày và bước chưa có ngày (để vẫn hiện ở mục "chưa có ngày").</summary>
-    public static void KeepStepsInRange(IEnumerable<CarePlanResponse> plans, DateOnly from, DateOnly to)
+    public static void KeepStepsInRange(IEnumerable<CarePlanResponse> plans, DateOnly from, DateOnly to, bool includeOverdue = false)
     {
         foreach (var p in plans)
         {
             p.Steps = p.Steps
-                .Where(s => !s.ScheduledDate.HasValue || (s.ScheduledDate.Value >= from && s.ScheduledDate.Value <= to))
+                .Where(s => !s.ScheduledDate.HasValue
+                    || (s.ScheduledDate.Value >= from && s.ScheduledDate.Value <= to)
+                    // Việc chưa làm trước khoảng ngày: thiếu nó thì trang Tổng quan báo "vườn đang ổn" khi có việc trễ lâu
+                    || (includeOverdue && s.Status == "TODO" && s.ScheduledDate.Value < from))
                 .ToList();
         }
     }

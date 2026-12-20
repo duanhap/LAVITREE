@@ -37,6 +37,20 @@ public class CareCalendarTests
     }
 
     [Fact]
+    public void KeepStepsInRange_IncludeOverdue_KeepsOldTodoOnly()
+    {
+        var old = From.AddDays(-60);
+        var plan = Plan("Hà Nội", old, old, old, From.AddDays(99));
+        plan.Steps[0].Status = "TODO";
+        plan.Steps[1].Status = "DONE";
+        plan.Steps[2].Status = "SKIPPED";
+        plan.Steps[3].Status = "TODO";
+        var expected = plan.Steps[0].Id;
+        CareCalendar.KeepStepsInRange(new[] { plan }, From, From.AddDays(13), includeOverdue: true);
+        Assert.Equal(expected, Assert.Single(plan.Steps).Id);
+    }
+
+    [Fact]
     public void GroupByLocation_OneCallPerPlace_IgnoresCaseAndSpaces_SkipsEmpty()
     {
         var a = Plan("Đà Lạt");

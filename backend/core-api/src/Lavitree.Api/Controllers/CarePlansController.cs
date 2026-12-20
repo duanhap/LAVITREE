@@ -491,6 +491,7 @@ public class CarePlansController : ControllerBase
     /// TASK-70: lịch chung. Bước của mọi kế hoạch đang chạy trong khoảng ngày (tối đa 92 ngày) và dự báo theo buổi
     /// gom theo địa điểm. Chỉ đọc. plan_id của người khác (hoặc không còn chạy) trả 404.
     /// weather_location: chỉ lấy dự báo của địa điểm đó (trang Tài khoản đang lọc một địa điểm), không bị giới hạn 5 địa điểm.
+    /// include_overdue: trả thêm việc chưa làm có ngày trước <c>from</c>.
     /// </summary>
     [HttpGet("api/v1/care-plans/calendar")]
     [Authorize]
@@ -500,13 +501,14 @@ public class CarePlansController : ControllerBase
         [FromQuery] DateOnly to,
         [FromQuery(Name = "plan_id")] Guid? planId,
         [FromQuery(Name = "weather_location")] string? weatherLocation,
+        [FromQuery(Name = "include_overdue")] bool includeOverdue = false,
         CancellationToken ct = default)
     {
         var userId = GetAuthenticatedUserId();
         if (userId == null) return Unauthorized(new { detail = "Không xác định được tài khoản." });
         try
         {
-            var calendar = await _carePlanService.GetCalendarAsync(userId.Value, from, to, planId, ct, weatherLocation?.Length > 200 ? weatherLocation[..200] : weatherLocation);
+            var calendar = await _carePlanService.GetCalendarAsync(userId.Value, from, to, planId, ct, weatherLocation?.Length > 200 ? weatherLocation[..200] : weatherLocation, includeOverdue);
             if (calendar == null) return NotFound(new { detail = "Không tìm thấy kế hoạch chăm vườn." });
             return Ok(calendar);
         }

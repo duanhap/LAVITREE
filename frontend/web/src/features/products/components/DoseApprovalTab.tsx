@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, ExternalLink, Pencil, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { formatUsageProfileSummary, isUsageEmpty } from '@/features/admin/lib/usage-profile';
+import { formatUsageProfileSummary, hasDose, isUsageEmpty, missingForSchedule } from '@/features/admin/lib/usage-profile';
 import { getErrorMessage } from '@/lib/api-client';
 import { matchesSearch } from '@/lib/searchText';
 import { safeHref } from '@/lib/utils';
@@ -101,6 +101,8 @@ export const DoseApprovalTab: React.FC<{ onPendingChange?: (pending: number) => 
         <ul className="grid grid-cols-1 gap-3 xl:grid-cols-2">
           {shown.map((r) => {
             const dose = doseOf(r);
+            const ready = hasDose(r.profile);
+            const missing = missingForSchedule(r.profile);
             const source = safeHref(r.source_url);
             return (
               <li key={r.id} className="flex min-w-0 flex-col gap-2 rounded-2xl border border-border bg-card p-4 text-sm">
@@ -112,8 +114,15 @@ export const DoseApprovalTab: React.FC<{ onPendingChange?: (pending: number) => 
                   </p>
                 </div>
                 <p className={dose ? 'line-clamp-6 whitespace-pre-line break-words leading-relaxed' : 'text-status-confusion'}>
-                  {dose || 'Chưa ghi liều nên chưa duyệt được.'}
+                  {dose || 'Chưa ghi gì.'}
                 </p>
+                {!ready ? (
+                  <p className="text-xs font-semibold text-status-confusion">Thiếu liều nên chưa duyệt được. Hãy ghi liều theo nhãn trước.</p>
+                ) : (
+                  missing.length > 0 && (
+                    <p className="text-xs text-status-confusion">Duyệt xong vẫn chưa xếp lịch được: thiếu {missing.join(' và ')}.</p>
+                  )
+                )}
                 {r.is_verified && r.verified_at && (
                   <p className="text-xs text-muted-foreground">
                     Duyệt ngày {new Date(r.verified_at).toLocaleDateString('vi-VN')}
@@ -126,15 +135,13 @@ export const DoseApprovalTab: React.FC<{ onPendingChange?: (pending: number) => 
                       <Undo2 className="h-4 w-4" /> Bỏ duyệt
                     </Button>
                   ) : (
-                    dose && (
-                      <Button type="button" size="sm" className="h-9 gap-1.5" disabled={busy === r.id} onClick={() => void setVerified(r, true)}>
-                        <Check className="h-4 w-4" /> Duyệt
-                      </Button>
-                    )
+                    <Button type="button" size="sm" className="h-9 gap-1.5" disabled={!ready || busy === r.id} onClick={() => void setVerified(r, true)}>
+                      <Check className="h-4 w-4" /> Duyệt
+                    </Button>
                   )}
                   <Button asChild size="sm" variant="outline" className="h-9 gap-1.5">
                     <Link to={`/admin/inventory/products/${r.product_id}`}>
-                      <Pencil className="h-4 w-4" /> {dose ? 'Sửa liều' : 'Ghi liều'}
+                      <Pencil className="h-4 w-4" /> {ready ? 'Sửa liều' : 'Ghi liều'}
                     </Link>
                   </Button>
                   {source ? (

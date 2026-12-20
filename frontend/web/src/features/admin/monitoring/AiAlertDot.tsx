@@ -12,7 +12,7 @@ import { highestSeverity, mergeAlerts, mergedAlertLabel } from './alertUtils';
 export const AiAlertDot: React.FC<{ mini?: boolean }> = ({ mini = false }) => {
   const agent = useAgentAlertsLight();
   const vision = useVisionAlertsLight();
-  const alerts = mergeAlerts(agent.isError ? undefined : agent.data?.alerts, vision.isError ? undefined : vision.data?.alerts) ?? [];
+  const alerts = mergeAlerts(agent.alerts, vision.isError ? undefined : vision.data?.alerts) ?? [];
   const severity = highestSeverity(alerts);
   if (severity !== 'critical' && severity !== 'warning') return null;
   const label = mergedAlertLabel(alerts);

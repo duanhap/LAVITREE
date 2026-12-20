@@ -79,8 +79,9 @@ export interface CarePlanCalendarData {
 }
 
 /** weatherLocation: chỉ lấy dự báo của một địa điểm (không bị giới hạn 5 địa điểm của lịch chung). */
+/** Luôn lấy kèm việc chưa làm đã quá hạn, dù hạn nằm trước `from`. */
 export async function fetchCareCalendar(from: string, to: string, weatherLocation?: string): Promise<CarePlanCalendarData> {
-  const params: Record<string, string> = { from, to };
+  const params: Record<string, string> = { from, to, include_overdue: 'true' };
   if (weatherLocation) params.weather_location = weatherLocation;
   const res = await apiClient.get<CarePlanCalendarData>('/care-plans/calendar', { params });
   return res.data;

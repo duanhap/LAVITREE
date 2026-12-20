@@ -16,6 +16,13 @@ interface StepLike {
   scheduled_date: string | null;
   step_order?: number;
 }
+/** Kế hoạch còn đang chạy nhưng ngày hái đã qua, trễ nhất đứng trước: cần sửa ngày hái hoặc kết thúc vụ. */
+export function pastHarvestPlans<P extends { harvest_date: string | null }>(plans: ReadonlyArray<P>, today: string): P[] {
+  return plans
+    .filter((p) => p.harvest_date && p.harvest_date.slice(0, 10) < today)
+    .sort((a, b) => (a.harvest_date as string).localeCompare(b.harvest_date as string));
+}
+
 interface PlanLike<S> {
   id: string;
   steps: S[];
