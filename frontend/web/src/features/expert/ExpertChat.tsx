@@ -1,0 +1,475 @@
+import React, { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { ImagePlus, Loader2, Send, UserCheck, X } from 'lucide-react';
+import { toast } from 'sonner';
+import { useAuth } from '@/context/AuthContext';
+import { getErrorMessage } from '@/lib/api-client';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import CaseCard from './CaseCard';
+import { caseDomId, jumpTo, MessageBubble, QuoteStrip } from './MessageBubble';
+import { plainText } from './plainText';
+import { TakeoverDialog } from './TakeoverDialog';
+import {
+  assignmentView,
+  buildTimeline,
+  caseTitle,
+  defaultCase,
+  formatExpertSenderName,
+  quoteText,
+  type ThreadMessage,
+  type TimelineCase,
+} from './thread';
+import { assignedElsewhereName, claimThread, releaseThread } from './threadApi';
+import { THREADS_CHANGED_EVENT } from './useUnreadThreads';
+import type { Timeline } from './useTimeline';
+
+const MAX_LENGTH = 2000;
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+/**
+ * Nháp theo tài khoản và TỪNG CA: đổi ca là đổi nháp, nên chữ gõ cho ca này không bao giờ gửi nhầm sang ca khác;
+ * đổi tài khoản trên cùng máy cũng không thấy nháp của người trước.
+ */
+interface Draft {
+  text: string;
+  image: File | null;
+  quote: ThreadMessage | null;
+  /** Giữ mã cho tới khi gửi được: bấm lại sau lỗi mạng không tạo tin thứ hai */
+  clientId: string | null;
+}
+const EMPTY: Draft = { text: '', image: null, quote: null, clientId: null };
+const drafts = new Map<string, Draft>();
+/** Ca đang nói dở của từng đoạn chat, để quay lại trang vẫn đúng ca */
+const lastCase = new Map<string, string>();
+
+interface Props {
+  chat: Timeline;
+  /** Khóa nháp: 'me' hoặc mã nông dân */
+  draftKey: string;
+  /** Nhảy tới một ca; đổi `key` để nhảy lại cùng ca */
+  focus?: { id: string; key: string | number } | null;
+  onActiveCase?: (id: string | null) => void;
+  /** Chuyên gia bấm kết luận hoặc duyệt một ca */
+  onConclude?: (item: TimelineCase) => void;
+}
+
+/** Một đoạn chat duy nhất giữa một nông dân và chuyên gia: thẻ ca, kết luận và tin nhắn của mọi ca. */
+export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCase, onConclude }) => {
+  const { user } = useAuth();
+  const { data, error, loadingOlder, loadOlder } = chat;
+  const list = useRef<HTMLOListElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const storeKey = `${user?.id ?? ''}|${draftKey}`;
+  const [preview, setPreview] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const [picked, setPicked] = useState<string | null>(() => lastCase.get(storeKey) ?? null);
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  const [claiming, setClaiming] = useState<string | null>(null);
+  const [takeover, setTakeover] = useState<{ name: string; item: TimelineCase; resend: boolean } | null>(null);
+  const inFlight = useRef(false);
+
+  const cases = useMemo(() => data?.cases ?? [], [data]);
+  const byCase = useMemo(() => new Map(cases.map((c) => [c.id, c])), [cases]);
+  const byMessage = useMemo(
+    () => new Map([...(data?.quoted ?? []), ...(data?.messages ?? [])].map((m) => [m.id, m])),
+    [data]
+  );
+  const rows = useMemo(() => (data ? buildTimeline(data.cases, data.messages, data.has_more) : []), [data]);
+  const target = (picked && byCase.get(picked)) || defaultCase(cases);
+  const targetId = target?.id ?? null;
+  const expert = data?.my_role === 'EXPERT';
+
+  useEffect(() => onActiveCase?.(targetId), [targetId, onActiveCase]);
+
+  const draftKeyOf = (caseId: string) => `${storeKey}|${caseId}`;
+  const { text, image, quote } = (targetId && drafts.get(draftKeyOf(targetId))) || EMPTY;
+  const pick = (caseId: string) => {
+    lastCase.set(storeKey, caseId);
+    setPicked(caseId);
+  };
+  /** Sửa nháp của một ca và giữ luôn ca đó: có tin mới ở ca khác cũng không tự đổi người nhận. */
+  const edit = (caseId: string, change: Partial<Draft>) => {
+    const next = { ...(drafts.get(draftKeyOf(caseId)) ?? EMPTY), ...change, clientId: null };
+    if (next.text || next.image || next.quote) drafts.set(draftKeyOf(caseId), next);
+    else drafts.delete(draftKeyOf(caseId));
+    pick(caseId);
+    redraw();
+  };
+
+  // Nông dân mở chat là đã đọc mọi ca; chuyên gia chỉ đọc ca đang mở, và không xóa dấu "tin mới" của người khác đang giữ ca
+  const { markRead } = chat;
+  useEffect(() => {
+    if (!data) return;
+    const mine = (c: TimelineCase) => assignmentView(c.assigned_expert_id, c.assigned_expert_name, user?.id).state !== 'other';
+    void markRead(data.cases.filter((c) => c.unread > 0 && (!expert || (c.id === targetId && mine(c)))).map((c) => c.id));
+  }, [data, expert, targetId, user?.id, markRead]);
+
+  useEffect(() => {
+    if (!image) {
+      setPreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(image);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [image]);
+
+  // Có dòng mới ở cuối thì cuộn xuống; tải tin cũ hơn thì giữ nguyên chỗ đang đọc
+  const lastKey = rows[rows.length - 1]?.key;
+  const firstKey = rows[0]?.key;
+  const seen = useRef<{ last?: string; first?: string; height: number }>({ height: 0 });
+  const focusing = useRef(Boolean(focus));
+  const toEnd = () => {
+    if (list.current && !focusing.current) list.current.scrollTop = list.current.scrollHeight;
+  };
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el || !lastKey) return;
+    if (lastKey !== seen.current.last) toEnd();
+    else if (firstKey !== seen.current.first) el.scrollTop += el.scrollHeight - seen.current.height;
+    seen.current = { last: lastKey, first: firstKey, height: el.scrollHeight };
+  }, [lastKey, firstKey]);
+
+  // Nhảy tới ca được chọn; thẻ nằm ở phần cũ hơn thì tải thêm rồi nhảy
+  const focusId = focus?.id ?? null;
+  const focusKey = focus ? `${focus.id}|${focus.key}` : null;
+  const focusDone = useRef<string | null>(null);
+  const focusMissed = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusId || !data || focusDone.current === focusKey || loadingOlder) return;
+    focusing.current = true;
+    if (document.getElementById(caseDomId(focusId))) {
+      focusDone.current = focusKey;
+      lastCase.set(storeKey, focusId);
+      setPicked(focusId);
+      jumpTo(caseDomId(focusId));
+      window.setTimeout(() => (focusing.current = false), 800);
+    } else if (byCase.has(focusId) && data.has_more) {
+      loadOlder().catch((err) => {
+        focusDone.current = focusKey;
+        focusing.current = false;
+        toast.error(getErrorMessage(err));
+      });
+    } else {
+      // Ca đã bị xóa hoặc vừa gửi, chưa có trong lượt tải này: mở ở cuối đoạn chat
+      focusing.current = false;
+      if (focusMissed.current !== focusKey) toEnd();
+      focusMissed.current = focusKey;
+    }
+  }, [focusId, focusKey, data, byCase, loadingOlder, loadOlder, storeKey]);
+
+  const reply = (caseId: string, message: ThreadMessage | null) => {
+    edit(caseId, { quote: message });
+    window.setTimeout(() => input.current?.focus(), 50);
+  };
+
+  const pickImage = (file?: File) => {
+    if (!file || !targetId) return;
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > MAX_IMAGE_BYTES) {
+      toast.error('Chọn ảnh JPG, PNG hoặc WEBP dưới 10MB.');
+      return;
+    }
+    edit(targetId, { image: file });
+  };
+
+  const submit = async (to: TimelineCase | null = target) => {
+    const key = to ? draftKeyOf(to.id) : '';
+    const draft = drafts.get(key);
+    const body = draft?.text.trim() ?? '';
+    if (inFlight.current || !to || !draft || (!body && !draft.image)) return;
+    inFlight.current = true;
+    setSending(true);
+    pick(to.id);
+    draft.clientId ??= crypto.randomUUID?.() ?? `m-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    try {
+      focusing.current = false;
+      await chat.send(to, body, draft.clientId, draft.image, draft.quote?.id ?? null);
+      // Gõ thêm hoặc chuyển sang ca khác trong lúc gửi thì giữ nguyên phần mới
+      if (drafts.get(key) === draft) drafts.delete(key);
+    } catch (err) {
+      const name = assignedElsewhereName(err);
+      if (name) setTakeover({ name, item: to, resend: true });
+      else toast.error(getErrorMessage(err));
+    } finally {
+      inFlight.current = false;
+      setSending(false);
+    }
+  };
+
+  const claim = async (item: TimelineCase, force: boolean) => {
+    setClaiming(item.id);
+    try {
+      await claimThread(item.id, force);
+      await chat.pull();
+      window.dispatchEvent(new Event(THREADS_CHANGED_EVENT));
+      pick(item.id);
+      window.setTimeout(() => input.current?.focus(), 50);
+      return true;
+    } catch (err) {
+      const name = assignedElsewhereName(err);
+      if (name) setTakeover({ name, item, resend: false });
+      else toast.error(getErrorMessage(err));
+      return false;
+    } finally {
+      setClaiming(null);
+    }
+  };
+
+  const release = async (item: TimelineCase) => {
+    setClaiming(item.id);
+    try {
+      await releaseThread(item.id);
+      await chat.pull();
+      window.dispatchEvent(new Event(THREADS_CHANGED_EVENT));
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setClaiming(null);
+    }
+  };
+
+  const confirmTakeover = async () => {
+    const pending = takeover;
+    setTakeover(null);
+    if (pending && (await claim(pending.item, true)) && pending.resend) await submit(pending.item);
+  };
+
+  const expertActions = (c: TimelineCase) => {
+    const who = assignmentView(c.assigned_expert_id, c.assigned_expert_name, user?.id);
+    const onClaim = () => {
+      if (who.state === 'mine') void release(c);
+      else if (who.state === 'other') setTakeover({ name: c.assigned_expert_name || 'Chuyên gia khác', item: c, resend: false });
+      else void claim(c, false);
+    };
+    return (
+      <>
+        {c.status !== 'CLOSED' && (
+          <>
+            {who.state !== 'none' && <span className="text-xs text-muted-foreground">{who.label}</span>}
+            <Button
+              type="button"
+              size="sm"
+              variant={who.state === 'mine' ? 'ghost' : 'outline'}
+              className="h-9"
+              disabled={claiming === c.id}
+              onClick={onClaim}
+            >
+              {who.state === 'mine' ? 'Trả ca' : who.state === 'other' ? 'Nhận lại ca' : 'Nhận ca'}
+            </Button>
+          </>
+        )}
+        {onConclude && (who.state === 'mine' || c.status === 'CLOSED') && (
+          <Button
+            type="button"
+            size="sm"
+            className="h-9"
+            variant={c.status === 'CLOSED' ? 'outline' : 'default'}
+            onClick={() => onConclude(c)}
+          >
+            {c.status === 'CLOSED' ? 'Xem kết luận' : c.approval_status === 'PENDING' ? 'Duyệt câu trả lời' : 'Kết luận'}
+          </Button>
+        )}
+      </>
+    );
+  };
+
+  if (error && !data) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-sm">
+        <p role="alert">{error}</p>
+        <Button type="button" size="sm" variant="outline" onClick={() => void chat.reload()}>
+          Thử lại
+        </Button>
+      </div>
+    );
+  }
+  if (!data) {
+    return (
+      <div className="flex flex-1 items-center justify-center text-muted-foreground" role="status" aria-label="Đang tải">
+        <Loader2 className="h-6 w-6 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  const holder = target && expert ? assignmentView(target.assigned_expert_id, target.assigned_expert_name, user?.id) : null;
+  // Ca đã chốt mà chưa ai giữ (ca cũ trước khi có "Nhận ca") cũng phải nhận trước khi nhắn
+  const mustClaim = Boolean(holder && holder.state !== 'mine');
+  const canWrite = (c: TimelineCase) =>
+    !expert || assignmentView(c.assigned_expert_id, c.assigned_expert_name, user?.id).state === 'mine';
+  return (
+    <section data-testid="expert-chat" aria-label="Đoạn chat với chuyên gia" className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <TakeoverDialog
+        holder={takeover?.name ?? null}
+        busy={claiming !== null}
+        confirmLabel={takeover?.resend ? 'Nhận lại ca và gửi' : 'Nhận lại ca'}
+        onCancel={() => setTakeover(null)}
+        onConfirm={() => void confirmTakeover()}
+      />
+      <ol ref={list} aria-live="polite" className="min-h-0 w-full flex-1 space-y-3 overflow-y-auto overflow-x-hidden p-3 sm:p-4">
+        {data.has_more && (
+          <li className="text-center">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={loadingOlder}
+              onClick={() => loadOlder().catch((err) => toast.error(getErrorMessage(err)))}
+            >
+              {loadingOlder ? 'Đang tải' : 'Xem tin cũ hơn'}
+            </Button>
+          </li>
+        )}
+        {rows.map((row) => {
+          if (row.type === 'case') {
+            return (
+              <CaseCard
+                key={row.key}
+                item={row.item}
+                myRole={data.my_role}
+                farmerName={data.farmer_name}
+                active={cases.length > 1 && row.item.id === targetId}
+                onReply={canWrite(row.item) ? () => reply(row.item.id, null) : undefined}
+                actions={expert ? expertActions(row.item) : undefined}
+              />
+            );
+          }
+          const owner = row.item.thread_id ? byCase.get(row.item.thread_id) : undefined;
+          return (
+            <MessageBubble
+              key={row.key}
+              message={row.item}
+              myRole={data.my_role}
+              quoted={row.item.reply_to_id ? byMessage.get(row.item.reply_to_id) : null}
+              about={
+                row.showCase && owner
+                  ? { title: caseTitle(owner), imageUrl: owner.image_url, onClick: () => void jumpTo(caseDomId(owner.id)) }
+                  : null
+              }
+              conclusionOf={owner ? caseTitle(owner) : null}
+              onReply={owner && canWrite(owner) ? () => reply(owner.id, row.item) : undefined}
+              onImageLoad={row.key === lastKey ? toEnd : undefined}
+            />
+          );
+        })}
+      </ol>
+
+      {target && mustClaim && (
+        <div className="flex shrink-0 flex-wrap items-center gap-3 border-t border-border bg-card p-3">
+          <QuoteStrip
+            className="flex-1 basis-60"
+            who={holder?.state === 'other' ? holder.label : 'Chưa ai nhận ca này'}
+            text={caseTitle(target)}
+            imageUrl={target.image_url}
+            onClick={() => void jumpTo(caseDomId(target.id))}
+          />
+          <Button
+            type="button"
+            className="h-11 gap-1.5"
+            variant={holder?.state === 'other' ? 'outline' : 'default'}
+            disabled={claiming === target.id}
+            onClick={() =>
+              holder?.state === 'other'
+                ? setTakeover({ name: target.assigned_expert_name || 'Chuyên gia khác', item: target, resend: false })
+                : void claim(target, false)
+            }
+          >
+            {claiming === target.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserCheck className="h-4 w-4" />}
+            {holder?.state === 'other' ? 'Nhận lại ca' : 'Nhận ca để trả lời'}
+          </Button>
+        </div>
+      )}
+      {target && !mustClaim && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
+          }}
+          className="w-full min-w-0 shrink-0 space-y-2 border-t border-border bg-card p-3"
+        >
+          <div className="flex items-center gap-1">
+            <QuoteStrip
+              className="flex-1"
+              who={
+                quote
+                  ? `Trả lời ${formatExpertSenderName(quote.sender_role, quote.sender_name, data.my_role)}`
+                  : 'Đang nhắn về ca'
+              }
+              text={quote ? plainText(quoteText(quote)) : caseTitle(target)}
+              imageUrl={quote ? quote.image_url : target.image_url}
+              onClick={quote ? undefined : () => void jumpTo(caseDomId(target.id))}
+            />
+            {quote && (
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                aria-label="Bỏ trích dẫn"
+                title="Bỏ trích dẫn"
+                onClick={() => edit(target.id, { quote: null })}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            )}
+          </div>
+          {!expert && target.status === 'CLOSED' && (
+            <p className="text-xs text-muted-foreground">Ca này đã có kết luận. Bạn nhắn thêm thì ca được mở lại.</p>
+          )}
+          {preview && (
+            <div className="relative w-fit">
+              <img src={preview} alt="Ảnh sắp gửi" className="h-20 rounded-lg border border-border object-cover" />
+              <button
+                type="button"
+                aria-label="Bỏ ảnh"
+                onClick={() => edit(target.id, { image: null })}
+                className="absolute -right-2 -top-2 rounded-full border border-border bg-card p-1 text-foreground shadow-sm"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+          <div className="flex items-end gap-2">
+            <input
+              ref={fileInput}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="hidden"
+              aria-label="Chọn ảnh gửi kèm"
+              onChange={(e) => {
+                pickImage(e.target.files?.[0]);
+                e.target.value = '';
+              }}
+            />
+            <Button
+              type="button"
+              size="icon"
+              variant="outline"
+              className="h-11 w-11 shrink-0"
+              aria-label="Thêm ảnh"
+              title="Thêm ảnh"
+              disabled={sending}
+              onClick={() => fileInput.current?.click()}
+            >
+              <ImagePlus className="h-5 w-5" />
+            </Button>
+            <Textarea
+              ref={input}
+              rows={1}
+              maxLength={MAX_LENGTH}
+              value={text}
+              onChange={(e) => edit(target.id, { text: e.target.value })}
+              aria-label="Nội dung tin nhắn"
+              placeholder={expert ? 'Nhắn cho nông dân' : 'Nhắn cho chuyên gia'}
+              className="max-h-40 min-h-11 w-full min-w-0 resize-none text-sm [field-sizing:content]"
+            />
+            <Button type="submit" className="h-11 shrink-0 gap-1.5" disabled={sending || (!text.trim() && !image)}>
+              {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+              Gửi
+            </Button>
+          </div>
+        </form>
+      )}
+    </section>
+  );
+};
+
+export default ExpertChat;

@@ -4,7 +4,6 @@ import { CalendarDays, History, LayoutDashboard, PanelLeftClose, PanelLeftOpen, 
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/button';
 import { badgeText } from '@/features/diagnose/expertReplies';
-import { CONSULTATION_THREAD_ACTIVE_EVENT } from '@/features/expert/thread';
 import { useUnreadThreads } from '@/features/expert/useUnreadThreads';
 import { cn } from '@/lib/utils';
 import { useGardenAlerts } from './useGardenAlerts';
@@ -58,22 +57,14 @@ export const GardenLayout: React.FC = () => {
   // Ở mục Chat, menu thu nhỏ sẵn để khung chat đủ rộng; lựa chọn mở ra không ghi đè lựa chọn của các mục khác
   const [chatExpanded, setChatExpanded] = useState(false);
   const mini = isChat ? !chatExpanded : collapsed;
-  const [threadOpen, setThreadOpen] = useState(false);
   const tabs = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    const onActive = (ev: Event) =>
-      setThreadOpen(Boolean((ev as CustomEvent<{ active?: boolean }>).detail?.active));
-    window.addEventListener(CONSULTATION_THREAD_ACTIVE_EVENT, onActive);
-    return () => window.removeEventListener(CONSULTATION_THREAD_ACTIVE_EVENT, onActive);
-  }, []);
 
   // Tab đang chọn luôn nằm trong phần nhìn thấy của thanh tab ngang
   useEffect(() => {
     const bar = tabs.current;
     const active = bar?.querySelector<HTMLElement>('[aria-current="page"]');
     if (bar && active) bar.scrollLeft = active.offsetLeft - (bar.clientWidth - active.offsetWidth) / 2;
-  }, [pathname, threadOpen]);
+  }, [pathname]);
 
   if (!signedIn) {
     return (
@@ -170,14 +161,13 @@ export const GardenLayout: React.FC = () => {
         </nav>
       </aside>
 
-      {/* Màn hẹp (< 1024px): thanh tab ngang. Đang mở đoạn chat trên điện thoại thì nhường chỗ cho ô nhập */}
+      {/* Màn hẹp (< 1024px): thanh tab ngang. */}
       <nav
         ref={tabs}
         aria-label="Các mục Vườn của tôi"
         className={cn(
           'z-20 flex shrink-0 gap-1 overflow-x-auto border-b border-border bg-card px-2 [scrollbar-width:none] lg:hidden [&::-webkit-scrollbar]:hidden',
-          isChat ? 'relative' : 'sticky top-16',
-          isChat && threadOpen && 'max-md:hidden'
+          isChat ? 'relative' : 'sticky top-16'
         )}
       >
         {ITEMS.map((item) => {

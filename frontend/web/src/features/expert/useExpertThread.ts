@@ -44,9 +44,11 @@ export function useExpertThread(target: ThreadCase, visible: boolean) {
     };
   }, [load]);
 
-  const apply = useCallback((threadId: string, status: ThreadPage['status'], messages: ThreadMessage[]) => {
+  const apply = useCallback((threadId: string, status: ThreadPage['status'], messages: ThreadMessage[], quoted: ThreadMessage[] = []) => {
     setPage((prev) =>
-      prev && prev.id === threadId ? { ...prev, status, messages: mergeMessages(prev.messages, messages) } : prev
+      prev && prev.id === threadId
+        ? { ...prev, status, messages: mergeMessages(prev.messages, messages), quoted: mergeMessages(prev.quoted ?? [], quoted) }
+        : prev
     );
   }, []);
 
@@ -55,7 +57,7 @@ export function useExpertThread(target: ThreadCase, visible: boolean) {
     async (threadId: string, afterId: number) => {
       try {
         const fresh = await fetchThreadMessages(threadId, { after: afterId, limit: 50 });
-        apply(threadId, fresh.status, fresh.messages);
+        apply(threadId, fresh.status, fresh.messages, fresh.quoted);
       } catch {
         // Lỗi mạng: lượt hỏi sau thử lại
       }
@@ -101,7 +103,7 @@ export function useExpertThread(target: ThreadCase, visible: boolean) {
       const older = await fetchThreadMessages(now.id, { before: now.messages[0].id });
       setPage((prev) =>
         prev && prev.id === now.id
-          ? { ...prev, has_more: older.has_more, messages: mergeMessages(older.messages, prev.messages) }
+          ? { ...prev, has_more: older.has_more, messages: mergeMessages(older.messages, prev.messages), quoted: mergeMessages(prev.quoted ?? [], older.quoted ?? []) }
           : prev
       );
     } finally {
@@ -110,10 +112,10 @@ export function useExpertThread(target: ThreadCase, visible: boolean) {
   }, []);
 
   const send = useCallback(
-    async (body: string, clientId: string, image: File | null, conclude: boolean) => {
+    async (body: string, clientId: string, image: File | null, conclude: boolean, replyToId: number | null = null) => {
       const now = current.current;
       if (!now) return;
-      const sent = conclude ? await sendThreadConclusion(now.id, body) : await sendThreadMessage(now.id, body, clientId, image);
+      const sent = conclude ? await sendThreadConclusion(now.id, body, replyToId) : await sendThreadMessage(now.id, body, clientId, image, replyToId);
       apply(now.id, sent.status, [sent.message]);
       void pullAfter(now.id, now.messages[now.messages.length - 1]?.id ?? 0);
       window.dispatchEvent(new Event(THREADS_CHANGED_EVENT));

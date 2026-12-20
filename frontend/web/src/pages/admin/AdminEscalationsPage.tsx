@@ -15,7 +15,8 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
-import { RefreshCw, CheckCircle2, ShieldCheck, ShieldAlert, Clock, FileCheck2, Calendar, MapPin, Filter, X } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { ArrowLeft, ChevronDown, RefreshCw, CheckCircle2, ShieldCheck, ShieldAlert, Clock, FileCheck2, Calendar, MapPin, Filter, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { EscalationItem } from '@/features/admin/types';
 import type { PlanApprovalItem, PlanApprovalStatus } from '@/features/chat/types';
@@ -25,7 +26,8 @@ import { TakeoverDialog } from '@/features/expert/TakeoverDialog';
 import { cn } from '@/lib/utils';
 import { ClampedText, ExpertContextView, ImageCaseCard } from '@/features/expert/ExpertContextView';
 import ExpertThreadPanel from '@/features/expert/ExpertThreadPanel';
-import type { ThreadListItem } from '@/features/expert/thread';
+import { assignmentView, type TimelineCase } from '@/features/expert/thread';
+import { useAuth } from '@/context/AuthContext';
 import { parseTop3 } from '@/features/expert/top3';
 import { THREADS_CHANGED_EVENT } from '@/features/expert/useUnreadThreads';
 import ExpertThreadsTab from '@/features/admin/escalations/ExpertThreadsTab';
@@ -127,6 +129,12 @@ export const AdminEscalationsPage: React.FC = () => {
   // Ca đang do chuyên gia khác giữ: hỏi "nhận lại ca?" rồi gửi lại cùng nội dung với take_over
   const [reviewTakeover, setReviewTakeover] = useState<{ name: string; kind: 'diagnosis' | 'plan' } | null>(null);
 
+  // Chỉ người đang giữ ca mới thấy ô kết luận / duyệt; khung chat trong hộp báo lên sau khi nhận ca
+  const [canAct, setCanAct] = useState(false);
+  const [hideChat, setHideChat] = useState(false);
+  const { user } = useAuth();
+  const onThreadStatus = useCallback((info: { canAct: boolean }) => setCanAct(info.canAct), []);
+
   const handleSaveExpertReview = async (takeOver = false) => {
     if (!selectedEscalation || !expertNoteInput.trim()) {
       toast.error('Vui lòng nhập kết luận và hướng dẫn điều trị của chuyên gia.');
@@ -177,6 +185,8 @@ export const AdminEscalationsPage: React.FC = () => {
   };
 
   const openEscalation = (item: EscalationItem) => {
+    setCanAct(false);
+    setHideChat(false);
     setSelectedEscalation(item);
     setExpertNoteInput(item.expertNotes || '');
     setVerdictInput(item.expertVerdict ?? null);
@@ -185,7 +195,9 @@ export const AdminEscalationsPage: React.FC = () => {
   };
 
   /** Mở ca từ danh sách chung: tải lại đúng ca đó để chắc chắn là bản mới nhất. */
-  const openThread = async (item: ThreadListItem) => {
+  const openThread = async (item: TimelineCase) => {
+    // Đang giữ ca thì đoạn chat đã ở ngay phía sau: hộp này chỉ còn phần kết luận
+    const mine = assignmentView(item.assigned_expert_id, item.assigned_expert_name, user?.id).state === 'mine';
     try {
       if (item.diagnosis_id) {
         const res = await apiClient.get<EscalationItem[]>('/diagnose/escalations', { params: { id: item.diagnosis_id } });
@@ -194,12 +206,18 @@ export const AdminEscalationsPage: React.FC = () => {
         const res = await fetchAdminPlanApprovals(undefined, item.approval_id);
         if (res.items[0]) handleOpenPlanModal(res.items[0]);
       }
+      if (mine) {
+        setHideChat(true);
+        setCanAct(true);
+      }
     } catch (err) {
       toast.error(getErrorMessage(err));
     }
   };
 
   const handleOpenPlanModal = (item: PlanApprovalItem) => {
+    setCanAct(false);
+    setHideChat(false);
     setSelectedPlan(item);
     setDecisionStatus(item.status === 'MODIFIED' || item.status === 'REJECTED' ? item.status : 'APPROVED');
     setReviewerNotesInput(item.reviewer_notes || '');
@@ -250,77 +268,52 @@ export const AdminEscalationsPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-border">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            Ca chuyên gia &amp; Phê duyệt HITL
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+            {activeTab === 'threads' ? 'Ca chuyên gia' : activeTab === 'diagnoses' ? 'Bảng kê ca khám ảnh' : 'Bảng kê câu trả lời của Lavi chờ duyệt'}
           </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Thẩm định ca khám ảnh độ tin cậy thấp và phê duyệt phác đồ dự kiến của Trợ lý AI Lavi.
-          </p>
+          {activeTab === 'threads' && (
+            <p className="text-sm text-muted-foreground">Mỗi nông dân một khối. Chọn vấn đề, bấm Nhận ca rồi trả lời hoặc kết luận.</p>
+          )}
         </div>
-
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            fetchEscalations();
-            fetchPlanApprovals(planFilter);
-          }}
-          disabled={loadingEscalations || loadingPlans}
-          className="gap-2 bg-card border-border hover:bg-muted text-xs shrink-0 self-start sm:self-auto"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${(loadingEscalations || loadingPlans) ? 'animate-spin' : ''}`} />
-          <span>Làm mới</span>
-        </Button>
+        {activeTab === 'threads' ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="outline" size="sm" className="h-9 gap-1.5">
+                Bảng kê <ChevronDown className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => setActiveTab('diagnoses')}>Ca khám ảnh ({escalations.length})</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setActiveTab('plan_approvals')}>Câu trả lời chờ duyệt ({pendingPlanCount})</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => setActiveTab('threads')}>
+              <ArrowLeft className="h-4 w-4" /> Về danh sách nông dân
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="h-9 w-9"
+              aria-label="Tải lại"
+              title="Tải lại"
+              disabled={loadingEscalations || loadingPlans}
+              onClick={() => {
+                fetchEscalations();
+                fetchPlanApprovals(planFilter);
+              }}
+            >
+              <RefreshCw className={cn('h-4 w-4', (loadingEscalations || loadingPlans) && 'animate-spin')} />
+            </Button>
+          </div>
+        )}
       </div>
 
-      {/* Tab Switcher */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
-        <Button
-          type="button"
-          size="sm"
-          variant={activeTab === 'threads' ? 'default' : 'outline'}
-          onClick={() => setActiveTab('threads')}
-          className="text-xs"
-        >
-          Tất cả ca tư vấn
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant={activeTab === 'diagnoses' ? 'default' : 'outline'}
-          onClick={() => setActiveTab('diagnoses')}
-          className="text-xs gap-2"
-        >
-          <span>Ca khám ảnh cần thẩm định</span>
-          <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
-            {escalations.length}
-          </Badge>
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant={activeTab === 'plan_approvals' ? 'default' : 'outline'}
-          onClick={() => setActiveTab('plan_approvals')}
-          className="text-xs gap-2"
-        >
-          <FileCheck2 className="w-3.5 h-3.5" />
-          <span title={GLOSSARY.hitl}>Phác đồ AI Lavi chờ duyệt (HITL)</span>
-          <Badge
-            variant="secondary"
-            className={cn(
-              'text-[10px] px-1.5 py-0',
-              pendingPlanCount > 0 && 'bg-amber-100 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300'
-            )}
-          >
-            {pendingPlanCount} chờ
-          </Badge>
-        </Button>
-      </div>
-
-      {activeTab === 'threads' && <ExpertThreadsTab onOpen={openThread} />}
+      {activeTab === 'threads' && <ExpertThreadsTab onConclude={(item) => void openThread(item)} />}
 
       {/* TAB 1: CA KHÁM ẢNH */}
       {activeTab === 'diagnoses' && (
@@ -610,7 +603,7 @@ export const AdminEscalationsPage: React.FC = () => {
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold">
-              Thẩm định Chuyên môn &amp; Phác đồ điều trị
+              Kết luận ca khám
             </DialogTitle>
             <DialogDescription className="text-xs">
               Ca bệnh: {selectedEscalation?.plantName} – {selectedEscalation?.diseaseName}
@@ -637,9 +630,9 @@ export const AdminEscalationsPage: React.FC = () => {
                 }}
               />
 
-              <ExpertThreadPanel target={{ diagnosisId: selectedEscalation.id }} />
+              {!hideChat && <ExpertThreadPanel target={{ diagnosisId: selectedEscalation.id }} onStatusChange={onThreadStatus} />}
 
-              <ExpertVerdictPicker
+              {canAct && <><ExpertVerdictPicker
                 predictedClassCode={selectedEscalation.classCode}
                 predictedLabel={`${selectedEscalation.diseaseName} · ${formatConfidence(selectedEscalation.confidence)}`}
                 verdict={verdictInput}
@@ -658,7 +651,7 @@ export const AdminEscalationsPage: React.FC = () => {
 
               <div>
                 <label className="font-semibold block mb-1">
-                  Kết luận chẩn đoán &amp; Hướng dẫn điều trị của Bác sĩ Cây trồng *
+                  Kết luận và cách xử lý gửi nông dân *
                 </label>
                 <Textarea
                   rows={4}
@@ -667,7 +660,7 @@ export const AdminEscalationsPage: React.FC = () => {
                   onChange={(e) => setExpertNoteInput(e.target.value)}
                   className="text-xs"
                 />
-              </div>
+              </div></>}
             </div>
           )}
 
@@ -675,14 +668,16 @@ export const AdminEscalationsPage: React.FC = () => {
             <Button variant="outline" size="sm" onClick={() => setSelectedEscalation(null)}>
               Đóng
             </Button>
-            <Button
-              size="sm"
-              disabled={reviewSubmitting}
-              onClick={() => void handleSaveExpertReview()}
-              className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold"
-            >
-              {reviewSubmitting ? 'Đang gửi...' : 'Gửi phản hồi chuyên gia'}
-            </Button>
+            {canAct && (
+              <Button
+                size="sm"
+                disabled={reviewSubmitting}
+                onClick={() => void handleSaveExpertReview()}
+                className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold"
+              >
+                {reviewSubmitting ? 'Đang gửi...' : 'Gửi kết luận'}
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -751,9 +746,11 @@ export const AdminEscalationsPage: React.FC = () => {
                 <ClampedText text={plainText(selectedPlan.draft_answer)} />
               </div>
 
-              <ExpertThreadPanel target={{ approvalId: selectedPlan.id }} allowConclusion={selectedPlan.status !== 'PENDING'} />
+              {!(hideChat && selectedPlan.status === 'PENDING') && (
+                <ExpertThreadPanel target={{ approvalId: selectedPlan.id }} allowConclusion={selectedPlan.status !== 'PENDING'} onStatusChange={onThreadStatus} />
+              )}
 
-              {selectedPlan.status === 'PENDING' ? (
+              {selectedPlan.status === 'PENDING' ? canAct && (
                 <>
                   {/* Chọn hành động HITL */}
                   <div className="space-y-1.5">
@@ -874,7 +871,7 @@ export const AdminEscalationsPage: React.FC = () => {
             <Button variant="outline" size="sm" onClick={() => setSelectedPlan(null)}>
               Đóng
             </Button>
-            {selectedPlan?.status === 'PENDING' && (
+            {selectedPlan?.status === 'PENDING' && canAct && (
               <Button
                 size="sm"
                 disabled={planSubmitting}

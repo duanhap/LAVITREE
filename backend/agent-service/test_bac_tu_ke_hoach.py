@@ -119,7 +119,7 @@ def test_only_the_newest_card_is_kept():
     assert [(p["proposal_id"] if isinstance(p, dict) else p.proposal_id) for p in resp.plan_proposals] == ["p2"]
 
 
-def test_dose_of_another_crop_never_reaches_the_plan():
+def test_general_dose_is_used_and_labelled_when_the_crop_has_none():
     med = _med(1, "Ridomil Gold 68WG").model_copy(update={"resolved_usage": ResolvedUsage(
         scope="PACKAGE", plant_name="Cà chua", dosage_instruction="Không có liều riêng cho cà chua; tham khảo 50g/bình 16 lít (lúa)")})
     client = MagicMock()
@@ -127,7 +127,14 @@ def test_dose_of_another_crop_never_reaches_the_plan():
     ops = [{"op": "create_plan", "disease_code": "Tomato___Late_blight", "steps": [
         {"step_type": "SPRAY", "product_id": 1, "dosage_text": "50g / bình 16 lít (lúa)"},
         {"step_type": "SPRAY", "product_id": 2, "dosage_text": "20ml / bình"}]}]
-    assert tools._drop_other_crop_doses(ops, None, client)
-    assert "nhãn" in ops[0]["steps"][0]["dosage_text"] and ops[0]["steps"][1]["dosage_text"] == "20ml / bình"
+    assert tools._label_general_doses(ops, None, client)
+    assert ops[0]["steps"][0]["dosage_text"] == "Liều chung, xem lại nhãn: 50g / bình 16 lít (lúa)"
+    assert not tools._label_general_doses(ops, None, client)  # chạy lại không ghi nhãn hai lần
+    assert ops[0]["steps"][1]["dosage_text"] == "20ml / bình"
+    # Kho không có con số nào: số trong bước là do mô hình tự đặt, không được mang nhãn "liều chung"
+    client.search_medicines.return_value.items = [med.model_copy(update={"resolved_usage": ResolvedUsage(scope="NONE", plant_name="Cà chua")})]
+    made_up = [{"op": "add_step", "step_type": "SPRAY", "product_id": 1, "dosage_text": "40ml/16 lít"}]
+    assert "KHÔNG nêu" in tools._label_general_doses(made_up, "Tomato___Late_blight", client)
+    assert made_up[0]["dosage_text"] == tools.NO_DOSE_TEXT
     slim = _store_data_for_model({"items": [med.model_dump()]})["items"][0]
     assert next(iter(slim)) == "dose_warning"

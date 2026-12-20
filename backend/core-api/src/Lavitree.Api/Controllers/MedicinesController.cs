@@ -1162,6 +1162,29 @@ public class MedicinesController : ControllerBase
     }
 
     /// <summary>
+    /// GET /api/v1/medicines/usage-rules — mọi liều theo cây / bệnh của mọi sản phẩm, để quản trị viên duyệt ở một chỗ.
+    /// </summary>
+    [HttpGet("usage-rules")]
+    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    public async Task<IActionResult> GetAllUsageRules(CancellationToken cancellationToken)
+    {
+        var rules = await _dbContext.ProductUsageRules
+            .AsNoTracking()
+            .Include(r => r.Product)
+            .Include(r => r.Plant)
+            .Include(r => r.Disease)
+            .Where(r => !r.IsDeleted && !r.Product.IsDeleted)
+            .OrderBy(r => r.Product.Name).ThenBy(r => r.Plant!.Name).ThenBy(r => r.Id)
+            .ToListAsync(cancellationToken);
+        return Ok(rules.Select(r =>
+        {
+            var dto = ToRuleDto(r);
+            dto.ProductName = r.Product.Name;
+            return dto;
+        }));
+    }
+
+    /// <summary>
     /// POST /api/v1/medicines/{id:int}/usage-rules
     /// Có class_code: tạo liều riêng cho bệnh. Không có: tạo liều chung cho cây (plant_id hoặc plant_name).
     /// Trùng liều đã có → 409 (hãy PATCH dòng đó).

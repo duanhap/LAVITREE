@@ -556,33 +556,45 @@ def _fill_missing_harvest_date(operations: List[Dict[str, Any]], days: Optional[
     creates[0]["harvest_date"] = (today_vn() + timedelta(days=days)).isoformat()
 
 
-_NO_CROP_DOSE = re.compile(r"không có (?:hướng dẫn )?liều (?:lượng )?riêng|chưa (?:có|rõ) liều", re.IGNORECASE)
+GENERAL_DOSE_LABEL = "Liều chung, xem lại nhãn: "
+NO_DOSE_TEXT = "Cửa hàng chưa có liều: xem trên nhãn hoặc hỏi kỹ sư"
+_DOSE_NUMBER = re.compile(r"\d\s*(?:g|kg|mg|ml|cc|lít|gói|viên|chai)(?!\w)", re.IGNORECASE)
 
 
-def lacks_crop_dose(resolved_usage: Dict[str, Any]) -> bool:
-    """Cửa hàng chưa có liều cho đúng cây này (chỉ có liều lúa, ngô... hoặc không có gì)."""
-    scope = resolved_usage.get("scope")
-    if scope in {"DISEASE", "PLANT"}:
-        return False
-    return scope == "NONE" or bool(_NO_CROP_DOSE.search(str(resolved_usage.get("dosage_instruction") or "")))
+def dose_kind(resolved_usage: Dict[str, Any]) -> str:
+    """crop: có liều đúng cây này; general: chỉ có liều chung (bao bì, lúa, ngô...); none: kho không có con số nào."""
+    if resolved_usage.get("scope") in {"DISEASE", "PLANT"}:
+        return "crop"
+    text = f"{resolved_usage.get('dose_text') or ''} {resolved_usage.get('dosage_instruction') or ''}"
+    return "general" if resolved_usage.get("scope") == "PACKAGE" and _DOSE_NUMBER.search(text) else "none"
 
 
-def _drop_other_crop_doses(operations: List[Dict[str, Any]], disease_code: Optional[str], client: CoreApiClient) -> bool:
-    """Không để liều của lúa / ngô nằm trong bước phun cà chua: thay bằng câu nhắc xem nhãn. Trả về True nếu có thay."""
+def _label_general_doses(operations: List[Dict[str, Any]], disease_code: Optional[str], client: CoreApiClient) -> Optional[str]:
+    """
+    Thuốc chưa có liều riêng cho cây này thì dùng liều chung của kho và ghi rõ đó là liều chung.
+    Kho không có con số nào thì số trong bước là do mô hình tự đặt: thay bằng câu nhắc xem nhãn.
+    Trả về câu dặn mô hình nói lại cho đúng, None khi không phải sửa gì.
+    """
     steps = [s for op in operations for s in (op, *(op.get("steps") or []))
              if s.get("step_type") == "SPRAY" and s.get("product_id") and re.search(r"\d", str(s.get("dosage_text") or ""))]
     code = next((op["disease_code"] for op in operations if op.get("disease_code")), disease_code)
     if not steps or not code:
-        return False
+        return None
     try:
         items = client.search_medicines(disease_code=code).items
     except ConnectionError:
-        return False
-    missing = {i.id for i in items if i.resolved_usage and lacks_crop_dose(i.resolved_usage.model_dump())}
-    changed = [s for s in steps if s["product_id"] in missing]
-    for step in changed:
-        step["dosage_text"] = "Chưa có liều cho cây này: xem trên nhãn hoặc hỏi kỹ sư"
-    return bool(changed)
+        return None
+    kinds = {i.id: dose_kind(i.resolved_usage.model_dump()) for i in items if i.resolved_usage}
+    notes = {}
+    for step in steps:
+        kind = kinds.get(step["product_id"])
+        if kind == "none":
+            step["dosage_text"] = NO_DOSE_TEXT
+            notes[kind] = "Kho không có liều của thuốc này: nói rõ là phải xem nhãn, KHÔNG nêu con số nào."
+        elif kind == "general" and "liều chung" not in step["dosage_text"].lower():
+            step["dosage_text"] = (GENERAL_DOSE_LABEL + step["dosage_text"])[:300]
+            notes[kind] = "Thẻ đang ghi liều chung vì chưa có liều riêng cho cây này: nói rõ là liều chung và nhắc xem lại nhãn trước khi pha."
+    return " ".join(notes.values()) or None
 
 
 def _ask_for_steps_once(operations: List[Dict[str, Any]], turn: Dict[str, Any]) -> Optional[str]:
@@ -782,7 +794,7 @@ def propose_care_plan_change(
             if aligned:
                 summary_text = f"{summary_text.rstrip('. ')}. Kèm theo: {'; '.join(aligned)}."[:500]
 
-    dose_removed = _drop_other_crop_doses(serialized_ops, (current_plan or {}).get("disease_code"), client)
+    dose_note = _label_general_doses(serialized_ops, (current_plan or {}).get("disease_code"), client)
 
     def _send(ops: List[Dict[str, Any]], key: str):
         return client.create_care_plan_proposal(
@@ -829,8 +841,7 @@ def propose_care_plan_change(
         "idempotent_replay": bool(data.get("idempotent_replay", False)),
         "adjusted_steps": aligned,
         "superseded_proposal_ids": [str(i) for i in data.get("superseded_proposal_ids") or []],
-        **({"dose_note": "Cửa hàng chưa có liều của thuốc này cho cây đang trồng. Nói rõ điều đó, KHÔNG nêu số liều của cây khác."}
-           if dose_removed else {}),
+        **({"dose_note": dose_note} if dose_note else {}),
         **({"harvest_date_is_guess": guessed_month} if guessed_month else {}),
         **({"note": "Các bước thêm mới không hợp lệ nên đã bỏ khỏi đề xuất; chỉ mô tả các thao tác có trong operations."}
            if skipped_additions else {}),

@@ -1,15 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import {
-  ArrowLeft,
-  Camera,
-  ExternalLink,
-  ImageIcon,
-  Loader2,
-  MessageSquarePlus,
-  MessageSquareText,
-  UserCheck,
-} from 'lucide-react';
+import React, { useCallback, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Camera, List, Loader2, MessageSquarePlus, UserCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
 import { formatDate } from '@/lib/format';
@@ -23,22 +14,11 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
-import { ClampedText } from '@/features/expert/ExpertContextView';
-import ExpertThreadPanel from '@/features/expert/ExpertThreadPanel';
-import Pager from '@/features/expert/Pager';
-import ThreadListRow from '@/features/expert/ThreadListRow';
-import {
-  CONSULTATION_THREAD_ACTIVE_EVENT,
-  consultationThreadHref,
-  formatThreadLabels,
-  threadHref,
-  type ThreadListItem,
-} from '@/features/expert/thread';
-import { fetchMyThreads, fetchThreadByCase } from '@/features/expert/threadApi';
-import { useThreadList } from '@/features/expert/useThreadList';
+import CaseIndex from '@/features/expert/CaseIndex';
+import ExpertChat from '@/features/expert/ExpertChat';
+import { fetchThreadByCase } from '@/features/expert/threadApi';
+import { useTimeline } from '@/features/expert/useTimeline';
 import { THREADS_CHANGED_EVENT } from '@/features/expert/useUnreadThreads';
-
-const loadMine = (page: number) => fetchMyThreads(page);
 
 interface HistoryPickerItem {
   id: string;
@@ -50,20 +30,24 @@ interface HistoryPickerItem {
 }
 
 /**
- * TASK-74 Phần 1: Gom toàn bộ trao đổi với chuyên gia về một hộp chat duy nhất (/consultations).
- * - Máy tính: danh sách ca bên trái, đoạn chat (ExpertThreadPanel) bên phải.
- * - Điện thoại: danh sách, bấm vào mở chat toàn màn hình, có nút Quay lại, ô nhập ghim ở đáy.
+ * Chat với chuyên gia: MỘT đoạn chat duy nhất. Mỗi lần hỏi là một thẻ ca trong đoạn chat (ảnh lá, câu hỏi, bối cảnh),
+ * kết luận của chuyên gia cũng là một thẻ; nhắn tin thì trả lời thẳng vào thẻ hoặc vào từng tin.
+ * ?thread=<mã> (đường dẫn cũ từ thông báo) mở đoạn chat và nhảy tới đúng thẻ.
  */
 export const ConsultationsPage: React.FC = () => {
-  const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const threadParam = searchParams.get('thread');
-  const { data, failed, page, pages, setPage, refresh } = useThreadList(loadMine);
+  const chat = useTimeline(null);
+  const cases = chat.data?.cases ?? [];
 
-  const [resolvedItem, setResolvedItem] = useState<ThreadListItem | null>(null);
-  // Kết quả dò ca, gắn với đúng mã đã dò: 'missing' = đã xem hết danh sách mà không có, 'failed' = lỗi mạng
-  const [lookup, setLookup] = useState<{ id: string; result: 'missing' | 'failed' } | null>(null);
-  const [lookupTry, setLookupTry] = useState(0);
+  const [jump, setJump] = useState<{ id: string; key: number } | null>(null);
+  const [activeCase, setActiveCase] = useState<string | null>(null);
+  const [indexOpen, setIndexOpen] = useState(false);
+  const focus = jump ?? (threadParam ? { id: threadParam, key: 0 } : null);
+  const goTo = useCallback((id: string) => {
+    setIndexOpen(false);
+    setJump((prev) => ({ id, key: (prev?.key ?? 0) + 1 }));
+  }, []);
 
   const [askOpen, setAskOpen] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -71,91 +55,6 @@ export const ConsultationsPage: React.FC = () => {
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [farmerNotes, setFarmerNotes] = useState('');
   const [submittingAsk, setSubmittingAsk] = useState(false);
-
-  const items = useMemo(() => data?.items ?? [], [data]);
-
-  // 74-3: Trên màn rộng (>= 768px), nếu chưa có ?thread= thì gắn ca đầu vào URL một lần (replace) để không nhảy ca khi danh sách đổi thứ tự
-  useEffect(() => {
-    if (threadParam || items.length === 0) return;
-    if (typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches) {
-      navigate(consultationThreadHref(items[0].id), { replace: true });
-    }
-  }, [threadParam, items, navigate]);
-
-  const inCurrentPage = useMemo<ThreadListItem | null>(() => {
-    if (!threadParam) return null;
-    return items.find((it) => it.id === threadParam) ?? null;
-  }, [items, threadParam]);
-
-  const listSettled = Boolean(data) || failed;
-
-  // 74-4: Nếu ?thread=<id> không nằm trong trang danh sách hiện tại, dò lần lượt các trang /expert-threads/mine
-  useEffect(() => {
-    if (!threadParam) {
-      setResolvedItem(null);
-      return;
-    }
-    if (inCurrentPage) {
-      setResolvedItem(inCurrentPage);
-      return;
-    }
-    if (resolvedItem && resolvedItem.id === threadParam) return;
-    // Chờ danh sách tải xong: phần lớn trường hợp ca nằm ngay trong đó
-    if (!listSettled) return;
-
-    let cancelled = false;
-    setLookup(null);
-    (async () => {
-      try {
-        let p = 1;
-        let totalPages = 1;
-        while (p <= totalPages && !cancelled) {
-          const res = await fetchMyThreads(p);
-          if (cancelled) return;
-          const found = res.items.find((it) => it.id === threadParam);
-          if (found) {
-            setResolvedItem(found);
-            return;
-          }
-          totalPages = Math.max(1, Math.ceil(res.total / Math.max(1, res.page_size)));
-          p += 1;
-        }
-        if (!cancelled) setLookup({ id: threadParam, result: 'missing' });
-      } catch {
-        if (!cancelled) setLookup({ id: threadParam, result: 'failed' });
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [threadParam, inCurrentPage, resolvedItem, listSettled, lookupTry]);
-
-  const activeItem = inCurrentPage ?? (resolvedItem?.id === threadParam ? resolvedItem : null);
-  const mobileThreadOpen = Boolean(threadParam && activeItem);
-
-  // 74-4: Thông báo cho AppShell chỉ ẩn menu dưới khi đang mở thật một đoạn chat hợp lệ (tránh mất menu khi 404)
-  useEffect(() => {
-    window.dispatchEvent(
-      new CustomEvent(CONSULTATION_THREAD_ACTIVE_EVENT, { detail: { active: mobileThreadOpen } })
-    );
-    return () => {
-      window.dispatchEvent(
-        new CustomEvent(CONSULTATION_THREAD_ACTIVE_EVENT, { detail: { active: false } })
-      );
-    };
-  }, [mobileThreadOpen]);
-
-  const openThread = (id: string) => {
-    navigate(consultationThreadHref(id));
-  };
-
-  const closeThreadMobile = () => {
-    const next = new URLSearchParams(searchParams);
-    next.delete('thread');
-    // replace: bấm Back của điện thoại không mở lại đoạn chat vừa thoát
-    setSearchParams(next, { replace: true });
-  };
 
   const openAskDialog = async () => {
     setAskOpen(true);
@@ -176,37 +75,20 @@ export const ConsultationsPage: React.FC = () => {
 
   const submitAskExisting = async () => {
     if (!pickedId || submittingAsk) return;
-    const chosen = historyItems.find((h) => h.id === pickedId);
-    if (chosen?.requires_expert) {
-      const existing = items.find((t) => t.diagnosis_id === chosen.id);
-      if (existing) {
-        setAskOpen(false);
-        openThread(existing.id);
-        return;
-      }
-      setSubmittingAsk(true);
-      try {
-        const threadPage = await fetchThreadByCase({ diagnosisId: chosen.id });
-        setAskOpen(false);
-        openThread(threadPage.id);
-      } catch (err) {
-        toast.error(getErrorMessage(err));
-      } finally {
-        setSubmittingAsk(false);
-      }
-      return;
-    }
+    const asked = historyItems.find((h) => h.id === pickedId)?.requires_expert;
     setSubmittingAsk(true);
     try {
-      await apiClient.post(`/diagnose/${encodeURIComponent(pickedId)}/request-expert`, {
-        farmer_notes: farmerNotes.trim() || null,
-      });
-      toast.success('Đã gửi ca tới chuyên gia Lavitree.');
+      if (!asked) {
+        await apiClient.post(`/diagnose/${encodeURIComponent(pickedId)}/request-expert`, {
+          farmer_notes: farmerNotes.trim() || null,
+        });
+        toast.success('Đã gửi ca tới chuyên gia Lavitree.');
+      }
+      const thread = await fetchThreadByCase({ diagnosisId: pickedId });
+      await chat.pull();
       setAskOpen(false);
+      goTo(thread.id);
       window.dispatchEvent(new Event(THREADS_CHANGED_EVENT));
-      const threadPage = await fetchThreadByCase({ diagnosisId: pickedId });
-      await refresh();
-      openThread(threadPage.id);
     } catch (err) {
       toast.error(getErrorMessage(err));
     } finally {
@@ -214,202 +96,70 @@ export const ConsultationsPage: React.FC = () => {
     }
   };
 
-  const activeTarget = activeItem
-    ? activeItem.kind === 'diagnosis' && activeItem.diagnosis_id
-      ? { diagnosisId: activeItem.diagnosis_id }
-      : activeItem.approval_id
-        ? { approvalId: activeItem.approval_id }
-        : null
-    : null;
-
-  const activeLabels = activeItem ? formatThreadLabels(activeItem, 'FARMER') : null;
-  const detailLink = activeItem ? threadHref(activeItem) : null;
-  const lookupResult = threadParam && !activeItem && lookup?.id === threadParam ? lookup.result : null;
-  const threadLoading = Boolean(threadParam && !activeItem && !lookupResult);
+  const askButton = (
+    <Button type="button" size="sm" onClick={() => void openAskDialog()} className="h-9 shrink-0 gap-1.5">
+      <MessageSquarePlus className="h-4 w-4" />
+      Hỏi chuyên gia
+    </Button>
+  );
 
   return (
-    <div className="mx-auto flex h-full min-h-0 min-w-0 w-full max-w-7xl flex-col overflow-hidden md:flex-row md:border-x md:border-border bg-card/60">
-      {/* CỘT TRÁI: DANH SÁCH CA CHAT */}
-      <aside
-        aria-label="Danh sách ca chat với chuyên gia"
-        className={cn(
-          'flex min-h-0 min-w-0 flex-col border-border bg-card md:w-80 lg:w-96 md:shrink-0 md:border-r',
-          threadParam ? 'hidden md:flex' : 'flex flex-1 md:flex-initial'
-        )}
-      >
-        <div className="shrink-0 space-y-2 border-b border-border px-4 py-3">
-          <div className="flex items-center justify-between gap-2">
-            <h1 className="text-lg font-bold tracking-tight text-foreground">Chat với chuyên gia</h1>
-            <Button type="button" size="sm" onClick={() => void openAskDialog()} className="h-8 gap-1.5 text-xs cursor-pointer shrink-0">
-              <MessageSquarePlus className="h-3.5 w-3.5" />
-              <span>Hỏi chuyên gia</span>
-            </Button>
+    <div className="mx-auto flex h-full min-h-0 w-full min-w-0 max-w-7xl overflow-hidden bg-card/60 md:border-x md:border-border">
+      {cases.length > 1 && (
+        <aside
+          aria-label="Các lần hỏi chuyên gia"
+          className="hidden min-h-0 w-72 shrink-0 flex-col border-r border-border bg-card md:flex lg:w-80"
+        >
+          <h2 className="shrink-0 px-4 pb-2 pt-3.5 text-sm font-bold text-foreground">Các lần bạn hỏi ({cases.length})</h2>
+          <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+            <CaseIndex cases={cases} role="FARMER" activeId={activeCase} onPick={goTo} />
           </div>
-          <p className="text-[11px] text-muted-foreground">
-            Chuyên gia trả lời khi rảnh, có thể mất vài ngày. Cần gấp thì hỏi Lavi hoặc cán bộ khuyến nông xã.
-          </p>
-        </div>
+        </aside>
+      )}
 
-        <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2.5">
-          {!data && failed ? (
-            <div className="space-y-3 rounded-xl border border-border bg-card p-6 text-center">
-              <p className="text-sm text-foreground">Chưa tải được danh sách. Bạn kiểm tra mạng rồi thử lại.</p>
-              <Button type="button" variant="outline" size="sm" onClick={() => void refresh()}>
-                Thử lại
-              </Button>
-            </div>
-          ) : !data ? (
-            <div className="space-y-2.5" role="status" aria-label="Đang tải">
-              {[1, 2, 3].map((i) => (
-                <div key={i} className="h-20 animate-pulse rounded-xl border border-border bg-muted/40" />
-              ))}
-            </div>
-          ) : data.total === 0 ? (
-            <div className="space-y-3 rounded-xl border border-dashed border-border bg-card p-6 text-center">
-              <UserCheck className="mx-auto h-8 w-8 text-primary" aria-hidden="true" />
-              <p className="text-sm font-medium text-foreground">Bạn chưa có đoạn chat nào với chuyên gia.</p>
-              <p className="text-xs text-muted-foreground">
-                Chọn một ca khám lá đã có hoặc chụp ảnh lá mới để nhờ chuyên gia Lavitree xem giúp.
-              </p>
-              <Button type="button" size="sm" onClick={() => void openAskDialog()} className="cursor-pointer">
-                Hỏi chuyên gia
-              </Button>
-            </div>
-          ) : (
-            <>
-              <ul className="space-y-2">
-                {items.map((item) => (
-                  <li key={item.id}>
-                    <ThreadListRow
-                      item={item}
-                      role="FARMER"
-                      active={activeItem?.id === item.id}
-                      onOpen={() => openThread(item.id)}
-                    />
-                  </li>
-                ))}
-              </ul>
-              <Pager page={page} pages={pages} onChange={setPage} />
-            </>
-          )}
-        </div>
-      </aside>
-
-      {/* CỘT PHẢI: ĐOẠN CHAT HIỆN TẠI (74-1: min-w-0 overflow-hidden chống tràn ngang khi tên/câu dài) */}
-      <section
-        aria-label="Nội dung đoạn chat với chuyên gia"
-        className={cn(
-          'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background',
-          threadParam ? 'flex' : 'hidden md:flex'
-        )}
-      >
-        {threadLoading ? (
-          <div className="flex flex-1 items-center justify-center p-6 text-muted-foreground" role="status" aria-label="Đang tìm đoạn chat">
-            <Loader2 className="h-6 w-6 animate-spin text-primary" />
-          </div>
-        ) : activeItem && activeTarget && activeLabels ? (
-          <>
-            <header className="flex min-w-0 shrink-0 items-center gap-3 border-b border-border bg-card px-3 py-2.5 sm:px-4">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={closeThreadMobile}
-                className="md:hidden h-8 px-2 gap-1 shrink-0 cursor-pointer"
-                aria-label="Quay lại danh sách"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                <span className="text-xs">Quay lại</span>
-              </Button>
-
-              {activeItem.image_url ? (
-                <img
-                  src={activeItem.image_url}
-                  alt={activeLabels.primary}
-                  className="h-10 w-10 shrink-0 rounded-lg border border-border object-cover"
-                />
-              ) : (
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-secondary text-primary">
-                  {activeItem.kind === 'diagnosis' ? (
-                    <ImageIcon className="h-4 w-4" aria-hidden="true" />
-                  ) : (
-                    <MessageSquareText className="h-4 w-4" aria-hidden="true" />
-                  )}
-                </span>
-              )}
-
-              <div className="min-w-0 flex-1">
-                <div className="flex min-w-0 items-center justify-between gap-2">
-                  <h2 className="min-w-0 flex-1 truncate text-sm font-bold text-foreground">
-                    {activeLabels.primary}
-                  </h2>
-                  {detailLink && (
-                    <Link
-                      to={detailLink}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline shrink-0 whitespace-nowrap"
-                    >
-                      <span className="sm:hidden">Hồ sơ</span>
-                      <span className="hidden sm:inline">Xem hồ sơ ca này</span>
-                      <ExternalLink className="h-3 w-3" />
-                    </Link>
-                  )}
-                </div>
-                <p className="text-[11px] text-muted-foreground">
-                  Chuyên gia trả lời khi rảnh, có thể mất vài ngày. Cần gấp thì hỏi Lavi hoặc cán bộ khuyến nông xã.
-                </p>
-              </div>
-            </header>
-
-            {/* 74-2: Câu hỏi đầy đủ hiện thành khối đầu tiên trong đoạn chat, dài thì có "Xem hết" */}
-            {activeItem.kind === 'chat' && activeItem.title && (
-              <div className="max-h-[30dvh] min-w-0 shrink-0 overflow-y-auto border-b border-border/70 bg-muted/35 px-3 py-2 text-xs sm:px-4">
-                <p className="mb-0.5 text-[11px] font-semibold text-muted-foreground">Câu hỏi gốc của bạn:</p>
-                <ClampedText text={activeItem.title} className="text-foreground [overflow-wrap:anywhere]" />
-              </div>
-            )}
-
-            <ExpertThreadPanel
-              key={activeItem.id}
-              target={activeTarget}
-              fillHeight
-              className="rounded-none border-0 bg-muted/20"
-            />
-          </>
-        ) : lookupResult === 'failed' ? (
-          <div className="flex flex-1 flex-col items-center justify-center p-6 text-center space-y-3">
-            <p className="text-sm text-foreground">Chưa mở được đoạn chat. Bạn kiểm tra mạng rồi thử lại.</p>
-            <div className="flex gap-2">
-              <Button type="button" size="sm" onClick={() => setLookupTry((n) => n + 1)} className="cursor-pointer">
-                Thử lại
-              </Button>
-              <Button type="button" size="sm" variant="outline" onClick={closeThreadMobile} className="cursor-pointer">
-                Về danh sách
-              </Button>
-            </div>
-          </div>
-        ) : lookupResult === 'missing' ? (
-          <div className="flex flex-1 flex-col items-center justify-center p-6 text-center space-y-3">
-            <UserCheck className="h-10 w-10 text-muted-foreground" />
-            <p className="text-sm font-semibold text-foreground">Không tìm thấy đoạn chat này</p>
-            <p className="text-xs text-muted-foreground max-w-sm">
-              Ca tư vấn có thể đã bị xóa hoặc bạn không có quyền xem đoạn chat này.
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-muted/20">
+        <header className="flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-3 py-2.5 sm:px-4">
+          <div className="min-w-0 flex-1 basis-52">
+            <h1 className="text-base font-bold text-foreground sm:text-lg">Chat với chuyên gia</h1>
+            <p className="text-xs text-muted-foreground">
+              Trả lời khi rảnh, có thể mất vài ngày. Cần gấp thì hỏi Lavi hoặc cán bộ khuyến nông xã.
             </p>
-            <Button type="button" size="sm" variant="outline" onClick={closeThreadMobile} className="cursor-pointer">
-              Về danh sách
-            </Button>
+          </div>
+          <div className="flex items-center gap-2">
+            {cases.length > 1 && (
+              <Button type="button" size="sm" variant="outline" onClick={() => setIndexOpen(true)} className="h-9 gap-1.5 md:hidden">
+                <List className="h-4 w-4" /> {cases.length} lần hỏi
+              </Button>
+            )}
+            {askButton}
+          </div>
+        </header>
+
+        {chat.data && cases.length === 0 ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+            <UserCheck className="h-10 w-10 text-primary" aria-hidden="true" />
+            <p className="font-semibold text-foreground">Bạn chưa hỏi chuyên gia lần nào</p>
+            <p className="max-w-sm text-sm text-muted-foreground">
+              Gửi một ca khám lá, hoặc bấm "Hỏi chuyên gia" dưới câu trả lời của Lavi. Mọi lần hỏi đều hiện ở đây.
+            </p>
+            {askButton}
           </div>
         ) : (
-          <div className="flex flex-1 flex-col items-center justify-center p-6 text-center space-y-3">
-            <UserCheck className="h-10 w-10 text-primary/70" />
-            <p className="text-sm font-medium text-foreground">
-              Chọn một ca bên trái để bắt đầu chat với chuyên gia.
-            </p>
-            <Button type="button" size="sm" variant="outline" onClick={() => void openAskDialog()} className="cursor-pointer">
-              Hỏi chuyên gia
-            </Button>
-          </div>
+          <ExpertChat chat={chat} draftKey="me" focus={focus} onActiveCase={setActiveCase} />
         )}
-      </section>
+      </div>
+
+      <Dialog open={indexOpen} onOpenChange={setIndexOpen}>
+        <DialogContent className="flex max-h-[85dvh] flex-col">
+          <DialogHeader className="pr-8 text-left">
+            <DialogTitle className="text-base font-bold">Các lần bạn hỏi</DialogTitle>
+            <DialogDescription className="text-xs">Bấm một lần hỏi để tới đúng chỗ trong đoạn chat.</DialogDescription>
+          </DialogHeader>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <CaseIndex cases={cases} role="FARMER" activeId={activeCase} onPick={goTo} />
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* DIALOG HỎI CHUYÊN GIA: Chọn ca khám đã có hoặc khám ảnh mới */}
       <Dialog open={askOpen} onOpenChange={setAskOpen}>
@@ -464,7 +214,7 @@ export const ConsultationsPage: React.FC = () => {
                             <p className="font-semibold text-foreground truncate">{h.disease_name}</p>
                             <p className="text-[11px] text-muted-foreground truncate">
                               {h.plant_name} · {formatDate(h.created_at, false)}
-                              {h.requires_expert ? ' · Đã có chat' : ''}
+                              {h.requires_expert ? ' · Đã hỏi' : ''}
                             </p>
                           </div>
                         </button>
@@ -505,7 +255,7 @@ export const ConsultationsPage: React.FC = () => {
               className="cursor-pointer"
             >
               {submittingAsk && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
-              {historyItems.find((h) => h.id === pickedId)?.requires_expert ? 'Mở đoạn chat' : 'Gửi chuyên gia'}
+              {historyItems.find((h) => h.id === pickedId)?.requires_expert ? 'Xem ca này' : 'Gửi chuyên gia'}
             </Button>
           </div>
         </DialogContent>

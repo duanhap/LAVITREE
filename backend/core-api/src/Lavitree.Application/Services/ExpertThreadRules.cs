@@ -19,6 +19,13 @@ public static class ExpertThreadRules
     public const int MaxBodyLength = 2000;
     public const int MaxPageSize = 50;
 
+    /// <summary>Số thẻ ca tối đa trong một đoạn chat gộp (ca có hoạt động gần nhất được giữ).</summary>
+    public const int MaxTimelineCases = 100;
+
+    /// <summary>Lúc mở ca, để thẻ ca luôn đứng trước tin đầu tiên của nó (cuộc trao đổi của ca cũ được tạo muộn hơn tin).</summary>
+    public static DateTime CaseOpenedAt(DateTime createdAt, DateTime? firstMessageAt) =>
+        firstMessageAt is { } first && first <= createdAt ? first.AddMilliseconds(-1) : createdAt;
+
     /// <summary>Kết quả bấm "Nhận ca".</summary>
     public enum ClaimOutcome { Claimed, AlreadyMine, TakenByOther, TakenOver }
 

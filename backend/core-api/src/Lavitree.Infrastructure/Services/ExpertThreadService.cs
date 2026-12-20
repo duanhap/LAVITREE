@@ -69,7 +69,7 @@ public class ExpertThreadService : IExpertThreadService
     /// <summary>Thêm một dòng và đổi trạng thái; người gọi tự SaveChanges để lưu cùng lúc với phần khác.</summary>
     public ExpertThreadMessage Append(
         ExpertThread thread, Guid senderId, string senderName, string senderRole, string kind, string body,
-        string? imageUrl = null, string? clientId = null)
+        string? imageUrl = null, string? clientId = null, long? replyToId = null)
     {
         var now = DateTime.UtcNow;
         if (ExpertThreadRules.Reopens(thread.Status, senderRole, kind))
@@ -83,7 +83,7 @@ public class ExpertThreadService : IExpertThreadService
         var message = new ExpertThreadMessage
         {
             ThreadId = thread.Id, SenderUserId = senderId, SenderName = senderName, SenderRole = senderRole,
-            Kind = kind, Body = body, ImageUrl = imageUrl, ClientId = clientId, CreatedAt = now.AddMilliseconds(1)
+            Kind = kind, Body = body, ImageUrl = imageUrl, ClientId = clientId, ReplyToId = replyToId, CreatedAt = now.AddMilliseconds(1)
         };
         _db.ExpertThreadMessages.Add(message);
         thread.Status = ExpertThreadRules.NextStatus(thread.Status, senderRole, kind);
@@ -100,7 +100,9 @@ public class ExpertThreadService : IExpertThreadService
 
     private static ExpertThread NewFor(DiagnosisRecord r)
     {
-        var thread = new ExpertThread { UserId = r.UserId!.Value, DiagnosisRecordId = r.Id, LastActivityAt = r.UpdatedAt ?? r.CreatedAt };
+        // Ca cũ được tạo cuộc trao đổi muộn: lấy giờ của ca, không lấy giờ tạo dòng, để thẻ ca nằm đúng chỗ trong chat
+        var openedAt = r.UpdatedAt ?? r.CreatedAt;
+        var thread = new ExpertThread { UserId = r.UserId!.Value, DiagnosisRecordId = r.Id, CreatedAt = openedAt, LastActivityAt = openedAt };
         if (r.ExpertReviewedAt is { } at && !string.IsNullOrWhiteSpace(r.ExpertNotes))
         {
             AddPastConclusion(thread, at, null, "Chuyên gia Lavitree",
@@ -111,7 +113,7 @@ public class ExpertThreadService : IExpertThreadService
 
     private static ExpertThread NewFor(ChatPlanApproval a)
     {
-        var thread = new ExpertThread { UserId = a.UserId, PlanApprovalId = a.Id, LastActivityAt = a.CreatedAt };
+        var thread = new ExpertThread { UserId = a.UserId, PlanApprovalId = a.Id, CreatedAt = a.CreatedAt, LastActivityAt = a.CreatedAt };
         if (a.ReviewedAt is { } at && a.Status != "PENDING")
         {
             AddPastConclusion(thread, at, a.ReviewedByUserId, a.ReviewedByName ?? "Chuyên gia Lavitree",

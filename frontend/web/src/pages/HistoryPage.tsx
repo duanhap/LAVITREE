@@ -25,7 +25,6 @@ import {
   ExternalLink,
   Sparkles,
   Sprout,
-  Activity,
   Layers,
   MessageSquare,
   AlertCircle,
@@ -398,15 +397,15 @@ export const HistoryPage: React.FC = () => {
 
       {/* DIALOG XEM CHI TIẾT CA KHÁM BỆNH CŨ (W-08) */}
       <Dialog open={isDetailOpen} onOpenChange={(open) => !open && handleCloseDetail()}>
-        <DialogContent className="w-[calc(100%-1.5rem)] sm:w-full max-w-3xl max-h-[90vh] overflow-y-auto overflow-x-hidden p-5 md:p-7 rounded-2xl">
+        <DialogContent className="w-[calc(100%-1.5rem)] sm:w-full max-w-6xl max-h-[94dvh] overflow-y-auto overflow-x-hidden p-4 sm:p-6 rounded-2xl">
           {isDetailLoading || !detailData ? (
             <div className="flex min-h-[300px] items-center justify-center">
               <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
             </div>
           ) : (
             // min-w-0: ô lưới không bị nội dung bên trong kéo rộng hơn màn hình (TASK-68 I)
-            <div className="min-w-0 space-y-6">
-              <DialogHeader className="min-w-0 space-y-1.5 text-left border-b border-border pb-4">
+            <div className="min-w-0 space-y-4">
+              <DialogHeader className="min-w-0 space-y-1.5 text-left border-b border-border pb-3">
                 {/* pr-10: chừa chỗ cho nút đóng góc phải, không đè chữ (TASK-68 I) */}
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pr-10">
                   <Badge variant="outline" className="text-xs font-bold text-primary border-primary/30">
@@ -437,142 +436,148 @@ export const HistoryPage: React.FC = () => {
                 </DialogDescription>
               </DialogHeader>
 
-              {/* Status Badge & Độ tin cậy */}
-              <div className="flex items-center justify-between rounded-xl bg-secondary/50 p-3.5 border border-border">
-                <ResultStatusBadge
-                  isOod={detailData.is_ood}
-                  isUncertain={detailData.is_uncertain}
-                  confusionGroup={detailData.result?.confusion_group}
-                  size="md"
-                />
-                <div className="text-right">
-                  <span className="text-[11px] text-muted-foreground block">Độ tin cậy của mô hình</span>
-                  <span className="text-base font-black text-primary tabular-nums">
-                    {formatConfidence(detailData.result?.confidence)}
-                  </span>
-                </div>
-              </div>
+              {/* Như trang chủ: trái là ảnh và tình trạng, phải là việc cần làm. Màn hẹp thì xếp dọc */}
+              <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+                <div className="min-w-0 space-y-4 lg:sticky lg:top-0 lg:self-start">
+                  {/* Ảnh gốc và ảnh tô màu; ca không còn ảnh thì ẩn cả khối */}
+                  {detailData.visual_evidence?.original_image_url && (
+                    <ImageCompare
+                      originalUrl={detailData.visual_evidence.original_image_url}
+                      gradcamUrl={detailData.visual_evidence.gradcam_image_url}
+                      altText={detailData.result?.disease_name}
+                    />
+                  )}
 
-              {detailData.warning && (
-                <p className="rounded-xl border border-status-confusion/30 bg-status-confusion-bg/30 p-3 text-xs text-foreground">
-                  {detailData.warning}
-                </p>
-              )}
-
-              {detailData.notes && (
-                <p className="rounded-xl bg-secondary/40 p-3 text-xs text-muted-foreground">
-                  <span className="font-semibold text-foreground">Ghi chú của bạn: </span>
-                  {detailData.notes}
-                </p>
-              )}
-
-              {/* Phản hồi kết luận từ Bác sĩ Cây trồng */}
-              {detailData.expert_notes && (
-                <div className="rounded-xl border border-emerald-300 bg-emerald-50/70 p-4 space-y-2 dark:bg-emerald-950/40 dark:border-emerald-800">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-emerald-800 dark:text-emerald-300 text-xs flex items-center gap-1.5">
-                      <Sparkles className="w-4 h-4 text-emerald-600" />
-                      Phác đồ thẩm định từ Bác sĩ Cây trồng
-                    </span>
-                    {detailData.expert_reviewed_at && (
-                      <span className="text-[11px] text-muted-foreground">
-                        {formatDate(detailData.expert_reviewed_at)}
+                  {/* Status Badge & Độ tin cậy */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-secondary/50 p-3.5">
+                    <ResultStatusBadge
+                      isOod={detailData.is_ood}
+                      isUncertain={detailData.is_uncertain}
+                      confusionGroup={detailData.result?.confusion_group}
+                      size="md"
+                    />
+                    <div>
+                      <span className="text-[11px] text-muted-foreground block">Độ tin cậy của mô hình</span>
+                      <span className="text-base font-black text-primary tabular-nums">
+                        {formatConfidence(detailData.result?.confidence)}
                       </span>
-                    )}
+                    </div>
                   </div>
-                  <p className="text-xs text-emerald-950 dark:text-emerald-100 whitespace-pre-wrap leading-relaxed">
-                    {detailData.expert_notes}
-                  </p>
+
+                  {detailData.warning && (
+                    <p className="rounded-xl border border-status-confusion/30 bg-status-confusion-bg/30 p-3 text-xs text-foreground">
+                      {detailData.warning}
+                    </p>
+                  )}
+
+                  {detailData.notes && (
+                    <p className="rounded-xl bg-secondary/40 p-3 text-xs text-muted-foreground">
+                      <span className="font-semibold text-foreground">Ghi chú của bạn: </span>
+                      {detailData.notes}
+                    </p>
+                  )}
+
+                  {/* TASK-73 Phần 2: Gắn hoặc gỡ kế hoạch & cập nhật tình trạng hồi phục */}
+                  {detailData.diagnosis_id && detailData.result && (
+                    <RecoveryLinkCard
+                      diagnosisId={detailData.diagnosis_id}
+                      plantName={detailData.result.plant_name}
+                      classCode={detailData.result.class_code}
+                      carePlanId={detailData.care_plan_id}
+                      carePlanTitle={detailData.care_plan_title}
+                      recoveryStatus={detailData.recovery_status}
+                      onUpdated={(next) => {
+                        const targetId = detailData.diagnosis_id;
+                        setDetailData((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                care_plan_id: next.care_plan_id,
+                                care_plan_title: next.care_plan_title,
+                                recovery_status: next.recovery_status,
+                              }
+                            : prev
+                        );
+                        setItems((prev) =>
+                          prev.map((it) =>
+                            it.id === targetId
+                              ? {
+                                  ...it,
+                                  care_plan_id: next.care_plan_id,
+                                  care_plan_title: next.care_plan_title,
+                                  recovery_status: next.recovery_status,
+                                }
+                              : it
+                          )
+                        );
+                      }}
+                    />
+                  )}
                 </div>
-              )}
+                <div className="min-w-0 space-y-4">
+                  {/* Phản hồi kết luận từ Bác sĩ Cây trồng */}
+                  {detailData.expert_notes && (
+                    <div className="rounded-xl border border-emerald-300 bg-emerald-50/70 p-4 space-y-2 dark:bg-emerald-950/40 dark:border-emerald-800">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-emerald-800 dark:text-emerald-300 text-xs flex items-center gap-1.5">
+                          <Sparkles className="w-4 h-4 text-emerald-600" />
+                          Phác đồ thẩm định từ Bác sĩ Cây trồng
+                        </span>
+                        {detailData.expert_reviewed_at && (
+                          <span className="text-[11px] text-muted-foreground">
+                            {formatDate(detailData.expert_reviewed_at)}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-emerald-950 dark:text-emerald-100 whitespace-pre-wrap leading-relaxed">
+                        {detailData.expert_notes}
+                      </p>
+                    </div>
+                  )}
 
-              {/* Đang chờ Bác sĩ phản hồi (TASK-74 Mục 7: đổi câu khi chuyên gia đã nhắn) */}
-              {detailData.requires_expert && !detailData.expert_notes && (
-                <div className="rounded-xl border border-amber-300 bg-amber-50/70 p-3 flex items-center gap-2 dark:bg-amber-950/30 dark:border-amber-800">
-                  <Clock className="w-4 h-4 shrink-0 text-amber-600" />
-                  <span className="text-xs font-medium text-amber-900 dark:text-amber-200">
-                    {expertWaitBannerText(hasExpertReply)}
-                  </span>
+                  {/* Đang chờ Bác sĩ phản hồi (TASK-74 Mục 7: đổi câu khi chuyên gia đã nhắn) */}
+                  {detailData.requires_expert && !detailData.expert_notes && (
+                    <div className="rounded-xl border border-amber-300 bg-amber-50/70 p-3 flex items-center gap-2 dark:bg-amber-950/30 dark:border-amber-800">
+                      <Clock className="w-4 h-4 shrink-0 text-amber-600" />
+                      <span className="text-xs font-medium text-amber-900 dark:text-amber-200">
+                        {expertWaitBannerText(hasExpertReply)}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* TASK-71: trao đổi hai chiều; mọi kết luận cũ đều còn trong khung này */}
+                  {detailData.diagnosis_id && (detailData.requires_expert || detailData.expert_notes) && (
+                    <ExpertThreadPanel
+                      target={{ diagnosisId: detailData.diagnosis_id }}
+                      onStatusChange={({ hasExpertReply: replied }) => setHasExpertReply(replied)}
+                    />
+                  )}
+
+                  {/* Cách xử lý và thuốc: không có dữ liệu thì không để khung rỗng */}
+                  {detailData.treatment_guidelines?.length > 0 && (
+                    <div className="rounded-xl border border-border bg-card p-4">
+                      <TreatmentSteps steps={detailData.treatment_guidelines} />
+                    </div>
+                  )}
+
+                  {detailData.recommended_products?.length > 0 && (
+                    <div className="rounded-xl border border-border bg-card p-4">
+                      <RecommendedProducts
+                        products={detailData.recommended_products}
+                        isUncertain={detailData.is_uncertain}
+                        context="history"
+                      />
+                    </div>
+                  )}
+
+                  {/* Nguồn kiểm chứng */}
+                  {detailData.verified_sources && detailData.verified_sources.length > 0 && (
+                    <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+                      <VerifiedSourcesList sources={detailData.verified_sources} />
+                    </div>
+                  )}
                 </div>
-              )}
-
-              {/* TASK-71: trao đổi hai chiều; mọi kết luận cũ đều còn trong khung này */}
-              {detailData.diagnosis_id && (detailData.requires_expert || detailData.expert_notes) && (
-                <ExpertThreadPanel
-                  target={{ diagnosisId: detailData.diagnosis_id }}
-                  onStatusChange={({ hasExpertReply: replied }) => setHasExpertReply(replied)}
-                />
-              )}
-
-              {/* TASK-73 Phần 2: Gắn hoặc gỡ kế hoạch & cập nhật tình trạng hồi phục */}
-              {detailData.diagnosis_id && detailData.result && (
-                <RecoveryLinkCard
-                  diagnosisId={detailData.diagnosis_id}
-                  plantName={detailData.result.plant_name}
-                  classCode={detailData.result.class_code}
-                  carePlanId={detailData.care_plan_id}
-                  carePlanTitle={detailData.care_plan_title}
-                  recoveryStatus={detailData.recovery_status}
-                  onUpdated={(next) => {
-                    const targetId = detailData.diagnosis_id;
-                    setDetailData((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            care_plan_id: next.care_plan_id,
-                            care_plan_title: next.care_plan_title,
-                            recovery_status: next.recovery_status,
-                          }
-                        : prev
-                    );
-                    setItems((prev) =>
-                      prev.map((it) =>
-                        it.id === targetId
-                          ? {
-                              ...it,
-                              care_plan_id: next.care_plan_id,
-                              care_plan_title: next.care_plan_title,
-                              recovery_status: next.recovery_status,
-                            }
-                          : it
-                      )
-                    );
-                  }}
-                />
-              )}
-
-              {/* So sánh ảnh gốc & Grad-CAM */}
-              <div className="space-y-2">
-                <h4 className="text-sm font-semibold text-foreground flex items-center gap-2">
-                  <Activity className="h-4 w-4 text-primary" /> Bằng chứng trực quan hóa vùng nghi vấn:
-                </h4>
-                <ImageCompare
-                  originalUrl={detailData.visual_evidence?.original_image_url || ''}
-                  gradcamUrl={detailData.visual_evidence?.gradcam_image_url}
-                  altText={detailData.result?.disease_name}
-                />
               </div>
-
-              {/* Phác đồ IPM */}
-              <div className="rounded-xl border border-border bg-card p-4 space-y-3">
-                <TreatmentSteps steps={detailData.treatment_guidelines} />
-              </div>
-
-              {/* Danh mục thuốc BVTV */}
-              <div className="rounded-xl border border-border bg-card p-4 space-y-3">
-                <RecommendedProducts
-                  products={detailData.recommended_products}
-                  isUncertain={detailData.is_uncertain}
-                  context="history"
-                />
-              </div>
-
-              {/* Nguồn kiểm chứng */}
-              {detailData.verified_sources && detailData.verified_sources.length > 0 && (
-                <div className="rounded-xl border border-border bg-card p-4 space-y-3">
-                  <VerifiedSourcesList sources={detailData.verified_sources} />
-                </div>
-              )}
 
               {/* Nút hành động */}
               <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border">

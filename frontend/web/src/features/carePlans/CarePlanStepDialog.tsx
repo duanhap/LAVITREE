@@ -65,6 +65,7 @@ export const CarePlanStepDialog: React.FC<CarePlanStepDialogProps> = ({
   const selected = medicines.find((m) => m.id === form.product_id) ?? null;
   const productLabel = isSupplyStep ? 'Vật tư' : 'Thuốc';
   const planContext = { plantName: plan.plant_name, diseaseCode: plan.disease_code };
+  const suggested = doseForPlan(selected, planContext);
   const lastSpray = form.step_type === 'SPRAY' ? lastSprayDate(selected, plan.harvest_date) : null;
   const tooLate = Boolean(lastSpray && form.scheduled_date && form.scheduled_date > lastSpray);
 
@@ -203,7 +204,7 @@ export const CarePlanStepDialog: React.FC<CarePlanStepDialogProps> = ({
                 onChange={(e) => {
                   const id = e.target.value ? Number(e.target.value) : null;
                   // Liều của thuốc cũ không dùng cho thuốc mới
-                  set({ product_id: id, dosage_text: doseForPlan(medicines.find((m) => m.id === id), planContext) });
+                  set({ product_id: id, dosage_text: doseForPlan(medicines.find((m) => m.id === id), planContext).text });
                 }}
                 className={SELECT_CLASS}
               >
@@ -241,7 +242,12 @@ export const CarePlanStepDialog: React.FC<CarePlanStepDialogProps> = ({
                 />
                 {selected && !isSupplyStep && !form.dosage_text && (
                   <p className="text-xs text-muted-foreground">
-                    Chưa có liều ghi riêng cho {plan.plant_name?.toLowerCase() || 'cây này'}. Bạn xem nhãn trên gói rồi ghi vào.
+                    Cửa hàng chưa có liều của thuốc này. Bạn xem nhãn trên gói rồi ghi vào.
+                  </p>
+                )}
+                {selected && !isSupplyStep && suggested.general && form.dosage_text === suggested.text && (
+                  <p className="text-xs font-medium text-status-confusion">
+                    Đây là liều chung, chưa có liều riêng cho {plan.plant_name?.toLowerCase() || 'cây này'}. Bạn xem lại nhãn trên gói trước khi pha.
                   </p>
                 )}
               </div>

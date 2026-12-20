@@ -107,4 +107,14 @@ public class ExpertThreadRulesTests
     [InlineData("%%", null)]
     public void Search_term_is_trimmed_and_wildcard_free(string? input, string? expected) =>
         Assert.Equal(expected, ExpertThreadRules.NormalizeSearch(input));
+
+    [Fact]
+    public void Case_card_always_stands_before_its_first_message()
+    {
+        var created = new DateTime(2026, 12, 20, 8, 0, 0, DateTimeKind.Utc);
+        Assert.Equal(created, ExpertThreadRules.CaseOpenedAt(created, null));
+        Assert.Equal(created, ExpertThreadRules.CaseOpenedAt(created, created.AddMinutes(5)));
+        Assert.True(ExpertThreadRules.CaseOpenedAt(created, created) < created);
+        Assert.True(ExpertThreadRules.CaseOpenedAt(created, created.AddDays(-14)) < created.AddDays(-14));
+    }
 }

@@ -1,5 +1,7 @@
 /** TASK-71 phần 2: trao đổi hai chiều trên một ca. Kiểu dữ liệu và hàm thuần (test bằng node --test). */
 
+import type { ExpertContext } from './types';
+
 export type ThreadStatus = 'WAITING' | 'DISCUSSING' | 'CLOSED';
 export type ThreadRole = 'FARMER' | 'EXPERT';
 
@@ -11,6 +13,9 @@ export interface ThreadMessage {
   body: string;
   image_url?: string | null;
   client_id?: string | null;
+  thread_id?: string;
+  /** Tin được trả lời (trích dẫn), luôn cùng một ca. */
+  reply_to_id?: number | null;
   created_at: string;
 }
 
@@ -26,6 +31,8 @@ export interface ThreadPage {
   assigned_expert_name?: string | null;
   assigned_at?: string | null;
   messages: ThreadMessage[];
+  /** Tin được trích dẫn nhưng nằm ngoài phần đã tải */
+  quoted?: ThreadMessage[];
 }
 
 export interface ThreadListItem {
@@ -34,6 +41,7 @@ export interface ThreadListItem {
   status: ThreadStatus;
   unread: number;
   last_activity_at: string;
+  farmer_id?: string | null;
   farmer_name?: string | null;
   farmer_phone?: string | null;
   assigned_expert_id?: string | null;
@@ -89,22 +97,6 @@ export function unreadFromOther(
   ).length;
 }
 
-/** Mở đúng ca khám, hoặc đúng câu trả lời trong chat. null khi nông dân đã xóa cuộc trò chuyện: mở ngay tại trang. */
-export function threadHref(item: ThreadListItem): string | null {
-  if (item.kind === 'diagnosis') return item.diagnosis_id ? `/history/${encodeURIComponent(item.diagnosis_id)}` : null;
-  if (!item.conversation_exists || !item.conversation_id) return null;
-  const q = new URLSearchParams({ conversation: item.conversation_id });
-  if (item.trace_id) q.set('trace', item.trace_id);
-  return `/chat?${q.toString()}`;
-}
-
-export function lastMessageText(item: ThreadListItem, myRole: ThreadRole): string {
-  const last = item.last_message;
-  if (!last) return 'Chưa có trả lời';
-  const who = last.sender_role === myRole ? 'Bạn' : last.sender_role === 'EXPERT' ? 'Chuyên gia' : 'Nông dân';
-  return `${who}: ${last.body || (last.has_image ? 'đã gửi một ảnh' : '')}`;
-}
-
 /** TASK-74 (Mục 8): Tài khoản hệ thống hiển thị là "Chuyên gia Lavitree", không bịa tên kỹ sư. */
 export function formatExpertSenderName(
   senderRole: ThreadRole,
@@ -122,45 +114,11 @@ export function formatExpertSenderName(
   return trimmed || 'Chuyên gia Lavitree';
 }
 
-/** TASK-74 (Mục 4): Link mở đúng đoạn chat ngay trong /consultations. */
-export function consultationThreadHref(threadId: string): string {
-  return `/consultations?thread=${encodeURIComponent(threadId)}`;
-}
-
 /** TASK-74 (Mục 7): Đổi câu chờ khi chuyên gia đã nhắn trong ca. */
 export function expertWaitBannerText(hasExpertReply: boolean): string {
   return hasExpertReply
     ? 'Chuyên gia đang trao đổi với bạn'
     : 'Ca bệnh đã được chuyển tới Bác sĩ Cây trồng. Đang chờ chuyên gia thẩm định và phản hồi...';
-}
-
-/**
- * TASK-74 (Mục 2): Tên gọn kiểu ứng dụng nhắn tin cho danh sách & đầu đoạn chat.
- * - Màn admin (EXPERT): dòng đậm là tên nông dân ("Nông dân" nếu trống); dòng phụ là bệnh hoặc "Hỏi Lavi: ...".
- * - Màn nông dân (FARMER): dòng đậm là tên cây/bệnh hoặc "Hỏi về câu trả lời của Lavi"; dòng phụ là câu hỏi.
- */
-export function formatThreadLabels(
-  item: Pick<ThreadListItem, 'kind' | 'title' | 'farmer_name'>,
-  role: ThreadRole
-): { primary: string; secondary: string | null } {
-  const title = (item.title || '').trim();
-  if (role === 'EXPERT') {
-    const farmer = (item.farmer_name || '').trim() || 'Nông dân';
-    const secondary = item.kind === 'chat' ? (title ? `Hỏi Lavi: ${title}` : 'Hỏi Lavi') : title || 'Ca khám ảnh';
-    return { primary: farmer, secondary };
-  }
-
-  if (item.kind === 'chat') {
-    return {
-      primary: 'Hỏi về câu trả lời của Lavi',
-      secondary: title || null,
-    };
-  }
-
-  return {
-    primary: title || 'Ca khám ảnh',
-    secondary: null,
-  };
 }
 
 /** TASK-74 (Mục 2): Tin trong ngày chỉ ghi giờ (HH:mm); ngày khác ghi dd/MM HH:mm. */
@@ -180,9 +138,6 @@ export function formatThreadTime(dateInput: string | null | undefined, now: Date
   return `${dd}/${mo} ${hh}:${mm}`;
 }
 
-/** Trang /consultations báo đang mở một đoạn chat, để khung ngoài ẩn menu dưới và thanh tab trên điện thoại. */
-export const CONSULTATION_THREAD_ACTIVE_EVENT = 'lavitree:consultation-thread-active';
-
 export type AssignmentState = 'none' | 'mine' | 'other';
 
 /** Ai đang xử lý ca, nhìn từ phía người đang xem. */
@@ -194,4 +149,147 @@ export function assignmentView(
   if (!assignedId) return { state: 'none', label: 'Chưa ai nhận' };
   if (meId && assignedId.toLowerCase() === meId.toLowerCase()) return { state: 'mine', label: 'Bạn đang xử lý' };
   return { state: 'other', label: `Đang xử lý: ${assignedName || 'chuyên gia khác'}` };
+}
+
+/** Một lần hỏi chuyên gia, hiện thành một thẻ trong đoạn chat gộp. */
+export interface TimelineCase {
+  id: string;
+  kind: 'diagnosis' | 'chat';
+  status: ThreadStatus;
+  unread: number;
+  opened_at: string;
+  last_activity_at: string;
+  my_last_read_at?: string | null;
+  assigned_expert_id?: string | null;
+  assigned_expert_name?: string | null;
+  diagnosis_id?: string | null;
+  approval_id?: string | null;
+  plant_name?: string | null;
+  disease_name?: string | null;
+  image_url?: string | null;
+  confidence?: number | null;
+  is_uncertain?: boolean | null;
+  notes?: string | null;
+  question?: string | null;
+  lavi_answer?: string | null;
+  harvest_days_left?: number | null;
+  location?: string | null;
+  approval_status?: string | null;
+  conversation_id?: string | null;
+  conversation_exists?: boolean;
+  trace_id?: string | null;
+  context?: ExpertContext | null;
+}
+
+/** Một vấn đề trong khối của một nông dân ở hàng chờ. */
+export interface FarmerCase {
+  id: string;
+  kind: 'diagnosis' | 'chat';
+  status: ThreadStatus;
+  unread: number;
+  last_activity_at: string;
+  assigned_expert_id?: string | null;
+  assigned_expert_name?: string | null;
+  title: string;
+  image_url?: string | null;
+}
+
+export interface FarmerGroup {
+  farmer_id: string;
+  farmer_name?: string | null;
+  farmer_phone?: string | null;
+  cases: FarmerCase[];
+}
+
+export type QueueView = 'open' | 'mine' | 'closed' | 'all';
+
+export interface FarmerQueue {
+  total: number;
+  page: number;
+  page_size: number;
+  counts: { open: number; mine: number; closed: number };
+  items: FarmerGroup[];
+}
+
+export interface TimelinePage {
+  my_role: ThreadRole;
+  farmer_name?: string | null;
+  farmer_phone?: string | null;
+  has_more: boolean;
+  cases: TimelineCase[];
+  messages: ThreadMessage[];
+  /** Tin được trích dẫn nhưng nằm ở trang cũ hơn. */
+  quoted: ThreadMessage[];
+}
+
+export type TimelineItem =
+  | { type: 'case'; key: string; at: string; item: TimelineCase }
+  /** showCase: tin này khác ca với dòng ngay trên, phải ghi rõ đang nói về ca nào. */
+  | { type: 'message'; key: string; at: string; item: ThreadMessage; showCase: boolean };
+
+/** Trộn thẻ ca và tin nhắn của mọi ca theo giờ. Thẻ cũ hơn phần đã tải thì chờ bấm "Xem tin cũ hơn". */
+export function buildTimeline(
+  cases: ReadonlyArray<TimelineCase>,
+  messages: ReadonlyArray<ThreadMessage>,
+  hasMore: boolean
+): TimelineItem[] {
+  const oldest = messages.length ? Math.min(...messages.map((m) => Date.parse(m.created_at))) : Number.NEGATIVE_INFINITY;
+  const rows: { at: number; order: number; id: number; value: TimelineItem }[] = [];
+  for (const c of cases) {
+    const at = Date.parse(c.opened_at);
+    if (hasMore && at < oldest) continue;
+    rows.push({ at, order: 0, id: 0, value: { type: 'case', key: `c-${c.id}`, at: c.opened_at, item: c } });
+  }
+  for (const m of messages) {
+    rows.push({ at: Date.parse(m.created_at), order: 1, id: m.id, value: { type: 'message', key: `m-${m.id}`, at: m.created_at, item: m, showCase: false } });
+  }
+  rows.sort((a, b) => a.at - b.at || a.order - b.order || a.id - b.id);
+  let lastCase: string | undefined;
+  return rows.map(({ value }) => {
+    const id = value.type === 'case' ? value.item.id : value.item.thread_id;
+    const next = value.type === 'message' ? { ...value, showCase: id !== lastCase } : value;
+    lastCase = id;
+    return next;
+  });
+}
+
+/** Tên ngắn của một ca, dùng ở thẻ, ở dòng "Về ca" và ô nhập. */
+export function caseTitle(c: TimelineCase): string {
+  if (c.kind === 'diagnosis') return [c.plant_name, c.disease_name].filter(Boolean).join(' · ') || 'Ca khám lá';
+  return (c.question ?? '').trim() || 'Câu trả lời của Lavi';
+}
+
+/** Các điều cần biết ngay về ca. Chỉ lấy dữ liệu có thật; thiếu thì bỏ, không ghi "chưa rõ". */
+export function caseFacts(c: TimelineCase): string[] {
+  const ctx = c.context;
+  const plan = ctx?.care_plan;
+  const facts: (string | null | undefined)[] = [];
+  if (c.kind === 'chat') {
+    facts.push(ctx?.plant_name ?? ctx?.image_case?.plant_name ?? plan?.plant_name);
+    if (ctx?.image_case) facts.push(`Lavi đoán: ${ctx.image_case.disease_name}`);
+  }
+  facts.push(c.location ?? plan?.location);
+  if (c.harvest_days_left != null) facts.push(`Còn ${c.harvest_days_left} ngày tới hái`);
+  if (plan?.title) facts.push(`Kế hoạch: ${plan.title}`);
+  return [...new Set(facts.map((f) => (f ?? '').trim()).filter(Boolean))];
+}
+
+/** Ca nhận tin khi người dùng chưa chọn: ca còn mở vừa có hoạt động, không có thì ca gần nhất. */
+export function defaultCase(cases: ReadonlyArray<TimelineCase>): TimelineCase | null {
+  const recent = [...cases].sort((a, b) => Date.parse(b.last_activity_at) - Date.parse(a.last_activity_at));
+  return recent.find((c) => c.status !== 'CLOSED') ?? recent[0] ?? null;
+}
+
+export function quoteText(m: ThreadMessage): string {
+  const text = m.body.replace(/\s+/g, ' ').trim();
+  return text || (m.image_url ? 'Ảnh' : '');
+}
+
+/** Mở hồ sơ đầy đủ của ca; null khi cuộc trò chuyện với Lavi đã bị xóa. */
+export function caseHref(c: TimelineCase): string | null {
+  if (c.kind === 'diagnosis') return c.diagnosis_id ? `/history/${encodeURIComponent(c.diagnosis_id)}` : null;
+  if (!c.conversation_exists || !c.conversation_id) return null;
+  const q = new URLSearchParams({ conversation: c.conversation_id });
+  if (c.trace_id) q.set('trace', c.trace_id);
+  return `/chat?${q.toString()}`;
 }

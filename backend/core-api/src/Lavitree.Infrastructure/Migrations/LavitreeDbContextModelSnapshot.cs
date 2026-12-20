@@ -1023,6 +1023,9 @@ namespace Lavitree.Infrastructure.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
+                    b.Property<long?>("ReplyToId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("SenderName")
                         .IsRequired()
                         .HasMaxLength(200)

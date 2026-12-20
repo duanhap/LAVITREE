@@ -384,7 +384,7 @@ public class DiagnosisServiceTests
         public List<ExpertThreadMessage> Appended { get; } = new();
         public Task<ExpertThread?> ForDiagnosisAsync(Guid diagnosisId, CancellationToken ct) => Task.FromResult(Thread);
         public ExpertThreadMessage Append(ExpertThread thread, Guid senderId, string senderName, string senderRole, string kind, string body,
-            string? imageUrl = null, string? clientId = null)
+            string? imageUrl = null, string? clientId = null, long? replyToId = null)
         {
             var message = new ExpertThreadMessage { ThreadId = thread.Id, SenderUserId = senderId, SenderName = senderName, SenderRole = senderRole, Kind = kind, Body = body };
             Appended.Add(message);

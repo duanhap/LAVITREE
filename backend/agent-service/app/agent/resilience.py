@@ -241,7 +241,7 @@ class OfflineRouter:
                         matched_disease = self._cache_data.get("Tomato___Late_blight")
                     elif "đốm vòng" in q_lower or "cháy lá sớm" in q_lower:
                         matched_disease = self._cache_data.get("Tomato___Early_blight")
-                    elif "đốm mục tiêu" in q_lower:
+                    elif any(name in q_lower for name in ("đốm mục tiêu", "đốm mắt chim", "target spot")):
                         matched_disease = self._cache_data.get("Tomato___Target_Spot")
                 elif is_pepper:
                     if "đốm vi khuẩn" in q_lower or "vi khuẩn" in q_lower or "mắt cua" in q_lower:

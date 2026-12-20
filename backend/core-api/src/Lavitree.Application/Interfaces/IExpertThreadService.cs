@@ -14,5 +14,5 @@ public interface IExpertThreadService
     /// <summary>Thêm một dòng và đổi trạng thái; người gọi tự lưu.</summary>
     ExpertThreadMessage Append(
         ExpertThread thread, Guid senderId, string senderName, string senderRole, string kind, string body,
-        string? imageUrl = null, string? clientId = null);
+        string? imageUrl = null, string? clientId = null, long? replyToId = null);
 }

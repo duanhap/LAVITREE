@@ -15,6 +15,10 @@ public class ProductUsageRuleDto
     [JsonPropertyName("product_id")]
     public int ProductId { get; set; }
 
+    /// <summary>Chỉ có ở danh sách duyệt liều của mọi sản phẩm.</summary>
+    [JsonPropertyName("product_name")]
+    public string? ProductName { get; set; }
+
     /// <summary>"plant" = liều chung của cây; "disease" = liều riêng cho bệnh.</summary>
     [JsonPropertyName("scope")]
     public string Scope { get; set; } = "plant";
