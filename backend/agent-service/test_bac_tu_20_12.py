@@ -1,5 +1,5 @@
 """Lời chê của bác Tư (vai AI) trên web thật 20/12/2026, phần trợ lý Lavi."""
-from datetime import date
+from datetime import date, timedelta
 from unittest.mock import patch
 
 import pytest
@@ -10,6 +10,7 @@ from app.agent.memory import refines_under_a_week, stm_memory
 from app.agent.plan_autoattach import MANY, TITLE_MATCH, pick_plan_for_message
 from app.agent.plan_today import asks_today_tasks, means_rain, overdue_note, today_context_lines
 from app.agent.react_agent import ReActAgent
+from app.agent.vn_dates import today_vn
 from app.agent.resilience import circuit_breaker
 
 base = uat.base
@@ -44,10 +45,43 @@ class TestOverdue:
         assert "Vườn thử: QUÁ HẠN: Cắt tỉa lá (hẹn 19/12)" in text and "Lô 2: QUÁ HẠN: không có" in text
 
 
+class TestStaleOverdue:
+    """Việc trễ lâu không báo gấp: chỉ nhắc một câu ở cuối (góp ý 20/12)."""
+    ASK = "Vườn thử hôm nay tôi phải làm gì?"
+    OLD = {"title": "Vườn thử", "steps": [
+        {"title": "Làm cỏ", "scheduled_date": "2026-11-10", "status": "TODO"},
+        {"title": "Vun gốc", "scheduled_date": "2026-12-12", "status": "TODO"},
+        {"title": "Tưới gốc", "scheduled_date": "2026-12-13", "status": "TODO"},
+        {"title": "Cắt tỉa lá", "scheduled_date": "2026-12-19", "status": "TODO"},
+        {"title": "Bón lót", "scheduled_date": "2026-11-01", "status": "DONE"},
+    ]}
+
+    def test_note_names_recent_first_and_counts_old(self):
+        note = overdue_note(self.ASK, [self.OLD], "Hôm nay bạn rảnh.", TODAY)
+        assert note.index("Cắt tỉa lá") < note.index("Tưới gốc") < note.index("Còn 2 việc trễ hơn 7 ngày")
+        assert "Làm cỏ" not in note and "Vun gốc" not in note
+
+    def test_old_reminder_not_repeated(self):
+        said = "Cắt tỉa lá và Tưới gốc đã quá hạn. Còn 2 việc trễ lâu, có thể bạn quên đánh dấu."
+        assert overdue_note(self.ASK, [self.OLD], said, TODAY) is None
+
+    def test_asking_for_overdue_lists_everything(self):
+        ask = "Việc gì quá hạn trong vườn của tôi?"
+        note = overdue_note(ask, [self.OLD], "", TODAY)
+        assert "Làm cỏ" in note and "Vun gốc" in note and "quên đánh dấu" not in note
+        assert "Làm cỏ" in "\n".join(today_context_lines([self.OLD], TODAY, ask))
+
+    def test_context_hides_old_names(self):
+        text = "\n".join(today_context_lines([self.OLD], TODAY, self.ASK))
+        assert "QUÁ HẠN: Cắt tỉa lá (hẹn 19/12); Tưới gốc (hẹn 13/12)." in text
+        assert "TRỄ LÂU (hơn 7 ngày): 2 việc" in text and "Làm cỏ" not in text
+
+
 def test_many_plans_keep_spray_with_pack_size_in_name():
     """Nhiều kế hoạch, không chọn cái nào: vẫn kể đủ việc quá hạn, tên thuốc có "100ml" không bị gỡ như liều pha."""
+    yesterday = today_vn() - timedelta(days=1)
     plan = dict(PLAN, id=base.PLAN_A, steps=[
-        {"title": "Phun Ortiva® 600SC 100ml (lần 1)", "product_name": "Ortiva® 600SC 100ml", "scheduled_date": "2020-01-01", "status": "TODO"}])
+        {"title": "Phun Ortiva® 600SC 100ml (lần 1)", "product_name": "Ortiva® 600SC 100ml", "scheduled_date": yesterday.isoformat(), "status": "TODO"}])
     circuit_breaker.reset()
     with patch("app.agent.react_agent.core_api_client.list_active_care_plans_quick", return_value=[
             {"id": base.PLAN_A, "title": "Vườn thử", "plant_name": "Cà chua"}, {"id": "b", "title": "Lô hai", "plant_name": "Khoai tây"}]), \
@@ -55,7 +89,7 @@ def test_many_plans_keep_spray_with_pack_size_in_name():
          patch("app.agent.react_agent.gemini_client.is_available", return_value=True), \
          patch("app.agent.react_agent.gemini_client.call_react_turn", side_effect=lambda **k: base._Resp("Hôm nay bạn rảnh.")):
         res = ReActAgent(max_iterations=2).run(message="hom nay toi phai lam gi", conversation_id="bactu-many", owner_id=f"user:{base.USER}")
-    assert "Phun Ortiva® 600SC 100ml (lần 1) (hẹn ngày 01/01" in res.final_answer
+    assert f"Phun Ortiva® 600SC 100ml (lần 1) (hẹn ngày {yesterday:%d/%m}" in res.final_answer
     assert "lược bỏ liều" not in res.final_answer
 
 

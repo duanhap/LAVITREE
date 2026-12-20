@@ -573,12 +573,12 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       {!crop.ruleItem || !hasDose(crop.ruleItem.profile) ? (
                         <span className="font-semibold text-status-confusion">
-                          Chưa có số liều. Bấm &quot;Chỉnh sửa liều&quot;, điền lượng thuốc, đơn vị và lượng nước theo nhãn.
+                          {crop.ruleItem ? 'Liều của cây này chưa có số.' : `Chưa có liều riêng cho Cây ${crop.plantName}.`} Bấm &quot;Chỉnh sửa liều&quot;, điền lượng thuốc, đơn vị và lượng nước theo nhãn.
                         </span>
                       ) : (
                         <>
                           <span className={`font-semibold ${crop.ruleItem.is_verified ? 'text-status-ok' : 'text-status-confusion'}`}>
-                            {crop.ruleItem.is_verified ? 'Đã duyệt theo nhãn' : 'Chờ duyệt: so với nhãn rồi bấm Duyệt'}
+                            {crop.ruleItem.is_verified ? 'Đã duyệt theo nhãn' : 'Chờ duyệt: so với nhãn rồi bấm Duyệt. Chưa duyệt thì hệ thống chưa dùng liều này để xếp lịch phun.'}
                           </span>
                           {onVerifyDiseaseRule && (
                             <Button
@@ -866,6 +866,8 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
                           crop.cropDosageText &&
                           diseaseDoseText.trim() !== crop.cropDosageText.trim()
                       );
+                      // Nhãn xanh chỉ dành cho liều có số và đã duyệt, để không tưởng nhầm là đã có liều
+                      const cropDoseReady = Boolean(crop.ruleItem && hasDose(crop.ruleItem.profile));
 
                       return (
                         <div
@@ -908,6 +910,14 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
                                     <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-amber-700 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">
                                       <ShieldAlert className="w-3 h-3" />
                                       <span>Liều riêng đặc thù</span>
+                                    </span>
+                                  ) : !cropDoseReady ? (
+                                    <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[10.5px] font-semibold text-muted-foreground">
+                                      Chưa có liều cho Cây {crop.plantName}
+                                    </span>
+                                  ) : !crop.ruleItem?.is_verified ? (
+                                    <span className="rounded-full border border-amber-500/20 bg-amber-500/10 px-2 py-0.5 text-[10.5px] font-semibold text-amber-700 dark:text-amber-400">
+                                      Theo liều Cây {crop.plantName}, chờ duyệt
                                     </span>
                                   ) : (
                                     <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
