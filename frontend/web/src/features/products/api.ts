@@ -8,8 +8,9 @@ import type {
   UsageRuleWithProduct,
 } from './types';
 
-export async function getProduct(id: number): Promise<ProductDetailResponse> {
-  const res = await apiClient.get<ProductDetailResponse>(`/medicines/${id}`);
+/** `includePending`: trang quản trị lấy cả liều chưa duyệt; Core chỉ cho quản trị viên. */
+export async function getProduct(id: number, includePending = false): Promise<ProductDetailResponse> {
+  const res = await apiClient.get<ProductDetailResponse>(`/medicines/${id}`, { params: { includePending: includePending || undefined } });
   return res.data;
 }
 

@@ -119,7 +119,7 @@ public class MedicinesController : ControllerBase
 
             if (dbProducts.Count > 0)
             {
-                var rulesByProduct = await LoadUsageRulesAsync(dbProducts.Select(p => p.Id));
+                var rulesByProduct = await LoadUsageRulesAsync(dbProducts.Select(p => p.Id), includePending: !allowedOnly);
                 var trimmedDiseaseCode = string.IsNullOrWhiteSpace(diseaseCode) ? null : diseaseCode.Trim();
                 items = dbProducts.Select(p =>
                 {
@@ -144,7 +144,7 @@ public class MedicinesController : ControllerBase
                         MedicineType = p.MedicineType,
                         Price = p.Price,
                         Unit = p.Unit ?? "Chai",
-                        DosageInstruction = p.DosageInstruction,
+                        DosageInstruction = allowedOnly ? UsageRuleResolver.GeneralDosageText(p.DosageInstruction) : p.DosageInstruction,
                         PhiDays = p.PhiDays,
                         IsAllowed = p.IsAllowed,
                         RainResistant = p.RainResistant,
@@ -895,7 +895,7 @@ public class MedicinesController : ControllerBase
             .Select(dp => dp.Disease)
             .ToListAsync();
         var targetDiseases = linkedDiseases.Select(d => d.ClassCode).ToList();
-        var patchRules = await LoadUsageRulesAsync(new[] { product.Id });
+        var patchRules = await LoadUsageRulesAsync(new[] { product.Id }, includePending: true);
 
         return Ok(new
         {
@@ -919,11 +919,11 @@ public class MedicinesController : ControllerBase
 
     /// <summary>
     /// GET /api/v1/medicines/{id:int}
-    /// Lấy chi tiết một sản phẩm (TASK-21)
+    /// Lấy chi tiết một sản phẩm (TASK-21). includePending: trang quản trị xin thêm liều chưa duyệt, người khác gửi cũng không có tác dụng.
     /// </summary>
     [HttpGet("{id:int}")]
     [AllowAnonymous]
-    public async Task<IActionResult> GetById(int id)
+    public async Task<IActionResult> GetById(int id, [FromQuery] bool includePending = false)
     {
         var product = await _dbContext.Products
             .Include(p => p.DiseaseProducts)
@@ -937,9 +937,10 @@ public class MedicinesController : ControllerBase
             return NotFound(new { detail = "Không tìm thấy sản phẩm hoặc sản phẩm đã bị xóa." });
         }
 
-        var detailRules = await LoadUsageRulesAsync(new[] { product.Id });
-
         var isAdmin = User.IsAdmin();
+        includePending = includePending && isAdmin;
+        var detailRules = await LoadUsageRulesAsync(new[] { product.Id }, includePending);
+
         if (!isAdmin)
         {
             if (!product.IsAllowed || product.Availability == "NOT_SOLD" || IsBannedIngredient(product.Name) || IsBannedIngredient(product.ActiveIngredient))
@@ -971,7 +972,7 @@ public class MedicinesController : ControllerBase
             medicine_type = product.MedicineType,
             price = product.Price,
             unit = product.Unit ?? "Chai",
-            dosage_instruction = product.DosageInstruction,
+            dosage_instruction = includePending ? product.DosageInstruction : UsageRuleResolver.GeneralDosageText(product.DosageInstruction),
             phi_days = product.PhiDays,
             is_allowed = product.IsAllowed,
             rain_resistant = product.RainResistant,
@@ -1076,14 +1077,14 @@ public class MedicinesController : ControllerBase
     // ===================== Liều theo cây / bệnh (TASK-22, tách khỏi JSON ở TASK-29) =====================
 
     /// <summary>Nạp liều (chưa xóa, kèm cây) của nhiều vật tư bằng 1 truy vấn.</summary>
-    private async Task<Dictionary<int, List<ProductUsageRule>>> LoadUsageRulesAsync(IEnumerable<int> productIds)
+    private async Task<Dictionary<int, List<ProductUsageRule>>> LoadUsageRulesAsync(IEnumerable<int> productIds, bool includePending)
     {
         var ids = productIds.Distinct().ToList();
         if (ids.Count == 0) return new Dictionary<int, List<ProductUsageRule>>();
         var rules = await _dbContext.ProductUsageRules
             .AsNoTracking()
             .Include(r => r.Plant)
-            .Where(r => ids.Contains(r.ProductId) && !r.IsDeleted)
+            .Where(r => ids.Contains(r.ProductId) && !r.IsDeleted && (includePending || r.IsVerified)) // nông dân chỉ thấy liều đã duyệt
             .ToListAsync();
         return rules.GroupBy(r => r.ProductId).ToDictionary(g => g.Key, g => g.ToList());
     }

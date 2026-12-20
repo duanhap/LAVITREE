@@ -909,7 +909,7 @@ public sealed class DiagnosisService : IDiagnosisService
                 Price = dp.Product.Price,
                 Unit = dp.Product.Unit ?? "Chai",
                 ImageUrl = dp.Product.ImageUrl,
-                DosageInstruction = dp.Product.DosageInstruction,
+                DosageInstruction = UsageRuleResolver.GeneralDosageText(dp.Product.DosageInstruction),
                 PhiDays = dp.Product.PhiDays,
                 MedicineType = dp.Product.MedicineType,
                 HarvestStatus = HarvestPhiRule.ClassifyProduct(dp.Product.MedicineType, dp.Product.PhiDays, harvestDaysLeft)

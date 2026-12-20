@@ -175,7 +175,7 @@ export const AdminProductDetailPage: React.FC = () => {
 
     try {
       const [prodRes, evRes, disRes, bannedRes, rulesRes] = await Promise.allSettled([
-        getProduct(productId),
+        getProduct(productId, true),
         getProductEvidence(productId),
         apiClient.get<any[]>('/diseases'),
         apiClient.get<{ terms?: Array<{ text: string; substance: string }> }>('/banned-substances'),
@@ -380,7 +380,7 @@ export const AdminProductDetailPage: React.FC = () => {
 
       const updated = await updateProduct(productId, payload);
       // Câu trả lời của lệnh lưu không có tên bệnh, tên cây: đổi bệnh thì lấy lại sản phẩm
-      const fresh = diseasesChanged ? await getProduct(productId).catch(() => updated) : updated;
+      const fresh = diseasesChanged ? await getProduct(productId, true).catch(() => updated) : updated;
 
       setProduct((prev) => (prev ? { ...prev, ...fresh } : fresh));
       setInitialFormData(formData);
@@ -451,7 +451,7 @@ export const AdminProductDetailPage: React.FC = () => {
       }
 
       // Tải lại sản phẩm để lấy bản xem liều theo cây / bệnh mới
-      const refreshed = await getProduct(productId);
+      const refreshed = await getProduct(productId, true);
       setProduct(refreshed);
     } catch (err: unknown) {
       toast.error('Lỗi khi lưu liều lượng theo bệnh: ' + getErrorMessage(err));
@@ -482,7 +482,7 @@ export const AdminProductDetailPage: React.FC = () => {
         });
         setUsageRules((prev) => [...prev, created]);
       }
-      const refreshed = await getProduct(productId);
+      const refreshed = await getProduct(productId, true);
       setProduct(refreshed);
       toast.success(`Đã lưu liều chung cho Cây ${plantName}.`);
     } catch (err: unknown) {
@@ -524,7 +524,7 @@ export const AdminProductDetailPage: React.FC = () => {
       await deleteUsageRule(productId, targetRule.id);
       setUsageRules((prev) => prev.filter((r) => r.id !== targetRule.id));
 
-      const refreshed = await getProduct(productId);
+      const refreshed = await getProduct(productId, true);
       setProduct(refreshed);
     } catch (err: unknown) {
       toast.error('Lỗi khi khôi phục liều mặc định: ' + getErrorMessage(err));
@@ -601,7 +601,7 @@ export const AdminProductDetailPage: React.FC = () => {
       if (bySource.size > 0) setEvidences(await getProductEvidence(productId));
 
       // Tải lại để bản xem liều (usage_profile.disease_rules) bỏ bệnh vừa gỡ
-      const refreshedAfterRemove = await getProduct(productId);
+      const refreshedAfterRemove = await getProduct(productId, true);
       setProduct({ ...refreshedAfterRemove, target_diseases: nextCodes, diseases: newDiseases });
       toast.success('Đã gỡ khỏi sản phẩm.');
     } catch (err: unknown) {

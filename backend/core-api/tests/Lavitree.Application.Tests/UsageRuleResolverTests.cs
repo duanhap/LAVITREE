@@ -38,4 +38,12 @@ public class UsageRuleResolverTests
         Assert.Equal("liều cây", view.DosageInstruction);
         Assert.True(view.IsVerified);
     }
+
+    [Theory]
+    [InlineData("Trên cây Cà chua:\n• Liều lượng: 50 g", "")]
+    [InlineData("Công dụng: trừ nấm\nHướng dẫn sử dụng: Trên cây Táo: pha 50 g", "Công dụng: trừ nấm\nHướng dẫn sử dụng:")]
+    [InlineData("Pha 1 gói, phun trên cây khi trời mát", "Pha 1 gói, phun trên cây khi trời mát")]
+    [InlineData(null, "")]
+    public void CropDoseCopiedIntoGeneralDose_IsHidden(string? stored, string shown) =>
+        Assert.Equal(shown, UsageRuleResolver.GeneralDosageText(stored));
 }
