@@ -11,3 +11,24 @@ export const formatTopicLabel = (diseaseName?: string, modelClass?: string): str
     ? '🌱 Kỹ thuật canh tác & Phòng ngừa'
     : (diseaseName || modelClass || 'Bệnh hại');
 
+/** Chuyên mục chính của bài: ưu tiên bệnh hại; "Kỹ thuật canh tác" chỉ là chính khi bài không nói bệnh nào. */
+export const mainTopic = (topics: ReadonlyArray<string>): string =>
+  topics.find((t) => !isHealthyTopic('', t)) ?? topics[0] ?? '';
+
+/**
+ * Danh sách chuyên mục đang chọn so với bản đã lưu (suy ra từ các đoạn trích).
+ * - `replace`: còn đúng một chuyên mục khác bản lưu, lưu được cho cả bài.
+ * - `per-paragraph`: nhiều chuyên mục, phải gán ở từng đoạn vì bài không tự biết đoạn nào thuộc mục nào.
+ */
+export const topicChange = (saved: ReadonlyArray<string>, chosen: ReadonlyArray<string>): 'none' | 'replace' | 'per-paragraph' => {
+  const same = saved.length === chosen.length && saved.every((t) => chosen.includes(t));
+  if (same || chosen.length === 0) return 'none';
+  return chosen.length === 1 ? 'replace' : 'per-paragraph';
+};
+
+/** Chuyên mục gán sẵn cho đoạn mới tách: bệnh Admin đã chọn > bệnh AI nhận ra > mục còn lại. */
+export const defaultTopic = (aiTopic: string, chosen: ReadonlyArray<string>): string => {
+  if (aiTopic && chosen.includes(aiTopic)) return aiTopic;
+  const main = mainTopic(chosen);
+  return main && !isHealthyTopic('', main) ? main : aiTopic || main;
+};

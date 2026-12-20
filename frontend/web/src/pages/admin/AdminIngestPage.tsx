@@ -47,6 +47,9 @@ import {
   findDuplicateChunks,
   formatTopicLabel,
   isHealthyTopic,
+  defaultTopic,
+  mainTopic,
+  topicChange,
 } from '@/features/admin/lib';
 import {
   formatSubItemMarkdown,
@@ -302,17 +305,12 @@ export const AdminIngestPage: React.FC = () => {
   const handlePlantChange = (plant: string) => {
     setSelectedPlant(plant);
     setClassFromAi(false);
-    const plantDiseases = diseases.filter((d) => d.plantName === plant);
-    setArticleTopics((prev) => {
-      const remaining = prev.filter((code) => plantDiseases.some((d) => d.classCode === code));
-      if (remaining.length > 0) return remaining;
-      return plantDiseases.length > 0 ? [plantDiseases[0].classCode] : [];
-    });
+    // Không tự chọn mục đầu danh sách: mục đó luôn là "Kỹ thuật canh tác", làm mọi đoạn bị xếp sai. Để trống cho AI hoặc Admin chọn
+    const plantCodes = new Set(diseases.filter((d) => d.plantName === plant).map((d) => d.classCode));
+    const remaining = articleTopics.filter((code) => plantCodes.has(code));
+    setArticleTopics(remaining);
     setSelectedTopicToAdd('');
-    const current = diseases.find((d) => d.classCode === ingestClass);
-    if (!current || current.plantName !== plant) {
-      setIngestClass(plantDiseases.length > 0 ? plantDiseases[0].classCode : '');
-    }
+    setIngestClass(plantCodes.has(ingestClass) ? ingestClass : mainTopic(remaining));
   };
 
   // Danh sách các chủ đề / bệnh riêng biệt có trong bài viết đang xem
@@ -1120,6 +1118,7 @@ export const AdminIngestPage: React.FC = () => {
     setIngestSourceScope('Việt Nam');
     if (classFromAi) {
       setIngestClass('');
+      setArticleTopics([]);
       setSelectedPlant('');
       setClassFromAi(false);
     }
@@ -1466,7 +1465,7 @@ export const AdminIngestPage: React.FC = () => {
 
         if (!keepForm) {
           setIngestUrl(canonicalUrl);
-          setIngestClass(first.modelClass);
+          setIngestClass(mainTopic(distinctClasses) || first.modelClass);
           setSelectedPlant(first.plantName);
           setClassFromAi(false);
           setIngestTitle(first.sourceTitle);
@@ -1514,6 +1513,7 @@ export const AdminIngestPage: React.FC = () => {
     setIngestDate('');
     setIngestSourceScope('Việt Nam');
     setIngestClass('');
+    setArticleTopics([]);
     setSelectedPlant('');
     setIngestionResult(null);
     setArticleImages([]);
@@ -1523,8 +1523,14 @@ export const AdminIngestPage: React.FC = () => {
     if (clearParam) navigate('/admin/ingest', { replace: true });
   };
 
+  // Bỏ hoặc đổi chuyên mục thì mã bệnh dùng để crawl, tách đoạn cũng phải theo
+  useEffect(() => {
+    if (articleTopics.length > 0 && !articleTopics.includes(ingestClass)) setIngestClass(mainTopic(articleTopics));
+  }, [articleTopics, ingestClass]);
+
+  const topicsChanged = editUrl ? topicChange(articleDistinctTopics.map((t) => t.modelClass), articleTopics) : 'none';
   const editMetaDirty = !!editUrl && (
-    ingestClass !== editOriginalMeta.modelClass ||
+    topicsChanged === 'replace' ||
     ingestTitle.trim() !== editOriginalMeta.title ||
     ingestOrg.trim() !== editOriginalMeta.org ||
     ingestAuthor.trim() !== editOriginalMeta.author ||
@@ -1800,7 +1806,7 @@ export const AdminIngestPage: React.FC = () => {
       }
 
       // Khởi tạo state chọn đoạn: MẶC ĐỊNH KHÔNG TICK ĐOẠN NÀO ĐỂ ADMIN ĐỌC VÀ CHỦ ĐỘNG DUYỆT (Mục 10)
-      const defaultClassForNewParas = aiSuggestedClass || (articleTopics[0] || ingestClass);
+      const defaultClassForNewParas = defaultTopic(aiSuggestedClass || '', articleTopics) || ingestClass;
       const initialMap: Record<string, { selected: boolean; unitType: string; diseaseClass?: string }> = {};
 
       finalParagraphs.forEach((p) => {
@@ -3595,7 +3601,15 @@ export const AdminIngestPage: React.FC = () => {
 
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60">
                           <span className="text-[11px] text-muted-foreground">
-                            Lưu thông tin sẽ cập nhật đồng bộ tiêu đề, tác giả, ngày xuất bản cho {editRows.length} đoạn trích.
+                            {articleTopics.length === 0
+                              ? 'Chọn ít nhất một chuyên mục / bệnh hại để lưu.'
+                              : topicsChanged === 'replace'
+                                ? `Lưu sẽ chuyển cả ${editRows.length} đoạn trích sang "${formatTopicLabel(diseases.find((d) => d.classCode === articleTopics[0])?.commonNameVi, articleTopics[0])}" và chờ duyệt lại.`
+                                : topicsChanged === 'per-paragraph'
+                                  ? 'Bài có nhiều chuyên mục: chọn chuyên mục cho từng đoạn ở ô "Chuyên đề" của đoạn đó, trang tự lưu ngay.'
+                                  : editMetaDirty
+                                    ? `Lưu thông tin sẽ cập nhật đồng bộ tiêu đề, tác giả, ngày xuất bản cho ${editRows.length} đoạn trích.`
+                                    : 'Chưa có thay đổi nào để lưu.'}
                           </span>
                           <div className="flex items-center gap-2">
                             <Button
@@ -3610,7 +3624,7 @@ export const AdminIngestPage: React.FC = () => {
                             <Button
                               type="button"
                               size="sm"
-                              disabled={!editMetaDirty || editSaving || !ingestClass}
+                              disabled={!editMetaDirty || editSaving || articleTopics.length === 0}
                               onClick={() => saveEditedArticleMeta()}
                               className="h-8 text-xs bg-emerald-700 hover:bg-emerald-800 text-white font-semibold"
                             >
