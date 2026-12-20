@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { ProductItem } from '../types';
 import { Package, ChevronDown, ChevronRight, AlertCircle, Ban, Clock, FlaskConical, Leaf } from 'lucide-react';
-import { classifyMedicine, effectivePhiDays, smallestPhi, splitByHarvest } from '../harvestRule';
+import { FARMING_SUPPLY_TYPE, classifyMedicine, effectivePhiDays, smallestPhi, splitByHarvest } from '../harvestRule';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { formatVND } from '@/lib/format';
@@ -16,7 +16,11 @@ interface RecommendedProductsProps {
   context?: 'diagnose' | 'history';
 }
 
+/** Phân bón, bạt, lưới... không phải thuốc: không có thời gian cách ly và không đứng chung với thuốc. */
+const isSupply = (p: ProductItem) => p.medicine_type === FARMING_SUPPLY_TYPE;
+
 function phiText(p: ProductItem): string | null {
+  if (isSupply(p)) return null;
   const days = effectivePhiDays(p);
   if (days === 0) return null;
   return days >= 999 ? 'chưa rõ thời gian cách ly' : `cách ly ${days} ngày`;
@@ -85,7 +89,9 @@ export const RecommendedProducts: React.FC<RecommendedProductsProps> = ({
   }
 
   const split = splitByHarvest(products, p => classifyMedicine(p, harvestDays));
-  const usableCards = [...split.always, ...split.usable];
+  const usableCards = [...split.always, ...split.usable].filter(p => !isSupply(p));
+  const supplies = split.always.filter(isSupply);
+  const medicineCount = products.length - supplies.length;
   const pendingMinPhi = smallestPhi(split.needsDate.map(p => effectivePhiDays(p)));
 
   return (
@@ -96,7 +102,7 @@ export const RecommendedProducts: React.FC<RecommendedProductsProps> = ({
           Thuốc gợi ý cho bệnh này
         </h3>
         <span className="ml-auto text-xs text-muted-foreground font-medium">
-          {products.length} sản phẩm
+          {medicineCount} thuốc{split.blocked.length > 0 ? `, ${usableCards.length} dùng được` : ''}
         </span>
       </div>
 
@@ -148,6 +154,12 @@ export const RecommendedProducts: React.FC<RecommendedProductsProps> = ({
             </ul>
           )}
 
+          {usableCards.length === 0 && split.needsDate.length === 0 && (
+            <p className="rounded-xl border border-border bg-muted/40 p-3.5 text-sm text-foreground">
+              Chưa có thuốc nào kịp trước ngày hái. Bạn ngắt bỏ lá bệnh, và hỏi Lavi hoặc chuyên gia trước khi phun bất cứ thứ gì.
+            </p>
+          )}
+
           {split.needsDate.length > 0 && (
             <div className="rounded-xl border border-status-confusion/30 bg-status-confusion-bg/40 p-3.5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -193,6 +205,17 @@ export const RecommendedProducts: React.FC<RecommendedProductsProps> = ({
                     {' '}
                     ({phiText(p) ? `cần ${phiText(p)}` : 'chưa rõ thời gian cách ly'})
                   </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {supplies.length > 0 && (
+            <div className="space-y-2 pt-1">
+              <p className="text-sm font-semibold text-muted-foreground">Chăm cho cây khỏe lại (không phải thuốc trị bệnh)</p>
+              <ul className="grid gap-2 sm:grid-cols-2">
+                {supplies.map(p => (
+                  <ProductRow key={p.id} product={p} newTab={context === 'diagnose'} />
                 ))}
               </ul>
             </div>

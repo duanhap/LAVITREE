@@ -1,3 +1,4 @@
+import type { MedicineUsage } from './medicineOptions';
 export type CarePlanStatus = 'ACTIVE' | 'DONE' | 'ARCHIVED';
 export type CarePlanStepType = 'SPRAY' | 'FERTILIZE' | 'CULTURAL' | 'RECHECK' | 'HARVEST' | 'NOTE';
 /** TASK-49: buổi làm gợi ý (sáng sớm / chiều mát). */
@@ -84,6 +85,8 @@ export interface CarePlanMedicineOption {
   medicine_type: string;
   phi_days: number | null;
   dosage_instruction: string | null;
+  target_diseases?: string[] | null;
+  usage_profile?: MedicineUsage | null;
 }
 
 export interface CarePlanConflictingStep {

@@ -178,7 +178,10 @@ export function applySseEvent(
         idempotent_replay: Boolean(data.idempotent_replay),
       };
       const exists = state.planProposals.some((p) => p.proposal_id === item.proposal_id);
-      return exists ? state : { ...state, planProposals: [...state.planProposals, item] };
+      if (exists) return state;
+      // Thẻ mới bao trùm thẻ cũ: bỏ thẻ cũ để người dùng không phải đoán bấm thẻ nào
+      const replaced = new Set(Array.isArray(data.superseded_proposal_ids) ? data.superseded_proposal_ids.map(String) : []);
+      return { ...state, planProposals: [...state.planProposals.filter((p) => !replaced.has(p.proposal_id)), item] };
     }
 
     case 'final_answer':

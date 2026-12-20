@@ -518,6 +518,10 @@ public class CarePlanProposalResponse
     [JsonPropertyName("preview_last_safe_spray_date")]
     public DateOnly? PreviewLastSafeSprayDate { get; set; }
 
+    /// <summary>Các thẻ cũ đang chờ đã bị thẻ này thay thế (chỉ có lúc vừa tạo).</summary>
+    [JsonPropertyName("superseded_proposal_ids")]
+    public List<Guid> SupersededProposalIds { get; set; } = new();
+
     [JsonPropertyName("expires_at")]
     public DateTime ExpiresAt { get; set; }
 

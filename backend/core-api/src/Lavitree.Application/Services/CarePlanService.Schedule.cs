@@ -543,7 +543,11 @@ public partial class CarePlanService
             case ScheduleRuleChecker.BusyDay:
                 return $"rơi vào ngày bận {v.Detail}";
             case ScheduleRuleChecker.SprayConflict:
-                return $"quá số lần phun trong ngày ({v.Detail})";
+                {
+                // Detail dạng "2/1": số lần phun trong ngày / số lần tối đa
+                var counts = (v.Detail ?? string.Empty).Split('/');
+                return $"trùng ngày với việc phun khác: hôm đó có {counts[0]} lần phun, chỉ nên phun {counts.ElementAtOrDefault(1) ?? "1"} lần một ngày";
+            }
             default:
                 return v.Code;
         }

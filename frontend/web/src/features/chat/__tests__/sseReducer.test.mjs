@@ -104,6 +104,14 @@ test('plan_update và plan_proposal (TASK-39): thu thập sự kiện và chốn
   assert.equal(state.planProposals.length, 1);
 });
 
+test('thẻ mới bao trùm thẻ cũ thì thẻ cũ biến mất', () => {
+  let state = createInitialSseStreamState();
+  state = applySseEvent(state, 'plan_proposal', { proposal_id: 'a' });
+  state = applySseEvent(state, 'plan_proposal', { proposal_id: 'b' });
+  state = applySseEvent(state, 'plan_proposal', { proposal_id: 'c', superseded_proposal_ids: ['a'] });
+  assert.deepEqual(state.planProposals.map((p) => p.proposal_id), ['b', 'c']);
+});
+
 test('action giữ label, observation giữ summary và tên công cụ cho khung bước tra cứu', () => {
   let state = createInitialSseStreamState();
   state = applySseEvent(state, 'action', {

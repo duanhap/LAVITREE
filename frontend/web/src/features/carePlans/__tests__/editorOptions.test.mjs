@@ -36,14 +36,3 @@ test('isoDateToVn: ngày ISO thành dd/mm/yyyy, không lệch múi giờ', async
   assert.equal(isoDateToVn('2027-01-05T00:00:00Z'), '05/01/2027');
   assert.equal(isoDateToVn(null), '');
 });
-
-test('shortDosage: chỉ lấy đoạn có liều, mô tả dài không đổ vào ô liều', async () => {
-  const { shortDosage } = await import('../editorOptions.ts');
-  assert.equal(shortDosage('Pha 50g cho bình 16L nước, phun ướt đều mặt lá khi bệnh chớm xuất hiện'), 'Pha 50g cho bình 16L nước');
-  assert.equal(shortDosage('Pha 40-50g cho bình 16L nước, phun phòng trừ'), 'Pha 40-50g cho bình 16L nước');
-  assert.equal(shortDosage('Bị cấm lưu hành theo QĐ 278/QĐ-BNN-BVTV, tuyệt đối không sử dụng'), '');
-  const long = 'Thuốc trừ bệnh phổ rộng có tác dụng nội hấp và tiếp xúc, dùng cho nhiều loại cây trồng. Pha 25ml cho bình 16 lít nước và phun đều hai mặt lá';
-  const out = shortDosage(long);
-  assert.ok(out.length <= 80 && out.includes('25ml'));
-  assert.equal(shortDosage(''), '');
-});

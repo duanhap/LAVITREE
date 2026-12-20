@@ -134,6 +134,7 @@ class QueryPesticideStoreInput(BaseModel):
         None,
         description="Nếu True: chỉ lấy các thuốc có tính năng bám dính chống mưa rửa trôi."
     )
+    product_name: Optional[str] = Field(None, max_length=100, description="Tên thuốc người dùng nhắc tới (ví dụ 'Ortiva').")
     # Tuyệt đối không cho LLM tùy chọn allowed_only=False để tránh AI vô tình yêu cầu thuốc cấm!
 
 
@@ -164,6 +165,8 @@ class PesticideItem(BaseModel):
     image_url: str = ""
     availability: Literal["IN_STOCK", "OUT_OF_STOCK", "NOT_SOLD"] = "IN_STOCK"
     resolved_usage: Optional[ResolvedUsage] = None
+    # Chỉ có khi tìm theo tên: cửa hàng có ghi thuốc này trị bệnh đang hỏi hay không
+    listed_for_disease: Optional[bool] = None
 
     @field_validator("unit", mode="before")
     @classmethod
@@ -192,6 +195,7 @@ class QueryPesticideStoreOutput(BaseModel):
     disease_code: str
     is_fallback: bool = False  # True: danh mục mẫu của Core khi chạy dev, không phải kho thật
     items: List[PesticideItem]
+    note: Optional[str] = None
 
 
 # ==============================================================================
@@ -295,6 +299,7 @@ class CarePlanStepDraftInput(BaseModel):
     step_type: Literal["SPRAY", "FERTILIZE", "CULTURAL", "RECHECK", "HARVEST", "NOTE"] = "CULTURAL"
     title: str = Field(..., min_length=1, max_length=200)
     scheduled_date: Optional[str] = Field(None, pattern=_ISO_DATE_RE)
+    time_of_day: Optional[Literal["SANG_SOM", "CHIEU_MAT"]] = None
     product_id: Optional[int] = Field(None, ge=1)
     dosage_text: Optional[str] = Field(None, max_length=300)
     status: Literal["TODO", "DONE", "SKIPPED"] = "TODO"

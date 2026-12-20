@@ -28,6 +28,7 @@ import type {
   ScheduleStep,
 } from './types';
 import { SUPPLY_MEDICINE_TYPE } from './types';
+import { canSchedule, pickMedicines } from './medicineOptions';
 import {
   describeScheduleReason,
   describeScheduleWarning,
@@ -107,16 +108,13 @@ export const CareScheduleDialog: React.FC<CareScheduleDialogProps> = ({
   }, [open, tab, prefs]);
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const pool = q
-      ? medicines.filter(
-          (m) =>
-            m.name.toLowerCase().includes(q) ||
-            (m.active_ingredient || '').toLowerCase().includes(q)
-        )
-      : medicines;
-    return pool.slice(0, 40);
-  }, [medicines, search]);
+    const ctx = { plantName: plan?.plant_name, diseaseCode: plan?.disease_code };
+    // Món xếp được lịch đứng trước; món chưa đủ liều đã duyệt thì khóa lại, khỏi chọn rồi mới báo
+    return pickMedicines(medicines, { stepType: '', search, diseaseCode: plan?.disease_code })
+      .map((m) => ({ m, ready: canSchedule(m, ctx) }))
+      .sort((a, b) => Number(b.ready) - Number(a.ready))
+      .slice(0, 40);
+  }, [medicines, search, plan?.plant_name, plan?.disease_code]);
 
   const selectedMeds = useMemo(
     () => selectedIds.map((id) => medicines.find((m) => m.id === id)).filter(Boolean) as CarePlanMedicineOption[],
@@ -341,17 +339,20 @@ export const CareScheduleDialog: React.FC<CareScheduleDialogProps> = ({
             )}
 
             <ul className="max-h-40 overflow-y-auto rounded-lg border border-border divide-y divide-border/60">
-              {filtered.map((m) => (
+              {filtered.map(({ m, ready }) => (
                 <li key={m.id}>
-                  <label className="flex items-center gap-2 px-2.5 py-1.5 cursor-pointer hover:bg-muted/50">
+                  <label className={cn('flex items-center gap-2 px-2.5 py-1.5', ready ? 'cursor-pointer hover:bg-muted/50' : 'opacity-60')}>
                     <input
                       type="checkbox"
                       checked={selectedIds.includes(m.id)}
+                      disabled={!ready}
                       onChange={() => toggleProduct(m.id)}
                     />
                     <span className="flex-1 min-w-0 truncate">{m.name}</span>
                     <span className="text-[10px] text-muted-foreground shrink-0">
-                      {m.medicine_type === SUPPLY_MEDICINE_TYPE
+                      {!ready
+                        ? 'chưa có đủ liều để xếp lịch'
+                        : m.medicine_type === SUPPLY_MEDICINE_TYPE
                         ? 'Vật tư'
                         : m.phi_days !== null
                           ? `cách ly ${m.phi_days} ngày`
@@ -364,6 +365,10 @@ export const CareScheduleDialog: React.FC<CareScheduleDialogProps> = ({
                 <li className="px-2.5 py-2 text-muted-foreground">Không tìm thấy sản phẩm.</li>
               )}
             </ul>
+
+            <p className="text-[11px] text-muted-foreground">
+              Món mờ là chưa có đủ liều đã duyệt (mấy ngày dùng một lần, tối đa mấy lần). Muốn dùng thì bấm "Thêm bước" rồi tự chọn ngày theo nhãn.
+            </p>
 
             <div className="flex justify-end">
               <Button

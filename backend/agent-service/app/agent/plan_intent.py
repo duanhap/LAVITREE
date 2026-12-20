@@ -16,9 +16,16 @@ _NOT_A_REQUEST = re.compile(
 
 CREATE_PLAN_INSTRUCTION = (
     "Người dùng đang nhờ TẠO KẾ HOẠCH CHĂM VƯỜN. Trong lượt này BẮT BUỘC gọi propose_care_plan_change với create_plan "
-    "(kèm các bước người dùng nêu) để hiện thẻ đề xuất; không tra kho thuốc nếu người dùng không hỏi thuốc. "
+    "để hiện thẻ đề xuất. Trường steps phải có ĐỦ việc, mỗi việc có scheduled_date và time_of_day: lấy đúng các việc, ngày, tên kế hoạch "
+    "người dùng nêu; người dùng không nêu việc nào thì tra lookup_disease_knowledge (nếu có bệnh) rồi tự xếp 4 đến 8 việc chăm sóc "
+    "trong hai tuần tới (dọn lá bệnh, thoát nước, kiểm tra lại lá, bón phân, bước HARVEST vào ngày hái...). "
+    "Việc phun thuốc chỉ đưa vào khi người dùng nhờ phun hoặc hỏi xịt thuốc gì: khi đó BẮT BUỘC gọi query_pesticide_store, rồi thêm "
+    "MỘT lần phun step_type SPRAY kèm product_id của thuốc hợp bệnh nhất trong kết quả, ghi liều đúng theo kho (kho không có liều cho cây "
+    "này thì nói rõ là phải xem nhãn, không tự đặt số), và nói đây là gợi ý, người dùng đổi thuốc được. "
+    "Người dùng không nhắc tới thuốc thì không tra kho, trả lời thêm một câu là chọn thuốc sau cũng được. "
+    "KHÔNG viết lịch chỉ bằng chữ trong câu trả lời: việc nào nói ra cũng phải nằm trong thẻ. "
     "Chỉ khi người dùng chưa nói loài cây thì mới hỏi lại đúng thông tin đó thay vì gọi công cụ. "
-    "Sau khi có thẻ đề xuất, trả lời ngắn gọn về các bước trong thẻ."
+    "Cả lượt chỉ tạo MỘT thẻ. Sau khi có thẻ đề xuất, trả lời ngắn gọn về các việc trong thẻ."
 )
 
 CREATE_PLAN_REMINDER = (

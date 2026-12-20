@@ -246,7 +246,7 @@ export const ConsultationsPage: React.FC = () => {
             </Button>
           </div>
           <p className="text-[11px] text-muted-foreground">
-            Chuyên gia trả lời khi có mặt, không phải hỗ trợ khẩn cấp.
+            Chuyên gia trả lời khi rảnh, có thể mất vài ngày. Cần gấp thì hỏi Lavi hoặc cán bộ khuyến nông xã.
           </p>
         </div>
 
@@ -354,8 +354,8 @@ export const ConsultationsPage: React.FC = () => {
                     </Link>
                   )}
                 </div>
-                <p className="truncate text-[11px] text-muted-foreground">
-                  Chuyên gia trả lời khi có mặt, không phải hỗ trợ khẩn cấp.
+                <p className="text-[11px] text-muted-foreground">
+                  Chuyên gia trả lời khi rảnh, có thể mất vài ngày. Cần gấp thì hỏi Lavi hoặc cán bộ khuyến nông xã.
                 </p>
               </div>
             </header>

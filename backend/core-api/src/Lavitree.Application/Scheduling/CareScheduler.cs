@@ -402,14 +402,19 @@ public static class CareScheduler
             var maxPhi = proposedSprays.Max(x => Math.Max(0, x.Cand.Product.PhiDays ?? 0));
             result.LastSafeSprayDate = proposedSprays.Min(x =>
                 HarvestPhiRule.LastSafeSprayDate(req.HarvestDate.Value, x.Cand.Product.MedicineType, x.Cand.Product.PhiDays));
-            var lastSpray = proposedSprays.Max(x => x.Step.Date);
+            // Tính cả lần phun đã có sẵn trong kế hoạch, nếu không sẽ ghi "ngừng phun" rồi mấy hôm sau lại có lần phun
+            var lastSpray = proposedSprays.Select(x => x.Step.Date)
+                .Concat(req.ExistingSteps
+                    .Where(s => s.SamePlan && !IsSkipped(s.Status) && string.Equals(s.StepType, "SPRAY", StringComparison.OrdinalIgnoreCase))
+                    .Select(s => s.Date))
+                .Max();
             if (lastSpray.AddDays(1) < req.HarvestDate.Value)
             {
                 all.Add(new ProposedStep
                 {
                     StepType = "NOTE",
                     Date = lastSpray.AddDays(1),
-                    Title = $"Ngừng phun thuốc, chờ hết thời gian cách ly (PHI tối đa {maxPhi} ngày)",
+                    Title = $"Ngừng phun thuốc, chờ hết thời gian cách ly (tối đa {maxPhi} ngày)",
                 });
             }
         }

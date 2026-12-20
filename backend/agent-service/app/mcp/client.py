@@ -91,7 +91,7 @@ class CoreApiClient:
 
     def search_medicines(
         self,
-        disease_code: str,
+        disease_code: Optional[str] = None,
         require_rain_resistant: Optional[bool] = None
     ) -> QueryPesticideStoreOutput:
         """
@@ -99,10 +99,9 @@ class CoreApiClient:
         Thiếu phi_days hoặc is_allowed thì từ chối cả danh sách, không tự coi là an toàn.
         SSOT: api-contracts.md Mục 3.4
         """
-        params: Dict[str, Any] = {
-            "diseaseCode": disease_code,
-            "allowedOnly": "true"
-        }
+        params: Dict[str, Any] = {"allowedOnly": "true"}
+        if disease_code:  # bỏ trống thì Core trả cả danh mục
+            params["diseaseCode"] = disease_code
         if require_rain_resistant is not None:
             params["requireRainResistant"] = "true" if require_rain_resistant else "false"
 
@@ -125,7 +124,7 @@ class CoreApiClient:
 
         return QueryPesticideStoreOutput(
             total=len(allowed),
-            disease_code=disease_code,
+            disease_code=disease_code or "ALL",
             is_fallback=data.get("is_fallback") is True,
             items=allowed
         )

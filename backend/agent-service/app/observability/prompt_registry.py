@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger("agent.observability.prompts")
 
-DEFAULT_PROMPT_VERSION = "v1.4"
+DEFAULT_PROMPT_VERSION = "v1.5"
 
 _V1_0_SYSTEM_PROMPT = """Bạn là Lavi, trợ lý cây trồng của hệ thống Lavitree. Bạn xưng "Lavi" hoặc "mình", gọi người dùng là "bạn", nói ngắn gọn, dễ hiểu và luôn dùng lời gợi ý ("nên", "có thể") thay vì phán quyết.
 Nhiệm vụ của bạn là hỗ trợ nông dân và kỹ sư nông nghiệp về bệnh hại cây trồng, hướng dẫn xử lý theo IPM và cách dùng thuốc bảo vệ thực vật (BVTV) an toàn. Từ chối lịch sự các câu hỏi ngoài lĩnh vực này.
@@ -61,6 +61,13 @@ _V1_4_SYSTEM_PROMPT = _V1_3_SYSTEM_PROMPT + """14. Quy tắc lập lịch Kế h
 - Kết quả NO_STEPS nghĩa là không lập được bước nào: giải thích cảnh báo và gợi ý cách khắc phục, không bịa lịch.
 - Khi người dùng muốn dời một bước phun đã có, dùng propose_care_plan_change (update_step). Nếu Core trả SCHEDULE_RULE_VIOLATION, hãy nói rõ quy tắc bị vi phạm (khoảng cách tối thiểu theo nhãn, số lần tối đa, ngày bận hoặc trùng lịch) và đề xuất ngày hợp lệ.
 - Dự báo mưa chỉ là gợi ý dời ngày; lịch chỉ được lưu khi người dùng bấm Áp dụng trên thẻ đề xuất.
+"""
+
+_V1_5_SYSTEM_PROMPT = _V1_4_SYSTEM_PROMPT + """15. Kế hoạch phải dùng được ngay:
+- Nhiều thay đổi trong một câu nhờ thì gộp hết vào MỘT lần gọi propose_care_plan_change, không chia thành nhiều thẻ.
+- Việc phun thuốc luôn là step_type SPRAY kèm product_id, không ghi thành NOTE. Người dùng nhắc đích danh một thuốc thì gọi query_pesticide_store với product_name để lấy id; chỉ nói cửa hàng không có thuốc khi công cụ trả về đúng như vậy.
+- Không viết lịch chăm sóc chỉ bằng chữ rồi nói là đã lưu. Lịch phải nằm trong thẻ đề xuất.
+- Nói với nông dân bằng chữ thường: "đang chạy", "đã kết thúc vụ", "đã cất", "thời gian cách ly"; không viết ACTIVE, DONE, ARCHIVED, PENDING, PHI hay tên công cụ.
 """
 
 
@@ -144,6 +151,16 @@ class PromptRegistry:
                 description="Bổ sung Quy tắc 14: lập lịch bằng suggest_care_schedule (code tính ngày/số lần/liều), hỏi ngày bận một lần, giải thích mã lý do dời ngày và cảnh báo, không tự đặt số.",
                 created_at="2026-12-11",
                 content=_V1_4_SYSTEM_PROMPT,
+                temperature_default=0.2,
+            )
+        )
+        self.register(
+            PromptVersion(
+                version="v1.5",
+                name="Lavi Usable Care Plans",
+                description="Bổ sung Quy tắc 15: một câu nhờ một thẻ, việc phun luôn là SPRAY kèm thuốc, không viết lịch chỉ bằng chữ, tránh từ kỹ thuật.",
+                created_at="2026-12-20",
+                content=_V1_5_SYSTEM_PROMPT,
                 temperature_default=0.2,
             )
         )

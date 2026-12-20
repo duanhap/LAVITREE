@@ -527,13 +527,36 @@ def _remove_flagged_segments(text: str, should_remove: Callable[[str], bool]) ->
     return "\n".join(kept_lines)
 
 
+def harvest_in(days: int) -> str:
+    """
+    Cách nói số ngày tới lúc hái. 0 là giá trị chặn thuốc an toàn nhất (người dùng chọn "Dưới 1 tuần" cũng gửi 0),
+    không phải lời họ nói, nên không viết "còn 0 ngày" (UAT 20/12, bác Tư).
+    """
+    return "bạn sắp hái rồi" if days <= 0 else f"còn {days} ngày nữa hái"
+
+
+_ZERO_IN_BRACKETS = re.compile(r"\s*\(\s*(?:chỉ\s+)?(?:còn\s+)?(?:khoảng\s+)?0 ngày(?:\s+(?:nữa|tới))?\s*\)", re.IGNORECASE)
+_ZERO_LEFT = re.compile(
+    r"(?<!\w)(?:chỉ\s+)?còn\s+(?:khoảng\s+)?0 ngày(?:\s+nữa)?(?:\s+(?:là|mới|thì))?(?:\s+(?:đến|tới))?(?:\s+(?:ngày|kỳ))?"
+    r"(?=\s+(?:thu hoạch|hái))",
+    re.IGNORECASE,
+)
+
+
+def soften_zero_days(text: str) -> str:
+    """"còn 0 ngày nữa là thu hoạch" -> "sắp thu hoạch"; "(0 ngày nữa)" -> bỏ."""
+    def _sap(m: "re.Match[str]") -> str:
+        return "Sắp" if m.group(0)[0].isupper() else "sắp"
+    return _ZERO_LEFT.sub(_sap, _ZERO_IN_BRACKETS.sub("", text))
+
+
 def _blocked_product_sentence(name: str, phi_days: Optional[int], harvest_days_left: Optional[int]) -> str:
     """Câu cấm do hệ thống tự viết (được nêu tên thuốc, không bao giờ có liều)."""
     if phi_days is None or phi_days >= 999:
         return f"Không dùng: {name} chưa có dữ liệu thời gian cách ly, không phun khi sắp hái."
     if harvest_days_left is None:
         return f"Chưa dùng được: {name} cần cách ly {phi_days} ngày mà bạn chưa cho biết ngày hái."
-    return f"Không kịp: {name} cần cách ly {phi_days} ngày, còn {harvest_days_left} ngày nữa hái."
+    return f"Không kịp: {name} cần cách ly {phi_days} ngày, {harvest_in(harvest_days_left)}."
 
 
 def blocked_product_sentences(
@@ -581,7 +604,10 @@ def _direct_phi_answer(name: str, phi_days: Optional[int], harvest_days_left: Op
         return f"Không nên dùng {name} khi sắp hái: thuốc chưa có dữ liệu thời gian cách ly."
     if harvest_days_left is None:
         return f"Chưa nên dùng {name}: thuốc cần cách ly {phi_days} ngày mà bạn chưa cho biết bao lâu nữa hái."
-    return f"Không nên dùng {name} lúc này: thuốc cần cách ly {phi_days} ngày, còn {harvest_days_left} ngày nữa là hái."
+    return (
+        f"Không nên dùng {name} lúc này: thuốc cần cách ly {phi_days} ngày, "
+        + ("mà bạn sắp hái rồi." if harvest_days_left <= 0 else f"còn {harvest_days_left} ngày nữa là hái.")
+    )
 
 
 def direct_answer_for_blocked_question(
@@ -862,6 +888,8 @@ def post_filter_response(
         harvest_label = (
             "Chưa rõ ngày thu hoạch nên hệ thống áp dụng mức an toàn cao nhất."
             if harvest_days_left is None
+            else "Bạn sắp hái rồi."
+            if effective_harvest_days <= 0
             else f"Nông sản dự kiến thu hoạch trong {effective_harvest_days} ngày tới."
         )
         blocked_lines = "".join(f"- {sentence}\n" for sentence in blocked_sentences)
@@ -872,8 +900,7 @@ def post_filter_response(
             f"{blocked_lines}"
             f"🌿 GIẢI PHÁP AN TOÀN THAY THẾ:\n"
             f"- Cắt tỉa, thu gom và tiêu hủy ngay các lá/cành/quả bị nhiễm bệnh để tránh lây lan.\n"
-            f"- Chỉ dùng chế phẩm sinh học không phải chờ trước khi hái (ví dụ Trichoderma, Bacillus subtilis; "
-            f"xem số ngày cách ly ghi trên nhãn hoặc thẻ sản phẩm trước khi phun) "
+            f"- Nếu cần phun, chỉ dùng loại ghi \"không cần cách ly\" trên nhãn hoặc thẻ sản phẩm, "
             f"hoặc thu hoạch sớm nếu nông sản đã đạt độ chín thương phẩm."
         )
 

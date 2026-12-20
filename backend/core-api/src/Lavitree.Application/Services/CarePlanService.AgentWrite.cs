@@ -152,7 +152,7 @@ public partial class CarePlanService
             case "update_plan":
             {
                 if (op.HarvestDate.HasValue || op.ClearHarvestDate)
-                    return "Đặt hoặc thay đổi ngày thu hoạch ảnh hưởng trực tiếp đến PHI, cần thẻ đề xuất.";
+                    return "Đặt hoặc thay đổi ngày thu hoạch ảnh hưởng trực tiếp đến thời gian cách ly thuốc, cần thẻ đề xuất.";
                 if (!string.IsNullOrWhiteSpace(op.Status))
                 {
                     var norm = CarePlanValidator.NormalizePlanStatus(op.Status);
@@ -171,7 +171,7 @@ public partial class CarePlanService
             {
                 var stepType = CarePlanValidator.NormalizeStepType(op.StepType ?? "CULTURAL");
                 if (stepType is "SPRAY" or "FERTILIZE" or "HARVEST" || op.ProductId.HasValue)
-                    return $"Thêm bước loại {stepType} (liên quan thuốc/PHI hoặc thu hoạch) cần thẻ đề xuất.";
+                    return $"Thêm bước loại {stepType} (liên quan thuốc, thời gian cách ly hoặc thu hoạch) cần thẻ đề xuất.";
                 return null;
             }
             case "update_step":
@@ -220,7 +220,7 @@ public partial class CarePlanService
                     || op.ClearProductId
                     || op.DosageText != null)
                 {
-                    return "Sửa bước phun thuốc (SPRAY) hoặc thu hoạch ảnh hưởng đến an toàn PHI, cần thẻ đề xuất.";
+                    return "Sửa bước phun thuốc (SPRAY) hoặc thu hoạch ảnh hưởng đến thời gian cách ly thuốc, cần thẻ đề xuất.";
                 }
 
                 return null;
@@ -304,6 +304,7 @@ public partial class CarePlanService
         if (plan == null) return null;
 
         await ResolvePlantAndDiseaseAsync(req.Operations, ct);
+        await LinkSprayStepsAsync(req.Operations, ct);
         CarePlanValidator.ValidateAgentDatesNotPast(req.Operations, plan, CarePlanValidator.TodayVn());
 
         // Server kiểm tra ranh giới Nhóm A / Nhóm B trước khi thực thi bất kỳ thao tác nào
@@ -439,6 +440,7 @@ public partial class CarePlanService
         }
 
         await ResolvePlantAndDiseaseAsync(req.Operations, ct);
+        await LinkSprayStepsAsync(req.Operations, ct);
         CarePlanValidator.ValidateAgentDatesNotPast(req.Operations, targetPlan, CarePlanValidator.TodayVn());
 
         // Dry-run kiểm tra toàn bộ quy tắc PHI, thuốc cấm, IsAllowed, giới hạn 30/40 ngay lúc tạo đề xuất
@@ -459,11 +461,76 @@ public partial class CarePlanService
         };
 
         _proposals.Add(proposal);
+        var superseded = await SupersedeOlderProposalsAsync(proposal, req.Operations, ct);
         await _unitOfWork.SaveChangesAsync(ct);
 
         var resp = await MapProposalAsync(proposal, ct);
+        resp.SupersededProposalIds = superseded;
         resp.PreviewLastSafeSprayDate = previewLastSafe;
         return resp;
+    }
+
+    /// <summary>
+    /// Lavi đưa thẻ mới bao trùm thẻ cũ đang chờ trong cùng cuộc trò chuyện thì bỏ thẻ cũ, để người dùng
+    /// không phải đoán bấm thẻ nào. Thẻ cũ có việc mà thẻ mới không có thì giữ lại.
+    /// </summary>
+    private async Task<List<Guid>> SupersedeOlderProposalsAsync(
+        CarePlanProposal created, List<CarePlanOperationDto> operations, CancellationToken ct)
+    {
+        var ids = new List<Guid>();
+        if (string.IsNullOrEmpty(created.ConversationId)) return ids;
+
+        var newKeys = operations.SelectMany(OperationKeys).ToHashSet(StringComparer.Ordinal);
+        var pending = await _proposals.GetLatestAsync(created.UserId, "PENDING", DateTime.UtcNow, MaxListedItems, ct);
+        foreach (var old in pending)
+        {
+            if (old.Id == created.Id || old.CarePlanId != created.CarePlanId
+                || old.ConversationId != created.ConversationId || IsRainRecheckProposal(old)) continue;
+
+            var oldOps = JsonSerializer.Deserialize<List<CarePlanOperationDto>>(old.Operations, SnapshotJsonOptions) ?? new();
+            if (!oldOps.SelectMany(OperationKeys).All(newKeys.Contains)) continue;
+
+            var tracked = await _proposals.FindAsync(created.UserId, old.Id, ct);
+            if (tracked is not { Status: "PENDING" }) continue;
+            tracked.Status = "DISMISSED";
+            tracked.ResolvedAt = DateTime.UtcNow;
+            ids.Add(tracked.Id);
+        }
+        return ids;
+    }
+
+    /// <summary>Thao tác này đụng tới những gì: từng ô của kế hoạch, từng bước.</summary>
+    private static IEnumerable<string> OperationKeys(CarePlanOperationDto op)
+    {
+        var code = (op.Op ?? string.Empty).Trim().ToLowerInvariant();
+        switch (code)
+        {
+            case "create_plan":
+                yield return $"create:{SprayStepText.Fold(op.Title)}";
+                break;
+            case "add_step":
+                // Hai lần phun cùng ngày trong hai thẻ là một việc, dù tên ghi hơi khác nhau
+                yield return string.Equals(op.StepType, "SPRAY", StringComparison.OrdinalIgnoreCase)
+                    ? $"add:SPRAY:{op.ScheduledDate:yyyyMMdd}"
+                    : $"add:{SprayStepText.Fold(op.Title)}:{op.ScheduledDate:yyyyMMdd}";
+                break;
+            case "update_step":
+            case "delete_step":
+                yield return $"step:{op.StepId}";
+                break;
+            case "update_plan":
+                if (op.Title != null) yield return "plan:title";
+                if (op.HarvestDate.HasValue || op.ClearHarvestDate) yield return "plan:harvest";
+                if (op.Location != null || op.ClearLocation) yield return "plan:location";
+                if (op.PlantId.HasValue || op.ClearPlantId) yield return "plan:plant";
+                if (op.DiseaseCode != null || op.ClearDiseaseCode) yield return "plan:disease";
+                if (op.Status != null) yield return "plan:status";
+                if (op.Notes != null) yield return "plan:notes";
+                break;
+            default:
+                yield return code;
+                break;
+        }
     }
 
     // =========================================================================
@@ -506,7 +573,9 @@ public partial class CarePlanService
         if (!string.Equals(proposal.Status, "PENDING", StringComparison.OrdinalIgnoreCase))
         {
             throw new CarePlanValidationException(
-                $"Đề xuất này đã ở trạng thái {proposal.Status}, không thể áp dụng lại.",
+                proposal.Status == "DISMISSED"
+                    ? "Đề xuất này đã bỏ qua hoặc đã có đề xuất mới hơn thay thế. Bạn dùng thẻ mới nhất nhé."
+                    : "Đề xuất này đã xử lý rồi, không cần bấm lại.",
                 statusCode: 409,
                 field: "status",
                 errorCode: "PROPOSAL_NOT_PENDING");
@@ -710,7 +779,9 @@ public partial class CarePlanService
             ConversationId = r.ConversationId,
             ProposalId = r.ProposalId,
             UndoneByRevisionId = r.UndoneByRevisionId,
-            CanUndo = latestActiveRev != null && latestActiveRev.Id == r.Id,
+            // Lấy lại một bước đã xóa không đụng tới các thay đổi khác nên không cần hoàn tác lần lượt
+            CanUndo = (latestActiveRev != null && latestActiveRev.Id == r.Id)
+                || (r.Action == "DELETE_STEP" && !r.UndoneByRevisionId.HasValue),
             CreatedAt = r.CreatedAt
         }).ToList();
     }
@@ -741,7 +812,7 @@ public partial class CarePlanService
         // Chặn hoàn tác nếu có thay đổi khác chồng lên sau bản ghi này
         var hasNewerActiveRevision = await _revisions.HasNewerActiveAsync(rev, ct);
 
-        if (hasNewerActiveRevision)
+        if (hasNewerActiveRevision && rev.Action != "DELETE_STEP")
         {
             throw new CarePlanValidationException(
                 "Đã có thay đổi mới hơn chồng lên sau bản sửa này, không thể hoàn tác.",
@@ -831,7 +902,8 @@ public partial class CarePlanService
                         plan.HarvestDate,
                         snap.ScheduledDate,
                         snap.ProductId,
-                        ct);
+                        ct,
+                        snap.Title);
                 }
 
                 step.StepOrder = snap.StepOrder;
@@ -938,6 +1010,42 @@ public partial class CarePlanService
             }
 
             op.PlantName = op.PlantId.HasValue ? plants.GetValueOrDefault(op.PlantId.Value) : null;
+        }
+    }
+
+    /// <summary>
+    /// Lavi hay ghi "Phun Ortiva" thành Ghi chú nên không ai kiểm tra thời gian cách ly. Server tự đổi sang bước
+    /// phun và gắn đúng thuốc khi tên bước chỉ khớp một sản phẩm; thẻ đề xuất hiện đúng điều sẽ lưu.
+    /// </summary>
+    private async Task LinkSprayStepsAsync(List<CarePlanOperationDto> operations, CancellationToken ct)
+    {
+        static bool IsOp(CarePlanOperationDto op, string code) =>
+            string.Equals(op.Op?.Trim(), code, StringComparison.OrdinalIgnoreCase);
+
+        var adds = operations.Where(o => IsOp(o, "add_step") && !o.ProductId.HasValue && SprayStepText.LooksLikeSpray(o.Title)).ToList();
+        var drafts = operations.Where(o => IsOp(o, "create_plan"))
+            .SelectMany(o => o.Steps ?? new List<CreateCarePlanStepRequest>())
+            .Where(s => !s.ProductId.HasValue && SprayStepText.LooksLikeSpray(s.Title))
+            .ToList();
+        if (adds.Count == 0 && drafts.Count == 0) return;
+
+        var products = (await _products.ListActiveAsync(ct))
+            .Where(p => !CarePlanValidator.IsProductDisallowedOrBanned(p))
+            .ToList();
+
+        (string? Type, int? ProductId) Resolve(string? title, string? stepType)
+        {
+            var found = SprayStepText.FindMentioned(title, products);
+            if (found.Count > 0) return ("SPRAY", found.Count == 1 ? found[0].Id : null);
+            return (SprayStepText.IsMedicineSpray(title) ? "SPRAY" : stepType, null);
+        }
+
+        foreach (var op in adds) (op.StepType, op.ProductId) = Resolve(op.Title, op.StepType);
+        foreach (var step in drafts)
+        {
+            var (type, productId) = Resolve(step.Title, step.StepType);
+            step.StepType = type ?? step.StepType;
+            step.ProductId = productId;
         }
     }
 
@@ -1202,7 +1310,8 @@ public partial class CarePlanService
                     plan.HarvestDate,
                     nextDate,
                     nextProductId,
-                    ct);
+                    ct,
+                    nextTitle);
 
                 step.Title = nextTitle;
                 step.StepType = nextType;
@@ -1213,6 +1322,11 @@ public partial class CarePlanService
                 else if (op.TimeOfDay != null) step.TimeOfDay = CarePlanValidator.NormalizeTimeOfDay(op.TimeOfDay);
                 if (op.DosageText != null) step.DosageText = TrimToNull(op.DosageText, 300);
                 if (op.Notes != null) step.Notes = TrimToNull(op.Notes, 500);
+                if (step.ScheduledDate != previousDate)
+                {
+                    step.Title = StepDateText.Shift(step.Title, previousDate, step.ScheduledDate)!;
+                    step.Notes = StepDateText.Shift(step.Notes, previousDate, step.ScheduledDate);
+                }
                 if (!string.Equals(step.Status, nextStatus, StringComparison.OrdinalIgnoreCase))
                 {
                     step.Status = nextStatus;
@@ -1277,16 +1391,24 @@ public partial class CarePlanService
     }
 
     /// <summary>Câu tóm tắt cho nông dân đọc: nói rõ dời sang ngày nào, không lộ mã trạng thái.</summary>
-    private static string DescribeStepUpdate(CarePlanStep step, DateOnly? previousDate, string previousStatus)
+    private static string DescribeStepUpdate(CarePlanStep step, DateOnly? previousDate, string previousStatus, string? previousTitle = null)
     {
         var changes = new List<string>();
         if (step.ScheduledDate != previousDate)
         {
-            changes.Add(step.ScheduledDate.HasValue ? $"ngày {step.ScheduledDate.Value:dd/MM/yyyy}" : "bỏ ngày làm");
+            // Bác Tư (UAT 20/12): nhiều dòng giống hệt nhau thì không biết hoàn tác dòng nào, nên ghi cả ngày cũ
+            changes.Add(step.ScheduledDate.HasValue
+                ? (previousDate.HasValue ? $"dời từ {previousDate.Value:dd/MM/yyyy} sang {step.ScheduledDate.Value:dd/MM/yyyy}" : $"ngày {step.ScheduledDate.Value:dd/MM/yyyy}")
+                : "bỏ ngày làm");
         }
         if (!string.Equals(step.Status, previousStatus, StringComparison.OrdinalIgnoreCase))
         {
             changes.Add(step.Status switch { "DONE" => "đã làm xong", "SKIPPED" => "bỏ qua", _ => "chưa làm" });
+        }
+        if (previousTitle != null && !string.Equals(previousTitle, step.Title, StringComparison.Ordinal))
+        {
+            // Cột Summary tối đa 500 ký tự, tên bước tối đa 200
+            changes.Add($"đổi tên từ \"{(previousTitle.Length > 80 ? previousTitle[..80] + "…" : previousTitle)}\"");
         }
         return $"Cập nhật bước \"{step.Title}\"" + (changes.Count > 0 ? $": {string.Join(", ", changes)}" : string.Empty);
     }
@@ -1442,7 +1564,7 @@ public partial class CarePlanService
                     if (!IsProductStepType(nextType) && op.StepType != null && !op.ProductId.HasValue)
                         nextProductId = null;
 
-                    await _validator.ValidateStepWriteAsync(nextType, nextStatus, simPlan.HarvestDate, nextDate, nextProductId, ct);
+                    await _validator.ValidateStepWriteAsync(nextType, nextStatus, simPlan.HarvestDate, nextDate, nextProductId, ct, nextTitle);
                     step.Title = nextTitle;
                     step.StepType = nextType;
                     step.Status = nextStatus;

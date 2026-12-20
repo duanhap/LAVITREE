@@ -44,7 +44,9 @@ interface CarePlanCalendarProps {
   loaded: boolean;
   onAskStep: (plan: CarePlan, step: CarePlanStep) => void;
   onToggleStep: (planId: string, step: CarePlanStep) => Promise<void>;
-  onMoveStep: (planId: string, stepId: string, date: string) => Promise<unknown>;
+  onMoveStep: (planId: string, stepId: string, date: string, slot?: CalendarSlot) => Promise<unknown>;
+  /** Đổi bộ lọc (địa điểm, kế hoạch hiện / ẩn): việc khác đi không phải do sửa lịch nên giữ nguyên tuần đang xem. */
+  filterKey?: string;
   /** TASK-76: mở trang chi tiết để sửa bước (khung chat không truyền). */
   onOpenPlan?: (plan: CarePlan) => void;
   /** TASK-70: dự báo đã có sẵn theo địa điểm (lịch chung): không gọi API thời tiết theo từng kế hoạch nữa. */
@@ -76,6 +78,7 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
   weatherByLocation,
   planColors,
   focus,
+  filterKey = '',
 }) => {
   const today = todayIso();
   const [monday, setMonday] = useState(() => weekStart(today));
@@ -95,14 +98,16 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
 
   // Áp dụng đề xuất hoặc Lavi dời lịch: nhảy tới tuần có thay đổi để người dùng thấy ngay
   const knownDates = useRef<Map<string, string> | null>(null);
+  const knownFilter = useRef(filterKey);
   useEffect(() => {
     if (!loaded) return;
-    if (knownDates.current) {
+    if (knownDates.current && knownFilter.current === filterKey) {
       const changed = firstChangedDate(knownDates.current, items);
       if (changed) setMonday(weekStart(changed));
     }
     knownDates.current = calendarSignatures(items);
-  }, [items, loaded]);
+    knownFilter.current = filterKey;
+  }, [items, loaded, filterKey]);
 
   const [flashId, setFlashId] = useState<string | null>(null);
   useEffect(() => {
@@ -147,16 +152,41 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
     };
   }, [activeLocation?.planId, weatherByLocation]);
 
-  const selected = items.find((item) => item.key === selectedKey) || null;
+  // Sang tuần khác thì đóng khung chi tiết của việc tuần cũ
+  const selected = items.find((item) => item.key === selectedKey && (!item.date || (item.date >= days[0] && item.date <= days[6]))) || null;
+  // Bác Tư (UAT 20/12): gõ một số vào ô ngày là việc đã nhảy đi. Chọn ngày xong phải bấm "Dời" mới lưu.
+  const [draftDate, setDraftDate] = useState('');
+  useEffect(() => setDraftDate(selected?.date ?? ''), [selected?.key, selected?.date]);
   const selectedPlan = selected?.planId ? plans.find((p) => p.id === selected.planId) || null : null;
   const selectedStep = selectedPlan?.steps.find((s) => s.id === selected?.stepId) || null;
 
-  const moveStep = async (planId: string, stepId: string, date: string) => {
+  /** Câu nhắc khi dời việc phun vào buổi có mưa; không mưa hoặc chưa có dự báo thì null. */
+  const rainNote = (planId: string, stepId: string, date: string, slot: CalendarSlot | undefined): string | null => {
+    const plan = plans.find((p) => p.id === planId);
+    const step = plan?.steps.find((s) => s.id === stepId);
+    if (!plan || step?.step_type !== 'SPRAY') return null;
+    const forecast = weatherByLocation ? lookupWeather(weatherByLocation, plan.location) : plan.location === activeLocation?.location ? weather : null;
+    const part = slot ?? step.time_of_day ?? 'ALL_DAY';
+    for (const s of part === 'ALL_DAY' ? (['SANG_SOM', 'CHIEU_MAT'] as const) : [part]) {
+      const w = weatherFor(forecast, date, s);
+      if (w && rainLevel(w) === 'rain') return describeWeather(date, s === 'SANG_SOM' ? 'Sáng' : 'Chiều', w);
+    }
+    return null;
+  };
+
+  const moveStep = async (planId: string, stepId: string, date: string, slot?: CalendarSlot) => {
     if (moving) return;
+    if (date < today) {
+      toast.error(`Ngày ${formatDateDdMm(date)} đã qua rồi. Bạn chọn từ hôm nay trở đi nhé.`);
+      return;
+    }
     setMoving(true);
     try {
-      await onMoveStep(planId, stepId, date);
-      toast.success(`Đã dời sang ${formatDateDdMm(date)}.`);
+      await onMoveStep(planId, stepId, date, slot);
+      const when = `${slot ? `${SLOTS.find((s) => s.slot === slot)?.label.toLowerCase()} ` : ''}${formatDateDdMm(date)}`;
+      const rain = rainNote(planId, stepId, date, slot);
+      if (rain) toast.warning(`Đã dời sang ${when}, nhưng buổi đó dễ mưa, phun xong thuốc bị trôi. ${rain} Nên chọn buổi khác.`, { duration: 10_000 });
+      else toast.success(`Đã dời sang ${when}.`);
     } catch (err) {
       const parsed = extractCarePlanError(err);
       // 409 đã được báo ở useCarePlans
@@ -166,7 +196,7 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
     }
   };
 
-  const handleDrop = (e: React.DragEvent, date: string) => {
+  const handleDrop = (e: React.DragEvent, date: string, slot: CalendarSlot) => {
     setDropDate(null);
     const raw = e.dataTransfer.getData(CARE_PLAN_DRAG_MIME);
     if (!raw) return;
@@ -175,7 +205,9 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
       const payload = JSON.parse(raw) as CarePlanDragPayload;
       if (payload.kind !== 'step' || !payload.stepId) return;
       const current = items.find((item) => item.stepId === payload.stepId && item.key === payload.stepId);
-      if (current && current.date !== date) void moveStep(payload.planId, payload.stepId, date);
+      if (!current) return;
+      const newSlot = current.slot === slot ? undefined : slot;
+      if (current.date !== date || newSlot) void moveStep(payload.planId, payload.stepId, date, newSlot);
     } catch {
       // Dữ liệu kéo từ nơi khác: bỏ qua
     }
@@ -211,7 +243,7 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
         aria-label={`${meta.label}: ${item.title}, ${item.planTitle}${item.pending ? `, ${PENDING_LABEL[item.pending]}` : ''}${item.rainMove ? ', đề xuất dời vì dự báo mưa' : ''}${rainText}`}
         title={`${item.title} · ${item.planTitle}${rainText}`}
         className={cn(
-          'relative flex w-full min-w-0 flex-col items-center gap-0.5 rounded-md border px-0.5 py-1 text-xs leading-snug focus:outline-hidden focus:ring-2 focus:ring-ring @min-[520px]:flex-row @min-[520px]:gap-1 @min-[520px]:px-1.5',
+          'relative flex w-full min-w-0 flex-col items-center gap-0.5 rounded-md border px-0.5 py-1 text-xs leading-snug focus:outline-hidden focus:ring-2 focus:ring-ring @min-[900px]:flex-row @min-[900px]:gap-1 @min-[520px]:px-1',
           meta.className,
           item.planId && planColors?.[item.planId]?.chip,
           canDrag && 'cursor-grab active:cursor-grabbing',
@@ -230,7 +262,7 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
         )}
         <span aria-hidden="true">{item.done ? '✅' : meta.icon}</span>
         <span className="@min-[520px]:hidden">{meta.short}</span>
-        <span className="hidden min-w-0 flex-1 text-left @min-[520px]:line-clamp-2">
+        <span className="hidden w-full min-w-0 flex-1 break-words text-center @min-[520px]:line-clamp-3 @min-[900px]:text-left">
           {plans.length > 1 && <span aria-hidden="true">{plantEmoji(item.plantName)} </span>}
           {item.title}
         </span>
@@ -331,7 +363,7 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
                     if (dropDate !== date) setDropDate(date);
                   }}
                   onDragLeave={() => setDropDate(null)}
-                  onDrop={(e) => handleDrop(e, date)}
+                  onDrop={(e) => handleDrop(e, date, slot)}
                   className={cn(
                     'min-h-12 min-w-0 space-y-1 border-b border-l border-border/70 p-0.5',
                     cellTint(date, slot),
@@ -387,20 +419,32 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
                 </Button>
               )}
               {!selected.done && (
-                <label className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                  Dời sang
-                  <Input
-                    type="date"
-                    value={selected.date ?? ''}
-                    disabled={moving}
-                    onChange={(e) => {
-                      const next = e.target.value;
-                      // Gõ dở năm (0002, 0020...) cũng phát sự kiện: chỉ nhận ngày hợp lý
-                      if (next >= '2020-01-01' && next !== selected.date) void moveStep(selectedPlan.id, selectedStep.id, next);
-                    }}
-                    className="h-7 w-32 text-[11px]"
-                  />
-                </label>
+                <form
+                  className="flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (draftDate && draftDate !== selected.date) void moveStep(selectedPlan.id, selectedStep.id, draftDate);
+                  }}
+                >
+                  <label className="flex items-center gap-1">
+                    Dời sang
+                    <Input
+                      type="date"
+                      lang="vi"
+                      min={today}
+                      value={draftDate}
+                      disabled={moving}
+                      onChange={(e) => setDraftDate(e.target.value)}
+                      className="h-7 w-32 text-[11px]"
+                    />
+                  </label>
+                  {/* Nút ghi ngày kiểu Việt để kiểm lại, vì ô ngày của trình duyệt tiếng Anh hiện tháng trước */}
+                  {draftDate >= today && draftDate !== selected.date && (
+                    <Button type="submit" size="sm" disabled={moving} className="h-7 px-2 text-[11px]">
+                      Dời sang {formatDateDdMm(draftDate)}
+                    </Button>
+                  )}
+                </form>
               )}
             </div>
           )}
@@ -473,8 +517,8 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
       )}
 
       <p className="text-[10.5px] leading-relaxed text-muted-foreground">
-        💧 Phun · 🌱 Bón · ✂️ Canh tác · 🔍 Kiểm tra · 🧺 Thu hoạch · ⛔ Hạn cuối phun. Viền đứt là đề xuất chưa áp dụng, chấm đỏ là đề xuất dời vì mưa.
-        Bấm vào việc để xem, kéo sang ngày khác để dời.
+        💧 Phun · 🌱 Bón · ✂️ Canh tác · 🔍 Kiểm tra · 🧺 Thu hoạch · ⛔ Hạn cuối phun (tính theo thuốc phải chờ lâu nhất). Viền đứt là đề xuất chưa áp dụng, chấm đỏ là đề xuất dời vì mưa.
+        Bấm vào việc để xem, kéo sang ngày hoặc buổi khác để dời.
       </p>
     </div>
   );

@@ -3,14 +3,17 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
+  Archive,
   ArrowLeft,
   CalendarClock,
+  CheckCircle2,
   Check,
   ChevronDown,
   History,
   MessageSquarePlus,
   Pencil,
   Plus,
+  RotateCcw,
   ShieldAlert,
   Stethoscope,
   Trash2,
@@ -50,8 +53,9 @@ const MISSING_LABEL: Record<string, string> = { harvest_date: 'ngày thu hoạch
 
 type OpenDialog =
   | { kind: 'step'; step: CarePlanStep | null }
-  | { kind: 'deleteStep'; step: CarePlanStep }
-  | { kind: 'edit' | 'schedule' | 'history' | 'timeline' | 'deletePlan' };
+  | { kind: 'deleteStep' | 'doneEarly'; step: CarePlanStep }
+  | { kind: 'edit'; focusField?: 'harvest_date' | 'location' | 'plant' }
+  | { kind: 'schedule' | 'history' | 'timeline' | 'deletePlan' };
 
 const harvestText = (days: number | null): string => {
   if (days === null) return '';
@@ -145,6 +149,9 @@ export const PlanDetail: React.FC = () => {
   const setStatus = (step: CarePlanStep, status: CarePlanStep['status']) =>
     quick(() => updateCarePlanStep(plan.id, step.id, { status, row_version: plan.row_version }));
 
+  const setPlanStatus = (status: CarePlan['status'], done: string) =>
+    quick(() => updateCarePlan(plan.id, { status, row_version: plan.row_version }), done);
+
   const removePlan = async () => {
     setBusy(true);
     try {
@@ -177,7 +184,11 @@ export const PlanDetail: React.FC = () => {
           aria-pressed={done}
           aria-label={`${done ? 'Bỏ đánh dấu xong' : 'Đánh dấu xong'}: ${step.title}`}
           disabled={busy}
-          onClick={() => void setStatus(step, done ? 'TODO' : 'DONE')}
+          onClick={() => {
+            // Lỡ tay bấm xong việc chưa tới ngày (nhất là thu hoạch) thì hỏi lại
+            if (!done && date !== null && date > today) setDialog({ kind: 'doneEarly', step });
+            else void setStatus(step, done ? 'TODO' : 'DONE');
+          }}
           className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-wait"
         >
           <span
@@ -297,6 +308,24 @@ export const PlanDetail: React.FC = () => {
         </div>
       </div>
 
+      {plan.status !== 'ACTIVE' ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/40 px-3.5 py-2.5 text-sm">
+          <span>{plan.status === 'DONE' ? 'Vụ này đã kết thúc' : 'Kế hoạch này đã cất'}, nên không hiện trên lịch.</span>
+          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void setPlanStatus('ACTIVE', 'Đã lấy kế hoạch ra lại.')}>
+            <RotateCcw className="mr-1 h-4 w-4" /> Lấy ra lại
+          </Button>
+        </div>
+      ) : (
+        plan.steps.length > 0 && todo.length + undated.length === 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/40 bg-primary/5 px-3.5 py-2.5 text-sm">
+            <span>Mọi việc đã xong. Nếu đã hái xong thì kết thúc vụ để kế hoạch gọn lại, xem lại lúc nào cũng được.</span>
+            <Button type="button" size="sm" disabled={busy} onClick={() => void setPlanStatus('DONE', 'Đã kết thúc vụ. Xem lại ở cuối trang "Lịch & kế hoạch".')}>
+              <CheckCircle2 className="mr-1 h-4 w-4" /> Kết thúc vụ
+            </Button>
+          </div>
+        )
+      )}
+
       <div className="grid items-start gap-5 lg:grid-cols-3">
         <section aria-labelledby="plan-steps" className="min-w-0 space-y-4 lg:col-span-2">
           {warnings.length > 0 && (
@@ -359,6 +388,9 @@ export const PlanDetail: React.FC = () => {
                   <Info label="Hạn cuối phun thuốc">
                     {formatDateDdMm(plan.last_safe_spray_date)}
                     {plan.max_phi_days !== null && <span className="font-normal text-muted-foreground"> (cách ly {plan.max_phi_days} ngày)</span>}
+                    <span className="block text-xs font-normal text-muted-foreground">
+                      Tính theo thuốc phải chờ lâu nhất trong kế hoạch. Thuốc chờ ít ngày hơn thì được phun trễ hơn.
+                    </span>
                   </Info>
                 )}
                 {plan.notes && <Info label="Ghi chú vườn">{plan.notes}</Info>}
@@ -366,7 +398,7 @@ export const PlanDetail: React.FC = () => {
               {plan.missing_fields.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => setDialog({ kind: 'edit' })}
+                  onClick={() => setDialog({ kind: 'edit', focusField: plan.missing_fields[0] as 'harvest_date' | 'location' | 'plant' })}
                   className="flex w-full cursor-pointer items-start gap-2 rounded-lg border border-dashed border-amber-400 bg-amber-50/70 px-3 py-2 text-left text-xs font-medium text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/25 dark:text-amber-200"
                 >
                   <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -381,6 +413,12 @@ export const PlanDetail: React.FC = () => {
                 tool(<CalendarClock className="h-4 w-4" />, 'Gợi ý lịch phun, bón', () => setDialog({ kind: 'schedule' }))}
               {tool(<Stethoscope className="h-4 w-4" />, 'Theo dõi bệnh', () => setDialog({ kind: 'timeline' }))}
               {tool(<History className="h-4 w-4" />, 'Lịch sử thay đổi, hoàn tác', () => setDialog({ kind: 'history' }))}
+              {plan.status === 'ACTIVE' && (
+                <>
+                  {tool(<CheckCircle2 className="h-4 w-4" />, 'Kết thúc vụ (đã hái xong)', () => void setPlanStatus('DONE', 'Đã kết thúc vụ. Xem lại ở cuối trang "Lịch & kế hoạch".'))}
+                  {tool(<Archive className="h-4 w-4" />, 'Cất kế hoạch', () => void setPlanStatus('ARCHIVED', 'Đã cất. Lấy ra lại ở cuối trang "Lịch & kế hoạch".'))}
+                </>
+              )}
               {tool(<Trash2 className="h-4 w-4" />, 'Xóa kế hoạch', () => setDialog({ kind: 'deletePlan' }), 'text-destructive hover:text-destructive')}
             </CardContent>
           </Card>
@@ -392,7 +430,8 @@ export const PlanDetail: React.FC = () => {
           step={dialog.step}
           medicines={options.medicines}
           medicinesLoading={options.medicinesLoading}
-          lastSafeSprayDate={plan.last_safe_spray_date}
+          plan={plan}
+          diseases={options.diseases}
           onClose={close}
           onAdd={async (payload) => {
             await write(() => addCarePlanStep(plan.id, { ...payload, row_version: plan.row_version }));
@@ -411,6 +450,7 @@ export const PlanDetail: React.FC = () => {
         diseases={options.diseases}
         medicines={options.medicines}
         hideSteps
+        focusField={dialog?.kind === 'edit' ? dialog.focusField : undefined}
         onClose={close}
         onCreatePlan={createCarePlan}
         onUpdatePlan={async (id, payload) => {
@@ -445,6 +485,29 @@ export const PlanDetail: React.FC = () => {
         onUndoRevision={(id, revisionId) => write(() => undoCarePlanRevision(id, revisionId))}
       />
       <CarePlanTimelineDialog open={dialog?.kind === 'timeline'} planId={plan.id} planTitle={plan.title} onClose={close} />
+
+      <Dialog open={dialog?.kind === 'doneEarly'} onOpenChange={(next) => !next && !busy && close()}>
+        <DialogContent className="border-border bg-card sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-base">Việc này chưa tới ngày</DialogTitle>
+            <DialogDescription className="break-words">
+              {dialog?.kind === 'doneEarly' && `"${dialog.step.title}" tới ${formatDateDdMm(dialog.step.scheduled_date)} mới tới ngày. Bạn đã làm xong rồi à?`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button type="button" variant="outline" disabled={busy} onClick={close}>Chưa làm</Button>
+            <Button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                if (dialog?.kind === 'doneEarly') void setStatus(dialog.step, 'DONE').then(close);
+              }}
+            >
+              Đã làm xong
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={dialog?.kind === 'deleteStep' || dialog?.kind === 'deletePlan'} onOpenChange={(next) => !next && !busy && close()}>
         <DialogContent className="border-border bg-card sm:max-w-sm">

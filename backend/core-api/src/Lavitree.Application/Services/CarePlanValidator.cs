@@ -235,7 +235,8 @@ public class CarePlanValidator
         DateOnly? harvestDate,
         DateOnly? scheduledDate,
         int? productId,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? title = null)
     {
         var isSpray = string.Equals(stepType, "SPRAY", StringComparison.OrdinalIgnoreCase);
         var isFertilize = string.Equals(stepType, "FERTILIZE", StringComparison.OrdinalIgnoreCase);
@@ -249,6 +250,7 @@ public class CarePlanValidator
 
         if (!productId.HasValue)
         {
+            await ValidateSprayWithoutProductAsync(isSpray, stepStatus, harvestDate, scheduledDate, title, ct);
             return;
         }
 
@@ -332,7 +334,7 @@ public class CarePlanValidator
             if (scheduledDate.Value > lastSafeDate)
             {
                 throw new CarePlanValidationException(
-                    $"Vi phạm thời gian cách ly PHI: Thuốc '{product.Name}' có PHI {phiDays} ngày. " +
+                    $"Vi phạm thời gian cách ly: thuốc '{product.Name}' phải chờ {phiDays} ngày sau khi phun mới được hái. " +
                     $"Với ngày thu hoạch {FormatDateVi(harvestDate.Value)}, ngày cuối được phun an toàn là {FormatDateVi(lastSafeDate)} " +
                     $"(không thể lên lịch ngày {FormatDateVi(scheduledDate.Value)}).",
                     statusCode: 422,
@@ -340,6 +342,57 @@ public class CarePlanValidator
                     lastSafeSprayDate: lastSafeDate);
             }
         }
+    }
+
+    /// <summary>
+    /// Việc phun chưa gắn thuốc: nhận ra tên thuốc trong tên bước thì tính theo thuốc đó; không nhận ra thì lấy
+    /// thời gian cách ly dài nhất của các thuốc đang bán, vì không biết người dùng sẽ phun loại nào.
+    /// </summary>
+    private async Task ValidateSprayWithoutProductAsync(
+        bool isSpray,
+        string stepStatus,
+        DateOnly? harvestDate,
+        DateOnly? scheduledDate,
+        string? title,
+        CancellationToken ct)
+    {
+        if (!harvestDate.HasValue || !scheduledDate.HasValue
+            || !string.Equals(stepStatus, "TODO", StringComparison.OrdinalIgnoreCase)
+            || !(isSpray || SprayStepText.LooksLikeSpray(title)))
+        {
+            return;
+        }
+
+        var limit = FindUnlinkedSprayLimit(isSpray, title, harvestDate.Value, await _products.ListActiveAsync(ct));
+        if (limit == null || scheduledDate.Value <= limit.Value.LastSafe) return;
+
+        var (product, phiDays, lastSafe) = limit.Value;
+        var reason = product != null
+            ? $"Thuốc '{product.Name}' phải chờ {phiDays} ngày sau khi phun mới được hái."
+            : $"Bước \"{title?.Trim()}\" chưa chọn thuốc nên chưa biết phải chờ bao nhiêu ngày mới được hái (có loại phải chờ tới {phiDays} ngày).";
+        throw new CarePlanValidationException(
+            $"Ngày phun quá gần ngày hái. {reason} Với ngày thu hoạch {FormatDateVi(harvestDate.Value)}, " +
+            $"ngày cuối được phun là {FormatDateVi(lastSafe)}. Vui lòng chọn ngày sớm hơn hoặc chọn đúng thuốc trong danh sách.",
+            statusCode: 422,
+            field: product != null ? "scheduled_date" : "product_id",
+            lastSafeSprayDate: lastSafe);
+    }
+
+    private static (Product? Product, int PhiDays, DateOnly LastSafe)? FindUnlinkedSprayLimit(
+        bool isSpray, string? title, DateOnly harvestDate, List<Product> products)
+    {
+        var mentioned = SprayStepText.FindMentioned(title, products).Where(p => p.PhiDays.HasValue).ToList();
+        if (mentioned.Count == 0 && !isSpray && !SprayStepText.IsMedicineSpray(title)) return null;
+
+        var candidates = mentioned.Count > 0
+            ? mentioned
+            : products.Where(p => !IsSupply(p) && p.PhiDays.HasValue && !IsProductDisallowedOrBanned(p)).ToList();
+        var strictest = candidates.OrderByDescending(p => p.PhiDays).FirstOrDefault();
+        if (strictest == null) return null;
+        return (
+            mentioned.Count > 0 ? strictest : null,
+            Math.Max(0, strictest.PhiDays!.Value),
+            HarvestPhiRule.LastSafeSprayDate(harvestDate, strictest.MedicineType, strictest.PhiDays));
     }
 
     /// <summary>
@@ -365,7 +418,17 @@ public class CarePlanValidator
             .OrderBy(s => s.StepOrder)
             .ToList();
 
-        if (spraySteps.Count == 0)
+        var unlinked = plan.Steps
+            .Where(s => !s.IsDeleted
+                && !s.ProductId.HasValue
+                && s.ScheduledDate.HasValue
+                && string.Equals(s.Status, "TODO", StringComparison.OrdinalIgnoreCase)
+                && (string.Equals(s.StepType, "SPRAY", StringComparison.OrdinalIgnoreCase)
+                    || SprayStepText.LooksLikeSpray(s.Title)))
+            .OrderBy(s => s.StepOrder)
+            .ToList();
+
+        if (spraySteps.Count == 0 && unlinked.Count == 0)
         {
             return;
         }
@@ -398,12 +461,32 @@ public class CarePlanValidator
             }
         }
 
+        if (unlinked.Count > 0)
+        {
+            var catalog = await _products.ListActiveAsync(ct);
+            foreach (var step in unlinked)
+            {
+                var isSpray = string.Equals(step.StepType, "SPRAY", StringComparison.OrdinalIgnoreCase);
+                var limit = FindUnlinkedSprayLimit(isSpray, step.Title, newHarvestDate.Value, catalog);
+                if (limit == null || step.ScheduledDate!.Value <= limit.Value.LastSafe) continue;
+                conflicts.Add(new CarePlanConflictingStepDto
+                {
+                    StepId = step.Id,
+                    Title = step.Title,
+                    ScheduledDate = step.ScheduledDate,
+                    ProductName = limit.Value.Product?.Name ?? "chưa chọn",
+                    PhiDays = limit.Value.PhiDays,
+                    LastSafeSprayDate = limit.Value.LastSafe
+                });
+            }
+        }
+
         if (conflicts.Count > 0)
         {
             var summary = string.Join("; ", conflicts.Select(c =>
-                $"\"{c.Title}\" (phun {FormatDateVi(c.ScheduledDate!.Value)}, thuốc {c.ProductName} PHI {c.PhiDays} ngày, hạn cuối {FormatDateVi(c.LastSafeSprayDate)})"));
+                $"\"{c.Title}\" (phun {FormatDateVi(c.ScheduledDate!.Value)}, thuốc {c.ProductName}, phải chờ {c.PhiDays} ngày, hạn cuối {FormatDateVi(c.LastSafeSprayDate)})"));
             throw new CarePlanValidationException(
-                $"Không thể dời ngày thu hoạch sang {FormatDateVi(newHarvestDate.Value)} vì có {conflicts.Count} bước phun vi phạm thời gian cách ly PHI: {summary}. Vui lòng sửa hoặc bỏ qua các bước này trước.",
+                $"Không thể dời ngày thu hoạch sang {FormatDateVi(newHarvestDate.Value)} vì có {conflicts.Count} bước phun quá gần ngày hái mới (vi phạm thời gian cách ly): {summary}. Vui lòng sửa hoặc bỏ qua các bước này trước.",
                 statusCode: 422,
                 field: "harvest_date",
                 conflictingSteps: conflicts);
@@ -443,7 +526,23 @@ public class CarePlanValidator
             warnings.Add(new CarePlanPhiWarningDto
             {
                 Code = "MISSING_HARVEST_DATE",
-                Message = "Chưa có ngày thu hoạch — không kiểm tra được PHI."
+                Message = "Chưa có ngày thu hoạch nên chưa tính được ngày cuối được phun thuốc."
+            });
+        }
+
+        foreach (var step in plan.Steps
+            .Where(s => !s.IsDeleted && !s.ProductId.HasValue
+                && string.Equals(s.Status, "TODO", StringComparison.OrdinalIgnoreCase)
+                && (string.Equals(s.StepType, "SPRAY", StringComparison.OrdinalIgnoreCase) || SprayStepText.IsMedicineSpray(s.Title)))
+            .OrderBy(s => s.StepOrder))
+        {
+            warnings.Add(new CarePlanPhiWarningDto
+            {
+                Code = "SPRAY_WITHOUT_PRODUCT",
+                StepId = step.Id,
+                StepTitle = step.Title,
+                ScheduledDate = step.ScheduledDate,
+                Message = $"Bước \"{step.Title}\" chưa chọn thuốc nên chưa tính được phải chờ mấy ngày mới được hái. Bấm sửa bước để chọn thuốc."
             });
         }
 
@@ -519,7 +618,7 @@ public class CarePlanValidator
                             ScheduledDate = step.ScheduledDate,
                             PhiDays = phi,
                             LastSafeSprayDate = lastSafe,
-                            Message = $"Bước \"{step.Title}\" ({product.Name}, PHI {phi} ngày) phun ngày {FormatDateVi(step.ScheduledDate.Value)} vượt ngày cuối được phun {FormatDateVi(lastSafe)}."
+                            Message = $"Bước \"{step.Title}\" ({product.Name}, phải chờ {phi} ngày) phun ngày {FormatDateVi(step.ScheduledDate.Value)} vượt ngày cuối được phun {FormatDateVi(lastSafe)}."
                         });
                     }
                 }

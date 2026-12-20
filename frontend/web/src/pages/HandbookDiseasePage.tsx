@@ -59,6 +59,7 @@ import { buildDiseaseArticle } from '@/features/handbook/buildDiseaseArticle';
 import { DiseaseHeader } from '@/features/handbook/components/DiseaseHeader';
 import { KnowledgeSection } from '@/features/handbook/components/KnowledgeSection';
 import { TreatmentSection } from '@/features/handbook/components/TreatmentSection';
+import { glossaryFor, isTreatmentHeading, stripFaqSection } from '@/features/handbook/articleText';
 import { FaqSection } from '@/features/handbook/components/FaqSection';
 import { ReferenceList } from '@/features/handbook/components/ReferenceList';
 import { DiseaseToc, type TocItem } from '@/features/handbook/components/DiseaseToc';
@@ -178,8 +179,15 @@ export const HandbookDiseasePage: React.FC = () => {
 
   const curatedContentMarkdown = useMemo(() => {
     if (!curatedArticle?.content_markdown) return '';
-    return normalizeHandbookMarkdown(curatedArticle.content_markdown, decodedClassCode);
-  }, [curatedArticle?.content_markdown, decodedClassCode]);
+    const md = normalizeHandbookMarkdown(curatedArticle.content_markdown, decodedClassCode);
+    // Câu hỏi thường gặp đã có khung riêng ở dưới: không in lại trong thân bài
+    return (curatedArticle.faq_json ?? '').includes('"question"') ? stripFaqSection(md) : md;
+  }, [curatedArticle?.content_markdown, curatedArticle?.faq_json, decodedClassCode]);
+  const hasTreatmentHeading = useMemo(
+    () => curatedContentMarkdown.split('\n').some((l) => /^##\s+(?!#)/.test(l.trim()) && isTreatmentHeading(l)),
+    [curatedContentMarkdown]
+  );
+  const glossary = useMemo(() => glossaryFor(curatedContentMarkdown), [curatedContentMarkdown]);
 
   const isHealthy = useMemo(() => {
     return (
@@ -696,9 +704,30 @@ export const HandbookDiseasePage: React.FC = () => {
                     )}
                   </div>
 
+                  {hasTreatmentHeading && (
+                    <Button
+                      type="button"
+                      className="h-11 w-full text-sm font-bold sm:w-auto"
+                      onClick={() => document.getElementById('cach-chua')?.scrollIntoView({ behavior: 'smooth' })}
+                    >
+                      Xem ngay cách chữa
+                    </Button>
+                  )}
+                  {glossary.length > 0 && (
+                    <details className="rounded-xl border border-border bg-muted/30 px-4 py-2.5 text-sm">
+                      <summary className="cursor-pointer font-semibold text-foreground">Giải nghĩa chữ khó trong bài</summary>
+                      <ul className="mt-2 space-y-1.5 text-muted-foreground">
+                        {glossary.map((g) => (
+                          <li key={g.term}><strong className="text-foreground">{g.term}:</strong> {g.meaning}.</li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+
                   {/* Markdown content */}
                   {(() => {
                     let hasRenderedInH2 = false;
+                    let treatmentAnchorUsed = false;
                     const hasSymptomH2 = /##\s*.*triệu chứng/i.test(curatedContentMarkdown);
 
                     return (
@@ -724,8 +753,13 @@ export const HandbookDiseasePage: React.FC = () => {
                                 );
                               }
 
+                              const anchor = !treatmentAnchorUsed && isTreatmentHeading(text);
+                              if (anchor) treatmentAnchorUsed = true;
                               return (
-                                <h2 className="text-base sm:text-lg font-bold text-foreground mt-6 mb-3 pb-1.5 border-b border-border/70 flex items-center gap-2">
+                                <h2
+                                  id={anchor ? 'cach-chua' : undefined}
+                                  className="text-base sm:text-lg font-bold text-foreground mt-6 mb-3 pb-1.5 border-b border-border/70 flex items-center gap-2 scroll-mt-24"
+                                >
                                   {children}
                                 </h2>
                               );

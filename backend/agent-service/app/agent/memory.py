@@ -96,6 +96,11 @@ def extract_user_id_from_owner(owner_id: Optional[str]) -> Optional[str]:
     return uid if uid else None
 
 
+def refines_under_a_week(known_days: Optional[int], said_days: Optional[int]) -> bool:
+    """Đang biết "Dưới 1 tuần" (gửi lên là 0) mà người dùng nói rõ 1 đến 7 ngày: hai điều không trái nhau."""
+    return known_days == 0 and said_days is not None and 1 <= said_days <= 7
+
+
 def _extract_min_harvest_days_from_text(text: str) -> Optional[int]:
     candidates: List[int] = []
     for m in _HARVEST_SUMMARY_RE.finditer(text or ""):
@@ -547,7 +552,12 @@ class ShortTermMemory:
             text_days = None if separate_lot else extract_harvest_days_from_text(user_message)
             for candidate in (() if separate_lot else (harvest_days_left, text_days)):
                 if candidate is not None:
-                    if session.harvest_days_left is None or candidate < session.harvest_days_left:
+                    if (
+                        session.harvest_days_left is None
+                        or candidate < session.harvest_days_left
+                        # "Dưới 1 tuần" lưu là 0; người dùng nói rõ "5 ngày nữa" (và lượt này đã tính theo 5) thì giữ 5
+                        or refines_under_a_week(session.harvest_days_left, candidate) and candidate == harvest_days_left
+                    ):
                         session.harvest_days_left = candidate
             if disease_code:
                 session.disease_code = disease_code

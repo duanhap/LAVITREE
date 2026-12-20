@@ -23,6 +23,7 @@ import {
 import { cn } from '@/lib/utils';
 import { CarePlanAgenda } from './CarePlanAgenda';
 import { CarePlanCalendar } from './CarePlanCalendar';
+import type { CalendarSlot } from './calendar';
 import { CarePlanCard } from './CarePlanCard';
 import { CarePlanEditor } from './CarePlanEditor';
 import { CarePlanHistoryDialog } from './CarePlanHistoryDialog';
@@ -62,7 +63,7 @@ interface CarePlanPanelProps {
   onDeletePlan: (id: string) => Promise<void>;
   onAddStep: (planId: string, payload: CreateCarePlanStepPayload) => Promise<CarePlan>;
   onToggleStep: (planId: string, step: CarePlanStep) => Promise<void>;
-  onMoveStep: (planId: string, stepId: string, date: string) => Promise<unknown>;
+  onMoveStep: (planId: string, stepId: string, date: string, slot?: CalendarSlot) => Promise<unknown>;
   onDeleteStep: (planId: string, stepId: string) => Promise<CarePlan>;
   onApplyProposal: (proposalId: string) => Promise<ApplyCarePlanProposalResponse>;
   onDismissProposal: (proposalId: string) => Promise<unknown>;

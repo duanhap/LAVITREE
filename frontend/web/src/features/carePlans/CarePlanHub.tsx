@@ -12,13 +12,14 @@ import { CarePlanCalendar } from './CarePlanCalendar';
 import type { RainMoveResult } from './RainRecheckList';
 import { CarePlanTimelineDialog } from '@/features/diagnose/components/CarePlanTimelineDialog';
 import { findOverdueSteps } from '@/features/diagnose/recoveryHelpers';
-import { calendarRange, nextTodoStep, planColorMap } from './calendar';
+import { calendarRange, nextTodoStep, planColorMap, slotPatch, type CalendarSlot } from './calendar';
 import {
   applyCarePlanProposal,
   dismissCarePlanProposal,
   extractCarePlanError,
   fetchCareCalendar,
   fetchCarePlanProposals,
+  fetchCarePlans,
   fetchRainRecheck,
   updateCarePlanStep,
   type CarePlanCalendarData,
@@ -96,6 +97,15 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
     staleTime: 0,
     enabled: view === 'today',
   });
+
+  // Kế hoạch đã kết thúc hoặc đã cất: không nằm trên lịch nhưng vẫn phải tìm lại được
+  const closedQuery = useQuery({
+    queryKey: [...CARE_PLANS_KEY, 'closed'],
+    queryFn: async () => (await Promise.all([fetchCarePlans('DONE'), fetchCarePlans('ARCHIVED')])).flat(),
+    staleTime: 0,
+    enabled: view === 'plans',
+  });
+  const closedPlans = closedQuery.data ?? [];
 
   const plans = useMemo(() => calendarQuery.data?.plans ?? [], [calendarQuery.data]);
   const proposals = useMemo(() => proposalsQuery.data ?? [], [proposalsQuery.data]);
@@ -193,13 +203,13 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
   };
 
   /** Sửa ngay trên màn hình, gửi máy chủ, rồi lấy bản máy chủ trả về. Máy chủ từ chối thì trả lại như cũ. */
-  const saveStep = async (planId: string, stepId: string, patch: Partial<Pick<CarePlanStep, 'scheduled_date' | 'status'>>) => {
+  const saveStep = async (planId: string, stepId: string, patch: Partial<Pick<CarePlanStep, 'scheduled_date' | 'status'>>, slot?: CalendarSlot) => {
     await stopLoading();
     const latest = queryClient.getQueryData<CarePlanCalendarData>(calendarKey);
     const plan = latest?.plans.find((p) => p.id === planId);
-    editCalendar((data) => patchStep(data, planId, stepId, patch));
+    editCalendar((data) => patchStep(data, planId, stepId, slot ? { ...patch, time_of_day: slot === 'ALL_DAY' ? null : slot } : patch));
     try {
-      const saved = await updateCarePlanStep(planId, stepId, { ...patch, row_version: plan?.row_version });
+      const saved = await updateCarePlanStep(planId, stepId, { ...patch, ...slotPatch(slot), row_version: plan?.row_version });
       editCalendar((data) => replacePlan(data, saved));
       return saved;
     } catch (err) {
@@ -209,13 +219,23 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
       changed();
     }
   };
-  const moveStep = (planId: string, stepId: string, date: string) => {
+  const moveStep = (planId: string, stepId: string, date: string, slot?: CalendarSlot) => {
     setFocus({ stepId, date });
-    return saveStep(planId, stepId, { scheduled_date: date });
+    return saveStep(planId, stepId, { scheduled_date: date }, slot);
   };
   const toggleStep = async (planId: string, step: CarePlanStep) => {
     try {
-      await saveStep(planId, step.id, { status: step.status === 'DONE' ? 'TODO' : 'DONE' });
+      const saved = await saveStep(planId, step.id, { status: step.status === 'DONE' ? 'TODO' : 'DONE' });
+      // Lỡ tay bấm xong một việc chưa tới ngày thì phải thấy và bỏ được ngay
+      if (step.status !== 'DONE' && step.scheduled_date && step.scheduled_date.slice(0, 10) > today) {
+        toast.warning(`"${step.title}" tới ${formatDateDdMm(step.scheduled_date)} mới tới ngày, đã đánh dấu xong sớm.`, {
+          duration: 10_000,
+          action: {
+            label: 'Bỏ đánh dấu',
+            onClick: () => void toggleStep(planId, saved.steps.find((s) => s.id === step.id) ?? { ...step, status: 'DONE' }),
+          },
+        });
+      }
     } catch (err) {
       toast.error(extractCarePlanError(err).detail);
     }
@@ -251,6 +271,27 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
     />
   );
 
+  const closedList = view === 'plans' && closedPlans.length > 0 && (
+    <details className="group rounded-xl border border-border bg-card px-3.5 py-2">
+      <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 text-sm font-semibold text-foreground [&::-webkit-details-marker]:hidden">
+        <History className="h-4 w-4 text-muted-foreground" aria-hidden="true" /> Kế hoạch đã xong, đã cất ({closedPlans.length})
+      </summary>
+      <ul className="divide-y divide-border">
+        {closedPlans.map((p) => (
+          <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+            <span className="min-w-0 break-words">
+              {plantEmoji(p.plant_name)} {p.title}
+              <span className="text-xs text-muted-foreground"> · {p.status === 'DONE' ? 'đã xong vụ' : 'đã cất'}</span>
+            </span>
+            <Button asChild size="sm" variant="outline" className="h-8 text-xs">
+              <Link to={planUrl(p)}>Mở xem, lấy ra lại</Link>
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+
   if (plans.length === 0) {
     return (
       <div className="space-y-5">
@@ -270,6 +311,7 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
           </div>
         </CardContent>
       </Card>
+      {closedList}
       </div>
     );
   }
@@ -322,6 +364,7 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
       weatherByLocation={weatherMap}
       planColors={colors}
       focus={focus}
+      filterKey={view === 'plans' ? `${location}|${[...unticked].sort().join(',')}` : ''}
     />
   );
 
@@ -468,6 +511,8 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
           )}
         </section>
       )}
+
+      {closedList}
 
       <CarePlanTimelineDialog
         open={Boolean(timelinePlan)}

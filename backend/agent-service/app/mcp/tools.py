@@ -4,6 +4,7 @@ import re
 from datetime import date, timedelta
 from typing import Any, Dict, List, Optional
 
+from app.agent.harvest_text import _fold_vi, named_harvest_month
 from app.agent.vn_dates import extract_start_date_from_text, today_vn
 from app.agent.guardrails import find_banned_substances
 from app.mcp.schema import (
@@ -64,6 +65,7 @@ def set_agent_turn_context(
     harvest_days_left: Optional[int] = None,
     message_harvest_days: Optional[int] = None,
     message: str = "",
+    shared: Optional[Dict[str, Any]] = None,
 ) -> contextvars.Token:
     return _agent_turn_ctx.set({
         "trace_id": trace_id or "",
@@ -72,6 +74,7 @@ def set_agent_turn_context(
         "harvest_days_left": harvest_days_left,
         "message_harvest_days": message_harvest_days,
         "message": message,
+        "shared": shared,
     })
 
 
@@ -175,9 +178,17 @@ def check_weather_risk(
 # TOOL 3: query_pesticide_store
 # ==============================================================================
 
+_NAME_SKIP_WORDS = frozenset({"thuoc", "tru", "benh", "phan", "sinh", "hoc", "goi", "chai"})
+
+
+def _name_words(text: str) -> set:
+    return {w for w in re.findall(r"[a-z0-9]{3,}", _fold_vi(text)) if w not in _NAME_SKIP_WORDS}
+
+
 def query_pesticide_store(
     disease_code: str,
-    require_rain_resistant: Optional[bool] = None
+    require_rain_resistant: Optional[bool] = None,
+    product_name: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Tra cứu danh mục thuốc BVTV chính ngạch có sẵn trong kho, giá bán, thời gian cách ly (PHI)
@@ -189,7 +200,8 @@ def query_pesticide_store(
     """
     valid_input = QueryPesticideStoreInput(
         disease_code=canonical_disease_code(disease_code, ALL_38_MODEL_CLASSES),
-        require_rain_resistant=require_rain_resistant
+        require_rain_resistant=require_rain_resistant,
+        product_name=product_name,
     )
 
     client = CoreApiClient()
@@ -197,7 +209,27 @@ def query_pesticide_store(
         disease_code=valid_input.disease_code,
         require_rain_resistant=valid_input.require_rain_resistant
     )
-    return output.model_dump()
+    wanted = _name_words(valid_input.product_name or "")
+    if wanted:
+        # UAT 20/12: thuốc có bán nhưng chưa ghi cho bệnh đang hỏi thì tra theo bệnh không ra, Lavi lại báo "kho không có"
+        for_disease = {item.id for item in output.items}
+        found = [
+            item.model_copy(update={"listed_for_disease": item.id in for_disease})
+            for item in client.search_medicines().items if wanted & _name_words(item.name)
+        ]
+        if not found:
+            output.note = f"Cửa hàng không bán thuốc tên “{valid_input.product_name}”."
+        elif not all(item.listed_for_disease for item in found):
+            output.note = (
+                "Thuốc có listed_for_disease=false là ĐANG CÓ BÁN nhưng cửa hàng chưa ghi là trị bệnh này: nói đúng như vậy, "
+                "nhắc người dùng xem nhãn; không được nói là kho không có, cũng không khẳng định thuốc trị được bệnh."
+            )
+        output.items = found + [item for item in output.items if item.id not in {f.id for f in found}]
+        output.total = len(output.items)
+    data = output.model_dump()
+    if data.get("note") is None:
+        data.pop("note", None)
+    return data
 
 
 # ==============================================================================
@@ -524,6 +556,72 @@ def _fill_missing_harvest_date(operations: List[Dict[str, Any]], days: Optional[
     creates[0]["harvest_date"] = (today_vn() + timedelta(days=days)).isoformat()
 
 
+_NO_CROP_DOSE = re.compile(r"không có (?:hướng dẫn )?liều (?:lượng )?riêng|chưa (?:có|rõ) liều", re.IGNORECASE)
+
+
+def lacks_crop_dose(resolved_usage: Dict[str, Any]) -> bool:
+    """Cửa hàng chưa có liều cho đúng cây này (chỉ có liều lúa, ngô... hoặc không có gì)."""
+    scope = resolved_usage.get("scope")
+    if scope in {"DISEASE", "PLANT"}:
+        return False
+    return scope == "NONE" or bool(_NO_CROP_DOSE.search(str(resolved_usage.get("dosage_instruction") or "")))
+
+
+def _drop_other_crop_doses(operations: List[Dict[str, Any]], disease_code: Optional[str], client: CoreApiClient) -> bool:
+    """Không để liều của lúa / ngô nằm trong bước phun cà chua: thay bằng câu nhắc xem nhãn. Trả về True nếu có thay."""
+    steps = [s for op in operations for s in (op, *(op.get("steps") or []))
+             if s.get("step_type") == "SPRAY" and s.get("product_id") and re.search(r"\d", str(s.get("dosage_text") or ""))]
+    code = next((op["disease_code"] for op in operations if op.get("disease_code")), disease_code)
+    if not steps or not code:
+        return False
+    try:
+        items = client.search_medicines(disease_code=code).items
+    except ConnectionError:
+        return False
+    missing = {i.id for i in items if i.resolved_usage and lacks_crop_dose(i.resolved_usage.model_dump())}
+    changed = [s for s in steps if s["product_id"] in missing]
+    for step in changed:
+        step["dosage_text"] = "Chưa có liều cho cây này: xem trên nhãn hoặc hỏi kỹ sư"
+    return bool(changed)
+
+
+def _ask_for_steps_once(operations: List[Dict[str, Any]], turn: Dict[str, Any]) -> Optional[str]:
+    """UAT 20/12: "lập kế hoạch cho tôi" mà thẻ không có việc nào thì vô dụng. Trả lại cho model đúng một lần mỗi lượt."""
+    shared = turn.get("shared")
+    if shared is None or shared.get("asked_for_steps"):
+        return None
+    creates = [op for op in operations if op.get("op") == "create_plan"]
+    has_steps = any(op.get("op") == "add_step" for op in operations) or any(op.get("steps") for op in creates)
+    if not creates or has_steps:
+        return None
+    shared["asked_for_steps"] = True
+    return (
+        "Thẻ chưa có việc nào nên nông dân không dùng được. Gọi lại create_plan với steps gồm đủ các việc người dùng nêu; "
+        "họ chưa nêu thì xếp 4 đến 8 việc chăm sóc hợp với cây và bệnh trong hai tuần tới, mỗi việc có title, step_type, "
+        "scheduled_date, time_of_day và notes nói làm thế nào. Không đưa bước phun thuốc nếu người dùng chưa chọn thuốc. "
+        "Chỉ khi người dùng nói rõ muốn kế hoạch trống thì gửi lại y nguyên."
+    )
+
+
+def _use_first_day_of_named_month(operations: List[Dict[str, Any]], message: str) -> Optional[str]:
+    """Người dùng chỉ nói "tháng 2 mới hái": model hay tự chọn ngày 28. Đặt ngày sớm nhất của tháng cho an toàn và báo là tạm tính."""
+    first = named_harvest_month(message)
+    if first is None:
+        return None
+    for op in operations:
+        given = _iso_date(op.get("harvest_date")) if op.get("harvest_date") else None
+        if op.get("op") in {"create_plan", "update_plan"} and given and (given.year, given.month) == (first.year, first.month):
+            op["harvest_date"] = first.isoformat()
+            for step in op.get("steps") or []:
+                if step.get("step_type") == "HARVEST":
+                    step["scheduled_date"] = first.isoformat()
+            return (
+                f"Người dùng chỉ nói tháng {first.month}, chưa nói ngày. Hệ thống tạm ghi {first:%d/%m/%Y} (sớm nhất) để tính thời gian "
+                "cách ly cho an toàn. PHẢI nói rõ đây là ngày tạm và hỏi lại khoảng ngày nào hái."
+            )
+    return None
+
+
 # Trùng với tiêu đề ghi chú do CareScheduler.cs của Core tạo ra
 STOP_SPRAY_NOTE_PREFIX = "Ngừng phun thuốc"
 
@@ -660,7 +758,11 @@ def propose_care_plan_change(
         return {"status": "VALIDATION_ERROR", "error_code": "PLAN_SUBJECT_REQUIRED", "detail": missing_subject}
 
     turn = get_agent_turn_context()
+    missing_steps = _ask_for_steps_once(serialized_ops, turn)
+    if missing_steps:
+        return {"status": "VALIDATION_ERROR", "error_code": "PLAN_STEPS_REQUIRED", "detail": missing_steps}
     _fill_missing_harvest_date(serialized_ops, turn.get("message_harvest_days"))
+    guessed_month = _use_first_day_of_named_month(serialized_ops, str(turn.get("message") or ""))
     client = CoreApiClient()
     summary_text = valid_input.summary
     changes_harvest = bool(valid_input.care_plan_id) and any(
@@ -679,6 +781,8 @@ def propose_care_plan_change(
             aligned = _align_steps_with_harvest(serialized_ops, current_plan)
             if aligned:
                 summary_text = f"{summary_text.rstrip('. ')}. Kèm theo: {'; '.join(aligned)}."[:500]
+
+    dose_removed = _drop_other_crop_doses(serialized_ops, (current_plan or {}).get("disease_code"), client)
 
     def _send(ops: List[Dict[str, Any]], key: str):
         return client.create_care_plan_proposal(
@@ -724,6 +828,10 @@ def propose_care_plan_change(
         "preview_last_safe_spray_date": data.get("preview_last_safe_spray_date"),
         "idempotent_replay": bool(data.get("idempotent_replay", False)),
         "adjusted_steps": aligned,
+        "superseded_proposal_ids": [str(i) for i in data.get("superseded_proposal_ids") or []],
+        **({"dose_note": "Cửa hàng chưa có liều của thuốc này cho cây đang trồng. Nói rõ điều đó, KHÔNG nêu số liều của cây khác."}
+           if dose_removed else {}),
+        **({"harvest_date_is_guess": guessed_month} if guessed_month else {}),
         **({"note": "Các bước thêm mới không hợp lệ nên đã bỏ khỏi đề xuất; chỉ mô tả các thao tác có trong operations."}
            if skipped_additions else {}),
     }

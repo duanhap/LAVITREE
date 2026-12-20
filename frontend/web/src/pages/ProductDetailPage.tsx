@@ -47,6 +47,11 @@ import type {
   ProductDiseaseInfo,
 } from '@/features/products/types';
 
+/** Câu ghi chú của người nhập liệu ("trên các trang đã đọc") không để nông dân thấy. */
+function plainDosageText(text?: string | null): string {
+  return (text || '').replace(/\s*(?:trên|trong|ở)\s+các\s+trang\s+đã\s+đọc/gi, '');
+}
+
 // Phân tích văn bản mô tả / hướng dẫn pha chế thành các khối thông tin kỹ thuật rõ ràng
 const parseDosageSections = (rawText: string) => {
   if (!rawText) return [];
@@ -246,7 +251,7 @@ export const ProductDetailPage: React.FC = () => {
   };
 
   const dosageSections = useMemo(() => {
-    return parseDosageSections(product?.dosage_instruction || '');
+    return parseDosageSections(plainDosageText(product?.dosage_instruction));
   }, [product?.dosage_instruction]);
 
   // Phân nhóm các khối hướng dẫn kỹ thuật thành các nhóm tiêu đề có thể thu gọn
@@ -279,15 +284,8 @@ export const ProductDetailPage: React.FC = () => {
       }
     });
 
+    // Cách pha đứng đầu (nhóm đầu tự mở): nông dân cần "mấy gam một bình" trước, cơ chế hóa học để cuối
     const groups = [];
-    if (g1.length > 0) {
-      groups.push({
-        id: 'g1',
-        title: 'Đặc tính, Cơ chế tác động & Đối tượng phòng trừ',
-        icon: Sparkles,
-        items: g1,
-      });
-    }
     if (g2.length > 0) {
       groups.push({
         id: 'g2',
@@ -302,6 +300,14 @@ export const ProductDetailPage: React.FC = () => {
         title: 'An toàn, thời gian cách ly và bảo quản',
         icon: ShieldCheck,
         items: g3,
+      });
+    }
+    if (g1.length > 0) {
+      groups.push({
+        id: 'g1',
+        title: 'Đặc tính, Cơ chế tác động & Đối tượng phòng trừ',
+        icon: Sparkles,
+        items: g1,
       });
     }
 
@@ -989,9 +995,9 @@ export const ProductDetailPage: React.FC = () => {
                 if (!crop) return null;
 
                 const cropDosage =
-                  crop.cropDosageText ||
+                  plainDosageText(crop.cropDosageText) ||
                   (!crop.cropProfileIsPackage ? crop.cropProfile?.dose_text : '') ||
-                  'Tuân thủ theo liều khuyến cáo chung và hướng dẫn kỹ thuật trên nhãn bao bì.';
+                  'Chưa có liều riêng cho cây này. Bạn pha đúng theo nhãn trên bao bì, hoặc hỏi Lavi trước khi phun.';
 
                 return (
                   <div
@@ -1395,7 +1401,7 @@ export const ProductDetailPage: React.FC = () => {
                 (rule.usage_profile && !isUsageEmpty(rule.usage_profile)))
             );
             const prof = rule?.usage_profile;
-            const fallbackUsage = extractPracticalUsageText(product?.dosage_instruction || '');
+            const fallbackUsage = extractPracticalUsageText(plainDosageText(product?.dosage_instruction));
 
             return (
               <>
@@ -1432,7 +1438,7 @@ export const ProductDetailPage: React.FC = () => {
                           <span>Hướng dẫn sử dụng cho bệnh này:</span>
                         </span>
                         <p className="text-xs text-foreground leading-relaxed whitespace-pre-line font-medium">
-                          {rule?.dosage_instruction || 'Xem các thông số kỹ thuật bên dưới.'}
+                          {plainDosageText(rule?.dosage_instruction) || 'Xem các thông số kỹ thuật bên dưới.'}
                         </p>
                       </div>
 

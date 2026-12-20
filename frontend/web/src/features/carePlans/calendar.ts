@@ -4,6 +4,12 @@ const DAY_MS = 24 * 3600 * 1000;
 
 export type CalendarSlot = CareTimeOfDay | 'ALL_DAY';
 
+/** Phần sửa buổi gửi lên máy chủ khi thả việc vào hàng Sáng / Chiều / Cả ngày; không đổi buổi thì rỗng. */
+export function slotPatch(slot: CalendarSlot | undefined): { time_of_day?: CareTimeOfDay; clear_time_of_day?: boolean } {
+  if (!slot) return {};
+  return slot === 'ALL_DAY' ? { clear_time_of_day: true } : { time_of_day: slot };
+}
+
 /** add: sẽ thêm; move: sẽ dời tới đây hoặc đổi nội dung; remove: sẽ bị bỏ hoặc dời đi. Không có: đã lưu trong kế hoạch. */
 export type PendingKind = 'add' | 'move' | 'remove';
 
