@@ -1301,7 +1301,7 @@ class ReActAgent:
                 "- Câu gõ không dấu: \"mua\" ở đây là MƯA. Trả lời trời có mưa không trước tiên (gọi check_weather_risk), không nói chuyện mua hàng."
             )
         if context.get("today_plans"):
-            context_lines.extend(today_context_lines(context["today_plans"]))
+            context_lines.extend(today_context_lines(context["today_plans"], message=context.get("message") or ""))
 
         context_lines.extend(context.get("farming_preferences") or [])
 
