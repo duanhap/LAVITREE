@@ -14,6 +14,8 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
+# Cú pháp sai với Python của image thì hỏng ngay lúc build, không đưa bản lỗi lên máy chủ.
+RUN python -m compileall -q app
 
 # BUG-46: chạy bằng user thường (không phải root); dịch vụ chỉ đọc model, không ghi file
 RUN useradd --system --uid 10001 --no-create-home lavitree

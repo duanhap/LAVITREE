@@ -322,8 +322,13 @@ class OfflineRouter:
                 "và chế phẩm sinh học; cho Lavi biết bao lâu nữa bạn hái để được tư vấn thuốc phù hợp."
             )
         elif chem_medicines:
+            # Máy chủ chạy Python 3.11: trong f-string không được lồng cùng loại dấu nháy.
+            harvest_note = (
+                "Bạn sắp hái rồi" if effective_harvest_days <= 0
+                else f"Còn {effective_harvest_days} ngày nữa là thu hoạch"
+            )
             lines.append(
-                f"⛔ **KHÔNG SỬ DỤNG THUỐC HÓA HỌC**: {"Bạn sắp hái rồi" if effective_harvest_days <= 0 else f"Còn {effective_harvest_days} ngày nữa là thu hoạch"}, không đủ thời gian cách ly "
+                f"⛔ **KHÔNG SỬ DỤNG THUỐC HÓA HỌC**: {harvest_note}, không đủ thời gian cách ly "
                 f"(số ngày phải chờ sau khi phun mới được hái) của các thuốc hóa học trong kho. "
                 f"Để rau quả không còn tồn dư thuốc, chỉ áp dụng biện pháp canh tác và chế phẩm sinh học."
             )
