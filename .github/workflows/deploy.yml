@@ -50,6 +50,24 @@ jobs:
             sleep 2
           done
           
+          # Lavi và dịch vụ nhận diện ảnh cũng phải sống thì mới coi là deploy xong (20/12: Lavi chết 2 tiếng mà deploy vẫn báo xanh).
+          # Lavi nạp model embedding mất khoảng 20 giây tới vài phút nên chờ tối đa 5 phút.
+          for target in agent-service:8001 ai-service:8000; do
+            name="${target%%:*}"
+            for i in $(seq 1 100); do
+              if curl -fsS -m 5 "http://127.0.0.1:${target##*:}/health" > /dev/null 2>&1; then
+                echo "✅ $name /health OK"
+                break
+              fi
+              if [ "$i" -eq 100 ]; then
+                echo "❌ $name không lên sau 5 phút. Log gần nhất:"
+                docker compose logs --tail 80 "$name"
+                exit 1
+              fi
+              sleep 3
+            done
+          done
+
           # Clean up dangling docker images to protect EC2 disk
           docker image prune -f
           

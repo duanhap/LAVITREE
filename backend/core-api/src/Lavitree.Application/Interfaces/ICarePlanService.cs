@@ -60,7 +60,7 @@ public interface ICarePlanService
 
     /// <summary>TASK-70: lịch chung các kế hoạch đang chạy kèm dự báo theo buổi; null nếu <paramref name="planId"/> không phải của người dùng.</summary>
     Task<CarePlanCalendarResponse?> GetCalendarAsync(
-        Guid userId, DateOnly from, DateOnly to, Guid? planId, CancellationToken ct, string? weatherLocation = null);
+        Guid userId, DateOnly from, DateOnly to, Guid? planId, CancellationToken ct, string? weatherLocation = null, bool includeOverdue = false);
 
     /// <summary>Thời tiết buổi sáng / chiều cho lịch tuần của một kế hoạch; null nếu không phải của người dùng.</summary>
     Task<PlanWeatherSlotsResponse?> GetPlanWeatherAsync(Guid userId, Guid planId, CancellationToken ct);

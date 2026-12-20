@@ -203,6 +203,22 @@ export const isUsageEmpty = (p: UsageProfile | null | undefined): boolean => {
   return Object.values(rest).every((v) => v === null || v === undefined || (Array.isArray(v) && v.length === 0));
 };
 
+/** Phiếu có ghi liều thật (khớp UsageProfile.HasDose ở Core). Không có thì không được duyệt. */
+export const hasDose = (p: UsageProfile | null | undefined): boolean =>
+  Boolean(
+    p &&
+      (((p.dose_amount ?? 0) > 0 && p.dose_unit?.trim()) ||
+        (p.dose_per_area?.min ?? 0) > 0 ||
+        (p.dose_per_area?.max ?? 0) > 0 ||
+        p.dose_text?.trim())
+  );
+
+/** Những gì còn thiếu để xếp lịch, dù liều đã duyệt. Rỗng là đủ. */
+export const missingForSchedule = (p: UsageProfile | null | undefined): string[] => [
+  ...(p?.interval_days?.min || p?.interval_days?.max ? [] : ['khoảng cách giữa hai lần']),
+  ...(p?.max_applications_per_season || p?.no_season_limit ? [] : ['số lần phun tối đa mỗi vụ']),
+];
+
 // ---------------------------------------------------------------------------
 // Ghép "Hướng dẫn sử dụng" theo nhãn cố định
 // ---------------------------------------------------------------------------

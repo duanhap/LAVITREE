@@ -12,6 +12,31 @@ const SEVERITY_LABEL: Record<AlertSeverity, string> = {
   info: 'lưu ý',
 };
 
+/**
+ * Lavi không trả lời: Nginx trả 5xx hoặc chờ quá giờ. Cảnh báo do chính Lavi tính nên lúc Lavi chết thì không có,
+ * phải tự dựng ở đây. 4xx (hết phiên, không có quyền) và mất mạng của chính máy admin thì không kết luận.
+ */
+export function isAgentDown(error: unknown): boolean {
+  const e = error as { code?: string; response?: { status?: number } } | null | undefined;
+  return (e?.response?.status ?? 0) >= 500 || e?.code === 'ECONNABORTED';
+}
+
+export function agentDownAlert(sinceMs: number): MonitoringAlert {
+  return {
+    name: 'AgentDown',
+    severity: 'critical',
+    summary: 'Lavi không trả lời: nông dân đang không chat được',
+    description: 'Dịch vụ trợ lý AI trả lỗi 5xx hoặc chờ quá giờ. Số liệu bên dưới có thể đã cũ.',
+    value: 1,
+    threshold: 0,
+    window_minutes: 0,
+    requests: 0,
+    since: new Date((sinceMs || Date.now()) + 7 * 3_600_000).toISOString().replace('Z', '+07:00'),
+    runbook_url: 'https://github.com/duanhap/LAVITREE/blob/main/docs/runbooks/agent-down.md',
+    traces_link: '/admin/traces',
+  };
+}
+
 type AlertLike = Pick<MonitoringAlert, 'name' | 'severity' | 'value' | 'since'>;
 
 function rank(severity: string): number {
@@ -64,6 +89,8 @@ export function alertChipLabel(alert: Pick<MonitoringAlert, 'name' | 'value'>): 
   const v = Number(alert.value);
   const has = Number.isFinite(v);
   switch (alert.name) {
+    case 'AgentDown':
+      return 'Lavi không trả lời';
     case 'AgentErrorBudgetFastBurn':
       return has ? `Ngân sách lỗi ×${vn(v, 1)}` : 'Ngân sách lỗi';
     case 'AgentHighErrorRate':

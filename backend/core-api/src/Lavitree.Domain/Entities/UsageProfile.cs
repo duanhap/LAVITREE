@@ -139,6 +139,13 @@ public class UsageProfile
         IntervalDays == null && MaxApplicationsPerSeason == null && NoSeasonLimit == null && StartWhen == null && StopWhen == null &&
         WeatherNote == null && AvoidRainHours == null && SafetyNote == null && SourceUrl == null;
 
+    /// <summary>Phiếu có ghi liều (số kèm đơn vị, liều theo diện tích, hoặc liều bằng chữ). Không có thì không được duyệt.</summary>
+    [JsonIgnore]
+    public bool HasDose =>
+        (DoseAmount > 0 && !string.IsNullOrWhiteSpace(DoseUnit)) ||
+        DosePerArea is { Min: > 0 } or { Max: > 0 } ||
+        !string.IsNullOrWhiteSpace(DoseText);
+
     /// <summary>Kiểm tra giới hạn hợp lý. Trả danh sách lỗi (rỗng = hợp lệ).</summary>
     public List<string> Validate()
     {

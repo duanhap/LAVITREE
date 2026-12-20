@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isGardenPath, stepsOfToday, upcomingSteps } from '../gardenNav.ts';
+import { isGardenPath, pastHarvestPlans, stepsOfToday, upcomingSteps } from '../gardenNav.ts';
 
 const step = (id, status, scheduled_date) => ({ id, status, scheduled_date });
 const plans = [
@@ -28,4 +28,14 @@ test('TASK-75: việc hôm nay gồm việc đã xong (đứng sau), bỏ việc
 
 test('TASK-75: việc sắp tới tính từ ngày mai, qua năm mới vẫn đúng, không lấy việc quá hạn', () => {
   assert.deepEqual(upcomingSteps(plans, '2026-12-31', 7).map((x) => x.step.id), ['e', 'b']);
+});
+
+test('Kế hoạch đã qua ngày hái: trễ nhất đứng trước, hái đúng hôm nay chưa tính', () => {
+  const list = [
+    { id: 'homnay', harvest_date: '2026-12-20' },
+    { id: 'moiqua', harvest_date: '2026-12-19T00:00:00' },
+    { id: 'lau', harvest_date: '2026-12-01' },
+    { id: 'chuaco', harvest_date: null },
+  ];
+  assert.deepEqual(pastHarvestPlans(list, '2026-12-20').map((p) => p.id), ['lau', 'moiqua']);
 });

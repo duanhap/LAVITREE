@@ -1379,6 +1379,10 @@ public class MedicinesController : ControllerBase
         {
             return NotFound(new { detail = "Không tìm thấy liều cần xác nhận." });
         }
+        if (dto.Verified && rule.Profile?.HasDose != true)
+        {
+            return BadRequest(new { detail = "Phiếu này thiếu liều. Hãy ghi liều theo nhãn rồi mới duyệt." });
+        }
 
         rule.IsVerified = dto.Verified;
         rule.VerifiedBy = dto.Verified ? CurrentActor() : null;

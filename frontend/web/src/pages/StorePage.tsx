@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
-import { matchesSearch } from '@/lib/searchText';
+import { matchesSearch, nearScore, normalizeVi } from '@/lib/searchText';
 
 // BUG-41: CSP chặn eval, nên tắt bước zod tự thử `new Function("")` (nếu không sẽ sinh cảnh báo CSP).
 // Kết quả kiểm tra form không đổi, zod chỉ bỏ phần tối ưu tốc độ.
@@ -243,17 +243,17 @@ export const StorePage: React.FC = () => {
     }
   }, [searchParams]);
 
-  // Tên bệnh tiếng Việt theo mã (để tìm "mốc sương" ra thuốc trị Tomato___Late_blight). Lỗi thì chỉ tìm theo tên thuốc.
+  // Tên bệnh, tên cây và loại tác nhân theo mã (để tìm "thuốc nấm" và "mốc sương" ra thuốc trị Tomato___Late_blight). Lỗi thì chỉ tìm theo tên thuốc.
   const [diseaseNames, setDiseaseNames] = useState<Record<string, string>>({});
   useEffect(() => {
     let cancelled = false;
     apiClient
-      .get<Array<{ classCode: string; commonNameVi: string; plantName: string }>>('/diseases')
+      .get<Array<{ classCode: string; commonNameVi: string; plantName: string; pathogenType?: string | null }>>('/diseases')
       .then(res => {
         if (cancelled || !Array.isArray(res.data)) return;
         const map: Record<string, string> = {};
         res.data.forEach(d => {
-          map[d.classCode] = `${d.commonNameVi} ${d.plantName}`;
+          map[d.classCode] = `${d.commonNameVi} ${d.plantName} ${d.pathogenType ?? ''}`;
         });
         setDiseaseNames(map);
       })
@@ -323,21 +323,11 @@ export const StorePage: React.FC = () => {
   const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
   const totalAmount = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
 
-  // Lọc sản phẩm hiển thị trên client
-  const filteredProducts = products.filter((p) => {
+  // Lọc sản phẩm hiển thị trên client. Phần gõ tìm xét sau, để lúc gõ sai vẫn gợi ý trong đúng bộ lọc đang bật
+  const allowedByFilters = products.filter((p) => {
     if (!p.is_allowed) return false;
 
     if (onlySellingFilter && (p.availability?.toUpperCase() === 'NOT_SOLD' || p.price <= 0 || p.stock_quantity <= 0)) {
-      return false;
-    }
-
-    // Không phân biệt dấu, hiểu tên gọi khác (TASK-68 K)
-    if (searchTerm && !matchesSearch(searchTerm, [
-        p.name,
-        p.active_ingredient,
-        p.medicine_type,
-        ...(p.target_diseases || []).map(code => diseaseNames[code] || code.replace(/_+/g, ' ')),
-      ])) {
       return false;
     }
 
@@ -355,6 +345,25 @@ export const StorePage: React.FC = () => {
 
     return true;
   });
+  const diseasesOf = (p: ProductItem) => (p.target_diseases || []).map((code) => diseaseNames[code] || code.replace(/_+/g, ' '));
+  // Không phân biệt dấu, hiểu tên gọi khác (TASK-68 K)
+  // Gõ "thuốc ..." thì không đưa phân bón, bạt phủ vào, dù vật tư đó cũng gắn với bệnh
+  const wantsMedicine = /\bthuoc\b/.test(normalizeVi(searchTerm));
+  const exactProducts = allowedByFilters.filter((p) =>
+    !(wantsMedicine && p.medicine_type === 'Vật tư canh tác') &&
+    matchesSearch(searchTerm, [p.name, p.active_ingredient, p.medicine_type, ...diseasesOf(p)])
+  );
+  const nearProducts =
+    exactProducts.length > 0 || !searchTerm.trim()
+      ? []
+      : allowedByFilters
+          .map((p) => ({ p, score: nearScore(searchTerm, [p.name, p.active_ingredient], diseasesOf(p)) }))
+          .filter((x) => x.score >= 0.5)
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 6)
+          .map((x) => x.p);
+  const filteredProducts = nearProducts.length > 0 ? nearProducts : exactProducts;
+  const hasFilter = typeFilter !== 'ALL' || phiFilter || rainFilter || onlySellingFilter || Boolean(selectedDisease);
 
   // Xử lý gửi đơn hàng COD
   const onCheckoutSubmit = async (data: CheckoutFormData) => {
@@ -621,7 +630,9 @@ export const StorePage: React.FC = () => {
           <ShoppingBag className="w-12 h-12 mx-auto text-muted-foreground/60 mb-3" />
           <h3 className="text-lg font-bold text-foreground">Không tìm thấy sản phẩm phù hợp</h3>
           <p className="text-sm text-muted-foreground mt-1 max-w-md mx-auto">
-            Không có thuốc nào khớp với bộ lọc hiện tại. Thử bỏ chọn bộ lọc cách ly hoặc tìm kiếm với từ khóa khác.
+            {hasFilter
+              ? 'Đang bật bộ lọc nên có thể bị ẩn bớt. Thử bỏ bộ lọc hoặc gõ tên khác.'
+              : 'Thử gõ tên thuốc, tên bệnh hoặc tên cây, ví dụ: mốc sương cà chua.'}
           </p>
           <Button
             variant="outline"
@@ -631,6 +642,7 @@ export const StorePage: React.FC = () => {
               setTypeFilter('ALL');
               setPhiFilter(false);
               setRainFilter(false);
+              setOnlySellingFilter(false);
               setSelectedDisease('');
             }}
           >
@@ -638,6 +650,12 @@ export const StorePage: React.FC = () => {
           </Button>
         </div>
       ) : (
+        <>
+        {nearProducts.length > 0 && (
+          <p role="status" className="text-sm text-muted-foreground">
+            Không có sản phẩm khớp hẳn với &ldquo;{searchTerm.trim()}&rdquo;. Có phải bạn tìm:
+          </p>
+        )}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
           {filteredProducts.map((p) => {
             const isBio = p.medicine_type === 'Sinh học';
@@ -782,6 +800,7 @@ export const StorePage: React.FC = () => {
             );
           })}
         </div>
+        </>
       )}
 
       {/* Lightbox xem ảnh sản phẩm đầy đủ */}

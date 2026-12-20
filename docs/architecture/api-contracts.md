@@ -567,6 +567,7 @@ Core gọi endpoint này (timeout 3 s) để hiện thẻ trạng thái dịch v
 #### 4. `POST /api/v1/medicines/{id}/usage-rules/{ruleId}/verify`
 - **Headers**: `Authorization: Bearer <admin_jwt_token>` (AdminOnly).
 - **Request Body**: `{ "verified": true }`. Ghi `verified_by` (email admin) và `verified_at`.
+- Phiếu không có liều (`dose_amount` + `dose_unit`, `dose_per_area` hoặc `dose_text`) → `400`, không duyệt. Bỏ duyệt (`false`) thì luôn được.
 
 #### 5. `DELETE /api/v1/medicines/{id}/usage-rules/{ruleId}`
 - **Headers**: `Authorization: Bearer <admin_jwt_token>` (AdminOnly).

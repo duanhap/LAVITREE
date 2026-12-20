@@ -212,7 +212,7 @@ export const AlertBanner: React.FC<AlertBannerProps> = ({
             {alert.summary}
           </p>
           <span className="hidden shrink-0 text-[11px] opacity-80 md:inline">
-            · từ {sinceLabel(alert.since, alert.window_minutes)} · {alert.requests} request
+            · từ {sinceLabel(alert.since, alert.window_minutes)}{alert.window_minutes > 0 && ` · ${alert.requests} request`}
           </span>
         </div>
         <div className="pl-6 sm:pl-0">

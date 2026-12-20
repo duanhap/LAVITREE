@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatCount, formatPct } from '@/components/charts';
 import { cn } from '@/lib/utils';
+import { isAgentDown } from '@/features/admin/monitoring/alertUtils';
 import { useAgentHealth } from './hooks';
 
 function formatLatency(ms: number | null | undefined): string {
@@ -19,7 +20,7 @@ function formatLatency(ms: number | null | undefined): string {
  * Agent tắt hoặc lỗi thì thẻ báo gọn, không làm hỏng cả trang. Chi tiết P50/P95/P99, SLO ở TASK-43.
  */
 export const AgentHealthCard: React.FC = () => {
-  const { data, isLoading, isError } = useAgentHealth();
+  const { data, isLoading, isError, error } = useAgentHealth();
   const k = data?.kpis;
   const slo = data?.slo;
 
@@ -38,6 +39,11 @@ export const AgentHealthCard: React.FC = () => {
               {[0, 1, 2].map((i) => (
                 <Skeleton key={i} className="h-12" />
               ))}
+            </div>
+          ) : isAgentDown(error) ? (
+            <div role="alert" className="flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-3 text-sm font-semibold text-destructive">
+              <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+              Lavi không trả lời, nông dân đang không chat được
             </div>
           ) : isError || !k ? (
             <div role="status" className="flex items-center gap-2 rounded-lg border border-dashed border-border px-3 py-3 text-sm text-muted-foreground">

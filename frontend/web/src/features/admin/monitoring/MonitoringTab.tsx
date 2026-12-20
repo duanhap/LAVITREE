@@ -42,7 +42,7 @@ export const MonitoringTab: React.FC<MonitoringTabProps> = ({ hours, summaryQuer
   return (
     <div className="space-y-4">
       <AlertBanner
-        alerts={alerts.data?.alerts}
+        alerts={alerts.alerts}
         loading={alerts.isLoading}
         error={alerts.isError}
         updatedAt={alerts.dataUpdatedAt}
