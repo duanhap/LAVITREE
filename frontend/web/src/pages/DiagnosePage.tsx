@@ -350,7 +350,7 @@ export const DiagnosePage: React.FC = () => {
                   scrollToUploadSection();
                   fileInputRef.current?.click();
                 }}
-                className="h-10 bg-white text-emerald-900 hover:bg-emerald-50 font-semibold cursor-pointer"
+                className="h-auto min-h-10 whitespace-normal bg-white text-left text-emerald-900 hover:bg-emerald-50 font-semibold cursor-pointer"
               >
                 <Camera className="mr-2 h-4 w-4" /> Cây đang có dấu hiệu bệnh
               </Button>
@@ -358,7 +358,7 @@ export const DiagnosePage: React.FC = () => {
                 asChild
                 size="default"
                 variant="outline"
-                className="h-10 border-white/50 bg-white/10 text-white backdrop-blur-sm hover:bg-white/20 hover:text-white"
+                className="h-auto min-h-10 whitespace-normal border-white/50 bg-white/10 text-left text-white backdrop-blur-sm hover:bg-white/20 hover:text-white"
               >
                 <Link to="/garden">
                   <Sprout className="mr-2 h-4 w-4" /> Lên lịch chăm vườn
@@ -1296,7 +1296,7 @@ export const DiagnosePage: React.FC = () => {
                     {/* 5b. UAT3-7: bệnh chưa có phác đồ trong dữ liệu thì vẫn nói việc nên làm trước khi dùng thuốc */}
                     {(diagnoseData.treatment_guidelines ?? []).length === 0 && !diagnoseData.is_ood && !healthyBanner && (
                       <Card className="border-primary/30 bg-primary/5 shadow-xs p-5 md:p-6 space-y-3">
-                        <h3 className="text-base sm:text-lg font-bold text-foreground">Việc nên làm trước khi dùng thuốc</h3>
+                        <h3 className="text-base sm:text-lg font-bold text-foreground">Việc nên làm ngay hôm nay</h3>
                         <ol className="space-y-2">
                           {GENERIC_FIRST_STEPS.map((st, i) => (
                             <li key={st.title} className="flex gap-3">

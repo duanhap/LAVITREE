@@ -116,7 +116,7 @@ export const AppShell: React.FC = () => {
 
       {/* ================= DESKTOP HEADER (>= 768px) ================= */}
       {/* Trang chat trên máy tính: tự ẩn để nhường chỗ, đưa chuột lên mép trên (hoặc bấm Tab) thì hiện (xem .auto-hide-header) */}
-      {isChatRoute && <div className="auto-hide-header-edge" aria-hidden="true"><ChevronDown className="h-3 w-3" /></div>}
+      {isChatRoute && <div className="auto-hide-header-edge" aria-hidden="true">Menu <ChevronDown className="h-3.5 w-3.5" /></div>}
       <header
         className={cn(
           'sticky top-0 z-40 w-full shrink-0 border-b border-border bg-card/90 backdrop-blur-md',
@@ -274,7 +274,7 @@ export const AppShell: React.FC = () => {
               <span className="hidden truncate font-bold text-lg tracking-tight text-primary font-sans phone:inline">Lavitree</span>
             </Link>
             {/* Cửa sổ hẹp trên máy tính: đủ 5 mục, chỉ hiện biểu tượng, rê chuột thấy tên */}
-            <nav aria-label="Điều hướng chính" className="flex items-center phone:hidden">
+            <nav aria-label="Điều hướng chính" className="flex min-w-0 items-center overflow-x-auto no-scrollbar phone:hidden">
               {navItems.map((item) => (
                 <NavLink
                   key={item.to}

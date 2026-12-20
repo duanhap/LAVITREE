@@ -16,7 +16,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { matchesSearch } from '@/lib/searchText';
+import { matchesSearch, nearScore } from '@/lib/searchText';
 
 export interface DiseaseListItem {
   id: number;
@@ -177,6 +177,18 @@ export const HandbookPage: React.FC = () => {
       .map(({ d }) => d);
   }, [diseases, searchTerm, selectedPlant, selectedPathogen]);
 
+  // Gõ cả câu ("khoai tây bị thối lá") mà không bài nào khớp hết chữ: đưa vài bài gần nhất thay vì để trang trống
+  const nearDiseases = useMemo(() => {
+    if (filteredDiseases.length > 0 || !searchTerm.trim()) return [];
+    return diseases
+      .map((d) => ({ d, score: nearScore(searchTerm, [d.commonNameVi, d.plantName], [d.symptoms]) }))
+      .filter((x) => x.score >= 0.5)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 6)
+      .map((x) => x.d);
+  }, [diseases, filteredDiseases.length, searchTerm]);
+  const shownDiseases = filteredDiseases.length > 0 ? filteredDiseases : nearDiseases;
+
   return (
     <div className="container mx-auto px-4 py-4 md:py-6 max-w-6xl space-y-4">
       {/* Header tinh gọn & súc tích */}
@@ -208,7 +220,7 @@ export const HandbookPage: React.FC = () => {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
             <Input
               type="text"
-              placeholder="Tìm theo tên bệnh, loài cây hoặc tác nhân (sương mai, thán thư, cà chua...)..."
+              placeholder="Tìm theo tên bệnh, loài cây hoặc tác nhân (mốc sương, vàng lá, cà chua...)..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="pl-9 h-9 text-xs bg-background border-border"
@@ -305,7 +317,7 @@ export const HandbookPage: React.FC = () => {
             Thử lại
           </Button>
         </div>
-      ) : filteredDiseases.length === 0 ? (
+      ) : shownDiseases.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border bg-card p-12 text-center space-y-3">
           <Sprout className="mx-auto h-10 w-10 text-muted-foreground/60" />
           <p className="text-base font-semibold text-foreground">Không tìm thấy bệnh hại phù hợp</p>
@@ -329,8 +341,14 @@ export const HandbookPage: React.FC = () => {
           </Button>
         </div>
       ) : (
+        <>
+        {filteredDiseases.length === 0 && (
+          <p role="status" className="text-sm font-medium text-foreground">
+            Không có bài nào đúng hết chữ bạn gõ. Đây là các bài gần nhất:
+          </p>
+        )}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredDiseases.map((d) => {
+          {shownDiseases.map((d) => {
             const hasKnowledge = (d.approvedKnowledgeCount ?? 0) > 0;
             const diseaseImg = imageMap[d.classCode];
 
@@ -371,6 +389,13 @@ export const HandbookPage: React.FC = () => {
                         {d.pathogenType || 'Chưa phân loại'}
                       </Badge>
                     </div>
+                  </div>
+                )}
+
+                {!diseaseImg && (
+                  <div className="flex h-44 w-full flex-col items-center justify-center gap-2 border-b border-border/50 bg-muted/40 text-muted-foreground">
+                    <Sprout className="h-8 w-8 opacity-60" aria-hidden="true" />
+                    <span className="text-xs font-medium">Bệnh này chưa có ảnh mẫu</span>
                   </div>
                 )}
 
@@ -436,6 +461,7 @@ export const HandbookPage: React.FC = () => {
             );
           })}
         </div>
+        </>
       )}
     </div>
   );

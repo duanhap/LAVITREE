@@ -37,6 +37,25 @@ function expandQuery(normalizedQuery: string): string[] {
   return [...variants];
 }
 
+/** Chữ đệm hay gõ kèm khi tìm bệnh ("khoai tay bi thoi la"), không giúp tìm ra bài. */
+const FILLER_WORDS = new Set(['bi', 'benh', 'cay', 'cho', 'cua', 'tren', 'va', 'la', 'o', 'thi', 'nao', 'gi', 'sao', 'tri', 'chua']);
+
+/**
+ * Điểm khớp gần đúng (0 tới 1): tỉ lệ chữ có nghĩa của câu tìm có mặt trong các trường, so nguyên chữ.
+ * Dùng khi không có kết quả khớp hết. Chữ trong tên (trường đầu tiên và thứ hai) tính nặng hơn phần mô tả.
+ */
+export function nearScore(query: string, nameFields: Array<string | null | undefined>, otherFields: Array<string | null | undefined> = []): number {
+  const names = ` ${nameFields.map(normalizeVi).join(' ')} `;
+  const others = ` ${otherFields.map(normalizeVi).join(' ')} `;
+  const score = (variant: string) => {
+    const words = variant.split(' ').filter((w) => w && !FILLER_WORDS.has(w));
+    if (words.length === 0) return 0;
+    const sum = words.reduce((acc, w) => acc + (names.includes(` ${w} `) ? 1 : others.includes(` ${w} `) ? 0.6 : 0), 0);
+    return sum / words.length;
+  };
+  return Math.max(...expandQuery(normalizeVi(query)).map(score));
+}
+
 /** true nếu câu tìm khớp một trong các trường. Câu tìm rỗng thì luôn khớp. */
 export function matchesSearch(query: string | null | undefined, fields: Array<string | null | undefined>): boolean {
   const q = normalizeVi(query);

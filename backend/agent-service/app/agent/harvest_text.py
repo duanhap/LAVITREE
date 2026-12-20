@@ -75,8 +75,20 @@ _FILLER = (
     r"(?:\s|:|(?<!\w)(?:dự kiến|vào|ngày|hôm|khoảng|tầm|là|sẽ|thứ hai|thứ ba|thứ tư|thứ năm|thứ sáu|thứ bảy|chủ nhật"
     r"|mới|thì|moi|thi|du kien|vao|ngay|khoang|tam|la|se)(?!\w))*"
 )
-_DATE_AFTER = re.compile(rf"(?P<harvest>{_HARVEST}){_FILLER}{_DATE}", re.IGNORECASE)
-_DATE_BEFORE = re.compile(rf"{_DATE}{_FILLER}(?P<harvest>{_HARVEST})", re.IGNORECASE)
+# UAT 20/12: "ngay 15/2/2027 hai" (không dấu). "hai" đứng sát một ngày cụ thể là "hái", trừ khi sau nó là thứ để đếm ("15/2 hai lô")
+_HAI_NEXT_TO_DATE = (
+    r"(?<!\w)hai(?!\w)"
+    r"(?!\s+(?:tuan|thang|nam|lan|cay|vuon|lo|loai|vu|sao|muoi|tram|dua|vo|ben|mat|goc|canh|thuoc|nguoi|luong|lit|kg|bao|goi|chai"
+    r"|tuần|tháng|năm|lần|cây|vườn|lô|loại|vụ|người|luống|lít|gói|bên))"
+)
+_DATE_AFTER = re.compile(rf"(?P<harvest>{_HARVEST}|{_HAI_NEXT_TO_DATE}){_FILLER}{_DATE}", re.IGNORECASE)
+_DATE_BEFORE = re.compile(rf"{_DATE}{_FILLER}(?P<harvest>{_HARVEST}|{_HAI_NEXT_TO_DATE}(?!\s+ngay))", re.IGNORECASE)
+# "Tháng 2 mới hái": chỉ biết tháng. "15 tháng 2" là ngày cụ thể, "2 tháng" là đếm
+_NAMED_MONTH = r"(?<!\w)(?<!\d )(?:tháng|thang)\s+(?P<named>1[0-2]|[1-9])(?!\d)(?:\s*(?:/|năm|nam)\s*(?P<named_y>\d{4}))?(?![\w/])"
+_NAMED_MONTH_PATTERNS = [
+    re.compile(rf"{_NAMED_MONTH}{_FILLER}{_HARVEST}", re.IGNORECASE),
+    re.compile(rf"{_HARVEST}{_FILLER}{_NAMED_MONTH}", re.IGNORECASE),
+]
 # Ngày không ghi năm mà rơi quá xa thì nhiều khả năng là ngày đã qua, không phải năm sau
 _MAX_DAYS_WITHOUT_YEAR = 180
 
@@ -97,6 +109,27 @@ def _days_until(match: "re.Match[str]", today: date) -> Optional[int]:
     except ValueError:
         return None
     return (target - today).days if target >= today else None
+
+
+def named_harvest_month(text: str, today: Optional[date] = None) -> Optional[date]:
+    """
+    Người dùng chỉ nói tháng hái ("tháng 2 mới hái"): trả về ngày sớm nhất còn lại của tháng đó, None nếu không phải.
+    Ngày này chỉ là tạm tính (bảo thủ), phải nói rõ và hỏi lại ngày.
+    """
+    base = today or today_vn()
+    for pattern in _NAMED_MONTH_PATTERNS:
+        match = pattern.search(text or "")
+        if not match:
+            continue
+        month = int(match.group("named"))
+        year = int(match.group("named_y") or (base.year if month >= base.month else base.year + 1))
+        first = date(year, month, 1)
+        if (year, month) < (base.year, base.month):
+            return None
+        if not match.group("named_y") and (first - base).days > _MAX_DAYS_WITHOUT_YEAR:
+            return None
+        return max(first, base)
+    return None
 
 
 def _month_phrase_days(kind: str, today: date) -> int:
@@ -131,6 +164,11 @@ def extract_harvest_days_from_text(text: str, today: Optional[date] = None) -> O
             candidates.append(days)
     # Bỏ ngày đã đọc, để "thu hoạch 20/01/2027 ngày mai làm cỏ" không bị hiểu là mai thu hoạch
     text = pattern.sub(lambda m: f"{m.group('harvest')}.", text)
+
+    named_month = named_harvest_month(text, base)
+    if named_month is not None:
+        candidates.append((named_month - base).days)
+        text = re.sub(_NAMED_MONTH, ".", text, flags=re.IGNORECASE)
 
     for pattern in _COUNT_PATTERNS:
         for number, unit, half in pattern.findall(text):

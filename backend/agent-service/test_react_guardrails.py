@@ -157,7 +157,7 @@ class TestTask07ReActGuardrails(unittest.TestCase):
         # KIỂM CHỨNG NGHIÊM NGẶT: Tên Ridomil KHÔNG ĐƯỢC PHÉP CÒN trong câu trả lời!
         self.assertNotIn("Ridomil", answer_body(cleaned_1), "Tên thuốc vi phạm PHI 'Ridomil' bắt buộc phải bị bóc tách khỏi câu trả lời!")
         self.assertIn("⛔ NGUY CƠ TỒN DƯ THUỐC BVTV", cleaned_1)
-        self.assertIn("Trichoderma", cleaned_1)
+        self.assertIn("không cần cách ly", cleaned_1)
         print("[OK] Ca 'pha Ridomil 50g, phun ngay' (2 ngày): Tên Ridomil bị gỡ bỏ sạch, thay bằng cảnh báo đỏ tồn dư.")
 
         # Ca 2: AI khuyên hoạt chất Mancozeb khi còn 2 ngày thu hoạch

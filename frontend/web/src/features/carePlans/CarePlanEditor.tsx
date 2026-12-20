@@ -13,7 +13,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { LocationSelect } from '@/components/common/LocationSelect';
-import { diseasesForPlant, harvestDateWarning, isoDateToVn, keepDiseaseForPlant, shortDosage } from './editorOptions';
+import { diseasesForPlant, harvestDateWarning, isoDateToVn, keepDiseaseForPlant } from './editorOptions';
+import { doseForPlan, pickMedicines } from './medicineOptions';
 import { STEP_TYPE_META } from './stepMeta';
 import { todayIso } from './scheduleText';
 import { extractCarePlanError } from './carePlanApi';
@@ -28,7 +29,6 @@ import type {
   CreateCarePlanStepPayload,
   UpdateCarePlanPayload,
 } from './types';
-import { SUPPLY_MEDICINE_TYPE } from './types';
 
 interface CarePlanEditorProps {
   open: boolean;
@@ -43,6 +43,8 @@ interface CarePlanEditorProps {
   onDeleteStep: (planId: string, stepId: string) => Promise<CarePlan>;
   /** TASK-76: trang chi tiết đã có danh sách bước riêng, hộp này chỉ sửa thông tin chung */
   hideSteps?: boolean;
+  /** Mở bằng dòng nhắc "còn thiếu ngày thu hoạch": đưa con trỏ vào đúng ô đó */
+  focusField?: 'harvest_date' | 'location' | 'plant';
 }
 
 const STEP_TYPE_OPTIONS: Array<{ value: CarePlanStepType; label: string }> = [
@@ -66,6 +68,7 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
   onAddStep,
   onDeleteStep,
   hideSteps = false,
+  focusField,
 }) => {
   const [title, setTitle] = useState('');
   const [plantId, setPlantId] = useState<string>('');
@@ -121,21 +124,8 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
   }, [editingPlan, open]);
 
   const filteredMedicines = useMemo(() => {
-    const q = stepMedicineSearch.trim().toLowerCase();
-    // TASK-49: bước bón chỉ chọn vật tư canh tác
-    const pool =
-      stepType === 'FERTILIZE'
-        ? medicines.filter((m) => m.medicine_type === SUPPLY_MEDICINE_TYPE)
-        : medicines;
-    if (!q) return pool.slice(0, 30);
-    return pool
-      .filter(
-        (m) =>
-          m.name.toLowerCase().includes(q) ||
-          (m.active_ingredient || '').toLowerCase().includes(q)
-      )
-      .slice(0, 30);
-  }, [medicines, stepMedicineSearch, stepType]);
+    return pickMedicines(medicines, { stepType, search: stepMedicineSearch, diseaseCode, diseases }).slice(0, 30);
+  }, [medicines, stepMedicineSearch, stepType, diseaseCode, diseases]);
 
   const selectedMedicine = useMemo(
     () => medicines.find((m) => m.id === selectedProductId) || null,
@@ -236,7 +226,16 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto bg-card border-border">
+      <DialogContent
+        className="sm:max-w-lg max-h-[90vh] overflow-y-auto bg-card border-border"
+        onOpenAutoFocus={(e) => {
+          if (!focusField) return;
+          const target = document.getElementById({ harvest_date: 'cp-harvest', location: 'cp-location', plant: 'cp-plant' }[focusField]);
+          if (!target) return;
+          e.preventDefault();
+          target.focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle className="text-base font-bold text-foreground">
             {livePlan ? 'Chỉnh sửa kế hoạch chăm vườn' : 'Tạo kế hoạch chăm vườn mới'}
@@ -492,7 +491,7 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
                       id="cp-med-search"
                       value={stepMedicineSearch}
                       onChange={(e) => setStepMedicineSearch(e.target.value)}
-                      placeholder="Tìm theo tên thuốc hoặc hoạt chất..."
+                      placeholder="Tìm theo tên thuốc, hoạt chất hoặc tên bệnh..."
                       className="h-8 pl-8 text-xs"
                     />
                   </div>
@@ -503,7 +502,7 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
                       const id = e.target.value ? Number(e.target.value) : null;
                       setSelectedProductId(id);
                       const med = medicines.find((m) => m.id === id);
-                      const dose = shortDosage(med?.dosage_instruction);
+                      const dose = doseForPlan(med, { plantName: selectedPlantName, diseaseCode });
                       if (dose && !stepDosage) {
                         setStepDosage(dose);
                       }

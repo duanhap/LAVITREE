@@ -83,6 +83,141 @@ public class CarePlanServiceTests
     }
 
     [Fact]
+    public async Task Update_step_history_says_what_changed()
+    {
+        var step = new CarePlanStep { Title = "Kiểm tra lá", StepType = "RECHECK", Status = "TODO", ScheduledDate = Today };
+        var plan = ExistingPlan(step);
+
+        await CreateService().UpdateStepAsync(
+            _userId, plan.Id, step.Id, new UpdateCarePlanStepRequest { ScheduledDate = Today.AddDays(2) }, CancellationToken.None);
+        await CreateService().UpdateStepAsync(
+            _userId, plan.Id, step.Id, new UpdateCarePlanStepRequest { Status = "DONE" }, CancellationToken.None);
+
+        Assert.Equal($"Cập nhật bước \"Kiểm tra lá\": dời từ {Today:dd/MM/yyyy} sang {Today.AddDays(2):dd/MM/yyyy}", _revisions.Items[0].Summary);
+        Assert.Equal("Cập nhật bước \"Kiểm tra lá\": đã làm xong", _revisions.Items[1].Summary);
+    }
+
+    [Theory]
+    [InlineData("SPRAY", "Xit Daconil")]
+    [InlineData("SPRAY", "Phun phòng mốc sương")]
+    [InlineData("NOTE", "Phun Ridomil lần 2")]
+    public async Task Spray_without_chosen_medicine_is_blocked_near_harvest(string type, string title)
+    {
+        var plan = ExistingPlan();
+        _products.Rename(Fungicide, "Ridomil Gold 68WG");
+
+        var error = await Assert.ThrowsAsync<CarePlanValidationException>(() => CreateService().AddStepAsync(
+            _userId, plan.Id,
+            new CreateCarePlanStepRequest { StepType = type, Title = title, ScheduledDate = Today.AddDays(29) },
+            CancellationToken.None));
+
+        Assert.Equal(422, error.StatusCode);
+        Assert.NotNull(error.LastSafeSprayDate);
+        Assert.Empty(plan.Steps);
+    }
+
+    [Theory]
+    [InlineData("SPRAY", "Phun Ridomil", 5)]
+    [InlineData("NOTE", "Ngừng phun thuốc, chờ hết thời gian cách ly", 29)]
+    [InlineData("CULTURAL", "Phun nước rửa lá", 29)]
+    [InlineData("RECHECK", "Xem lá sau khi phun Ridomil", 29)]
+    public async Task Harmless_or_early_steps_are_still_accepted(string type, string title, int days)
+    {
+        var plan = ExistingPlan();
+        _products.Rename(Fungicide, "Ridomil Gold 68WG");
+
+        await CreateService().AddStepAsync(
+            _userId, plan.Id, new CreateCarePlanStepRequest { StepType = type, Title = title, ScheduledDate = Today.AddDays(days) }, CancellationToken.None);
+
+        Assert.Equal(1, _unitOfWork.Saves);
+    }
+
+    [Fact]
+    public async Task Harvest_cannot_move_before_a_spray_saved_as_note()
+    {
+        var plan = ExistingPlan(new CarePlanStep { Title = "Phun Ridomil lần 2", StepType = "NOTE", Status = "TODO", ScheduledDate = Today.AddDays(13) });
+        _products.Rename(Fungicide, "Ridomil Gold 68WG");
+
+        var error = await Assert.ThrowsAsync<CarePlanValidationException>(() => CreateService().UpdateAsync(
+            _userId, plan.Id, new UpdateCarePlanRequest { HarvestDate = Today.AddDays(16) }, CancellationToken.None));
+
+        Assert.Equal("Phun Ridomil lần 2", Assert.Single(error.ConflictingSteps!).Title);
+        Assert.Equal(Today.AddDays(30), plan.HarvestDate);
+    }
+
+    [Fact]
+    public async Task Agent_spray_written_as_note_becomes_a_spray_step_with_the_medicine()
+    {
+        var plan = ExistingPlan();
+        _products.Rename(Fungicide, "Ridomil Gold 68WG");
+
+        var proposal = await Propose(plan, new CarePlanOperationDto
+        {
+            Op = "add_step", StepType = "NOTE", Title = "Phun Ridomil lần 1", ScheduledDate = Today.AddDays(3)
+        });
+
+        var op = Assert.Single(proposal!.Operations);
+        Assert.Equal("SPRAY", op.StepType);
+        Assert.Equal(Fungicide, op.ProductId);
+    }
+
+    [Fact]
+    public async Task Newer_card_replaces_the_older_one_only_when_it_covers_everything()
+    {
+        var plan = ExistingPlan();
+        CarePlanOperationDto Harvest(int days) => new() { Op = "update_plan", HarvestDate = Today.AddDays(days) };
+        CarePlanOperationDto Check() => new() { Op = "add_step", StepType = "RECHECK", Title = "Kiểm tra lá", ScheduledDate = Today.AddDays(1) };
+        Task<CarePlanProposalResponse?> Send(params CarePlanOperationDto[] ops) => CreateService().CreateProposalAsync(
+            _userId,
+            new CreateCarePlanProposalRequest { CarePlanId = plan.Id, ConversationId = "c1", Operations = ops.ToList(), Summary = "Đề xuất" },
+            CancellationToken.None);
+
+        var first = await Send(Harvest(20));
+        var second = await Send(Harvest(21), Check());
+        var third = await Send(Harvest(22));
+
+        Assert.Equal(first!.Id, Assert.Single(second!.SupersededProposalIds));
+        Assert.Empty(third!.SupersededProposalIds);
+        Assert.Equal(new[] { "DISMISSED", "PENDING", "PENDING" }, _proposals.Items.Select(p => p.Status));
+    }
+
+    [Theory]
+    [InlineData("Phun phòng mốc sương chiều 23/12", "Phun phòng mốc sương chiều 26/12")]
+    [InlineData("Làm ngày 23/12/2026, xem lại 30/12", "Làm ngày 26/12/2026, xem lại 30/12")]
+    [InlineData("Dời từ ngày 23/12 vì mưa", "Dời từ ngày 23/12 vì mưa")]
+    [InlineData("Pha tỉ lệ 123/12", "Pha tỉ lệ 123/12")]
+    public void Dates_written_in_a_note_follow_the_step(string note, string expected) =>
+        Assert.Equal(expected, StepDateText.Shift(note, new DateOnly(2026, 12, 23), new DateOnly(2026, 12, 26)));
+
+    [Fact]
+    public async Task Moving_a_step_updates_the_old_date_in_its_note()
+    {
+        var step = new CarePlanStep { Title = "Kiểm tra lá", StepType = "RECHECK", Status = "TODO", ScheduledDate = Today, Notes = $"Chiều {Today:dd/MM}" };
+        var plan = ExistingPlan(step);
+
+        await CreateService().UpdateStepAsync(
+            _userId, plan.Id, step.Id, new UpdateCarePlanStepRequest { ScheduledDate = Today.AddDays(2) }, CancellationToken.None);
+
+        Assert.Equal($"Chiều {Today.AddDays(2):dd/MM}", step.Notes);
+    }
+
+    [Fact]
+    public async Task Deleted_step_can_be_restored_after_a_later_change()
+    {
+        var step = new CarePlanStep { Title = "Kiểm tra lá", StepType = "RECHECK", Status = "TODO", ScheduledDate = Today };
+        var plan = ExistingPlan(step);
+        var service = CreateService();
+        await service.DeleteStepAsync(_userId, plan.Id, step.Id, CancellationToken.None);
+        var deletion = _revisions.Items.Last();
+        await service.UpdateAsync(_userId, plan.Id, new UpdateCarePlanRequest { HarvestDate = Today.AddDays(25) }, CancellationToken.None);
+
+        await service.UndoRevisionAsync(_userId, plan.Id, deletion.Id, CancellationToken.None);
+
+        Assert.False(step.IsDeleted);
+        Assert.Equal(Today.AddDays(25), plan.HarvestDate);
+    }
+
+    [Fact]
     public async Task Plan_of_another_user_is_not_found()
     {
         var plan = ExistingPlan();
@@ -308,7 +443,8 @@ public class CarePlanServiceTests
         public Task<List<CarePlanRevision>> GetLatestAsync(Guid userId, Guid planId, int take, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<List<CarePlanRevision>> GetByIdempotencyKeyAsync(Guid userId, Guid planId, string idempotencyKey, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<int> CountAgentEditsAsync(Guid userId, string traceId, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<bool> HasNewerActiveAsync(CarePlanRevision revision, CancellationToken cancellationToken) => Task.FromResult(false);
+        public Task<bool> HasNewerActiveAsync(CarePlanRevision revision, CancellationToken cancellationToken) =>
+            Task.FromResult(Items.Skip(Items.IndexOf(revision) + 1).Any(r => r.UndoneByRevisionId == null && r.Action != "UNDO"));
     }
 
     private sealed class FakeProposals : ICarePlanProposalRepository
@@ -319,7 +455,8 @@ public class CarePlanServiceTests
             Task.FromResult(Items.Find(p => p.Id == proposalId && p.UserId == userId));
         public Task<CarePlanProposal?> GetByIdempotencyKeyAsync(Guid userId, string idempotencyKey, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<int> CountByTraceAsync(Guid userId, string traceId, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<List<CarePlanProposal>> GetLatestAsync(Guid userId, string? status, DateTime? notExpiredAt, int take, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<List<CarePlanProposal>> GetLatestAsync(Guid userId, string? status, DateTime? notExpiredAt, int take, CancellationToken cancellationToken) =>
+            Task.FromResult(Items.Where(p => p.UserId == userId && p.Status == status).ToList());
         public CarePlanProposal? FindTracked(Guid proposalId) => Items.Find(p => p.Id == proposalId);
         public Task<List<CarePlanProposal>> FindPendingByTracePrefixAsync(Guid? userId, string tracePrefix, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<List<CarePlanProposal>> GetPendingByTracePrefixAsync(Guid userId, string tracePrefix, DateTime notExpiredAt, CancellationToken cancellationToken) => throw new NotSupportedException();
@@ -351,6 +488,8 @@ public class CarePlanServiceTests
 
     private sealed class FakeProducts : IProductRepository
     {
+        public void Rename(int id, string name) => Items.Single(p => p.Id == id).Name = name;
+
         public List<Product> Items { get; } = new()
         {
             new Product

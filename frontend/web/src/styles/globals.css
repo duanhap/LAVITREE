@@ -280,8 +280,12 @@ textarea::placeholder {
     display: flex;
     align-items: flex-end;
     justify-content: center;
-    width: 4.5rem;
-    height: 0.65rem;
+    width: auto;
+    gap: 0.15rem;
+    padding: 0.15rem 0.9rem 0.2rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.1;
     transform: translateX(-50%);
     border-radius: 0 0 0.6rem 0.6rem;
     background: color-mix(in oklab, var(--primary) 22%, transparent);

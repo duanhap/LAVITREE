@@ -34,6 +34,7 @@ import {
 } from '@/components/ui/dialog';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { CarePlanPanel } from '@/features/carePlans/CarePlanPanel';
+import { slotPatch } from '@/features/carePlans/calendar';
 import { useCarePlans } from '@/features/carePlans/useCarePlans';
 import {
   CARE_PLAN_DRAG_MIME,
@@ -2011,7 +2012,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
             onToggleStep={(planId, step) =>
               carePlans.handleToggleStepStatus(planId, step.id, step.status)
             }
-            onMoveStep={(planId, stepId, date) => carePlans.handleUpdateStep(planId, stepId, { scheduled_date: date })}
+            onMoveStep={(planId, stepId, date, slot) => carePlans.handleUpdateStep(planId, stepId, { scheduled_date: date, ...slotPatch(slot) })}
             onDeleteStep={carePlans.handleDeleteStep}
             onApplyProposal={carePlans.handleApplyProposal}
             onDismissProposal={carePlans.handleDismissProposal}
@@ -2056,7 +2057,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
               onToggleStep={(planId, step) =>
                 carePlans.handleToggleStepStatus(planId, step.id, step.status)
               }
-              onMoveStep={(planId, stepId, date) => carePlans.handleUpdateStep(planId, stepId, { scheduled_date: date })}
+              onMoveStep={(planId, stepId, date, slot) => carePlans.handleUpdateStep(planId, stepId, { scheduled_date: date, ...slotPatch(slot) })}
               onDeleteStep={carePlans.handleDeleteStep}
               onApplyProposal={carePlans.handleApplyProposal}
               onDismissProposal={carePlans.handleDismissProposal}

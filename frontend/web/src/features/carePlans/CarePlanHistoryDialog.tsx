@@ -123,7 +123,7 @@ export const CarePlanHistoryDialog: React.FC<CarePlanHistoryDialogProps> = ({
             <span>Lịch sử thay đổi — {plan?.title || 'Kế hoạch'}</span>
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
-            Ghi nhận mọi thao tác của bạn và Lavi. Có thể hoàn tác thay đổi mới nhất bằng 1 bấm.
+            Ghi nhận mọi thao tác của bạn và Lavi. Bấm "Hoàn tác" để bỏ thay đổi mới nhất, hoặc lấy lại một bước đã xóa.
           </DialogDescription>
         </DialogHeader>
 

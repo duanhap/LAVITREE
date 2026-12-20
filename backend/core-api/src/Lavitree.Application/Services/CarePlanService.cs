@@ -314,6 +314,9 @@ public partial class CarePlanService : ICarePlanService
         if (step == null) return null;
         ApplyClientRowVersion(plan, req.RowVersion);
         var beforeStepJson = SerializeStepSnapshot(step);
+        var previousDate = step.ScheduledDate;
+        var previousStatus = step.Status;
+        var previousTitle = step.Title;
 
         var nextTitle = req.Title != null ? req.Title.Trim() : step.Title;
         if (string.IsNullOrWhiteSpace(nextTitle) || nextTitle.Length > 200)
@@ -351,7 +354,8 @@ public partial class CarePlanService : ICarePlanService
             plan.HarvestDate,
             nextDate,
             nextProductId,
-            ct);
+            ct,
+            nextTitle);
 
         step.Title = nextTitle;
         step.StepType = nextType;
@@ -362,6 +366,11 @@ public partial class CarePlanService : ICarePlanService
         else if (req.TimeOfDay != null) step.TimeOfDay = CarePlanValidator.NormalizeTimeOfDay(req.TimeOfDay);
         if (req.DosageText != null) step.DosageText = TrimToNull(req.DosageText, 300);
         if (req.Notes != null) step.Notes = TrimToNull(req.Notes, 500);
+        if (step.ScheduledDate != previousDate)
+        {
+            step.Title = StepDateText.Shift(step.Title, previousDate, step.ScheduledDate)!;
+            step.Notes = StepDateText.Shift(step.Notes, previousDate, step.ScheduledDate);
+        }
 
         if (!string.Equals(step.Status, nextStatus, StringComparison.OrdinalIgnoreCase))
         {
@@ -380,7 +389,7 @@ public partial class CarePlanService : ICarePlanService
             Action = "UPDATE_STEP",
             BeforeJson = beforeStepJson,
             AfterJson = SerializeStepSnapshot(step),
-            Summary = $"Cập nhật bước \"{step.Title}\""
+            Summary = DescribeStepUpdate(step, previousDate, previousStatus, previousTitle)
         });
         await _unitOfWork.SaveChangesAsync(ct);
 
@@ -458,7 +467,8 @@ public partial class CarePlanService : ICarePlanService
             plan.HarvestDate,
             req.ScheduledDate,
             req.ProductId,
-            ct);
+            ct,
+            title);
 
         return new CarePlanStep
         {

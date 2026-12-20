@@ -323,7 +323,7 @@ class OfflineRouter:
             )
         elif chem_medicines:
             lines.append(
-                f"⛔ **KHÔNG SỬ DỤNG THUỐC HÓA HỌC**: Còn {effective_harvest_days} ngày nữa là thu hoạch, không đủ thời gian cách ly "
+                f"⛔ **KHÔNG SỬ DỤNG THUỐC HÓA HỌC**: {"Bạn sắp hái rồi" if effective_harvest_days <= 0 else f"Còn {effective_harvest_days} ngày nữa là thu hoạch"}, không đủ thời gian cách ly "
                 f"(số ngày phải chờ sau khi phun mới được hái) của các thuốc hóa học trong kho. "
                 f"Để rau quả không còn tồn dư thuốc, chỉ áp dụng biện pháp canh tác và chế phẩm sinh học."
             )

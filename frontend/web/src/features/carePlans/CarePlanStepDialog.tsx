@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -6,13 +6,15 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { extractCarePlanError } from './carePlanApi';
-import { shortDosage } from './editorOptions';
+import { doseForPlan, lastSprayDate, pickMedicines } from './medicineOptions';
 import { TIME_OF_DAY_LABEL, formatDateDdMm } from './scheduleText';
 import { STEP_TYPE_META } from './stepMeta';
 import { EMPTY_STEP_FORM, stepChanges, stepToForm, usesProduct, type StepFormValues } from './stepForm';
 import {
   SUPPLY_MEDICINE_TYPE,
+  type CarePlan,
   type CarePlanApiError,
+  type CarePlanDiseaseOption,
   type CarePlanMedicineOption,
   type CarePlanStep,
   type CarePlanStepType,
@@ -26,7 +28,9 @@ interface CarePlanStepDialogProps {
   step: CarePlanStep | null;
   medicines: CarePlanMedicineOption[];
   medicinesLoading: boolean;
-  lastSafeSprayDate: string | null;
+  /** Cây, bệnh, ngày hái của kế hoạch: để lấy đúng liều, xếp thuốc trị đúng bệnh lên trước, báo sớm khi phun sát ngày hái */
+  plan: Pick<CarePlan, 'plant_name' | 'disease_code' | 'harvest_date'>;
+  diseases: CarePlanDiseaseOption[];
   onClose: () => void;
   onAdd: (payload: CreateCarePlanStepPayload) => Promise<unknown>;
   onUpdate: (stepId: string, payload: UpdateCarePlanStepPayload) => Promise<unknown>;
@@ -41,7 +45,8 @@ export const CarePlanStepDialog: React.FC<CarePlanStepDialogProps> = ({
   step,
   medicines,
   medicinesLoading,
-  lastSafeSprayDate,
+  plan,
+  diseases,
   onClose,
   onAdd,
   onUpdate,
@@ -55,14 +60,19 @@ export const CarePlanStepDialog: React.FC<CarePlanStepDialogProps> = ({
   const set = (patch: Partial<StepFormValues>) => setForm((prev) => ({ ...prev, ...patch }));
 
   const isSupplyStep = form.step_type === 'FERTILIZE';
-  const q = search.trim().toLowerCase();
-  const pool = medicines.filter((m) => !isSupplyStep || m.medicine_type === SUPPLY_MEDICINE_TYPE);
-  const matched = q
-    ? pool.filter((m) => m.name.toLowerCase().includes(q) || (m.active_ingredient || '').toLowerCase().includes(q))
-    : pool;
+  const matched = pickMedicines(medicines, { stepType: form.step_type, search, diseaseCode: plan.disease_code, diseases });
   const options = matched.slice(0, MEDICINE_LIMIT);
   const selected = medicines.find((m) => m.id === form.product_id) ?? null;
   const productLabel = isSupplyStep ? 'Vật tư' : 'Thuốc';
+  const planContext = { plantName: plan.plant_name, diseaseCode: plan.disease_code };
+  const lastSpray = form.step_type === 'SPRAY' ? lastSprayDate(selected, plan.harvest_date) : null;
+  const tooLate = Boolean(lastSpray && form.scheduled_date && form.scheduled_date > lastSpray);
+
+  // Cửa sổ thấp thì câu báo lỗi nằm khuất dưới, bấm lưu tưởng máy đứng: tự cuộn tới chỗ báo
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ block: 'center' });
+  }, [error]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -173,20 +183,17 @@ export const CarePlanStepDialog: React.FC<CarePlanStepDialogProps> = ({
               </select>
             </div>
           </div>
-          {form.step_type === 'SPRAY' && lastSafeSprayDate && (
-            <p className="text-xs text-muted-foreground">Hạn cuối phun của kế hoạch hiện tại: {formatDateDdMm(lastSafeSprayDate)}.</p>
-          )}
 
           {usesProduct(form.step_type) && (
             <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-3">
-              <Label htmlFor="sd-product">{productLabel} (không bắt buộc)</Label>
+              <Label htmlFor="sd-product">{productLabel} {isSupplyStep ? '(không bắt buộc)' : '(nên chọn để tính ngày cách ly)'}</Label>
               <div className="relative">
                 <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                 <Input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   aria-label={`Lọc danh sách ${productLabel.toLowerCase()}`}
-                  placeholder="Gõ tên hoặc hoạt chất để lọc"
+                  placeholder="Gõ tên thuốc, hoạt chất hoặc tên bệnh"
                   className="pl-8"
                 />
               </div>
@@ -196,7 +203,7 @@ export const CarePlanStepDialog: React.FC<CarePlanStepDialogProps> = ({
                 onChange={(e) => {
                   const id = e.target.value ? Number(e.target.value) : null;
                   // Liều của thuốc cũ không dùng cho thuốc mới
-                  set({ product_id: id, dosage_text: shortDosage(medicines.find((m) => m.id === id)?.dosage_instruction) });
+                  set({ product_id: id, dosage_text: doseForPlan(medicines.find((m) => m.id === id), planContext) });
                 }}
                 className={SELECT_CLASS}
               >
@@ -217,6 +224,12 @@ export const CarePlanStepDialog: React.FC<CarePlanStepDialogProps> = ({
                   Đang hiện {MEDICINE_LIMIT}/{matched.length} sản phẩm, gõ tên để tìm nhanh hơn.
                 </p>
               )}
+              {lastSpray && (
+                <p role="status" className={tooLate ? 'text-xs font-medium text-destructive' : 'text-xs text-muted-foreground'}>
+                  {tooLate ? 'Ngày này quá gần ngày hái. ' : ''}Thuốc này phải chờ {selected?.phi_days} ngày mới được hái, nên phun trễ nhất là{' '}
+                  {formatDateDdMm(lastSpray)} (hái {formatDateDdMm(plan.harvest_date)}).
+                </p>
+              )}
               <div className="space-y-1">
                 <Label htmlFor="sd-dosage">Liều pha</Label>
                 <Input
@@ -226,6 +239,11 @@ export const CarePlanStepDialog: React.FC<CarePlanStepDialogProps> = ({
                   onChange={(e) => set({ dosage_text: e.target.value })}
                   placeholder="VD: 50g cho bình 16L, theo nhãn"
                 />
+                {selected && !isSupplyStep && !form.dosage_text && (
+                  <p className="text-xs text-muted-foreground">
+                    Chưa có liều ghi riêng cho {plan.plant_name?.toLowerCase() || 'cây này'}. Bạn xem nhãn trên gói rồi ghi vào.
+                  </p>
+                )}
               </div>
             </div>
           )}
@@ -236,7 +254,7 @@ export const CarePlanStepDialog: React.FC<CarePlanStepDialogProps> = ({
           </div>
 
           {error && (
-            <p role="alert" className="flex items-start gap-1.5 rounded-lg border border-destructive/40 bg-destructive/10 p-2.5 text-xs text-destructive">
+            <p ref={errorRef} role="alert" className="flex items-start gap-1.5 rounded-lg border border-destructive/40 bg-destructive/10 p-2.5 text-xs text-destructive">
               <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <span className="min-w-0 break-words">{error.detail}</span>
             </p>

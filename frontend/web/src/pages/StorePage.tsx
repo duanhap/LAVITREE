@@ -909,6 +909,11 @@ export const StorePage: React.FC = () => {
                 </div>
               </div>
 
+              {user && (
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Bấm nút dưới chưa phải là đặt hàng. Bạn điền địa chỉ, xem lại rồi mới bấm đặt. Trả tiền khi nhận hàng.
+                </p>
+              )}
               {user ? (
                 <Button
                   className="w-full gap-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold h-11"
@@ -917,7 +922,7 @@ export const StorePage: React.FC = () => {
                     setIsCheckoutOpen(true);
                   }}
                 >
-                  <span>Đặt hàng, trả tiền khi nhận</span>
+                  <span>Tiếp tục: điền địa chỉ nhận hàng</span>
                   <ArrowRight className="w-4 h-4" />
                 </Button>
               ) : (

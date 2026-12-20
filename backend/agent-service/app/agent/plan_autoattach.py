@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 SINGLE = "single"
 PLANT_MATCH = "plant_match"
+TITLE_MATCH = "title_match"
 MANY = "many"
 NONE = "none"
 
@@ -230,7 +231,7 @@ def names_unlisted_plant(disease_code: Optional[str], message: str) -> bool:
 def pick_plan_for_message(
     plans: Optional[List[Dict[str, Any]]], message: str
 ) -> Tuple[Optional[Dict[str, Any]], str]:
-    """Trả về (kế hoạch được chọn hoặc None, lý do: single / plant_match / many / none)."""
+    """Trả về (kế hoạch được chọn hoặc None, lý do: single / title_match / plant_match / many / none)."""
     items = [p for p in (plans or []) if isinstance(p, dict) and p.get("id")]
     if not items:
         return None, NONE
@@ -239,6 +240,12 @@ def pick_plan_for_message(
         if message_mentions_other_crop(str(items[0].get("plant_name") or ""), message):
             return None, NONE
         return items[0], SINGLE
+    # Gọi đúng tên một kế hoạch ("Vườn thử hôm nay làm gì?") thì chắc hơn đoán theo loại cây
+    folded = f" {fold_text(message)} "
+    titled = [p for p in items if len(fold_text(str(p.get("title") or ""))) >= 5
+              and f" {fold_text(str(p.get('title')))} " in re.sub(r"[^\w\s]", " ", folded)]
+    if len(titled) == 1:
+        return titled[0], TITLE_MATCH
     matched = [p for p in items if _own_plant_in_message(str(p.get("plant_name") or ""), message)]
     if len(matched) == 1:
         return matched[0], PLANT_MATCH

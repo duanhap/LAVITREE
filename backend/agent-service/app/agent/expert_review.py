@@ -177,7 +177,7 @@ def assess_expert_review(
             if had_phi_violation or close:
                 reasons.append({
                     "code": REASON_NEAR_HARVEST,
-                    "text": f"Còn khoảng {harvest_days_left} ngày nữa hái, sát thời gian phải chờ sau khi phun thuốc.",
+                    "text": ("Sắp tới ngày hái" if harvest_days_left <= 0 else f"Còn khoảng {harvest_days_left} ngày nữa hái") + ", sát thời gian phải chờ sau khi phun thuốc.",
                 })
 
     return {"eligible": bool(kinds), "kinds": kinds, "suggested": bool(reasons), "reasons": reasons}

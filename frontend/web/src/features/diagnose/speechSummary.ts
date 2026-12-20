@@ -13,7 +13,7 @@ export const GENERIC_FIRST_STEPS: { title: string; detail: string }[] = [
   { title: 'Ngắt bỏ lá bệnh nặng', detail: 'Cho vào túi, mang ra xa vườn để hủy. Không vứt lại gốc cây.' },
   { title: 'Không tưới lên lá', detail: 'Tưới vào gốc, tưới buổi sáng để lá mau khô.' },
   { title: 'Rửa tay và dụng cụ', detail: 'Sau khi đụng vào cây bệnh, rửa tay và kéo cắt trước khi sang cây khác.' },
-  { title: 'Theo dõi 2 đến 3 ngày', detail: 'Bệnh lan nhanh thì mới tính tới thuốc, và hỏi Lavi hoặc chuyên gia trước khi phun.' },
+  { title: 'Xem lại lá mỗi ngày', detail: 'Đốm lan sang lá khác thì hỏi Lavi hoặc chuyên gia về thuốc ngay hôm đó, đừng chờ.' },
 ];
 
 export type SpeechBanner = 'healthy' | 'maybe_healthy' | null;

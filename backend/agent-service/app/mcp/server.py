@@ -218,6 +218,10 @@ class MCPServer:
                 "require_rain_resistant": ToolParameterProperty(
                     type="boolean",
                     description="Nếu True: chỉ lấy các loại thuốc có phụ gia bám dính chống mưa rửa trôi."
+                ),
+                "product_name": ToolParameterProperty(
+                    type="string",
+                    description="Tên thuốc khi người dùng nhắc đích danh (ví dụ 'Ortiva'), để biết cửa hàng có bán không."
                 )
             },
             required=["disease_code"],
@@ -295,7 +299,7 @@ class MCPServer:
                 "location": {"type": "STRING", "description": "Địa điểm canh tác."},
                 "harvest_date": {"type": "STRING", "description": "Ngày thu hoạch dự kiến định dạng YYYY-MM-DD."},
                 "clear_harvest_date": {"type": "BOOLEAN", "description": "Đặt true để xóa ngày thu hoạch."},
-                "status": {"type": "STRING", "description": "Trạng thái kế hoạch (ACTIVE/DONE/ARCHIVED) hoặc bước (TODO/DONE/SKIPPED)."},
+                "status": {"type": "STRING", "description": "Trạng thái kế hoạch (ACTIVE = đang chạy, DONE = đã kết thúc vụ, ARCHIVED = đã cất) hoặc bước (TODO/DONE/SKIPPED)."},
                 "notes": {"type": "STRING", "description": "Ghi chú chi tiết."},
                 "step_type": {
                     "type": "STRING",
@@ -312,6 +316,17 @@ class MCPServer:
                 "dosage_text": {"type": "STRING", "description": "Liều lượng pha chế đúng nguồn."},
             },
             "required": ["op"],
+        }
+        # UAT 20/12: thiếu ô này nên thẻ "Tạo kế hoạch mới" luôn rỗng, Lavi đành viết lịch bằng chữ
+        _step_fields = ("title", "step_type", "time_of_day", "scheduled_date", "product_id", "dosage_text", "notes")
+        _operation_item_schema["properties"]["steps"] = {
+            "type": "ARRAY",
+            "description": "Các việc của kế hoạch mới. BẮT BUỘC có với create_plan, mỗi việc một ngày cụ thể.",
+            "items": {
+                "type": "OBJECT",
+                "properties": {name: _operation_item_schema["properties"][name] for name in _step_fields},
+                "required": ["title", "step_type", "scheduled_date"],
+            },
         }
 
         self.register_tool(
