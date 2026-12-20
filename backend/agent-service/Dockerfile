@@ -33,6 +33,8 @@ ENV TRANSFORMERS_OFFLINE=1
 ENV HF_HUB_OFFLINE=1
 
 COPY . .
+# Cú pháp sai với Python của image thì hỏng ngay lúc build, không đưa bản lỗi lên máy chủ.
+RUN python -m compileall -q app
 
 # Chạy bằng user thường; app/data là nơi duy nhất cần ghi (volume agent_data thừa hưởng quyền này)
 USER lavitree
