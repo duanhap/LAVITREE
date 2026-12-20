@@ -212,9 +212,10 @@ def query_pesticide_store(
     wanted = _name_words(valid_input.product_name or "")
     if wanted:
         # UAT 20/12: thuốc có bán nhưng chưa ghi cho bệnh đang hỏi thì tra theo bệnh không ra, Lavi lại báo "kho không có"
-        for_disease = {item.id for item in output.items}
+        # Bản tra theo bệnh mới kèm liều đã duyệt cho cây, nên thuốc có ở cả hai thì lấy bản đó
+        for_disease = {item.id: item for item in output.items}
         found = [
-            item.model_copy(update={"listed_for_disease": item.id in for_disease})
+            for_disease.get(item.id, item).model_copy(update={"listed_for_disease": item.id in for_disease})
             for item in client.search_medicines().items if wanted & _name_words(item.name)
         ]
         if not found:

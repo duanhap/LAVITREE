@@ -77,13 +77,14 @@ public static class UsageRuleResolver
     /// <summary>
     /// Phân giải đúng một liều áp dụng cho bệnh mục tiêu (TASK-32):
     /// DISEASE (liều riêng bệnh) → PLANT (liều chung cây) → PACKAGE (liều bao bì) → NONE (chưa có liều).
+    /// Lavi đọc kết quả này nên chỉ tính liều ĐÃ DUYỆT, cùng luật với xếp lịch phun: chưa duyệt coi như chưa có.
     /// </summary>
     public static ResolvedUsageView ResolveForDisease(
         Product product,
         IEnumerable<ProductUsageRule> rules,
         Disease targetDisease)
     {
-        var rule = Resolve(rules, targetDisease.Id, targetDisease.PlantId);
+        var rule = Resolve(rules.Where(r => r.IsVerified), targetDisease.Id, targetDisease.PlantId);
         if (rule != null)
         {
             var profile = rule.Profile != null && !rule.Profile.IsEmpty ? rule.Profile : null;

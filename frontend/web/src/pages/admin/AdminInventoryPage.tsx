@@ -1232,9 +1232,8 @@ export const AdminInventoryPage: React.FC = () => {
       const isDefaultText = ['Pha theo hướng dẫn trên bao bì', 'Sử dụng theo diện tích canh tác và hướng dẫn nhà sản xuất'].includes(newMedDosage.trim());
       const packageText = newMedDosage.trim() && !isDefaultText ? newMedDosage.trim() : '';
       const cropText = fromSuggestion ? newCropDosage.trim() : '';
-      // TASK-31: Lavi đọc ô này. Có liều bao bì → liều bao bì; chỉ có liều cây → ghi rõ "Trên cây X: …" để không nói nhầm cho cây khác
-      const dosageToUse =
-        packageText || (cropText ? `Trên cây ${cropPlantName || 'trồng của bài'}: ${cropText}` : defaultDosage);
+      // Lavi đọc ô này như liều chung. Liều cây chỉ lưu ở phiếu của cây (plant_usage) và phải duyệt mới được dùng, nên không chép sang đây
+      const dosageToUse = packageText || defaultDosage;
       const combinedDosage = newMedDescription.trim()
         ? combineDescriptionDosage(newMedDescription, dosageToUse)
         : dosageToUse;
@@ -4005,7 +4004,7 @@ export const AdminInventoryPage: React.FC = () => {
                   />
                   <p className="text-[10px] text-muted-foreground mt-0.5">
                     {fromSuggestion
-                      ? 'Lavi đọc ô này. Để trống (hoặc giữ câu mặc định) thì Lavi đọc liều cây ở bước 2, kèm chữ "Trên cây …".'
+                      ? 'Lavi đọc ô này như liều chung. Không có nhãn của hãng thì để trống; liều cây ở bước 2 được Lavi dùng sau khi bạn bấm Duyệt.'
                       : 'Trợ lý Lavi đọc nguyên văn ô này; con số liều lượng phải có ở đây thì Lavi mới được nói.'}
                   </p>
                 </div>

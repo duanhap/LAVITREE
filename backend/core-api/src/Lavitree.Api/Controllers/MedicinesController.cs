@@ -92,7 +92,7 @@ public class MedicinesController : ControllerBase
                     .ThenInclude(dp => dp.Disease)
                         .ThenInclude(d => d.Plant)
                 .AsNoTracking()
-                .AsQueryable();
+                .Where(p => !p.IsDeleted);
 
             if (allowedOnly)
             {

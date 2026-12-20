@@ -54,6 +54,22 @@ def _path_segment(value: str) -> str:
 _PLAN_LIST_BACKOFF_SECONDS = 60.0
 _plan_list_retry_at = 0.0
 
+# Sản phẩm tạo từ gợi ý từng chép liều của một cây vào ô liều chung, dạng "Trên cây Táo: ...".
+_COPIED_CROP_DOSE = re.compile(r"(\A|Hướng dẫn sử dụng:)\s*Trên cây\s.*\Z", re.DOTALL | re.IGNORECASE)
+
+
+def without_copied_crop_dose(item: PesticideItem) -> PesticideItem:
+    """Bỏ bản chép đó: liều theo cây chỉ lấy từ phiếu đã duyệt (resolved_usage), không đi vòng qua liều chung."""
+    def clean(text: Optional[str]) -> str:
+        return _COPIED_CROP_DOSE.sub(r"\1", text or "").strip()
+
+    update: Dict[str, Any] = {"dosage_instruction": clean(item.dosage_instruction)}
+    usage = item.resolved_usage
+    if usage is not None and usage.scope == "PACKAGE":
+        update["resolved_usage"] = usage.model_copy(update={"dosage_instruction": clean(usage.dosage_instruction) or None})
+    return item.model_copy(update=update)
+
+
 class CoreApiClient:
     """
     HTTP Client gọi Core API (.NET 8), nguồn dữ liệu duy nhất của thuốc và thời tiết.
@@ -118,7 +134,7 @@ class CoreApiClient:
             raise ConnectionError("Core API medicines search returned invalid items") from e
 
         # Bảo vệ kép: kể cả Core trả nhầm, thuốc không được cấp phép cũng không tới được LLM
-        allowed: List[PesticideItem] = [m for m in parsed if m.is_allowed]
+        allowed: List[PesticideItem] = [without_copied_crop_dose(m) for m in parsed if m.is_allowed]
         if len(allowed) != len(parsed):
             logger.warning(f"Discarded {len(parsed) - len(allowed)} unallowed pesticide(s) from Core API response.")
 

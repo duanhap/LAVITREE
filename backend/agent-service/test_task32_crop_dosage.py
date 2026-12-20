@@ -27,7 +27,8 @@ from app.agent.guardrails import keep_resolved_dosage_only, strip_unsourced_dosa
 from app.agent.react_agent import react_agent
 from app.agent.resilience import circuit_breaker
 from app.mcp import tools
-from app.mcp.schema import MCPCallResponse, PesticideItem
+from app.mcp.client import without_copied_crop_dose
+from app.mcp.schema import MCPCallResponse, PesticideItem, QueryPesticideStoreOutput, ResolvedUsage
 from app.observability.prompt_registry import PromptRegistry
 
 
@@ -350,6 +351,37 @@ class Task32CropDosageAndUnitTests(unittest.TestCase):
         self.assertIn("unit", v11.content)
         # v1.0 vẫn nguyên vẹn để rollback
         self.assertIsNotNone(reg.get("v1.0"))
+
+
+class TestCopiedCropDose(unittest.TestCase):
+    """Liều cây từng bị chép sang ô liều chung: Lavi không được đọc bản chép, vì nó chưa qua duyệt."""
+
+    def _item(self, text):
+        return without_copied_crop_dose(PesticideItem(
+            id=1, name="Ridomil", price=1, phi_days=14, is_allowed=True, dosage_instruction=text,
+            resolved_usage={"scope": "PACKAGE", "dosage_instruction": text}))
+
+    def test_copy_is_dropped_but_description_stays(self):
+        item = self._item("Mô tả: thuốc nấm\n\nHướng dẫn sử dụng:\nTrên cây Táo: hòa 50 g\ncho bình 16 lít")
+        for text in (item.dosage_instruction, item.resolved_usage.dosage_instruction):
+            self.assertIn("thuốc nấm", text)
+            self.assertNotIn("50 g", text)
+        self.assertEqual(tools.dose_kind(item.resolved_usage.model_dump()), "none")
+        self.assertEqual(self._item("Trên cây Táo: hòa 50 g").dosage_instruction, "")
+
+    def test_lookup_by_name_keeps_approved_crop_dose(self):
+        plain = PesticideItem(id=1, name="Ridomil Gold", price=1, phi_days=14, is_allowed=True)
+        dosed = plain.model_copy(update={"resolved_usage": ResolvedUsage(scope="PLANT", dose_text="50 g / bình 16 lít", is_verified=True)})
+        with patch.object(tools.CoreApiClient, "search_medicines", side_effect=lambda disease_code=None, **_: QueryPesticideStoreOutput(
+                total=1, disease_code=disease_code or "ALL", items=[dosed if disease_code else plain])):
+            data = tools.query_pesticide_store("Apple___Apple_scab", product_name="Ridomil Gold")
+        self.assertEqual(len(data["items"]), 1)
+        self.assertEqual(data["items"][0]["resolved_usage"]["dose_text"], "50 g / bình 16 lít")
+        self.assertTrue(data["items"][0]["listed_for_disease"])
+
+    def test_package_dose_is_kept(self):
+        text = "Hướng dẫn sử dụng:\n50g/bình 16 lít (lúa). Phun đều trên cây khi bệnh chớm xuất hiện"
+        self.assertEqual(self._item(text).dosage_instruction, text)
 
 
 if __name__ == "__main__":

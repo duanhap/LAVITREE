@@ -751,7 +751,7 @@ public class KnowledgeController : ControllerBase
     // 4.2d. POST /api/v1/knowledge/fetch-url (Tải HTML bài báo từ URL an toàn chống SSRF cho Admin)
     [HttpPost("fetch-url")]
     [Authorize(Policy = AuthPolicies.AdminOnly)]
-    public async Task<IActionResult> FetchArticleUrl([FromBody] FetchUrlRequestDto dto, CancellationToken cancellationToken)
+    public async Task<IActionResult> FetchArticleUrl([FromBody] FetchUrlRequestDto dto, [FromServices] IMemoryCache cache, CancellationToken cancellationToken)
     {
         if (!ModelState.IsValid)
         {
@@ -764,19 +764,30 @@ public class KnowledgeController : ControllerBase
             return BadRequest(new { detail = validationError ?? "URL không hợp lệ." });
         }
 
+        // Nhớ trang vừa tải 1 giờ: Admin bấm crawl lại thì không phải xin trang nguồn lần nữa (trang hay chặn khi bị hỏi dồn)
+        var cacheKey = $"article-html:{currentUri.AbsoluteUri}";
+        if (cache.TryGetValue(cacheKey, out FetchUrlResponseDto? cached) && cached != null)
+        {
+            return Ok(cached);
+        }
+
         var fetched = await FetchPublicHtmlAsync(currentUri, cancellationToken);
         if (fetched.Html == null)
         {
+            _logger.LogWarning("Không tải được bài từ {Host}: {Error}", currentUri.Host, fetched.Error);
             return fetched.ErrorStatus == 400
                 ? BadRequest(new { detail = fetched.Error })
                 : StatusCode(StatusCodes.Status422UnprocessableEntity, new { detail = fetched.Error });
         }
 
-        return Ok(new FetchUrlResponseDto
+        var page = new FetchUrlResponseDto
         {
             Url = fetched.FinalUri!.ToString(),
             Html = fetched.Html
-        });
+        };
+        // Size 200 trên tổng 10.000: giữ tối đa khoảng 50 trang, không chiếm hết bộ nhớ đệm chung
+        cache.Set(cacheKey, page, new MemoryCacheEntryOptions { Size = 200, AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1) });
+        return Ok(page);
     }
 
     // 4.2e. POST /api/v1/knowledge/verify-quotes (TASK-18-R4)
