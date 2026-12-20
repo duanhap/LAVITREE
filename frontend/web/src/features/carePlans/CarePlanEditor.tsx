@@ -131,6 +131,7 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
     () => medicines.find((m) => m.id === selectedProductId) || null,
     [medicines, selectedProductId]
   );
+  const suggestedDose = doseForPlan(selectedMedicine, { plantName: selectedPlantName, diseaseCode });
 
   const handleSavePlan = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -503,8 +504,8 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
                       setSelectedProductId(id);
                       const med = medicines.find((m) => m.id === id);
                       const dose = doseForPlan(med, { plantName: selectedPlantName, diseaseCode });
-                      if (dose && !stepDosage) {
-                        setStepDosage(dose);
+                      if (dose.text && !stepDosage) {
+                        setStepDosage(dose.text);
                       }
                     }}
                     className="w-full h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
@@ -529,6 +530,11 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
                     placeholder="Liều pha tham khảo (VD: 50g/bình 16L)"
                     className="h-8 text-xs"
                   />
+                  {suggestedDose.general && stepDosage === suggestedDose.text && (
+                    <p className="text-xs font-medium text-status-confusion">
+                      Đây là liều chung, chưa có liều riêng cho {selectedPlantName?.toLowerCase() || 'cây này'}. Bạn xem lại nhãn trên gói trước khi pha.
+                    </p>
+                  )}
                 </div>
               )}
 

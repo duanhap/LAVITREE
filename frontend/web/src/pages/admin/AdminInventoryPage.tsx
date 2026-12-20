@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import {
   Package,
+  ClipboardCheck,
   Sparkles,
   Search,
   Plus,
@@ -89,6 +90,10 @@ import { HighlightedText } from '@/features/admin/components/HighlightedText';
 import { FormattedSnippet } from '@/components/common/FormattedSnippet';
 import { UsageProfileEditor } from '@/features/admin/components/UsageProfileEditor';
 import { BannedSubstancesTab } from '@/features/admin/components/BannedSubstancesTab';
+import { DoseApprovalTab } from '@/features/products/components/DoseApprovalTab';
+import { getAllUsageRules } from '@/features/products/api';
+
+type InventoryTab = 'medicines' | 'suggestions' | 'doses' | 'banned';
 
 // Mô tả lưu gộp vào dosage_instruction (cột text, không giới hạn); prompt Gemini yêu cầu 250–450 từ ≈ 1.500–3.000 ký tự
 const DESCRIPTION_MAX = 3500;
@@ -139,12 +144,19 @@ export const AdminInventoryPage: React.FC = () => {
   const navigate = useNavigate();
 
   const urlTab = searchParams.get('tab');
-  const initialSubTab: 'medicines' | 'suggestions' | 'banned' =
-    urlTab === 'suggestions' ? 'suggestions' : urlTab === 'banned' ? 'banned' : 'medicines';
+  const initialSubTab: InventoryTab =
+    urlTab === 'suggestions' || urlTab === 'banned' || urlTab === 'doses' ? urlTab : 'medicines';
+  // Số liều chờ duyệt, hiện ngay trên tab để khỏi phải mở từng thuốc mới biết
+  const [pendingDoses, setPendingDoses] = useState(0);
+  useEffect(() => {
+    getAllUsageRules()
+      .then((rules) => setPendingDoses(rules.filter((r) => !r.is_verified).length))
+      .catch(() => undefined);
+  }, []);
   const urlSearch = searchParams.get('search') || '';
 
   // Subtab điều hướng: 'medicines' (Kho thuốc & vật tư) vs 'suggestions' (Gợi ý từ bài báo) vs 'banned' (Chất cấm)
-  const [inventorySubTab, setInventorySubTab] = useState<'medicines' | 'suggestions' | 'banned'>(initialSubTab);
+  const [inventorySubTab, setInventorySubTab] = useState<InventoryTab>(initialSubTab);
   // Danh mục chất cấm từ server (TASK-19): đổi danh sách thì vẽ lại huy hiệu "(Cấm)"
   const [, setBannedVersion] = useState(0);
   const [medicines, setMedicines] = useState<MedicineItem[]>([]);
@@ -1362,7 +1374,7 @@ export const AdminInventoryPage: React.FC = () => {
 
       <div className="space-y-4">
         {/* Subtabs Điều hướng: Kho thuốc & vật tư vs Gợi ý từ bài báo */}
-        <div className="flex border-b border-border gap-2 sm:gap-4 pb-1">
+        <div className="flex flex-wrap border-b border-border gap-x-2 sm:gap-x-4 gap-y-1 pb-1">
           <button
             type="button"
             onClick={() => setInventorySubTab('medicines')}
@@ -1396,6 +1408,20 @@ export const AdminInventoryPage: React.FC = () => {
           </button>
           <button
             type="button"
+            onClick={() => setInventorySubTab('doses')}
+            className={`pb-2.5 px-3 text-xs font-semibold border-b-2 transition-all flex items-center gap-1.5 ${inventorySubTab === 'doses'
+              ? 'border-emerald-700 text-emerald-800 dark:text-emerald-300'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
+          >
+            <ClipboardCheck className="w-3.5 h-3.5" />
+            <span>Duyệt liều</span>
+            {pendingDoses > 0 && (
+              <span className="ml-1 px-1.5 rounded-full text-[10px] font-bold bg-amber-500 text-black">{pendingDoses}</span>
+            )}
+          </button>
+          <button
+            type="button"
             onClick={() => setInventorySubTab('banned')}
             className={`pb-2.5 px-3 text-xs font-semibold border-b-2 transition-all flex items-center gap-1.5 ${inventorySubTab === 'banned'
               ? 'border-red-700 text-red-800 dark:text-red-300'
@@ -1407,7 +1433,9 @@ export const AdminInventoryPage: React.FC = () => {
           </button>
         </div>
 
-        {inventorySubTab === 'banned' ? (
+        {inventorySubTab === 'doses' ? (
+          <DoseApprovalTab onPendingChange={setPendingDoses} />
+        ) : inventorySubTab === 'banned' ? (
           <BannedSubstancesTab onChanged={() => { fetchBannedTerms(); fetchMedicines(); }} />
         ) : inventorySubTab === 'medicines' ? (
           // ==================== SUBTAB 1: KHO THUỐC & VẬT TƯ ====================

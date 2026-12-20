@@ -47,7 +47,6 @@ const navItems: NavItem[] = [
 
 import { useAuth } from '@/context/AuthContext';
 import { useUnreadThreads } from '@/features/expert/useUnreadThreads';
-import { CONSULTATION_THREAD_ACTIVE_EVENT } from '@/features/expert/thread';
 import { isGardenPath } from '@/features/garden/gardenNav';
 import { badgeText } from '@/features/diagnose/expertReplies';
 import { useCartCount } from '@/features/orders/useCartCount';
@@ -75,16 +74,6 @@ export const AppShell: React.FC = () => {
   // TASK-75: lịch sử khám và chat chuyên gia cũng nằm trong "Vườn của tôi"; khung GardenLayout tự lo lề
   const isGardenRoute = isGardenPath(location.pathname);
   const inGarden = (to: string) => to === '/garden' && isGardenRoute;
-  const [isConsultationsThreadMobile, setIsConsultationsThreadMobile] = React.useState(false);
-
-  React.useEffect(() => {
-    const onThreadActive = (ev: Event) => {
-      const active = Boolean((ev as CustomEvent<{ active?: boolean }>).detail?.active);
-      setIsConsultationsThreadMobile(active);
-    };
-    window.addEventListener(CONSULTATION_THREAD_ACTIVE_EVENT, onThreadActive);
-    return () => window.removeEventListener(CONSULTATION_THREAD_ACTIVE_EVENT, onThreadActive);
-  }, []);
   // Báo trong ứng dụng khi chuyên gia đã trả lời ca khám ảnh hoặc câu hỏi trong chat (TASK-71)
   const expertReplies = useUnreadThreads();
   const expertBadge = badgeText(expertReplies);
@@ -342,7 +331,7 @@ export const AppShell: React.FC = () => {
           isFullHeightRoute
             ? cn(
                 "flex-1 min-h-0 p-0 m-0 max-w-none overflow-hidden",
-                isConsultationsThreadMobile ? "pb-0" : "phone:pb-16"
+                isConsultationsRoute ? "pb-0" : "phone:pb-16"
               )
             : isGardenRoute
               ? 'max-w-none'
@@ -365,7 +354,7 @@ export const AppShell: React.FC = () => {
         aria-label="Điều hướng chính di động"
         className={cn(
           "hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-card/95 backdrop-blur-md border-t border-border items-center justify-around px-1 shadow-lg",
-          !isConsultationsThreadMobile && "phone:flex"
+          !isConsultationsRoute && "phone:flex"
         )}
       >
         {navItems.map((item) => {

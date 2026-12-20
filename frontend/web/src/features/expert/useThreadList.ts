@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ThreadList } from './thread';
 import { THREADS_CHANGED_EVENT } from './useUnreadThreads';
 
 const POLL_MS = 60_000;
 
 /** Danh sách ca có phân trang, tự tải lại mỗi phút, khi quay lại tab và khi vừa đọc hoặc gửi tin. */
-export function useThreadList(load: (page: number) => Promise<ThreadList>) {
+export function useThreadList<T extends { total: number; page_size: number }>(load: (page: number) => Promise<T>) {
   const [page, setPage] = useState(1);
-  const [data, setData] = useState<ThreadList | null>(null);
+  const [data, setData] = useState<T | null>(null);
   const [failed, setFailed] = useState(false);
   const latest = useRef(0);
 

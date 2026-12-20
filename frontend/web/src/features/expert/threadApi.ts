@@ -1,5 +1,5 @@
 import apiClient from '@/lib/api-client';
-import type { ThreadList, ThreadMessage, ThreadPage, ThreadStatus } from './thread';
+import type { FarmerQueue, QueueView, ThreadList, ThreadMessage, ThreadPage, ThreadStatus, TimelinePage } from './thread';
 
 export type ThreadCase = { diagnosisId: string } | { approvalId: string };
 
@@ -17,6 +17,19 @@ export async function fetchThreadMessages(
   return (await apiClient.get<ThreadPage>(`${BASE}/${id}/messages`, { params })).data;
 }
 
+/** Mọi ca của một nông dân trong một đoạn chat. Không truyền farmerId = đoạn chat của chính mình. */
+export async function fetchTimeline(
+  farmerId: string | null,
+  params: { before_id?: number; after_id?: number; limit?: number } = {}
+): Promise<TimelinePage> {
+  return (await apiClient.get<TimelinePage>(`${BASE}/timeline`, { params: { farmer_id: farmerId ?? undefined, ...params } })).data;
+}
+
+/** Hàng chờ của chuyên gia, gom theo nông dân. */
+export async function fetchFarmerQueue(params: { view: QueueView; q?: string; page?: number }): Promise<FarmerQueue> {
+  return (await apiClient.get<FarmerQueue>(`${BASE}/farmers`, { params })).data;
+}
+
 export interface SentMessage {
   status: ThreadStatus;
   message: ThreadMessage;
@@ -26,20 +39,22 @@ export async function sendThreadMessage(
   id: string,
   body: string,
   clientId: string,
-  image?: File | null
+  image?: File | null,
+  replyToId?: number | null
 ): Promise<SentMessage> {
   if (image) {
     const form = new FormData();
     form.append('image', image);
     form.append('body', body);
     form.append('client_id', clientId);
+    if (replyToId) form.append('reply_to_id', String(replyToId));
     return (await apiClient.post<SentMessage>(`${BASE}/${id}/messages/image`, form)).data;
   }
-  return (await apiClient.post<SentMessage>(`${BASE}/${id}/messages`, { body, client_id: clientId })).data;
+  return (await apiClient.post<SentMessage>(`${BASE}/${id}/messages`, { body, client_id: clientId, reply_to_id: replyToId ?? null })).data;
 }
 
-export async function sendThreadConclusion(id: string, body: string): Promise<SentMessage> {
-  return (await apiClient.post<SentMessage>(`${BASE}/${id}/conclusion`, { body })).data;
+export async function sendThreadConclusion(id: string, body: string, replyToId?: number | null): Promise<SentMessage> {
+  return (await apiClient.post<SentMessage>(`${BASE}/${id}/conclusion`, { body, reply_to_id: replyToId ?? null })).data;
 }
 
 export async function markThreadRead(id: string, messageId: number): Promise<void> {

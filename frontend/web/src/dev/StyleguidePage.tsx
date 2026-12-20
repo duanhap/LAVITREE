@@ -444,7 +444,7 @@ export const StyleguidePage: React.FC = () => {
             <AlertTriangle className="h-4 w-4" />
             <AlertTitle>Cảnh báo chẩn đoán dễ nhầm</AlertTitle>
             <AlertDescription>
-              Bệnh đốm vòng (Early Blight) dễ nhầm lẫn với Bệnh đốm mắt chim (Target Spot). Hãy kiểm
+              Bệnh đốm vòng (Early Blight) dễ nhầm lẫn với Bệnh đốm mục tiêu (Target Spot). Hãy kiểm
               tra kỹ các vòng đồng tâm trên mặt lá.
             </AlertDescription>
           </Alert>

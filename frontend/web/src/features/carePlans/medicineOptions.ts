@@ -25,6 +25,7 @@ export interface MedicineLike {
   medicine_type: string;
   phi_days: number | null;
   target_diseases?: string[] | null;
+  dosage_instruction?: string | null;
   usage_profile?: MedicineUsage | null;
 }
 interface DiseaseLike {
@@ -39,16 +40,36 @@ interface PlanContext {
 const isSupply = (m: MedicineLike) => m.medicine_type === SUPPLY;
 const oneLine = (text: string | null | undefined) => (text || '').replace(/\s+/g, ' ').trim();
 
+/** Ghi ngay trong liều được lưu, để về sau mở kế hoạch vẫn biết số này không riêng cho cây. Cùng chữ với Lavi (tools.py). */
+export const GENERAL_DOSE_LABEL = 'Liều chung, xem lại nhãn: ';
+const DOSE_NUMBER = /\d\s*(?:g|kg|mg|ml|cc|lít|gói|viên|chai)(?![\p{L}])/iu;
+
 /**
- * Liều để điền sẵn: chỉ lấy liều ghi đúng cho cây (hoặc bệnh) của kế hoạch. Không có thì để trống,
- * không lấy liều của cây khác (Bác Tư: chọn Ridomil cho cà chua mà ra liều lúa, thuốc lá).
+ * Liều chung của sản phẩm (không riêng cây nào): liều bao bì, không có thì dòng liều trong "Hướng dẫn sử dụng".
+ * Chỉ nhận dòng có số kèm đơn vị; giữ chữ "(lúa)", "(ngô, lạc)" để biết con số đó của cây nào.
  */
-export function doseForPlan(m: MedicineLike | null | undefined, ctx: PlanContext, max = 300): string {
-  const u = m?.usage_profile;
-  if (!u) return '';
-  const rule = (ctx.diseaseCode && u.disease_rules?.[ctx.diseaseCode]) || (ctx.plantName && u.plant_rules?.[ctx.plantName]) || null;
-  const text = oneLine(rule?.usage_profile?.dose_text);
-  return text.length <= max ? text : '';
+export function generalDose(m: MedicineLike): string {
+  const [, guide = ''] = (m.dosage_instruction ?? '').split('Hướng dẫn sử dụng:');
+  const labelled = /Liều lượng:\s*([^\n]+)/.exec(guide)?.[1];
+  const lines = [m.usage_profile?.dose_text, ...(labelled ? [labelled] : guide.split('\n'))];
+  const line = lines.map(oneLine).find((t) => DOSE_NUMBER.test(t)) ?? '';
+  return line.replace(/^Không có liều riêng[^;]*;\s*tham khảo (?:mức )?/i, '');
+}
+
+/**
+ * Liều để điền sẵn: ưu tiên liều ghi đúng cho bệnh, cho cây của kế hoạch; không có thì dùng liều chung.
+ * `general` = true để màn hình nói rõ đây là liều chung và nhắc xem lại nhãn.
+ */
+export function doseForPlan(m: MedicineLike | null | undefined, ctx: PlanContext, max = 300): { text: string; general: boolean } {
+  const none = { text: '', general: false };
+  if (!m) return none;
+  const u = m.usage_profile;
+  const rules = [ctx.diseaseCode && u?.disease_rules?.[ctx.diseaseCode], ctx.plantName && u?.plant_rules?.[ctx.plantName]];
+  const own = rules.map((r) => oneLine((r || null)?.usage_profile?.dose_text)).find((t) => t && t.length <= max);
+  if (own) return { text: own, general: false };
+  const common = generalDose(m);
+  const text = GENERAL_DOSE_LABEL + common;
+  return common && text.length <= max ? { text, general: true } : none;
 }
 
 const hasScheduleRule = (p: DoseProfile | null | undefined, supply: boolean) => {

@@ -102,6 +102,11 @@ export interface ProductUsageRuleItem {
   updated_at: string | null;
 }
 
+/** Một dòng trong danh sách duyệt liều của mọi sản phẩm. */
+export interface UsageRuleWithProduct extends ProductUsageRuleItem {
+  product_name: string;
+}
+
 /** Có class_code = liều riêng cho bệnh; không có = liều chung cho cây (cần plant_name hoặc plant_id). */
 export interface CreateUsageRulePayload {
   class_code?: string;

@@ -2,22 +2,25 @@ import React, { useEffect, useRef, useState } from 'react';
 import { CheckCheck, ImagePlus, Loader2, MessagesSquare, Send, UserCheck, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { getErrorMessage } from '@/lib/api-client';
-import { formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { MessageBubble, QuoteStrip } from './MessageBubble';
+import { plainText } from './plainText';
 import { TakeoverDialog } from './TakeoverDialog';
+import { ThreadStatusBadge } from './ThreadStatusBadge';
 import {
   assignmentView,
   formatExpertSenderName,
-  THREAD_STATUS_LABEL,
+  quoteText,
   type ThreadMessage,
-  type ThreadRole,
+  type ThreadPage,
   type ThreadStatus,
 } from './thread';
 import { assignedElsewhereName, claimThread, releaseThread, type ThreadCase } from './threadApi';
 import { useExpertThread } from './useExpertThread';
+import { THREADS_CHANGED_EVENT } from './useUnreadThreads';
 
 const MAX_LENGTH = 2000;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -29,92 +32,26 @@ function threadDraftKey(userId: string | undefined, target: ThreadCase): string 
   return `${userId ?? ''}|${caseKey}`;
 }
 
-const STATUS_STYLE: Record<ThreadStatus, string> = {
-  WAITING: 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
-  DISCUSSING: 'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200',
-  CLOSED: 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200',
-};
-
-export const ThreadStatusBadge: React.FC<{ status: ThreadStatus }> = ({ status }) => (
-  <span className={cn('whitespace-nowrap rounded-full border px-2 py-px text-[11px] font-semibold', STATUS_STYLE[status])}>
-    {THREAD_STATUS_LABEL[status]}
-  </span>
-);
-
-const MessageRow: React.FC<{ message: ThreadMessage; myRole: ThreadRole; onImageLoad?: () => void }> = ({
-  message,
-  myRole,
-  onImageLoad,
-}) => {
-  if (message.kind === 'REOPENED') {
-    return (
-      <li className="py-0.5 text-center text-[11px] text-muted-foreground">
-        {myRole === 'FARMER' ? 'Bạn hỏi lại, ca được mở lại.' : message.body} {formatDate(message.created_at)}
-      </li>
-    );
-  }
-  const mine = message.sender_role === myRole;
-  const conclusion = message.kind === 'CONCLUSION';
-  return (
-    <li className={cn('flex', mine ? 'justify-end' : 'justify-start')}>
-      <div
-        className={cn(
-          'min-w-0 max-w-[88%] space-y-1 rounded-2xl border px-3 py-2 text-xs sm:max-w-[80%]',
-          conclusion
-            ? 'border-emerald-400 bg-emerald-50 text-emerald-950 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-50'
-            : mine
-              ? 'border-primary/30 bg-secondary text-foreground'
-              : 'border-border bg-card text-foreground'
-        )}
-      >
-        <p className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted-foreground">
-          {conclusion && (
-            <span className="inline-flex items-center gap-1 font-bold text-emerald-800 dark:text-emerald-300">
-              <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" /> Kết luận
-            </span>
-          )}
-          <span className="font-semibold text-foreground">
-            {formatExpertSenderName(message.sender_role, message.sender_name, myRole)}
-          </span>
-          <time dateTime={message.created_at}>{formatDate(message.created_at)}</time>
-        </p>
-        {message.body && (
-          <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">{message.body}</p>
-        )}
-        {message.image_url && (
-          <a href={message.image_url} target="_blank" rel="noopener noreferrer" title="Mở ảnh lớn" className="block">
-            <img
-              src={message.image_url}
-              alt={`Ảnh ${formatExpertSenderName(message.sender_role, message.sender_name, myRole)} gửi`}
-              onLoad={onImageLoad}
-              className="max-h-44 max-w-full rounded-lg border border-border object-contain"
-            />
-          </a>
-        )}
-      </div>
-    </li>
-  );
-};
-
 interface Props {
   target: ThreadCase;
   /** Mở từ danh sách: cuộn tới khung này khi tải xong */
   scrollOnLoad?: boolean;
   /** Phiếu chat đã có quyết định đầu tiên: chuyên gia được chốt lại ngay trong khung này */
   allowConclusion?: boolean;
-  /** TASK-74: Bung chiều cao hết khung chứa (hộp chat /consultations) để ghim ô nhập ở đáy màn hình */
-  fillHeight?: boolean;
-  /** TASK-74 (Mục 7): Báo cho component cha biết chuyên gia đã nhắn trong ca hay chưa */
-  onStatusChange?: (info: { status: ThreadStatus; hasExpertReply: boolean }) => void;
+  /** TASK-74 (Mục 7): Báo cho component cha biết chuyên gia đã nhắn trong ca hay chưa, và mình có được xử lý ca không */
+  onStatusChange?: (info: { status: ThreadStatus; hasExpertReply: boolean; canAct: boolean }) => void;
   className?: string;
 }
+
+/** Nông dân luôn nhắn được; chuyên gia phải đang giữ ca. */
+const actsOn = (page: ThreadPage, userId?: string) =>
+  page.my_role !== 'EXPERT' || assignmentView(page.assigned_expert_id, page.assigned_expert_name, userId).state === 'mine';
 
 /** TASK-71: khung nhắn tin giữa nông dân và chuyên gia trên một ca. Dùng chung cho cả hai bên. */
 export const ExpertThreadPanel: React.FC<Props> = ({
   target,
   scrollOnLoad,
   allowConclusion,
-  fillHeight,
   onStatusChange,
   className,
 }) => {
@@ -129,12 +66,14 @@ export const ExpertThreadPanel: React.FC<Props> = ({
   const [image, setImage] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [sending, setSending] = useState<'message' | 'conclusion' | null>(null);
+  const [replyTo, setReplyTo] = useState<ThreadMessage | null>(null);
   const inFlight = useRef(false);
   // Giữ mã cho tới khi gửi được: bấm lại sau lỗi mạng không tạo tin thứ hai
   const clientId = useRef<string | null>(null);
 
   useEffect(() => {
     setText(threadDraftCache.get(draftKey) ?? '');
+    setReplyTo(null);
   }, [draftKey]);
 
   useEffect(() => {
@@ -160,8 +99,8 @@ export const ExpertThreadPanel: React.FC<Props> = ({
     const hasExpertReply =
       page.status === 'DISCUSSING' ||
       page.messages.some((m) => m.sender_role === 'EXPERT' && m.kind !== 'REOPENED');
-    onStatusChange({ status: page.status, hasExpertReply });
-  }, [page, onStatusChange]);
+    onStatusChange({ status: page.status, hasExpertReply, canAct: actsOn(page, user?.id) });
+  }, [page, onStatusChange, user?.id]);
 
   // Tin mới ở cuối thì cuộn xuống; tải tin cũ thì giữ nguyên chỗ đang đọc
   const lastId = page?.messages[page.messages.length - 1]?.id;
@@ -200,6 +139,7 @@ export const ExpertThreadPanel: React.FC<Props> = ({
     try {
       await claimThread(page.id, force);
       await reload();
+      window.dispatchEvent(new Event(THREADS_CHANGED_EVENT));
       return true;
     } catch (err) {
       const other = assignedElsewhereName(err);
@@ -217,6 +157,7 @@ export const ExpertThreadPanel: React.FC<Props> = ({
     try {
       await releaseThread(page.id);
       await reload();
+      window.dispatchEvent(new Event(THREADS_CHANGED_EVENT));
     } catch (err) {
       toast.error(getErrorMessage(err));
     } finally {
@@ -231,11 +172,12 @@ export const ExpertThreadPanel: React.FC<Props> = ({
     setSending(conclude ? 'conclusion' : 'message');
     clientId.current ??= crypto.randomUUID?.() ?? `m-${Date.now()}-${Math.random().toString(16).slice(2)}`;
     try {
-      await send(body, clientId.current, image, conclude);
+      await send(body, clientId.current, image, conclude, replyTo?.id ?? null);
       clientId.current = null;
       threadDraftCache.delete(draftKey);
       setText('');
       setImage(null);
+      setReplyTo(null);
     } catch (err) {
       const other = assignedElsewhereName(err);
       // Người khác đang giữ ca: hỏi có nhận lại không, rồi gửi tiếp tin đang soạn
@@ -254,6 +196,8 @@ export const ExpertThreadPanel: React.FC<Props> = ({
   };
 
   const expert = page?.my_role === 'EXPERT';
+  const holder = page && expert ? assignmentView(page.assigned_expert_id, page.assigned_expert_name, user?.id) : null;
+  const canAct = page ? actsOn(page, user?.id) : false;
   return (
     <section
       ref={root}
@@ -261,7 +205,6 @@ export const ExpertThreadPanel: React.FC<Props> = ({
       aria-label="Chat với chuyên gia"
       className={cn(
         'min-w-0 rounded-xl border border-border bg-muted/30',
-        fillHeight && 'flex flex-1 min-h-0 flex-col',
         className
       )}
     >
@@ -285,31 +228,15 @@ export const ExpertThreadPanel: React.FC<Props> = ({
                 >
                   {a.label}
                 </span>
-                {a.state === 'mine' ? (
+                {a.state === 'mine' && (
                   <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-[11px]" disabled={claiming} onClick={() => void release()}>
                     Trả ca
-                  </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={a.state === 'none' ? 'default' : 'outline'}
-                    className="h-7 gap-1 px-2 text-[11px]"
-                    disabled={claiming}
-                    onClick={() =>
-                      a.state === 'other'
-                        ? setTakeover({ name: page.assigned_expert_name || 'Chuyên gia khác', retry: null })
-                        : void claim(false)
-                    }
-                  >
-                    {claiming ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> : <UserCheck className="h-3 w-3" aria-hidden="true" />}
-                    {a.state === 'other' ? 'Nhận lại ca' : 'Nhận ca'}
                   </Button>
                 )}
               </>
             );
           })()}
-          {page && <ThreadStatusBadge status={page.status} />}
+          {page && <ThreadStatusBadge status={page.status} role={page.my_role} />}
         </span>
       </header>
 
@@ -337,10 +264,7 @@ export const ExpertThreadPanel: React.FC<Props> = ({
           <ol
             ref={list}
             aria-live="polite"
-            className={cn(
-              'min-w-0 w-full space-y-2 overflow-y-auto overflow-x-hidden p-3',
-              fillHeight ? 'flex-1 min-h-0' : 'max-h-80'
-            )}
+            className="max-h-80 w-full min-w-0 space-y-2 overflow-y-auto overflow-x-hidden p-3"
           >
             {page.has_more && (
               <li className="text-center">
@@ -362,19 +286,66 @@ export const ExpertThreadPanel: React.FC<Props> = ({
               </li>
             )}
             {page.messages.map((m) => (
-              <MessageRow key={m.id} message={m} myRole={page.my_role} onImageLoad={m.id === lastId ? scrollToEnd : undefined} />
+              <MessageBubble
+                key={m.id}
+                message={m}
+                myRole={page.my_role}
+                quoted={m.reply_to_id ? [...page.messages, ...(page.quoted ?? [])].find((q) => q.id === m.reply_to_id) : null}
+                onReply={
+                  canAct
+                    ? () => {
+                        clientId.current = null;
+                        setReplyTo(m);
+                      }
+                    : undefined
+                }
+                onImageLoad={m.id === lastId ? scrollToEnd : undefined}
+              />
             ))}
           </ol>
 
-          <form
+          {!canAct && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border p-3 text-xs text-muted-foreground">
+              <span>{holder?.state === 'other' ? holder.label : 'Nhận ca để nhắn và kết luận.'}</span>
+              <Button
+                type="button"
+                size="sm"
+                className="h-9 gap-1.5"
+                variant={holder?.state === 'other' ? 'outline' : 'default'}
+                disabled={claiming}
+                onClick={() =>
+                  holder?.state === 'other'
+                    ? setTakeover({ name: page.assigned_expert_name || 'Chuyên gia khác', retry: null })
+                    : void claim(false)
+                }
+              >
+                {claiming ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <UserCheck className="h-4 w-4" aria-hidden="true" />}
+                {holder?.state === 'other' ? 'Nhận lại ca' : 'Nhận ca'}
+              </Button>
+            </div>
+          )}
+          {canAct && <form
             onSubmit={(e) => {
               e.preventDefault();
               void submit(false);
             }}
-            className={cn('min-w-0 w-full space-y-2 border-t border-border p-3', fillHeight && 'shrink-0 bg-card')}
+            className="w-full min-w-0 space-y-2 border-t border-border p-3"
           >
             {!expert && page.status === 'CLOSED' && (
               <p className="text-[11px] text-muted-foreground">Ca này đã chốt. Nhắn thêm thì ca được mở lại.</p>
+            )}
+            {replyTo && (
+              <div className="flex items-center gap-1">
+                <QuoteStrip
+                  className="flex-1"
+                  who={`Trả lời ${formatExpertSenderName(replyTo.sender_role, replyTo.sender_name, page.my_role)}`}
+                  text={plainText(quoteText(replyTo))}
+                  imageUrl={replyTo.image_url}
+                />
+                <Button type="button" size="icon" variant="ghost" aria-label="Bỏ trích dẫn" onClick={() => setReplyTo(null)}>
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
             )}
             {preview && (
               <div className="relative w-fit">
@@ -440,7 +411,7 @@ export const ExpertThreadPanel: React.FC<Props> = ({
                 </Button>
               </div>
             </div>
-          </form>
+          </form>}
         </>
       )}
     </section>

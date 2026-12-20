@@ -84,6 +84,8 @@ public class ExpertThreadsController : ControllerBase
         body = m.Body,
         image_url = m.ImageUrl,
         client_id = m.ClientId,
+        thread_id = m.ThreadId,
+        reply_to_id = m.ReplyToId,
         created_at = m.CreatedAt
     };
 
@@ -131,6 +133,7 @@ public class ExpertThreadsController : ControllerBase
                 status = r.Thread.Status,
                 unread = r.Unread,
                 last_activity_at = r.Thread.LastActivityAt,
+                farmer_id = asExpert ? r.Thread.UserId : (Guid?)null,
                 farmer_name = asExpert ? r.Thread.User.FullName : null,
                 farmer_phone = asExpert ? r.Thread.User.Phone : null,
                 assigned_expert_id = asExpert ? r.Thread.AssignedExpertId : null,
@@ -193,19 +196,98 @@ public class ExpertThreadsController : ControllerBase
         if (normalized != null && !ExpertThreadRules.IsStatus(normalized)) return BadRequest(new { detail = "Trạng thái lọc không hợp lệ." });
         if (CurrentUserId() is not { } adminId) return Unauthorized(new { detail = "Không xác định được tài khoản." });
         await _threads.EnsureMissingAsync(null, ct);
-        var scope = ExpertThreadRules.ExpertQueueFor(Live(), adminId);
-        // Tìm theo tên, SĐT nông dân, tên bệnh hoặc câu hỏi (không phân biệt hoa thường)
-        var term = ExpertThreadRules.NormalizeSearch(q);
-        if (term != null)
-        {
-            var like = $"%{term}%";
-            scope = scope.Where(t =>
-                EF.Functions.ILike(t.User.FullName, like)
-                || (t.User.Phone != null && EF.Functions.ILike(t.User.Phone, like))
-                || (t.DiagnosisRecord != null && EF.Functions.ILike(t.DiagnosisRecord.Disease.CommonNameVi, like))
-                || (t.PlanApproval != null && EF.Functions.ILike(t.PlanApproval.UserQuestion, like)));
-        }
+        var scope = SearchCases(ExpertThreadRules.ExpertQueueFor(Live(), adminId), q);
         return await ListAsync(scope, asExpert: true, normalized, unread, page, pageSize, ct, assignedFilter, adminId);
+    }
+
+    /// <summary>
+    /// GET /api/v1/expert-threads/farmers?view=open|mine|closed|all&amp;q= — hàng chờ gom theo nông dân: mỗi người một khối,
+    /// trong khối là các vấn đề đã hỏi. Khối hiện đủ mọi ca của người đó khớp bộ lọc.
+    /// </summary>
+    [HttpGet("farmers")]
+    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    public async Task<IActionResult> Farmers(
+        [FromQuery] string? view = null, [FromQuery] string? q = null, [FromQuery] int page = 1,
+        [FromQuery(Name = "page_size")] int pageSize = 20, CancellationToken ct = default)
+    {
+        if (CurrentUserId() is not { } adminId) return Unauthorized(new { detail = "Không xác định được tài khoản." });
+        var mode = string.IsNullOrWhiteSpace(view) ? "open" : view.Trim().ToLowerInvariant();
+        if (mode is not ("open" or "mine" or "closed" or "all")) return BadRequest(new { detail = "Bộ lọc không hợp lệ." });
+        await _threads.EnsureMissingAsync(null, ct);
+
+        var queue = ExpertThreadRules.ExpertQueueFor(Live(), adminId);
+        var counts = new
+        {
+            open = await queue.CountAsync(t => t.Status != ExpertThreadRules.Closed, ct),
+            mine = await queue.CountAsync(t => t.AssignedExpertId == adminId && t.Status != ExpertThreadRules.Closed, ct),
+            closed = await queue.CountAsync(t => t.Status == ExpertThreadRules.Closed, ct)
+        };
+        var scope = SearchCases(queue, q);
+        scope = mode switch
+        {
+            "open" => scope.Where(t => t.Status != ExpertThreadRules.Closed),
+            "mine" => scope.Where(t => t.AssignedExpertId == adminId && t.Status != ExpertThreadRules.Closed),
+            "closed" => scope.Where(t => t.Status == ExpertThreadRules.Closed),
+            _ => scope
+        };
+
+        var size = Math.Clamp(pageSize, 1, ExpertThreadRules.MaxPageSize);
+        var pageNo = Math.Clamp(page, 1, 10_000);
+        var farmers = _db.Users.Where(u => scope.Any(t => t.UserId == u.Id));
+        var total = await farmers.CountAsync(ct);
+        var people = await farmers
+            .OrderByDescending(u => scope.Where(t => t.UserId == u.Id).Max(t => t.LastActivityAt))
+            .ThenBy(u => u.Id)
+            .Skip((pageNo - 1) * size).Take(size)
+            .Select(u => new { u.Id, u.FullName, u.Phone })
+            .AsNoTracking()
+            .ToListAsync(ct);
+        var ids = people.Select(p => p.Id).ToList();
+        var cases = await scope.Where(t => ids.Contains(t.UserId))
+            .OrderByDescending(t => t.LastActivityAt)
+            .Select(t => new
+            {
+                t.UserId,
+                Case = new
+                {
+                    id = t.Id,
+                    kind = t.DiagnosisRecordId != null ? "diagnosis" : "chat",
+                    status = t.Status,
+                    unread = t.Messages.Count(m => m.SenderRole == ExpertThreadRules.Farmer && m.Kind != ExpertThreadRules.Reopened
+                        && (t.ExpertLastReadAt == null || m.CreatedAt > t.ExpertLastReadAt)),
+                    last_activity_at = t.LastActivityAt,
+                    assigned_expert_id = t.AssignedExpertId,
+                    assigned_expert_name = t.AssignedExpert != null ? t.AssignedExpert.FullName : null,
+                    title = t.DiagnosisRecord != null
+                        ? t.DiagnosisRecord.Disease.Plant.Name + " · " + t.DiagnosisRecord.Disease.CommonNameVi
+                        : t.PlanApproval!.UserQuestion,
+                    image_url = t.DiagnosisRecord != null ? t.DiagnosisRecord.OriginalImageUrl : null
+                }
+            })
+            .AsNoTracking()
+            .ToListAsync(ct);
+        var byFarmer = cases.ToLookup(c => c.UserId, c => c.Case);
+        return Ok(new
+        {
+            total,
+            page = pageNo,
+            page_size = size,
+            counts,
+            items = people.Select(p => new { farmer_id = p.Id, farmer_name = p.FullName, farmer_phone = p.Phone, cases = byFarmer[p.Id] })
+        });
+    }
+
+    /// <summary>Tìm theo tên, SĐT nông dân, tên bệnh hoặc câu hỏi (không phân biệt hoa thường).</summary>
+    private static IQueryable<ExpertThread> SearchCases(IQueryable<ExpertThread> scope, string? q)
+    {
+        var term = ExpertThreadRules.NormalizeSearch(q);
+        if (term == null) return scope;
+        var like = $"%{term}%";
+        return scope.Where(t =>
+            EF.Functions.ILike(t.User.FullName, like)
+            || (t.User.Phone != null && EF.Functions.ILike(t.User.Phone, like))
+            || (t.DiagnosisRecord != null && EF.Functions.ILike(t.DiagnosisRecord.Disease.CommonNameVi, like))
+            || (t.PlanApproval != null && EF.Functions.ILike(t.PlanApproval.UserQuestion, like)));
     }
 
     /// <summary>GET /api/v1/expert-threads/unread-count — số ca có tin mới của nông dân đang đăng nhập (cho số đỏ).</summary>
@@ -247,6 +329,135 @@ public class ExpertThreadsController : ControllerBase
         return thread == null ? Missing() : await ThreadPageAsync(thread, role, before, after, limit, ct);
     }
 
+    /// <summary>
+    /// GET /api/v1/expert-threads/timeline?farmer_id=&amp;before_id=&amp;after_id=&amp;limit= — mọi ca của MỘT nông dân trong một đoạn chat:
+    /// danh sách thẻ ca (tóm tắt ngữ cảnh) và tin nhắn của tất cả các ca, cũ trước mới sau.
+    /// Bỏ trống farmer_id = đoạn chat của chính mình; xem của người khác thì phải là quản trị viên.
+    /// </summary>
+    [HttpGet("timeline")]
+    public async Task<IActionResult> Timeline(
+        [FromQuery(Name = "farmer_id")] Guid? farmerId, [FromQuery(Name = "before_id")] long? beforeId,
+        [FromQuery(Name = "after_id")] long? afterId, [FromQuery] int limit = 50, CancellationToken ct = default)
+    {
+        if (CurrentUserId() is not { } userId) return Unauthorized(new { detail = "Không xác định được tài khoản." });
+        var ownerId = farmerId ?? userId;
+        if (ownerId != userId && !User.IsAdmin()) return Missing();
+        var role = ownerId == userId ? ExpertThreadRules.Farmer : ExpertThreadRules.Expert;
+        var asExpert = role == ExpertThreadRules.Expert;
+        var other = asExpert ? ExpertThreadRules.Farmer : ExpertThreadRules.Expert;
+        await _threads.EnsureMissingAsync(ownerId, ct);
+
+        var scope = Live().Where(t => t.UserId == ownerId);
+        var rows = await scope.AsNoTracking()
+            .OrderByDescending(t => t.LastActivityAt)
+            .Take(ExpertThreadRules.MaxTimelineCases)
+            .Select(t => new
+            {
+                t.Id, t.Status, t.CreatedAt, t.LastActivityAt, t.AssignedExpertId,
+                AssignedName = t.AssignedExpert != null ? t.AssignedExpert.FullName : null,
+                LastReadAt = asExpert ? t.ExpertLastReadAt : t.FarmerLastReadAt,
+                FirstMessageAt = t.Messages.Min(m => (DateTime?)m.CreatedAt),
+                Unread = t.Messages.Count(m => m.SenderRole == other && m.Kind != ExpertThreadRules.Reopened
+                    && ((asExpert ? t.ExpertLastReadAt : t.FarmerLastReadAt) == null
+                        || m.CreatedAt > (asExpert ? t.ExpertLastReadAt : t.FarmerLastReadAt))),
+                t.DiagnosisRecordId,
+                Diagnosis = t.DiagnosisRecord == null ? null : new
+                {
+                    Plant = t.DiagnosisRecord.Disease.Plant.Name,
+                    Disease = t.DiagnosisRecord.Disease.CommonNameVi,
+                    t.DiagnosisRecord.OriginalImageUrl, t.DiagnosisRecord.Confidence, t.DiagnosisRecord.IsUncertain,
+                    t.DiagnosisRecord.Notes, t.DiagnosisRecord.CreatedAt
+                },
+                t.PlanApprovalId,
+                Approval = t.PlanApproval == null ? null : new
+                {
+                    t.PlanApproval.UserQuestion, t.PlanApproval.DraftAnswer, t.PlanApproval.FarmerNotes,
+                    t.PlanApproval.HarvestDaysLeft, t.PlanApproval.Location, t.PlanApproval.ContextSnapshotJson,
+                    t.PlanApproval.Status, t.PlanApproval.CreatedAt, t.PlanApproval.ConversationId, t.PlanApproval.TraceId,
+                    ConversationExists = _db.ChatSessions.Any(s =>
+                        !s.IsDeleted && s.UserId == t.UserId && s.ConversationId == t.PlanApproval.ConversationId)
+                }
+            })
+            .ToListAsync(ct);
+
+        var ids = rows.Select(r => r.Id).ToList();
+        var size = Math.Clamp(limit, 1, ExpertThreadRules.MaxPageSize);
+        var query = _db.ExpertThreadMessages.AsNoTracking().Where(m => ids.Contains(m.ThreadId));
+        List<ExpertThreadMessage> messages;
+        var more = false;
+        if (afterId != null)
+        {
+            messages = await query.Where(m => m.Id > afterId).OrderBy(m => m.Id).Take(size).ToListAsync(ct);
+        }
+        else
+        {
+            // Sắp theo giờ gửi, không theo mã: kết luận cũ được chép vào sau nên mã lớn mà giờ nhỏ
+            if (beforeId != null)
+            {
+                var pivot = await query.Where(m => m.Id == beforeId).Select(m => (DateTime?)m.CreatedAt).FirstOrDefaultAsync(ct);
+                if (pivot == null) return BadRequest(new { detail = "Tin nhắn không thuộc đoạn chat này." });
+                query = query.Where(m => m.CreatedAt < pivot || (m.CreatedAt == pivot && m.Id < beforeId));
+            }
+            messages = await query.OrderByDescending(m => m.CreatedAt).ThenByDescending(m => m.Id).Take(size + 1).ToListAsync(ct);
+            more = messages.Count > size;
+            messages = messages.Take(size).Reverse().ToList();
+        }
+        var quoted = await QuotedOutsideAsync(messages, ids, ct);
+        var farmer = asExpert
+            ? await _db.Users.Where(u => u.Id == ownerId).Select(u => new { u.FullName, u.Phone }).FirstOrDefaultAsync(ct)
+            : null;
+
+        return Ok(new
+        {
+            my_role = role,
+            farmer_name = farmer?.FullName,
+            farmer_phone = farmer?.Phone,
+            has_more = more,
+            cases = rows.Select(r => new
+            {
+                id = r.Id,
+                kind = r.Diagnosis != null ? "diagnosis" : "chat",
+                status = r.Status,
+                unread = r.Unread,
+                opened_at = ExpertThreadRules.CaseOpenedAt(r.Approval?.CreatedAt ?? r.CreatedAt, r.FirstMessageAt),
+                last_activity_at = r.LastActivityAt,
+                my_last_read_at = r.LastReadAt,
+                assigned_expert_id = asExpert ? r.AssignedExpertId : null,
+                assigned_expert_name = asExpert ? r.AssignedName : null,
+                diagnosis_id = r.DiagnosisRecordId,
+                approval_id = r.PlanApprovalId,
+                plant_name = r.Diagnosis?.Plant,
+                disease_name = r.Diagnosis?.Disease,
+                image_url = r.Diagnosis?.OriginalImageUrl,
+                confidence = r.Diagnosis?.Confidence,
+                is_uncertain = r.Diagnosis?.IsUncertain,
+                diagnosed_at = r.Diagnosis?.CreatedAt,
+                notes = r.Diagnosis != null ? r.Diagnosis.Notes : r.Approval?.FarmerNotes,
+                question = r.Approval?.UserQuestion,
+                lavi_answer = r.Approval?.DraftAnswer,
+                harvest_days_left = r.Approval?.HarvestDaysLeft,
+                location = r.Approval?.Location,
+                approval_status = r.Approval?.Status,
+                conversation_id = r.Approval?.ConversationId,
+                conversation_exists = r.Approval?.ConversationExists ?? false,
+                trace_id = r.Approval?.TraceId,
+                context = PlanApprovalsController.ParseContext(r.Approval?.ContextSnapshotJson)
+            }),
+            messages = messages.Select(MapMessage),
+            quoted = quoted.Select(MapMessage)
+        });
+    }
+
+    /// <summary>Tin được trích dẫn nằm ở trang cũ hơn thì gửi kèm, để khung trích luôn có chữ.</summary>
+    private async Task<List<ExpertThreadMessage>> QuotedOutsideAsync(IReadOnlyCollection<ExpertThreadMessage> messages, List<Guid> threadIds, CancellationToken ct)
+    {
+        var loaded = messages.Select(m => m.Id).ToHashSet();
+        var quotedIds = messages.Where(m => m.ReplyToId != null && !loaded.Contains(m.ReplyToId.Value)).Select(m => m.ReplyToId!.Value).Distinct().ToList();
+        return quotedIds.Count == 0
+            ? new List<ExpertThreadMessage>()
+            : await _db.ExpertThreadMessages.AsNoTracking().Where(m => quotedIds.Contains(m.Id) && threadIds.Contains(m.ThreadId)).ToListAsync(ct);
+    }
+
     private async Task<IActionResult> ThreadPageAsync(ExpertThread thread, string role, long? before, long? after, int limit, CancellationToken ct)
     {
         var size = Math.Clamp(limit, 1, ExpertThreadRules.MaxPageSize);
@@ -279,7 +490,8 @@ public class ExpertThreadsController : ControllerBase
                 ? await _db.Users.Where(u => u.Id == thread.AssignedExpertId).Select(u => u.FullName).FirstOrDefaultAsync(ct)
                 : null,
             assigned_at = role == ExpertThreadRules.Expert ? thread.AssignedAt : null,
-            messages = rows.Select(MapMessage)
+            messages = rows.Select(MapMessage),
+            quoted = (await QuotedOutsideAsync(rows, new List<Guid> { thread.Id }, ct)).Select(MapMessage)
         });
     }
 
@@ -287,18 +499,18 @@ public class ExpertThreadsController : ControllerBase
     [HttpPost("{id:guid}/messages")]
     [EnableRateLimiting("expert_message_policy")]
     public Task<IActionResult> Send(Guid id, [FromBody] SendExpertMessageDto dto, CancellationToken ct = default) =>
-        SendAsync(id, dto.Body, dto.ClientId, null, ct);
+        SendAsync(id, dto.Body, dto.ClientId, null, dto.ReplyToId, ct);
 
     /// <summary>POST /api/v1/expert-threads/{id}/messages/image — tin nhắn kèm ảnh (multipart: image, body, client_id).</summary>
     [HttpPost("{id:guid}/messages/image")]
     [EnableRateLimiting("expert_message_policy")]
     [RequestSizeLimit(MaxImageBytes + 64 * 1024)]
-    public Task<IActionResult> SendImage(Guid id, [FromForm] IFormFile? image, [FromForm] string? body, [FromForm(Name = "client_id")] string? clientId, CancellationToken ct = default) =>
+    public Task<IActionResult> SendImage(Guid id, [FromForm] IFormFile? image, [FromForm] string? body, [FromForm(Name = "client_id")] string? clientId, [FromForm(Name = "reply_to_id")] long? replyToId, CancellationToken ct = default) =>
         image == null || image.Length == 0
             ? Task.FromResult<IActionResult>(BadRequest(new { detail = "Vui lòng chọn một ảnh." }))
-            : SendAsync(id, body, clientId, image, ct);
+            : SendAsync(id, body, clientId, image, replyToId, ct);
 
-    private async Task<IActionResult> SendAsync(Guid id, string? body, string? clientId, IFormFile? image, CancellationToken ct)
+    private async Task<IActionResult> SendAsync(Guid id, string? body, string? clientId, IFormFile? image, long? replyToId, CancellationToken ct)
     {
         var (thread, role) = await LoadAsync(id, ct);
         if (thread == null) return Missing();
@@ -309,6 +521,8 @@ public class ExpertThreadsController : ControllerBase
         if (clientId != null && await FindSentAsync(id, userId, clientId, ct) is { } sent) return Ok(new { status = thread.Status, message = MapMessage(sent) });
         if (role == ExpertThreadRules.Expert && thread.AssignedExpertId is { } owner && owner != userId)
             return await AssignedElsewhereAsync(owner, ct);
+        // Chỉ trích dẫn được tin trong cùng ca, để không lộ nội dung ca khác
+        if (!await CanReplyToAsync(id, replyToId, ct)) return BadRequest(new { detail = "Tin được trả lời không thuộc ca này." });
 
         string? imageUrl = null, objectName = null;
         if (image != null)
@@ -347,7 +561,7 @@ public class ExpertThreadsController : ControllerBase
             var taker = await _db.ExpertThreads.Where(t => t.Id == thread.Id).Select(t => t.AssignedExpertId).FirstOrDefaultAsync(ct);
             if (taker is { } other && other != userId) return await AssignedElsewhereAsync(other, ct);
         }
-        var message = _threads.Append(thread, userId, name ?? "Người dùng", role, ExpertThreadRules.Text, (body ?? string.Empty).Trim(), imageUrl, clientId);
+        var message = _threads.Append(thread, userId, name ?? "Người dùng", role, ExpertThreadRules.Text, (body ?? string.Empty).Trim(), imageUrl, clientId, replyToId);
         try
         {
             await _db.SaveChangesAsync(ct);
@@ -364,6 +578,10 @@ public class ExpertThreadsController : ControllerBase
         }
         return StatusCode(StatusCodes.Status201Created, new { status = thread.Status, message = MapMessage(message) });
     }
+
+    private async Task<bool> CanReplyToAsync(Guid threadId, long? replyToId, CancellationToken ct) =>
+        replyToId is not { } target
+        || await _db.ExpertThreadMessages.AnyAsync(m => m.Id == target && m.ThreadId == threadId && m.Kind != ExpertThreadRules.Reopened, ct);
 
     private Task<ExpertThreadMessage?> FindSentAsync(Guid threadId, Guid userId, string clientId, CancellationToken ct) =>
         _db.ExpertThreadMessages.AsNoTracking().FirstOrDefaultAsync(m => m.ThreadId == threadId && m.SenderUserId == userId && m.ClientId == clientId, ct);
@@ -390,6 +608,7 @@ public class ExpertThreadsController : ControllerBase
         if (thread.PlanApproval.Status == "PENDING") return Conflict(new { detail = "Phiếu này chưa có quyết định đầu tiên. Hãy duyệt, sửa hoặc từ chối trước." });
         if (ExpertThreadRules.ValidateBody(dto.Body, false) is { } invalid) return BadRequest(new { detail = invalid });
 
+        if (!await CanReplyToAsync(id, dto.ReplyToId, ct)) return BadRequest(new { detail = "Tin được trả lời không thuộc ca này." });
         if (thread.AssignedExpertId is { } owner && owner != userId) return await AssignedElsewhereAsync(owner, ct);
         if (thread.AssignedExpertId == null && !await TryClaimAsync(thread.Id, userId, force: false, ct))
         {
@@ -398,7 +617,7 @@ public class ExpertThreadsController : ControllerBase
         }
         var name = await _db.Users.Where(u => u.Id == userId).Select(u => u.FullName).FirstOrDefaultAsync(ct) ?? "Chuyên gia Lavitree";
         var body = dto.Body!.Trim();
-        var message = _threads.Append(thread, userId, name, ExpertThreadRules.Expert, ExpertThreadRules.Conclusion, body);
+        var message = _threads.Append(thread, userId, name, ExpertThreadRules.Expert, ExpertThreadRules.Conclusion, body, replyToId: dto.ReplyToId);
 
         // Nhật ký duyệt chỉ nối thêm; quyết định đầu tiên trên phiếu giữ nguyên
         var audit = PlanApprovalsController.ParseAuditLog(thread.PlanApproval.AuditLogJson);
@@ -500,6 +719,9 @@ public class SendExpertMessageDto
 
     [JsonPropertyName("client_id")]
     public string? ClientId { get; set; }
+
+    [JsonPropertyName("reply_to_id")]
+    public long? ReplyToId { get; set; }
 }
 
 public class MarkExpertReadDto

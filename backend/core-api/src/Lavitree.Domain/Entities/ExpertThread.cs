@@ -63,5 +63,8 @@ public class ExpertThreadMessage
     /// <summary>Mã do web sinh cho mỗi lần bấm gửi: gửi lại vì mạng chập chờn không tạo tin thứ hai.</summary>
     public string? ClientId { get; set; }
 
+    /// <summary>Tin được trả lời (trích dẫn), luôn cùng một ca. Null = nhắn thường. Tin không bao giờ bị xóa nên không cần khóa ngoại.</summary>
+    public long? ReplyToId { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

@@ -15,7 +15,7 @@ from typing import Any, AsyncGenerator, Dict, Generator, List, Optional, Set, Tu
 from dataclasses import dataclass, field
 
 from app.observability.prompt_registry import prompt_registry
-from app.mcp.tools import lacks_crop_dose
+from app.mcp.tools import dose_kind
 from app.agent.harvest_text import (
     assistant_asked_harvest,
     extract_bare_duration_days,
@@ -180,10 +180,17 @@ def _store_data_for_model(tool_data: Dict[str, Any]) -> Dict[str, Any]:
             str(resolved.get("dosage_instruction") or "").strip() == str(slim["dosage_instruction"]).strip()
         ):
             del slim["dosage_instruction"]
-        if isinstance(resolved, dict) and lacks_crop_dose(resolved):
-            # Đặt lên đầu để mô hình đọc trước khi gặp số liều của lúa, ngô trong phần mô tả
+        kind = dose_kind(resolved) if isinstance(resolved, dict) else "crop"
+        if kind != "crop":
+            # Đặt lên đầu để mô hình đọc trước khi gặp số liều chung trong phần mô tả
             plant = resolved.get("plant_name") or "cây này"
-            slim = {"dose_warning": f"CHƯA CÓ liều cho {plant}. Không nêu số liều của cây khác; nói xem liều trên nhãn hoặc hỏi kỹ sư.", **slim}
+            warning = (
+                f"CHƯA CÓ liều riêng cho {plant}: dùng liều chung trong dosage_instruction, ghi rõ 'liều chung' "
+                "(nếu là liều của cây nào thì nói tên cây đó) và nhắc xem lại nhãn trước khi pha. Không tự đặt số khác."
+                if kind == "general"
+                else f"KHO KHÔNG CÓ liều cho {plant}: không nêu con số nào, nói xem liều trên nhãn hoặc hỏi kỹ sư."
+            )
+            slim = {"dose_warning": warning, **slim}
         items.append(slim)
     return {**tool_data, "items": items}
 

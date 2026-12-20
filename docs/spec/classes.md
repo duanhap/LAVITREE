@@ -79,12 +79,12 @@ F1 đo trên model TASK-58 (ConvNeXt-Tiny `C1_s2`, `sha256:a90316a44bfb`): lab l
 | 26 | `Strawberry___Leaf_scorch` | Dâu tây | Bệnh đốm cháy lá dâu tây | 100.0% | — | Chưa có dữ liệu | Chụp cận các đốm tím sẫm trên lá. |
 | 27 | `Strawberry___healthy` | Dâu tây | Cây khỏe mạnh | 100.0% | 1.00 (8 ảnh) | Đã test – khá | Chụp một phiến lá đơn, đủ ánh sáng. |
 | 28 | `Tomato___Bacterial_spot` | Cà chua | Bệnh đốm vi khuẩn | 97.7% | 0.46 (9 ảnh) | Đã test – kém | Chụp cận cảnh; các đốm li ti dễ mất nét khi chụp ngoài trời. |
-| 29 | `Tomato___Early_blight` | Cà chua | Bệnh đốm vòng / Cháy lá sớm | 94.3% | 0.42 (9 ảnh) | Đã test – kém | Chụp rõ các vòng đồng tâm; bệnh này dễ nhầm với đốm mắt cua (Target spot). |
+| 29 | `Tomato___Early_blight` | Cà chua | Bệnh đốm vòng / Cháy lá sớm | 94.3% | 0.42 (9 ảnh) | Đã test – kém | Chụp rõ các vòng đồng tâm; bệnh này dễ nhầm với đốm mục tiêu (Target spot). |
 | 30 | `Tomato___Late_blight` | Cà chua | Bệnh mốc sương (Late blight) | 95.3% | 0.63 (10 ảnh) | Đã test – trung bình | Chụp kỹ cả mặt dưới lá để thấy lớp mốc trắng. |
 | 31 | `Tomato___Leaf_Mold` | Cà chua | Bệnh mốc lá cà chua | 98.6% | 0.50 (6 ảnh) | Đã test – trung bình | Lật mặt dưới lá, chụp lớp mốc nhung màu ô liu. |
 | 32 | `Tomato___Septoria_leaf_spot` | Cà chua | Bệnh đốm lá Septoria | 97.9% | 0.54 (12 ảnh) | Đã test – trung bình | Chụp rõ các đốm tròn tâm xám viền nâu. |
 | 33 | `Tomato___Spider_mites Two-spotted_spider_mite` | Cà chua | Nhện đỏ hại cà chua | 98.0% | — | Chưa có dữ liệu | Chụp cận các chấm vàng li ti và tơ mịn ở mặt dưới lá. |
-| 34 | `Tomato___Target_Spot` | Cà chua | Bệnh đốm mắt chim / Target spot | 96.1% | — | Chưa có dữ liệu ⚠️ dễ nhầm | Chụp rõ tâm vết bệnh; bệnh này dễ nhầm với đốm vòng (Early blight). |
+| 34 | `Tomato___Target_Spot` | Cà chua | Bệnh đốm mục tiêu / Target spot | 96.1% | — | Chưa có dữ liệu ⚠️ dễ nhầm | Chụp rõ tâm vết bệnh; bệnh này dễ nhầm với đốm vòng (Early blight). |
 | 35 | `Tomato___Tomato_Yellow_Leaf_Curl_Virus` | Cà chua | Bệnh xoăn vàng lá (TYLCV) | 99.4% | 0.88 (15 ảnh) | Đã test – khá | Chụp phần ngọn có lá xoăn vàng, tránh bóng râm. |
 | 36 | `Tomato___Tomato_mosaic_virus` | Cà chua | Bệnh khảm lá (ToMV) | 100.0% | 0.29 (10 ảnh) | Đã test – kém | Tránh nắng gắt; chụp rõ vùng khảm loang xanh đậm – xanh nhạt. |
 | 37 | `Tomato___healthy` | Cà chua | Cây khỏe mạnh | 99.0% | 0.40 (8 ảnh) | Đã test – kém | Chụp một phiến lá đơn, đủ ánh sáng. |

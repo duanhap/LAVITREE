@@ -5,6 +5,7 @@ import type {
   ProductUsageRuleItem,
   CreateUsageRulePayload,
   UpdateUsageRulePayload,
+  UsageRuleWithProduct,
 } from './types';
 
 export async function getProduct(id: number): Promise<ProductDetailResponse> {
@@ -44,6 +45,11 @@ export async function updateProduct(
 export async function getUsageRules(productId: number): Promise<ProductUsageRuleItem[]> {
   const res = await apiClient.get<ProductUsageRuleItem[]>(`/medicines/${productId}/usage-rules`);
   return res.data;
+}
+
+/** Liều theo cây / bệnh của mọi sản phẩm (trang Duyệt liều). */
+export async function getAllUsageRules(): Promise<UsageRuleWithProduct[]> {
+  return (await apiClient.get<UsageRuleWithProduct[]>('/medicines/usage-rules')).data;
 }
 
 export async function createUsageRule(

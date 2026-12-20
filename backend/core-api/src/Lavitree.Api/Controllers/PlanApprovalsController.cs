@@ -143,7 +143,7 @@ public class PlanApprovalsController : ControllerBase
         return false;
     }
 
-    private static JsonElement? ParseContext(string? json)
+    internal static JsonElement? ParseContext(string? json)
     {
         if (string.IsNullOrWhiteSpace(json)) return null;
         try
