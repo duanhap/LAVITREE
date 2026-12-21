@@ -13,11 +13,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { fetchCarePlans } from '@/features/carePlans/carePlanApi';
+import { fetchCarePlanProposals, fetchCarePlans } from '@/features/carePlans/carePlanApi';
+import { isRainRecheck } from '@/features/carePlans/rainRecheck';
 import { todayIso } from '@/features/carePlans/scheduleText';
 import { getOrderStatusMeta } from '@/features/orders/status';
 import { useUnreadThreads } from '@/features/expert/useUnreadThreads';
-import { buildGroups, orderChanges, planItems, seenFrom, totalCount, type NotifyOrder, type SeenOrders } from './notify';
+import { buildGroups, gardenNoticeItems, orderChanges, planItems, seenFrom, totalCount, type NotifyOrder, type SeenOrders } from './notify';
 
 const POLL_MS = 60_000;
 const seenKey = (userId: string) => `lavitree_seen_orders_${userId}`;
@@ -37,6 +38,12 @@ export const NotificationBell: React.FC<{ userId: string; compact?: boolean }> =
   const location = useLocation();
   const expertUnread = useUnreadThreads();
   const plansQ = useQuery({ queryKey: ['notify-plans', userId], queryFn: () => fetchCarePlans('ACTIVE'), refetchInterval: POLL_MS, staleTime: 30_000 });
+  const proposalsQ = useQuery({
+    queryKey: ['notify-proposals', userId],
+    queryFn: () => fetchCarePlanProposals('PENDING'),
+    refetchInterval: POLL_MS,
+    staleTime: 30_000,
+  });
   const ordersQ = useQuery({
     queryKey: ['notify-orders', userId],
     queryFn: async () => (await apiClient.get<NotifyOrder[]>('/orders')).data,
@@ -59,7 +66,12 @@ export const NotificationBell: React.FC<{ userId: string; compact?: boolean }> =
   }, [ordersQ.data, seen, location.pathname, markOrdersSeen]);
 
   const label = (s: string) => getOrderStatusMeta(s).label;
-  const groups = buildGroups(planItems(plansQ.data ?? [], todayIso()), expertUnread, orderChanges(orders, seen, label));
+  const today = todayIso();
+  const planNotices = [
+    ...gardenNoticeItems(plansQ.data ?? [], (proposalsQ.data ?? []).filter((x) => !isRainRecheck(x)), today),
+    ...planItems(plansQ.data ?? [], today),
+  ];
+  const groups = buildGroups(planNotices, expertUnread, orderChanges(orders, seen, label));
   const total = totalCount(groups, expertUnread);
   const badge = total > 99 ? '99+' : String(total);
 
