@@ -82,8 +82,8 @@ export interface DiagnoseResponse {
   expert_class_code?: string | null;
   /** CORRECT | INCORRECT | INCONCLUSIVE, có sau khi chuyên gia kết luận */
   expert_verdict?: string | null;
-  /** Cây máy nhận ra lúc đầu, khi người dùng đã chọn lại cây (chỉ trên trang, không lưu). */
-  plant_corrected_from?: string | null;
+  /** Kết quả máy đưa ra lúc đầu, khi người dùng đã chọn lại cây hoặc bệnh (chỉ trên trang, không lưu). */
+  machine_pick?: ClassOption | null;
   result?: DiagnoseResultData | null;
   visual_evidence?: VisualEvidence | null;
   treatment_guidelines: TreatmentStep[];

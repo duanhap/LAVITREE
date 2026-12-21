@@ -24,12 +24,20 @@ test('chọn lại cây thì trang đổi sang bệnh của cây đó, giữ đ�
   assert.equal(out.diagnosis_id, 'd1');
   assert.equal(out.treatment_guidelines[0].action_title, 'Cà chua');
   assert.equal(out.recommended_products[0].name, 'Ortiva');
-  assert.equal(out.plant_corrected_from, 'Khoai tây');
+  assert.equal(out.machine_pick.class_code, 'Potato___Early_blight');
+  assert.equal(out.machine_pick.plant_name, 'Khoai tây');
 });
 
 test('đổi lại về cây máy nhận ra thì bỏ ghi chú đã đổi', () => {
   const potato = { ...tomato, class_code: 'Potato___Early_blight', plant_name: 'Khoai tây', disease_name: 'Bệnh đốm vòng khoai tây' };
   const back = applyClassGuide(applyClassGuide(machine, tomato), potato);
   assert.equal(back.result.plant_name, 'Khoai tây');
-  assert.equal(back.plant_corrected_from, null);
+  assert.equal(back.machine_pick, null);
+});
+
+test('chọn bệnh khác trong top-3 rồi đổi tiếp vẫn nhớ kết quả gốc của máy', () => {
+  const grape = { ...tomato, class_code: 'Grape___Black_rot', plant_name: 'Nho', disease_name: 'Bệnh thối đen trên nho' };
+  const out = applyClassGuide(applyClassGuide(machine, grape), tomato);
+  assert.equal(out.result.class_code, 'Tomato___Early_blight');
+  assert.equal(out.machine_pick.disease_name, 'Bệnh đốm vòng khoai tây');
 });

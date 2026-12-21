@@ -7,7 +7,7 @@ import { fetchCarePlans } from '@/features/carePlans/carePlanApi';
 import { DIAGNOSIS_DISCLAIMER } from '@/features/diagnose/constants';
 import { getHealthyBanner, getResultStatus, severityLabel } from '@/features/diagnose/status';
 import { prepareImageForUpload } from '@/features/diagnose/prepare-image';
-import type { DiagnoseResponse } from '@/features/diagnose/types';
+import type { ClassGuide, DiagnoseResponse } from '@/features/diagnose/types';
 import ResultStatusBadge from '@/features/diagnose/components/ResultStatusBadge';
 import ImageCompare from '@/features/diagnose/components/ImageCompare';
 import TreatmentSteps from '@/features/diagnose/components/TreatmentSteps';
@@ -16,7 +16,7 @@ import HarvestQuestion, { readSavedHarvestChoice, type HarvestChoice } from '@/f
 import ExpertRequestDialog from '@/features/diagnose/components/ExpertRequestDialog';
 import VerifiedSourcesList from '@/features/diagnose/components/VerifiedSourcesList';
 import Top3List from '@/features/diagnose/components/Top3List';
-import PlantCorrection from '@/features/diagnose/components/PlantCorrection';
+import PlantCorrection, { useClassPick } from '@/features/diagnose/components/PlantCorrection';
 import { applyClassGuide } from '@/features/diagnose/plantCorrection';
 import LeafCropper, { autoCropFile } from '@/features/diagnose/components/LeafCropper';
 import { HomeGardenSummary } from '@/features/diagnose/components/HomeGardenSummary';
@@ -323,6 +323,10 @@ export const DiagnosePage: React.FC = () => {
     diagnoseData?.is_ood,
     diagnoseData?.is_uncertain
   );
+
+  // UAT 22/12: đổi sang cây/bệnh người dùng chọn, từ ô chọn hoặc danh sách top-3
+  const applyGuide = (guide: ClassGuide) => setDiagnoseData((prev) => (prev ? applyClassGuide(prev, guide) : prev));
+  const { loadingCode: top3Loading, pick: pickTop3 } = useClassPick(harvestChoice ? harvestChoice.days : null, applyGuide);
 
   return (
     <div className="container mx-auto px-4 py-4 sm:py-6 max-w-5xl space-y-8">
@@ -1063,19 +1067,25 @@ export const DiagnosePage: React.FC = () => {
                             isOod={diagnoseData.is_ood}
                             isUncertain={diagnoseData.is_uncertain}
                             confusionGroup={diagnoseData.result.confusion_group}
-                            confidence={diagnoseData.result.confidence}
+                            confidence={
+                              diagnoseData.machine_pick
+                                ? diagnoseData.result.top3?.find((t) => t.class_code === diagnoseData.result?.class_code)?.confidence ?? null
+                                : diagnoseData.result.confidence
+                            }
                           />
                         }
                         actions={buildDiagnosisSpeech(diagnoseData, healthyBanner) ? <ReadAloudButton text={buildDiagnosisSpeech(diagnoseData, healthyBanner)} /> : null}
                       >
-                        {/* Lá khỏe: đổi cây không đổi lời khuyên gì, nên không hiện (UAT 22/12) */}
-                        {!diagnoseData.is_ood && !healthyBanner && (
+                        {!diagnoseData.is_ood && (
                           <PlantCorrection
                             classCode={diagnoseData.result.class_code}
                             plantName={diagnoseData.result.plant_name}
-                            correctedFrom={diagnoseData.plant_corrected_from}
+                            diseaseName={diagnoseData.result.disease_name}
+                            machinePick={diagnoseData.machine_pick}
+                            top3={diagnoseData.result.top3}
+                            healthy={!!healthyBanner}
                             harvestDays={harvestChoice ? harvestChoice.days : null}
-                            onPick={(guide) => setDiagnoseData((prev) => (prev ? applyClassGuide(prev, guide) : prev))}
+                            onPick={applyGuide}
                           />
                         )}
                       </ResultHeader>
@@ -1101,6 +1111,9 @@ export const DiagnosePage: React.FC = () => {
                             <Top3List
                               top3={diagnoseData.result.top3}
                               defaultOpen={status === 'confusion' || status === 'uncertain'}
+                              currentCode={diagnoseData.result.class_code}
+                              onPick={diagnoseData.is_ood ? undefined : (code) => void pickTop3(code)}
+                              loadingCode={top3Loading}
                             />
 
                             {/* Mẹo chụp ảnh nếu có */}
