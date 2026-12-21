@@ -80,6 +80,8 @@ export interface DiagnoseResponse {
   /** loi-code 13.3: bệnh đúng chuyên gia chọn khi kết luận Lavi đoán sai */
   expert_disease_name?: string | null;
   expert_class_code?: string | null;
+  /** CORRECT | INCORRECT | INCONCLUSIVE, có sau khi chuyên gia kết luận */
+  expert_verdict?: string | null;
   /** Cây máy nhận ra lúc đầu, khi người dùng đã chọn lại cây (chỉ trên trang, không lưu). */
   plant_corrected_from?: string | null;
   result?: DiagnoseResultData | null;

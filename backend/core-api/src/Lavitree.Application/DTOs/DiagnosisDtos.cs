@@ -153,6 +153,10 @@ public class DiagnoseResponseDto
     [JsonPropertyName("expert_class_code")]
     public string? ExpertClassCode { get; set; }
 
+    /// <summary>Kết luận của chuyên gia: CORRECT | INCORRECT | INCONCLUSIVE. CORRECT thì trang không còn ẩn thuốc vì "chưa chắc".</summary>
+    [JsonPropertyName("expert_verdict")]
+    public string? ExpertVerdict { get; set; }
+
     [JsonPropertyName("result")]
     public DiagnoseResultDataDto? Result { get; set; }
 

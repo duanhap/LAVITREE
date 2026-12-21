@@ -632,6 +632,7 @@ public sealed class DiagnosisService : IDiagnosisService
             ExpertReviewedAt = record.ExpertReviewedAt,
             ExpertDiseaseName = ExpertDiseaseLabel(record),
             ExpertClassCode = ExpertDiseaseLabel(record) is null ? null : record.ExpertDisease!.ClassCode,
+            ExpertVerdict = record.ExpertVerdict,
             Result = new DiagnoseResultDataDto
             {
                 PlantName = disease?.Plant?.Name ?? "Cây trồng",
