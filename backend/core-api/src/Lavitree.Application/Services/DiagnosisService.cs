@@ -207,6 +207,18 @@ public sealed class DiagnosisService : IDiagnosisService
             return ServiceResult<DiagnoseResponseDto>.Fail(ServiceStatus.UpstreamUnavailable, "Không thể kết nối tới dịch vụ trí tuệ nhân tạo (AI Service).");
         }
 
+        // UAT 22/12: người dùng chọn cây mà ảnh lại giống cây khác. Máy bị ép chọn trong bệnh của cây đã chọn
+        // nên % có thể rất cao (ảnh nho, chọn khoai tây: 99,8%) mà không đáng tin. Hạ xuống "chưa chắc chắn".
+        var plantMismatch = plant != null && !aiResult.IsOod && aiResult.AutoClassCode != null
+            && !aiResult.AutoClassCode.StartsWith(plant + "___", StringComparison.Ordinal);
+        if (plantMismatch)
+        {
+            aiResult.IsUncertain = true;
+            aiResult.WarningMessage = string.IsNullOrWhiteSpace(aiResult.AutoPlantName)
+                ? "Ảnh trông giống lá của cây khác với cây bạn chọn. Bạn kiểm tra lại cây, hoặc chụp lại rõ hơn nhé."
+                : $"Ảnh trông giống lá {aiResult.AutoPlantName.ToLowerInvariant()} hơn cây bạn chọn. Bạn kiểm tra lại cây, hoặc chụp lại rõ hơn nhé.";
+        }
+
         FillFromAi(visionLog, aiResult);
 
         // 3. XỬ LÝ QUYỀN RIÊNG TƯ & LƯU TRỮ KHI ẢNH BỊ OOD (OUT-OF-DISTRIBUTION)
@@ -440,10 +452,7 @@ public sealed class DiagnosisService : IDiagnosisService
             RecoveryStatus = null,
             PlantHint = plant,
             // Người dùng chọn cây mà máy tự nhận cây khác: trang kết quả nói rõ để họ xem lại
-            AutoPlantName = plant != null && aiResult.AutoClassCode != null
-                && !aiResult.AutoClassCode.StartsWith(plant + "___", StringComparison.Ordinal)
-                ? aiResult.AutoPlantName
-                : null,
+            AutoPlantName = plantMismatch ? aiResult.AutoPlantName : null,
             Result = new DiagnoseResultDataDto
             {
                 PlantName = plantName,

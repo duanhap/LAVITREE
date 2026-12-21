@@ -63,6 +63,11 @@ public class DiagnosisServiceTests
         Assert.Equal("Tomato", _ai.LastPlant);
         Assert.Equal("Tomato", result.Value!.PlantHint);
         Assert.Equal("Khoai tây", result.Value.AutoPlantName);
+        // Máy bị ép chọn trong bệnh cà chua: dù % cao vẫn là "chưa chắc chắn"
+        Assert.True(result.Value.IsUncertain);
+        Assert.True(result.Value.Result!.IsUncertain);
+        Assert.Contains("khoai tây", result.Value.Warning);
+        Assert.Equal(VisionOutcomes.Uncertain, _visionLog.Entries[^1].Outcome);
     }
 
     [Fact]
@@ -72,6 +77,7 @@ public class DiagnosisServiceTests
         _ai.Response.AutoPlantName = "Cà chua";
         var ok = await CreateService().DiagnoseAsync(Image(), null, null, null, null, CancellationToken.None, "Tomato");
         Assert.Null(ok.Value!.AutoPlantName);
+        Assert.False(ok.Value.IsUncertain);
 
         var bad = await CreateService().DiagnoseAsync(Image(), null, null, null, null, CancellationToken.None, "Banana");
         Assert.Equal(ServiceStatus.Invalid, bad.Status);
