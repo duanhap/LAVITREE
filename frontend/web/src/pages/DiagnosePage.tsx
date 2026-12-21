@@ -16,8 +16,8 @@ import HarvestQuestion, { readSavedHarvestChoice, type HarvestChoice } from '@/f
 import ExpertRequestDialog from '@/features/diagnose/components/ExpertRequestDialog';
 import VerifiedSourcesList from '@/features/diagnose/components/VerifiedSourcesList';
 import Top3List from '@/features/diagnose/components/Top3List';
-import PlantCorrection from '@/features/diagnose/components/PlantCorrection';
-import { applyClassGuide } from '@/features/diagnose/plantCorrection';
+import PlantRecheck from '@/features/diagnose/components/PlantRecheck';
+import { PLANTS } from '@/features/diagnose/plants';
 import LeafCropper, { autoCropFile } from '@/features/diagnose/components/LeafCropper';
 import { HomeGardenSummary } from '@/features/diagnose/components/HomeGardenSummary';
 import { RecoveryLinkCard } from '@/features/diagnose/components/RecoveryLinkCard';
@@ -129,7 +129,8 @@ export const DiagnosePage: React.FC = () => {
   const [isCropping, setIsCropping] = useState<boolean>(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [notes, setNotes] = useState<string>('');
+  // UAT 22/12: cây người dùng chọn trước; '' = để Lavi tự nhận
+  const [plant, setPlant] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [diagnoseData, setDiagnoseData] = useState<DiagnoseResponse | null>(null);
   // B3: câu trả lời "bao lâu nữa hái" của lần khám này (kế hoạch / lựa chọn nhanh / ngày cụ thể)
@@ -240,7 +241,9 @@ export const DiagnosePage: React.FC = () => {
 
   const handleExpertReview = () => setExpertOpen(true);
 
-  const handleDiagnose = async () => {
+  const handleDiagnose = async (plantOverride?: string) => {
+    const chosenPlant = plantOverride ?? plant;
+    if (plantOverride) setPlant(plantOverride);
     if (!selectedFile) {
       toast.error('Vui lòng chọn hoặc chụp ảnh lá cây trước.');
       return;
@@ -251,8 +254,8 @@ export const DiagnosePage: React.FC = () => {
 
     const formData = new FormData();
     formData.append('image', await prepareImageForUpload(selectedFile));
-    if (notes.trim()) {
-      formData.append('notes', notes.trim());
+    if (chosenPlant) {
+      formData.append('plant', chosenPlant);
     }
     if (recheckPlanId && isAuthenticated) {
       formData.append('care_plan_id', recheckPlanId);
@@ -292,7 +295,7 @@ export const DiagnosePage: React.FC = () => {
     setIsCropping(false);
     setSelectedFile(null);
     setPreviewUrl(null);
-    setNotes('');
+    setPlant('');
     setDiagnoseData(null);
     setHarvestChoice(null);
     setErrorMessage(null);
@@ -647,25 +650,30 @@ export const DiagnosePage: React.FC = () => {
                       </div>
                       <div className="relative rounded-2xl rounded-bl-2xs bg-white dark:bg-neutral-900 text-foreground px-3 py-1.5 shadow-xl border border-primary/40 max-w-[280px] sm:max-w-[340px]">
                         <span className="text-[10px] font-bold text-primary block leading-tight">💬 Lavi mách nhỏ:</span>
-                        <span className="text-[11px] font-medium text-foreground leading-snug block">Bạn có thể mô tả thêm để Lavi tự tin hơn nhé!</span>
+                        <span className="text-[11px] font-medium text-foreground leading-snug block">Chọn đúng cây giúp Lavi đoán chuẩn hơn nhé!</span>
                       </div>
                     </div>
 
-                    {/* Thanh nhập mô tả rõ ràng + Nút Chẩn đoán ngay */}
+                    {/* UAT 22/12: chọn cây + nút khám. Bỏ ô ghi chú: muốn hỏi thì gửi chuyên gia, ở đó có ô viết. */}
                     <div className="p-1.5 sm:p-2 rounded-xl bg-neutral-900/90 dark:bg-black/90 backdrop-blur-md border border-white/20 shadow-xl flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5 sm:gap-2">
-                      <input
-                        type="text"
-                        maxLength={500}
-                        placeholder="Mô tả thêm nếu muốn (vd: đốm đen 2 ngày)"
-                        value={notes}
-                        onChange={(e) => setNotes(e.target.value)}
+                      <select
+                        aria-label="Cây gì?"
+                        value={plant}
+                        onChange={(e) => setPlant(e.target.value)}
                         disabled={isLoading}
-                        className="min-w-0 sm:flex-1 bg-white/10 hover:bg-white/15 focus:bg-white focus:text-neutral-900 text-white placeholder:text-white focus:placeholder:text-neutral-600 text-sm px-3 py-1.5 rounded-lg border border-white/40 focus:outline-none transition-colors font-medium"
-                      />
+                        className="min-w-0 sm:flex-1 bg-white/10 hover:bg-white/15 text-white text-sm px-2 py-1.5 rounded-lg border border-white/40 focus:outline-none focus:ring-2 focus:ring-primary font-medium [&>option]:text-neutral-900"
+                      >
+                        <option value="">Cây gì? (không chọn thì Lavi tự nhận)</option>
+                        {PLANTS.map((p) => (
+                          <option key={p.key} value={p.key}>
+                            {p.name}
+                          </option>
+                        ))}
+                      </select>
 
                       <Button
                         type="button"
-                        onClick={handleDiagnose}
+                        onClick={() => void handleDiagnose()}
                         disabled={isLoading}
                         className="w-full sm:w-auto bg-primary hover:bg-primary-hover text-white text-xs font-semibold px-3.5 sm:px-4 h-9 sm:h-8 shrink-0 shadow-sm cursor-pointer"
                       >
@@ -1069,12 +1077,12 @@ export const DiagnosePage: React.FC = () => {
                         actions={buildDiagnosisSpeech(diagnoseData, healthyBanner) ? <ReadAloudButton text={buildDiagnosisSpeech(diagnoseData, healthyBanner)} /> : null}
                       >
                         {!diagnoseData.is_ood && (
-                          <PlantCorrection
+                          <PlantRecheck
                             classCode={diagnoseData.result.class_code}
-                            plantName={diagnoseData.result.plant_name}
-                            correctedFrom={diagnoseData.plant_corrected_from}
-                            harvestDays={harvestChoice ? harvestChoice.days : null}
-                            onPick={(guide) => setDiagnoseData((prev) => (prev ? applyClassGuide(prev, guide) : prev))}
+                            plantHint={diagnoseData.plant_hint}
+                            autoPlantName={diagnoseData.auto_plant_name}
+                            disabled={isLoading || !selectedFile}
+                            onRecheck={(key) => void handleDiagnose(key)}
                           />
                         )}
                       </ResultHeader>
@@ -1089,6 +1097,7 @@ export const DiagnosePage: React.FC = () => {
                               originalUrl={displayOriginalImage}
                               gradcamUrl={displayGradcamImage}
                               altText={diagnoseData.result.disease_name}
+                              healthy={healthyBanner !== null}
                             />
                             {diagnoseData.warning && healthyBanner !== 'maybe_healthy' && (
                               <p className="mt-3 rounded-xl border border-status-confusion/30 bg-status-confusion-bg/30 p-3 text-xs text-foreground">

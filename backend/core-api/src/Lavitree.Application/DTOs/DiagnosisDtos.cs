@@ -44,6 +44,27 @@ public class AiPredictionResponse
 
     [JsonPropertyName("ood_threshold")]
     public float? OodThreshold { get; set; }
+
+    /// <summary>UAT 22/12: cây người dùng chọn trước (null = để máy tự nhận).</summary>
+    [JsonPropertyName("plant_hint")]
+    public string? PlantHint { get; set; }
+
+    /// <summary>Lớp máy tự nhận khi không bị giới hạn theo cây.</summary>
+    [JsonPropertyName("auto_class_code")]
+    public string? AutoClassCode { get; set; }
+
+    [JsonPropertyName("auto_plant_name")]
+    public string? AutoPlantName { get; set; }
+}
+
+/// <summary>UAT 22/12: 14 cây model nhận biết, theo phần trước "___" của mã lớp.</summary>
+public static class PlantHints
+{
+    public static readonly IReadOnlySet<string> Keys = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "Apple", "Blueberry", "Cherry_(including_sour)", "Corn_(maize)", "Grape", "Orange", "Peach",
+        "Pepper,_bell", "Potato", "Raspberry", "Soybean", "Squash", "Strawberry", "Tomato",
+    };
 }
 
 /// <summary>TASK-44: GET /health của ai-service.</summary>
@@ -106,6 +127,14 @@ public class DiagnoseResponseDto
 {
     [JsonPropertyName("success")]
     public bool Success { get; set; } = true;
+
+    /// <summary>UAT 22/12: cây người dùng chọn trước khi khám (chỉ có ở lượt khám, không lưu vào lịch sử).</summary>
+    [JsonPropertyName("plant_hint")]
+    public string? PlantHint { get; set; }
+
+    /// <summary>Cây máy tự nhận, chỉ khi khác cây người dùng chọn.</summary>
+    [JsonPropertyName("auto_plant_name")]
+    public string? AutoPlantName { get; set; }
 
     [JsonPropertyName("diagnosis_id")]
     public Guid? DiagnosisId { get; set; }

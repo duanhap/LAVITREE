@@ -6,6 +6,8 @@ interface ImageCompareProps {
   gradcamUrl?: string | null;
   altText?: string;
   showDescription?: boolean;
+  /** Máy kết luận lá khỏe: vùng màu không phải "chỗ nghi bệnh" mà là chỗ máy xem xét (UAT 22/12). */
+  healthy?: boolean;
 }
 
 export const ImageCompare: React.FC<ImageCompareProps> = ({
@@ -13,6 +15,7 @@ export const ImageCompare: React.FC<ImageCompareProps> = ({
   gradcamUrl,
   altText = 'Ảnh lá cây chẩn đoán',
   showDescription = true,
+  healthy = false,
 }) => {
   const [sliderPosition, setSliderPosition] = useState<number>(50); // 0 to 100%
   const [isDragging, setIsDragging] = useState<boolean>(false);
@@ -54,7 +57,7 @@ export const ImageCompare: React.FC<ImageCompareProps> = ({
           <img
             src={originalUrl}
             alt={altText}
-            className="h-full w-full object-cover"
+            className="h-full w-full object-contain"
           />
         </div>
         <p className="text-xs text-muted-foreground text-center">
@@ -94,21 +97,21 @@ export const ImageCompare: React.FC<ImageCompareProps> = ({
         {/* Layer 1: Ảnh Grad-CAM Heatmap (Dưới cùng) */}
         <img
           src={gradcamUrl}
-          alt={`Ảnh tô màu chỗ máy nghi bị bệnh: ${altText}`}
-          className="absolute inset-0 h-full w-full object-cover"
+          alt={`${healthy ? 'Ảnh tô màu chỗ máy xem xét' : 'Ảnh tô màu chỗ máy nghi bị bệnh'}: ${altText}`}
+          className="absolute inset-0 h-full w-full object-contain"
         />
 
         {/* Nhãn chú thích Grad-CAM góc phải */}
         <div className="absolute right-3 top-3 z-10 flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-sm">
           <Sparkles className="h-3 w-3 text-brand-glow" />
-          <span>Chỗ nghi bệnh</span>
+          <span>{healthy ? 'Chỗ máy xem xét' : 'Chỗ nghi bệnh'}</span>
         </div>
 
         {/* Layer 2: Ảnh gốc (Được cắt bằng clip-path hoàn hảo 1:1, không lệch ở lần render đầu) */}
         <img
           src={originalUrl}
           alt={`Ảnh gốc: ${altText}`}
-          className="absolute inset-0 h-full w-full object-cover pointer-events-none"
+          className="absolute inset-0 h-full w-full object-contain pointer-events-none"
           style={{
             clipPath: `inset(0 calc(100% - ${sliderPosition}%) 0 0)`,
           }}
@@ -135,7 +138,9 @@ export const ImageCompare: React.FC<ImageCompareProps> = ({
       {showDescription && (
         <div className="rounded-lg bg-secondary/60 p-2.5 text-center text-xs text-muted-foreground border border-border/50">
           <span className="font-semibold text-foreground">💡 Chú thích: </span>
-          Màu đỏ là chỗ máy dựa vào nhiều nhất để đoán bệnh. Máy chỉ tô chỗ nổi bật nhất, nên đốm bệnh ở chỗ khác có thể vẫn màu xanh. Kéo thanh trượt để so với ảnh thật.
+          {healthy
+            ? 'Màu đỏ là chỗ máy xem kỹ nhất trước khi kết luận lá khỏe. Kéo thanh trượt để so với ảnh thật.'
+            : 'Màu đỏ là chỗ máy dựa vào nhiều nhất để đoán bệnh. Máy chỉ tô chỗ nổi bật nhất, nên đốm bệnh ở chỗ khác có thể vẫn màu xanh. Kéo thanh trượt để so với ảnh thật.'}
         </div>
       )}
     </div>

@@ -36,7 +36,8 @@ public class DiagnoseController : ControllerBase
         [FromForm] string? notes,
         CancellationToken cancellationToken,
         [FromForm(Name = "harvest_days_left")] int? harvestDaysLeft = null,
-        [FromForm(Name = "care_plan_id")] Guid? carePlanId = null)
+        [FromForm(Name = "care_plan_id")] Guid? carePlanId = null,
+        [FromForm(Name = "plant")] string? plant = null)
     {
         var isAuthenticated = User.Identity?.IsAuthenticated == true;
 
@@ -50,7 +51,7 @@ public class DiagnoseController : ControllerBase
         // Fix IDOR: userId chỉ lấy từ JWT, không nhận từ form-data
         var userId = isAuthenticated ? GetUserId() : null;
         var input = image == null ? null : new DiagnosisImage(image.FileName, image.Length, image.OpenReadStream);
-        return ToActionResult(await _diagnosisService.DiagnoseAsync(input, notes, userId, harvestDaysLeft, carePlanId, cancellationToken));
+        return ToActionResult(await _diagnosisService.DiagnoseAsync(input, notes, userId, harvestDaysLeft, carePlanId, cancellationToken, plant));
     }
 
     /// <summary>

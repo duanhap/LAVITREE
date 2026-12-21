@@ -11,8 +11,10 @@ public interface IDiagnosisService
     /// <param name="harvestDaysLeft">Số ngày còn tới lúc hái, để đánh dấu bước/thuốc vướng thời gian cách ly.</param>
     /// <param name="carePlanId">Kế hoạch chăm vườn muốn gắn ca khám vào (TASK-73).</param>
     /// <param name="cancellationToken">Hủy khi người dùng ngắt kết nối.</param>
+    /// <param name="plant">Cây người dùng chọn trước (khóa trong <see cref="PlantHints.Keys"/>); null = để máy tự nhận.</param>
     Task<ServiceResult<DiagnoseResponseDto>> DiagnoseAsync(
-        DiagnosisImage? image, string? notes, Guid? userId, int? harvestDaysLeft, Guid? carePlanId, CancellationToken cancellationToken);
+        DiagnosisImage? image, string? notes, Guid? userId, int? harvestDaysLeft, Guid? carePlanId, CancellationToken cancellationToken,
+        string? plant = null);
 
     Task<DiagnosisHistoryResponseDto> GetHistoryAsync(Guid userId, int page, int pageSize, CancellationToken cancellationToken);
 
