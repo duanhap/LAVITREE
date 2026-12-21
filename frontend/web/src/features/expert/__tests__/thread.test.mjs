@@ -90,12 +90,25 @@ test('chat gộp: thẻ ca đứng trước tin của nó, đổi ca thì ghi r�
   assert.deepEqual(buildTimeline(cases, messages.slice(1), true).map((r) => r.key), ['m-2', 'm-3', 'm-4']);
 });
 
-test('chat gộp: ca mặc định là ca còn mở vừa có hoạt động', () => {
+test('chat gộp: tin thường không bao giờ tự vào ca đã chốt (UAT 21/12)', () => {
   const closed = kase('x', { status: 'CLOSED', last_activity_at: '2026-12-20T00:00:00Z' });
   const open = kase('y', { last_activity_at: '2026-12-11T00:00:00Z' });
-  assert.equal(defaultCase([closed, open]).id, 'y');
-  assert.equal(defaultCase([closed]).id, 'x');
+  const fresh = kase('z', { last_activity_at: '2026-12-21T00:00:00Z' });
+  const general = kase('g', { kind: 'general', last_activity_at: '2026-12-01T00:00:00Z' });
+  // Ca mở có hoạt động mới nhất thì nối tiếp
+  assert.equal(defaultCase([closed, fresh]).id, 'z');
+  // Mới nhất là ca đã chốt: không nối vào ca mở cũ hay ca đã chốt, mà vào "Hỏi chung"
+  assert.equal(defaultCase([closed, open]), null);
+  assert.equal(defaultCase([closed, open, general]).id, 'g');
+  assert.equal(defaultCase([closed]), null);
   assert.equal(defaultCase([]), null);
+});
+
+test('ca "Hỏi chung": không có thẻ trên dòng thời gian, tên cố định', () => {
+  const general = kase('g', { kind: 'general', opened_at: '2026-12-10T00:00:00Z' });
+  const rows = buildTimeline([general], [msg(1, { thread_id: 'g', created_at: '2026-12-10T00:00:01Z' })], false);
+  assert.deepEqual(rows.map((r) => r.key), ['m-1']);
+  assert.equal(caseTitle(general), 'Hỏi chung với chuyên gia');
 });
 
 test('thẻ ca: tên, điều cần biết và đường mở hồ sơ; thiếu dữ liệu thì bỏ', () => {

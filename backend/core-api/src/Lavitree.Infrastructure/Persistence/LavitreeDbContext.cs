@@ -356,7 +356,7 @@ public class LavitreeDbContext : DbContext
             entity.ToTable("ExpertThreads", t =>
             {
                 t.HasCheckConstraint("CK_ExpertThreads_Status", "\"Status\" IN ('WAITING', 'DISCUSSING', 'CLOSED')");
-                t.HasCheckConstraint("CK_ExpertThreads_OneCase", "(\"DiagnosisRecordId\" IS NULL) <> (\"PlanApprovalId\" IS NULL)");
+                t.HasCheckConstraint("CK_ExpertThreads_OneCase", "\"DiagnosisRecordId\" IS NULL OR \"PlanApprovalId\" IS NULL");
             });
             entity.HasKey(e => e.Id);
             entity.Property(e => e.Status).IsRequired().HasMaxLength(16).HasDefaultValue("WAITING");

@@ -17,6 +17,9 @@ public static class ExpertThreadRules
     public const string Reopened = "REOPENED";
 
     public const int MaxBodyLength = 2000;
+
+    /// <summary>Tên hiện cho ca "Hỏi chung" (không gắn ca khám hay phiếu chat).</summary>
+    public const string GeneralTitle = "Hỏi chung với chuyên gia";
     public const int MaxPageSize = 50;
 
     /// <summary>Số thẻ ca tối đa trong một đoạn chat gộp (ca có hoạt động gần nhất được giữ).</summary>

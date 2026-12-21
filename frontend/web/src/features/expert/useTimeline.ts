@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getErrorMessage } from '@/lib/api-client';
-import { mergeMessages, type ThreadMessage, type TimelineCase, type TimelinePage } from './thread';
+import { mergeMessages, type ThreadMessage, type TimelinePage } from './thread';
 import { fetchTimeline, markThreadRead, sendThreadMessage } from './threadApi';
 import { THREADS_CHANGED_EVENT } from './useUnreadThreads';
 
@@ -117,8 +117,8 @@ export function useTimeline(farmerId: string | null) {
   }, [farmerId]);
 
   const send = useCallback(
-    async (target: TimelineCase, body: string, clientId: string, image: File | null, replyToId: number | null) => {
-      await sendThreadMessage(target.id, body, clientId, image, replyToId);
+    async (threadId: string, body: string, clientId: string, image: File | null, replyToId: number | null) => {
+      await sendThreadMessage(threadId, body, clientId, image, replyToId);
       void pull();
       window.dispatchEvent(new Event(THREADS_CHANGED_EVENT));
     },

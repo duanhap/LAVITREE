@@ -129,7 +129,7 @@ public class ExpertThreadsController : ControllerBase
             .Select(r => new
             {
                 id = r.Thread.Id,
-                kind = r.Thread.DiagnosisRecordId != null ? "diagnosis" : "chat",
+                kind = r.Thread.DiagnosisRecordId != null ? "diagnosis" : r.Thread.PlanApprovalId != null ? "chat" : "general",
                 status = r.Thread.Status,
                 unread = r.Unread,
                 last_activity_at = r.Thread.LastActivityAt,
@@ -142,7 +142,7 @@ public class ExpertThreadsController : ControllerBase
                 approval_id = r.Thread.PlanApprovalId,
                 title = r.Thread.DiagnosisRecord != null
                     ? r.Thread.DiagnosisRecord.Disease.Plant.Name + " · " + r.Thread.DiagnosisRecord.Disease.CommonNameVi
-                    : r.Thread.PlanApproval!.UserQuestion,
+                    : r.Thread.PlanApproval != null ? r.Thread.PlanApproval.UserQuestion : ExpertThreadRules.GeneralTitle,
                 image_url = r.Thread.DiagnosisRecord != null ? r.Thread.DiagnosisRecord.OriginalImageUrl : null,
                 conversation_id = r.Thread.PlanApproval != null ? r.Thread.PlanApproval.ConversationId : null,
                 trace_id = r.Thread.PlanApproval != null ? r.Thread.PlanApproval.TraceId : null,
@@ -251,7 +251,7 @@ public class ExpertThreadsController : ControllerBase
                 Case = new
                 {
                     id = t.Id,
-                    kind = t.DiagnosisRecordId != null ? "diagnosis" : "chat",
+                    kind = t.DiagnosisRecordId != null ? "diagnosis" : t.PlanApprovalId != null ? "chat" : "general",
                     status = t.Status,
                     unread = t.Messages.Count(m => m.SenderRole == ExpertThreadRules.Farmer && m.Kind != ExpertThreadRules.Reopened
                         && (t.ExpertLastReadAt == null || m.CreatedAt > t.ExpertLastReadAt)),
@@ -260,7 +260,7 @@ public class ExpertThreadsController : ControllerBase
                     assigned_expert_name = t.AssignedExpert != null ? t.AssignedExpert.FullName : null,
                     title = t.DiagnosisRecord != null
                         ? t.DiagnosisRecord.Disease.Plant.Name + " · " + t.DiagnosisRecord.Disease.CommonNameVi
-                        : t.PlanApproval!.UserQuestion,
+                        : t.PlanApproval != null ? t.PlanApproval.UserQuestion : ExpertThreadRules.GeneralTitle,
                     image_url = t.DiagnosisRecord != null ? t.DiagnosisRecord.OriginalImageUrl : null
                 }
             })
@@ -334,6 +334,32 @@ public class ExpertThreadsController : ControllerBase
     /// danh sách thẻ ca (tóm tắt ngữ cảnh) và tin nhắn của tất cả các ca, cũ trước mới sau.
     /// Bỏ trống farmer_id = đoạn chat của chính mình; xem của người khác thì phải là quản trị viên.
     /// </summary>
+    /// <summary>
+    /// POST /api/v1/expert-threads/general?farmer_id= — ca "Hỏi chung" đang mở của nông dân (chưa có thì tạo).
+    /// Tin nhắn thường trong đoạn chat chung vào ca này, không mở lại ca khám đã chốt (UAT 21/12).
+    /// Nông dân gọi cho chính mình; chuyên gia gọi kèm farmer_id để nhắn trước cho một nông dân.
+    /// </summary>
+    [HttpPost("general")]
+    [EnableRateLimiting("expert_message_policy")]
+    public async Task<IActionResult> General([FromQuery(Name = "farmer_id")] Guid? farmerId, CancellationToken ct = default)
+    {
+        if (CurrentUserId() is not { } userId) return Unauthorized(new { detail = "Không xác định được tài khoản." });
+        var ownerId = farmerId ?? userId;
+        if (ownerId != userId && !User.IsAdmin()) return Missing();
+        if (ownerId != userId && !await _db.Users.AnyAsync(u => u.Id == ownerId && !u.IsDeleted, ct)) return Missing();
+
+        var open = await Live().Where(t => t.UserId == ownerId && t.DiagnosisRecordId == null && t.PlanApprovalId == null
+                && t.Status != ExpertThreadRules.Closed)
+            .OrderByDescending(t => t.LastActivityAt).FirstOrDefaultAsync(ct);
+        if (open == null)
+        {
+            open = new ExpertThread { UserId = ownerId, Status = ExpertThreadRules.Waiting, LastActivityAt = DateTime.UtcNow };
+            _db.ExpertThreads.Add(open);
+            await _db.SaveChangesAsync(ct);
+        }
+        return Ok(new { id = open.Id, status = open.Status, kind = "general" });
+    }
+
     [HttpGet("timeline")]
     public async Task<IActionResult> Timeline(
         [FromQuery(Name = "farmer_id")] Guid? farmerId, [FromQuery(Name = "before_id")] long? beforeId,
@@ -416,7 +442,7 @@ public class ExpertThreadsController : ControllerBase
             cases = rows.Select(r => new
             {
                 id = r.Id,
-                kind = r.Diagnosis != null ? "diagnosis" : "chat",
+                kind = r.Diagnosis != null ? "diagnosis" : r.PlanApprovalId != null ? "chat" : "general",
                 status = r.Status,
                 unread = r.Unread,
                 opened_at = ExpertThreadRules.CaseOpenedAt(r.Approval?.CreatedAt ?? r.CreatedAt, r.FirstMessageAt),
@@ -479,7 +505,7 @@ public class ExpertThreadsController : ControllerBase
         return Ok(new
         {
             id = thread.Id,
-            kind = thread.DiagnosisRecordId != null ? "diagnosis" : "chat",
+            kind = thread.DiagnosisRecordId != null ? "diagnosis" : thread.PlanApprovalId != null ? "chat" : "general",
             status = thread.Status,
             my_role = role,
             has_more = more,
@@ -604,8 +630,8 @@ public class ExpertThreadsController : ControllerBase
         if (CurrentUserId() is not { } userId) return Unauthorized(new { detail = "Không xác định được tài khoản." });
         var thread = await Live().Include(t => t.PlanApproval).FirstOrDefaultAsync(t => t.Id == id, ct);
         if (thread == null) return Missing();
-        if (thread.PlanApproval == null) return BadRequest(new { detail = "Ca khám ảnh: chốt ở phần kết luận của ca khám." });
-        if (thread.PlanApproval.Status == "PENDING") return Conflict(new { detail = "Phiếu này chưa có quyết định đầu tiên. Hãy duyệt, sửa hoặc từ chối trước." });
+        if (thread.DiagnosisRecordId != null) return BadRequest(new { detail = "Ca khám ảnh: chốt ở phần kết luận của ca khám." });
+        if (thread.PlanApproval != null && thread.PlanApproval.Status == "PENDING") return Conflict(new { detail = "Phiếu này chưa có quyết định đầu tiên. Hãy duyệt, sửa hoặc từ chối trước." });
         if (ExpertThreadRules.ValidateBody(dto.Body, false) is { } invalid) return BadRequest(new { detail = invalid });
 
         if (!await CanReplyToAsync(id, dto.ReplyToId, ct)) return BadRequest(new { detail = "Tin được trả lời không thuộc ca này." });
@@ -619,10 +645,13 @@ public class ExpertThreadsController : ControllerBase
         var body = dto.Body!.Trim();
         var message = _threads.Append(thread, userId, name, ExpertThreadRules.Expert, ExpertThreadRules.Conclusion, body, replyToId: dto.ReplyToId);
 
-        // Nhật ký duyệt chỉ nối thêm; quyết định đầu tiên trên phiếu giữ nguyên
-        var audit = PlanApprovalsController.ParseAuditLog(thread.PlanApproval.AuditLogJson);
-        audit.Add(new AuditEntryDto { Action = "FOLLOW_UP_CONCLUSION", ActorName = name, ActorRole = "ADMIN", Note = body, At = message.CreatedAt });
-        thread.PlanApproval.AuditLogJson = JsonSerializer.Serialize(audit);
+        // Nhật ký duyệt chỉ nối thêm; quyết định đầu tiên trên phiếu giữ nguyên. Ca "Hỏi chung" không có phiếu.
+        if (thread.PlanApproval != null)
+        {
+            var audit = PlanApprovalsController.ParseAuditLog(thread.PlanApproval.AuditLogJson);
+            audit.Add(new AuditEntryDto { Action = "FOLLOW_UP_CONCLUSION", ActorName = name, ActorRole = "ADMIN", Note = body, At = message.CreatedAt });
+            thread.PlanApproval.AuditLogJson = JsonSerializer.Serialize(audit);
+        }
         try
         {
             await _db.SaveChangesAsync(ct);
