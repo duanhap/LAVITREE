@@ -1,4 +1,3 @@
-import { badgeText } from '@/features/diagnose/expertReplies';
 import { useUnreadThreads } from '@/features/expert/useUnreadThreads';
 import React, { useState, useEffect } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -29,7 +28,7 @@ import logoImg from '@/assets/brand/lavitree-logo-64.webp';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 import { useAdminTheme } from './useAdminTheme';
 import { AiAlertDot } from '@/features/admin/monitoring/AiAlertDot';
-import { useAdminTodo } from '@/features/admin/overview/useAdminTodo';
+import { useAdminTodo, type AdminTodoCounts } from '@/features/admin/overview/useAdminTodo';
 
 type BadgeKey = 'expert' | 'orders' | 'stock' | 'knowledge' | 'handbook';
 
@@ -74,10 +73,21 @@ const adminNavGroups: AdminNavGroup[] = [
 ];
 
 /** Đỏ = có người đang chờ (nông dân, đơn); vàng = việc nội bộ nên làm. */
-const BADGE_STYLE: Record<BadgeKey, { tone: 'red' | 'amber'; label: (n: number) => string }> = {
+/** Menu admin hiện số thật tới 99 để biết còn bao nhiêu việc; trên 99 ghi "99+". */
+const adminBadgeText = (n: number) => (n > 99 ? '99+' : String(n));
+
+const BADGE_STYLE: Record<BadgeKey, { tone: 'red' | 'amber'; label: (n: number, todo?: AdminTodoCounts) => string }> = {
   expert: { tone: 'red', label: (n) => `${n} ca có tin mới của nông dân` },
   orders: { tone: 'red', label: (n) => `${n} đơn chờ xác nhận` },
-  stock: { tone: 'amber', label: (n) => `${n} thuốc sắp hết hàng` },
+  stock: {
+    tone: 'amber',
+    label: (n, todo) =>
+      todo
+        ? [todo.pendingDoseRules > 0 && `${todo.pendingDoseRules} liều chờ duyệt`, todo.lowStockCount > 0 && `${todo.lowStockCount} thuốc sắp hết hàng`]
+            .filter(Boolean)
+            .join(', ')
+        : `${n} việc ở kho thuốc`,
+  },
   knowledge: { tone: 'amber', label: (n) => `${n} đoạn tri thức chờ duyệt` },
   handbook: { tone: 'amber', label: (n) => `${n} bài sổ tay cần rà soát` },
 };
@@ -91,7 +101,8 @@ export const AdminShell: React.FC = () => {
     if (!todo) return 0;
     return {
       orders: todo.pendingOrders,
-      stock: todo.lowStockCount,
+      // Liều chờ duyệt quyết định lịch phun của nông dân nên tính chung vào số của Kho thuốc
+      stock: todo.lowStockCount + (todo.pendingDoseRules ?? 0),
       knowledge: todo.pendingKnowledgeSources,
       handbook: todo.handbookNeedsReview,
     }[key];
@@ -194,15 +205,15 @@ export const AdminShell: React.FC = () => {
                     {item.to === '/admin/traces' && <AiAlertDot mini={isMini} />}
                     {style && count > 0 && (
                       <span
-                        aria-label={style.label(count)}
-                        title={style.label(count)}
+                        aria-label={style.label(count, todo)}
+                        title={style.label(count, todo)}
                         className={cn(
                           'min-w-4 rounded-full px-1.5 text-center text-[10px] font-bold leading-4',
                           isMini ? 'absolute right-0.5 top-0.5' : '!ml-auto',
                           style.tone === 'red' ? 'bg-red-600 text-white' : 'bg-amber-400 text-amber-950'
                         )}
                       >
-                        {badgeText(count)}
+                        {adminBadgeText(count)}
                       </span>
                     )}
                   </NavLink>

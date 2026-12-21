@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import {
   Package,
@@ -148,6 +149,15 @@ export const AdminInventoryPage: React.FC = () => {
     urlTab === 'suggestions' || urlTab === 'banned' || urlTab === 'doses' ? urlTab : 'medicines';
   // Số liều chờ duyệt, hiện ngay trên tab để khỏi phải mở từng thuốc mới biết
   const [pendingDoses, setPendingDoses] = useState(0);
+  const queryClient = useQueryClient();
+  // Duyệt xong một liều thì số trên menu trái và trang Tổng quan cũng giảm theo
+  const handlePendingDoses = React.useCallback(
+    (n: number) => {
+      setPendingDoses(n);
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'stats', 'todo'] });
+    },
+    [queryClient]
+  );
   useEffect(() => {
     getAllUsageRules()
       .then((rules) => setPendingDoses(rules.filter((r) => !r.is_verified).length))
@@ -1433,7 +1443,7 @@ export const AdminInventoryPage: React.FC = () => {
         </div>
 
         {inventorySubTab === 'doses' ? (
-          <DoseApprovalTab onPendingChange={setPendingDoses} />
+          <DoseApprovalTab onPendingChange={handlePendingDoses} />
         ) : inventorySubTab === 'banned' ? (
           <BannedSubstancesTab onChanged={() => { fetchBannedTerms(); fetchMedicines(); }} />
         ) : inventorySubTab === 'medicines' ? (

@@ -129,6 +129,8 @@ public class AdminTodoCountsDto
     public int PendingKnowledgeSources { get; set; }
     /// <summary>Bài sổ tay bị đánh dấu NEEDS_REVIEW (nguồn thay đổi).</summary>
     public int HandbookNeedsReview { get; set; }
+    /// <summary>Liều theo cây / bệnh chưa được duyệt (cùng điều kiện tab Duyệt liều).</summary>
+    public int PendingDoseRules { get; set; }
     /// <summary>Ca khám ảnh cần chuyên gia mà chưa thẩm định.</summary>
     public int PendingEscalations { get; set; }
 }
