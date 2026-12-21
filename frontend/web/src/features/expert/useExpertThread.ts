@@ -11,7 +11,7 @@ import {
 } from './threadApi';
 import { THREADS_CHANGED_EVENT } from './useUnreadThreads';
 
-const POLL_MS = 15_000;
+const POLL_MS = 5_000;
 
 /** Tải, gửi và đánh dấu đã đọc cho cuộc trao đổi của một ca. Hỏi tin mới mỗi 15 giây khi tab đang mở. */
 export function useExpertThread(target: ThreadCase, visible: boolean) {

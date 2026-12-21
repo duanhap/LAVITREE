@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { THREADS_CHANGED_EVENT } from './useUnreadThreads';
 
-const POLL_MS = 60_000;
+// Danh sách nông dân: 10 giây (trước 60 giây, tin mới của người khác hiện rất muộn)
+const POLL_MS = 10_000;
 
 /** Danh sách ca có phân trang, tự tải lại mỗi phút, khi quay lại tab và khi vừa đọc hoặc gửi tin. */
 export function useThreadList<T extends { total: number; page_size: number }>(load: (page: number) => Promise<T>) {
