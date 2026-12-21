@@ -505,7 +505,7 @@ export const AdminEscalationsPage: React.FC = () => {
               {planApprovals.map((plan) => {
                 const badge = statusBadgeMeta(plan.status);
                 return (
-                  <Card key={plan.id} className="border-border bg-card shadow-xs flex flex-col justify-between">
+                  <Card key={plan.id} className="border-border bg-card shadow-xs flex flex-col">
                     <CardHeader className="p-4 pb-2 space-y-1.5">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <Badge variant="outline" className={cn('text-xs', badge.className)}>
@@ -544,7 +544,7 @@ export const AdminEscalationsPage: React.FC = () => {
                       </div>
                     </CardHeader>
 
-                    <CardContent className="p-4 pt-1 space-y-3 text-xs">
+                    <CardContent className="flex flex-1 flex-col gap-3 p-4 pt-1 text-xs">
                       <div className="bg-muted/30 p-2.5 rounded-lg border border-border/60">
                         <span className="font-semibold text-foreground block mb-0.5">Câu hỏi nông dân:</span>
                         <p className="text-foreground/90">{plan.user_question}</p>
@@ -572,7 +572,7 @@ export const AdminEscalationsPage: React.FC = () => {
                         size="sm"
                         variant={plan.status === 'PENDING' ? 'default' : 'outline'}
                         className={cn(
-                          'w-full font-semibold text-xs',
+                          'mt-auto w-full font-semibold text-xs',
                           plan.status === 'PENDING' && 'bg-emerald-700 hover:bg-emerald-800 text-white'
                         )}
                         onClick={() => handleOpenPlanModal(plan)}
@@ -601,7 +601,7 @@ export const AdminEscalationsPage: React.FC = () => {
           setSelectedEscalation(null);
         }}
       >
-        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
+        <DialogContent className="max-h-[94vh] w-[96vw] overflow-y-auto sm:max-w-6xl">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold">
               Kết luận ca khám
@@ -612,8 +612,9 @@ export const AdminEscalationsPage: React.FC = () => {
           </DialogHeader>
 
           {selectedEscalation && (
-            <div className={cn('grid gap-4 py-2 text-sm', canAct && 'md:grid-cols-2')}>
-              <div className="min-w-0 space-y-3.5">
+            <div className="grid gap-5 py-2 text-sm md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+              {/* Trái: ảnh và thông tin ca, đứng yên khi cuộn. Phải: kết luận rồi tới trao đổi */}
+              <div className="min-w-0 space-y-3.5 md:sticky md:top-0 md:self-start">
               <div className="bg-muted/40 p-3 rounded-lg border border-border space-y-1">
                 <div>Nông dân: <strong>{selectedEscalation.userName}</strong> ({selectedEscalation.userPhone || 'Không có SĐT'})</div>
               </div>
@@ -631,11 +632,10 @@ export const AdminEscalationsPage: React.FC = () => {
                   diagnosed_at: selectedEscalation.createdAt,
                 }}
               />
-
-              {!hideChat && <ExpertThreadPanel target={{ diagnosisId: selectedEscalation.id }} onStatusChange={onThreadStatus} />}
               </div>
 
-              {canAct && <div className="min-w-0 space-y-3.5"><ExpertVerdictPicker
+              <div className="min-w-0 space-y-3.5">
+              {canAct && <><ExpertVerdictPicker
                 predictedClassCode={selectedEscalation.classCode}
                 predictedLabel={`${selectedEscalation.diseaseName} · ${formatConfidence(selectedEscalation.confidence)}`}
                 verdict={verdictInput}
@@ -663,7 +663,9 @@ export const AdminEscalationsPage: React.FC = () => {
                   onChange={(e) => setExpertNoteInput(e.target.value)}
                   className="text-sm"
                 />
-              </div></div>}
+              </div></>}
+              {!hideChat && <ExpertThreadPanel target={{ diagnosisId: selectedEscalation.id }} onStatusChange={onThreadStatus} />}
+              </div>
             </div>
           )}
 
@@ -698,7 +700,7 @@ export const AdminEscalationsPage: React.FC = () => {
           setSelectedPlan(null);
         }}
       >
-        <DialogContent className="sm:max-w-2xl max-h-[88vh] overflow-y-auto">
+        <DialogContent className="max-h-[94vh] w-[96vw] overflow-y-auto sm:max-w-6xl">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold flex items-center gap-2">
               <FileCheck2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
@@ -724,7 +726,8 @@ export const AdminEscalationsPage: React.FC = () => {
           </DialogHeader>
 
           {selectedPlan && (
-            <div className="space-y-4 py-2 text-xs">
+            <div className="grid gap-5 py-2 text-sm md:grid-cols-2">
+              <div className="min-w-0 space-y-4">
               {selectedPlan.context &&
                 (selectedPlan.context.farmer_reason || selectedPlan.context.lavi_reasons.length > 0 || selectedPlan.farmer_notes) && (
                   <div className="space-y-1 rounded-lg border border-primary/30 bg-primary/5 p-3">
@@ -749,6 +752,8 @@ export const AdminEscalationsPage: React.FC = () => {
                 <ClampedText text={plainText(selectedPlan.draft_answer)} />
               </div>
 
+              </div>
+              <div className="min-w-0 space-y-4">
               {!(hideChat && selectedPlan.status === 'PENDING') && (
                 <ExpertThreadPanel target={{ approvalId: selectedPlan.id }} allowConclusion={selectedPlan.status !== 'PENDING'} onStatusChange={onThreadStatus} />
               )}
@@ -867,6 +872,7 @@ export const AdminEscalationsPage: React.FC = () => {
                   </div>
                 </div>
               )}
+              </div>
             </div>
           )}
 

@@ -103,13 +103,14 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
     redraw();
   };
 
-  // Nông dân mở chat là đã đọc mọi ca; chuyên gia chỉ đọc ca đang mở, và không xóa dấu "tin mới" của người khác đang giữ ca
+  // Mở đoạn chat là đã thấy mọi tin trong đó (đoạn chat gộp hiện tin của mọi ca).
+  // Chuyên gia không xóa dấu "tin mới" của ca người khác đang giữ. UAT 21/12: trước chỉ đọc ca đang chọn nên chấm đỏ không tắt.
   const { markRead } = chat;
   useEffect(() => {
     if (!data) return;
     const mine = (c: TimelineCase) => assignmentView(c.assigned_expert_id, c.assigned_expert_name, user?.id).state !== 'other';
-    void markRead(data.cases.filter((c) => c.unread > 0 && (!expert || (c.id === targetId && mine(c)))).map((c) => c.id));
-  }, [data, expert, targetId, user?.id, markRead]);
+    void markRead(data.cases.filter((c) => c.unread > 0 && (!expert || mine(c))).map((c) => c.id));
+  }, [data, expert, user?.id, markRead]);
 
   useEffect(() => {
     if (!image) {
