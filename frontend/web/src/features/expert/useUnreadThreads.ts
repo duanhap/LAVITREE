@@ -18,7 +18,7 @@ export function useUnreadThreads(view: 'farmer' | 'expert' = 'farmer'): number {
       if (view === 'expert') {
         // Menu của chuyên gia: số ca cần mình xử lý (chưa ai nhận + mình đang giữ, chưa chốt), không chỉ tin chưa đọc
         const list = await fetchExpertThreads({ page_size: 1 });
-        setCount((list.unassigned_open ?? 0) + (list.mine_open ?? 0) || list.unread_threads);
+        setCount((list.unassigned_open ?? 0) + (list.mine_open ?? 0) || (list.unread_threads ?? 0));
       } else {
         setCount(await fetchUnreadThreadCount());
       }
