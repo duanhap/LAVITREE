@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { displayMedicineType } from '@/lib/medicineType';
 import { AlertCircle, Plus, Search, Trash2 } from 'lucide-react';
 import {
   Dialog,
@@ -517,7 +518,7 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
                     <option value="">-- Chọn thuốc BVTV (tùy chọn) --</option>
                     {filteredMedicines.map((m) => (
                       <option key={m.id} value={String(m.id)}>
-                        {m.name} {m.phi_days !== null ? `(cách ly ${m.phi_days} ngày)` : ''} · {m.medicine_type}
+                        {m.name} {m.phi_days !== null ? `(cách ly ${m.phi_days} ngày)` : ''} · {displayMedicineType(m.medicine_type, m.name)}
                       </option>
                     ))}
                   </select>

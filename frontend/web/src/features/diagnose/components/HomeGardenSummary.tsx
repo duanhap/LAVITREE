@@ -103,10 +103,15 @@ export const HomeGardenSummary: React.FC = () => {
 
   const nearestHarvest = useMemo(() => {
     const withHarvest = plans
-      .filter((p) => p.harvest_date && p.days_to_harvest !== null && p.days_to_harvest !== undefined)
+      .filter((p) => p.harvest_date && p.days_to_harvest !== null && p.days_to_harvest !== undefined && p.days_to_harvest >= 0)
       .sort((a, b) => (a.days_to_harvest ?? 9999) - (b.days_to_harvest ?? 9999));
     return withHarvest[0] ?? null;
   }, [plans]);
+  // UAT 21/12 (rà UX): kế hoạch đã qua ngày hái từng hiện "Hái sau -20 ngày"; giờ báo rõ và mở kế hoạch để sửa
+  const pastHarvest = useMemo(
+    () => plans.find((p) => p.harvest_date && typeof p.days_to_harvest === 'number' && p.days_to_harvest < 0) ?? null,
+    [plans]
+  );
 
   const activeThreads = useMemo(() => threadsQuery.data?.items ?? [], [threadsQuery.data]);
   const totalThreadCount = threadsQuery.data?.total ?? activeThreads.length;
@@ -148,9 +153,16 @@ export const HomeGardenSummary: React.FC = () => {
                 <Sprout className="h-4 w-4 text-primary shrink-0" />
                 <span>Việc hôm nay của vườn</span>
               </span>
-              {nearestHarvest && (
+              {pastHarvest ? (
+                <Link
+                  to={`/garden/plans/${pastHarvest.id}`}
+                  className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-800 hover:bg-red-200"
+                >
+                  Đã quá ngày hái {Math.abs(pastHarvest.days_to_harvest as number)} ngày, bấm để sửa
+                </Link>
+              ) : nearestHarvest && (
                 <Badge variant="secondary" className="text-[10px] font-semibold">
-                  Hái sau {nearestHarvest.days_to_harvest} ngày
+                  {nearestHarvest.days_to_harvest === 0 ? 'Hái hôm nay' : `Hái sau ${nearestHarvest.days_to_harvest} ngày`}
                 </Badge>
               )}
             </CardTitle>

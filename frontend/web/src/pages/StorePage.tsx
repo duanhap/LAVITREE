@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { displayMedicineType, looksBiological } from '@/lib/medicineType';
 import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -666,7 +667,7 @@ export const StorePage: React.FC = () => {
         )}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
           {filteredProducts.map((p) => {
-            const isBio = p.medicine_type === 'Sinh học';
+            const isBio = looksBiological(p.medicine_type, p.name, p.active_ingredient);
             const isFarmingSupply = p.medicine_type === 'Vật tư canh tác';
             const isNotSold = p.availability === 'NOT_SOLD';
             const isSafePhi = p.phi_days != null && p.phi_days <= 3;
@@ -698,7 +699,7 @@ export const StorePage: React.FC = () => {
                       ) : (
                         <FlaskConical className="w-3 h-3 mr-1" />
                       )}
-                      {p.medicine_type}
+                      {displayMedicineType(p.medicine_type, p.name, p.active_ingredient)}
                     </Badge>
 
                     {isNotSold ? (

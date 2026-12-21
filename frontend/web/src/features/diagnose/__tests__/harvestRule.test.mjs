@@ -9,6 +9,7 @@ import {
   effectivePhiDays,
   parseIsolationDays,
   smallestPhi,
+  phiHeadline,
   splitByHarvest,
 } from '../harvestRule.ts';
 
@@ -99,4 +100,12 @@ test('kế hoạch cùng loại cây', () => {
   assert.equal(samePlant('Khoai tây', 'Cà chua'), false);
   assert.equal(samePlant(null, 'Cà chua'), false);
   assert.equal(samePlant('Cà chua', ''), false);
+});
+
+test('UAT 21/12: tiêu đề nhóm thuốc không lấy số ngày nhỏ nhất làm mốc an toàn', () => {
+  assert.equal(phiHeadline([7, 7, 3, 7], 'Thuốc hóa học', 'dùng'),
+    'Thuốc hóa học: mỗi thuốc phải chờ từ 3 đến 7 ngày sau khi phun mới được hái, xem số ngày ở từng thuốc');
+  assert.equal(phiHeadline([7, 7], 'Thuốc hóa học', 'dùng'), 'Thuốc hóa học: chỉ dùng nếu còn hơn 7 ngày mới hái');
+  assert.match(phiHeadline([7, 999], 'Thuốc hóa học', 'dùng'), /hỏi chuyên gia/);
+  assert.equal(phiHeadline([999], 'Thuốc hóa học', 'dùng'), 'Thuốc hóa học: chỉ dùng khi biết ngày hái');
 });

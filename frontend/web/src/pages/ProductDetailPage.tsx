@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { displayMedicineType, looksBiological } from '@/lib/medicineType';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { displaySourceOrg } from '@/lib/sourceOrg';
 import {
@@ -553,7 +554,7 @@ export const ProductDetailPage: React.FC = () => {
     );
   }
 
-  const isBio = product.medicine_type === 'Sinh học';
+  const isBio = looksBiological(product.medicine_type, product.name, product.active_ingredient);
   const isFarmingSupply = product.medicine_type === 'Vật tư canh tác';
   const isNotSold = product.availability === 'NOT_SOLD';
   const isOutOfStock = product.stock_quantity <= 0;
@@ -626,7 +627,7 @@ export const ProductDetailPage: React.FC = () => {
                   }`}
               >
                 <TypeIcon className="w-3.5 h-3.5 mr-1" />
-                {product.medicine_type}
+                {displayMedicineType(product.medicine_type, product.name, product.active_ingredient)}
               </Badge>
             </div>
           </div>

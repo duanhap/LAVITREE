@@ -5,7 +5,7 @@ import { expertWaitBannerText } from '@/features/expert/thread';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
 import { useAuth } from '@/context/AuthContext';
 import { formatDate } from '@/lib/format';
-import { formatConfidence } from '@/features/diagnose/confidence';
+import { formatConfidence, resultTitle } from '@/features/diagnose/confidence';
 import type { DiagnoseResponse } from '@/features/diagnose/types';
 import ImageCompare from '@/features/diagnose/components/ImageCompare';
 import TreatmentSteps from '@/features/diagnose/components/TreatmentSteps';
@@ -276,12 +276,14 @@ export const HistoryPage: React.FC = () => {
                     <div className="absolute top-2.5 right-2.5">
                       <Badge
                         className={`text-[11px] font-semibold ${
-                          isHealthy
-                            ? 'bg-status-ok-bg text-status-ok border-status-ok/30'
-                            : 'bg-primary text-white border-0'
+                          item.is_uncertain && !item.expert_disease_name
+                            ? 'bg-amber-100 text-amber-900 border-amber-300'
+                            : isHealthy
+                              ? 'bg-status-ok-bg text-status-ok border-status-ok/30'
+                              : 'bg-primary text-white border-0'
                         }`}
                       >
-                        {formatConfidence(item.confidence)}
+                        {item.is_uncertain && !item.expert_disease_name ? 'Chưa chắc · ' : ''}{formatConfidence(item.confidence)}
                       </Badge>
                     </div>
                   </div>
@@ -292,7 +294,7 @@ export const HistoryPage: React.FC = () => {
                       <span>{formatDate(item.created_at)}</span>
                     </div>
                     <CardTitle className="text-base font-bold text-foreground line-clamp-1">
-                      {item.expert_disease_name || item.disease_name}
+                      {item.expert_disease_name || resultTitle(item.disease_name, item.is_uncertain)}
                     </CardTitle>
                     {unreadCases.has(item.id) && (
                       <span className="inline-flex w-fit items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold text-white">
@@ -415,7 +417,7 @@ export const HistoryPage: React.FC = () => {
                   TitleTag={DialogTitle}
                   plantName={detailData.result?.plant_name}
                   severity={severityLabel(detailData.result?.severity_level, detailData.is_ood, effectiveUncertain(detailData), getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, effectiveUncertain(detailData)))}
-                  title={detailData.expert_disease_name || detailData.result?.disease_name}
+                  title={detailData.expert_disease_name || resultTitle(detailData.result?.disease_name, effectiveUncertain(detailData))}
                   actions={
                     buildDiagnosisSpeech(detailData, getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, effectiveUncertain(detailData))) ? (
                       <ReadAloudButton text={buildDiagnosisSpeech(detailData, getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, effectiveUncertain(detailData)))} />
