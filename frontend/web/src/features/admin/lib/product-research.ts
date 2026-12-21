@@ -412,7 +412,7 @@ ${evidenceBlock}
    Nếu các đoạn trích nói về những thứ KHÁC NHAU, đặt "mentions_differ": true, giải thích trong "differ_note" và điền theo nghĩa xuất hiện nhiều nhất.
 2. Tổng hợp từ 2–5 nguồn TẠI VIỆT NAM VIẾT VỀ CHÍNH SẢN PHẨM / VẬT TƯ NÀY đã tìm ở dòng đầu, ưu tiên: ${preferredSources(opts.kind, ctx)}. Bài báo ở mục 2 là bài về BỆNH, chỉ nhắc tới vật tư: KHÔNG dùng làm nguồn số liệu và KHÔNG đưa link của nó vào source_urls.
    Thông tin và mô tả kỹ thuật phải mang tính TỔNG QUAN VỀ SẢN PHẨM/VẬT TƯ: bao quát công dụng nông nghiệp, đặc tính, các nhóm cây trồng áp dụng phổ biến tại Việt Nam${plants.length ? ` (bao gồm cả ${plants.join(', ')})` : ''}.
-3. Tổng hợp ĐẦY ĐỦ cách dùng ${packageMode ? 'theo NHÃN của nhà sản xuất (không theo một cây cụ thể)' : `thực tế trên cây ${plants[0] || 'trồng phổ biến nhất trong nguồn'}`}: liều lượng và lượng nước pha, lượng phun/bón trên ha, cách dùng (phun / tưới gốc / rắc / ngâm hạt…), buổi dùng, khoảng cách ngày, thời gian cách ly trước thu hoạch, bảo hộ an toàn.
+3. Tổng hợp ĐẦY ĐỦ cách dùng ${packageMode ? 'theo NHÃN của nhà sản xuất (không theo một cây cụ thể)' : `thực tế trên cây ${plants[0] || 'trồng phổ biến nhất trong nguồn'}`}: liều lượng và lượng nước pha, lượng phun/bón trên ha, cách dùng (phun / tưới gốc / rắc / ngâm hạt…), buổi dùng, khoảng cách ngày, thời gian cách ly trước thu hoạch, bảo hộ an toàn.${packageMode ? '' : ` TRƯỚC KHI điền, kiểm tra: có trang nào ghi liều CHO RIÊNG cây ${plants[0] || 'này'} (câu nêu tên cây kèm con số) không? Nếu KHÔNG thì điền usage theo liều chung trên nhãn và ghi rõ trong "note": "Không có liều riêng cho cây ${plants[0] || 'này'}, đây là liều chung trên nhãn." KHÔNG lấy liều của lúa, ngô hay cây khác làm liều cho cây này.`}
 4. Xác định đơn vị tính / quy cách bán lẻ phổ biến nhất của sản phẩm tại Việt Nam để điền vào trường "unit" (ví dụ: Chai, Gói, Bao, Can, Hộp, m³, Kg, Cuộn, Cái... tương ứng với mức giá tham khảo).
 5. Trả lời theo ĐÚNG thứ tự ở mục 4: khối \`\`\`json trước, sau đó danh sách nguồn và ảnh. Không viết lời dẫn trước khối JSON.
 
@@ -663,6 +663,8 @@ export const buildCropDosagePrompt = (opts: {
   /** Liều chung hiện tại của cây (nếu đã có) để AI kiểm tra xem bệnh này có cần liều riêng không */
   existingCropDosage?: string | null;
   isDiseaseOverride?: boolean;
+  /** Liều chung của sản phẩm (theo nhãn / bao bì), để AI so: cây này có liều riêng khác không */
+  generalDosage?: string | null;
 }): string => {
   const { name, plant, unit } = opts;
   const active = opts.activeIngredient || '';
@@ -670,6 +672,12 @@ export const buildCropDosagePrompt = (opts: {
   const doseHint = isSupply ? 'liều lượng bón / cách dùng' : 'liều lượng pha bình 16 lít và cách phun';
   const disease = opts.diseaseName || '';
   const hasCropDefault = Boolean(opts.isDiseaseOverride && opts.existingCropDosage?.trim());
+  const general = opts.generalDosage?.trim() || '';
+  // UAT 21/12: prompt liều cây trước đây vào thẳng JSON, không hỏi "có liều riêng cho cây này không".
+  // Giờ cả hai loại đều kiểm trước; không có liều riêng thì trả JSON ngắn use_crop_default (trang tự hiểu, không báo lỗi).
+  const noSpecificJson = hasCropDefault
+    ? `{ "use_crop_default": true, "reason": "Không trang nào ghi liều riêng cho bệnh ${disease || 'này'} trên cây ${plant}; dùng liều chung của cây là được." }`
+    : `{ "use_crop_default": true, "reason": "Không trang nào ghi liều riêng cho cây ${plant}; dùng liều chung của sản phẩm." }`;
   const excerptBlock = opts.keySentences && opts.keySentences.length
     ? [
         '',
@@ -688,7 +696,10 @@ ${hasCropDefault
 
 ## Liều dùng chung hiện tại của cây "${plant}"
 "${opts.existingCropDosage?.trim()}"`
-  : `Bạn là kỹ sư bảo vệ thực vật tại VIỆT NAM. Bạn giúp Admin thiết lập LIỀU DÙNG CHUNG của sản phẩm "${name}" trên CÂY TRỒNG "${plant}". Liều này áp dụng cho MỌI bệnh của cây ${plant} mà sản phẩm được dùng${disease ? ` (bệnh đang gắn: "${disease}")` : ''}.`
+  : `Bạn là kỹ sư bảo vệ thực vật tại VIỆT NAM. Bạn giúp Admin kiểm tra xem sản phẩm "${name}" có LIỀU RIÊNG cho CÂY TRỒNG "${plant}" hay chỉ có liều chung trên nhãn. Nếu có, liều này áp dụng cho MỌI bệnh của cây ${plant} mà sản phẩm được dùng${disease ? ` (bệnh đang gắn: "${disease}")` : ''}.${general ? `
+
+## Liều chung của sản phẩm (đã có, theo nhãn / bao bì)
+"${general}"` : ''}`
 }
 
 ## Sản phẩm cần tra
@@ -707,11 +718,14 @@ Lưu ý về bài viết này:
 ` : ''}
 ## Nhiệm vụ
 ${hasCropDefault
-  ? `TRƯỚC TIÊN hãy kiểm tra từ các trang đã tìm và bài viết gợi ý: đối với bệnh "${disease || 'này'}" trên cây "${plant}", nhãn thuốc hoặc tài liệu khuyến nông có quy định LIỀU RIÊNG KHÁC BIỆT (khác nồng độ pha, cách dùng, hoặc tần suất) so với "Liều dùng chung hiện tại của cây ${plant}" ở trên không?
-- Nếu KHÔNG có liều riêng khác biệt (dùng liều chung của cây là được): KHÔNG cần trả về JSON; chỉ cần trả lời ngắn gọn đúng 1 câu: "Không cần liều riêng — dùng liều chung của cây ${plant} là được." kèm 1 câu giải thích ngắn.
-- Nếu CÓ liều riêng khác biệt thực sự: mới trả về khối JSON đầy đủ theo 7 quy tắc bên dưới:`
-  : `Từ các trang đã tìm và bài viết gợi ý (nếu có hướng dẫn), tổng hợp liều và cách dùng "${name}" trên cây "${plant}":`
+  ? `BƯỚC 1, TRƯỚC TIÊN: từ các trang đã đọc, đối với bệnh "${disease || 'này'}" trên cây "${plant}", nhãn thuốc hoặc tài liệu khuyến nông có ghi LIỀU RIÊNG KHÁC BIỆT (khác nồng độ pha, cách dùng hoặc số ngày giữa 2 lần) so với "Liều dùng chung hiện tại của cây ${plant}" ở trên không?`
+  : `BƯỚC 1, TRƯỚC TIÊN: trong các trang đã đọc, có câu nào ghi liều CHO RIÊNG cây "${plant}" không? Chỉ tính là CÓ khi câu đó nêu tên cây ${plant} (hoặc nhóm cây chứa nó, VD "rau ăn quả", "cây họ cà") KÈM con số liều.${general ? ` Nếu con số giống hệt liều chung ở trên thì coi là KHÔNG.` : ''} Liều cho lúa, ngô, cây khác hay liều chung trên bao bì đều KHÔNG tính.`
 }
+- Nếu KHÔNG: CHỈ trả về đúng khối JSON ngắn dưới đây (không trả khối đầy đủ, không tự suy liều từ cây khác):
+\`\`\`json
+${noSpecificJson}
+\`\`\`
+- Nếu CÓ: trả về khối JSON đầy đủ theo 7 quy tắc dưới đây, và mỗi con số phải có đoạn trích nguyên văn nêu tên cây ${plant}:
 1. Liều pha và lượng nước (ví dụ g hoặc ml cho bình 16 lít / 25 lít / 200 lít), hoặc liều theo diện tích / theo gốc (kg/ha, kg/1000 m², g/gốc) với phân bón, chế phẩm rắc / tưới. Nếu nguồn ghi pha theo chai/phuy (ví dụ: 1 chai 250ml pha 200L nước), hãy ghi rõ trong dose_text và quy đổi tương đương ra liều bình 16L/25L nếu tiện cho nông dân.
 2. Lượng dung dịch phun trên 1 ha (nếu là thuốc phun).
 3. Cách dùng (phun ướt đều tán lá / tưới gốc / rắc / trộn đất / ủ phân…), buổi dùng (sáng sớm / chiều mát).
@@ -720,7 +734,7 @@ ${hasCropDefault
 6. Soạn "dosage_instruction" súc tích, đầy đủ con số cho trợ lý Lavi đọc cho nông dân. Viết cho CÂY ${plant} nói chung: KHÔNG nêu tên một bệnh cụ thể (không viết "Với bệnh ..."), vì câu này hiển thị cho mọi bệnh của cây.
 7. KHÔNG ĐOÁN SỐ: con số nào các trang không ghi rõ thì để null. Không tìm được trang nào về sản phẩm này thì ghi rõ trong "note" và để các số là null.
 
-## Định dạng đầu ra ${hasCropDefault ? '(nếu CÓ liều riêng khác biệt thì đặt khối JSON ĐẦU TIÊN; nếu KHÔNG có thì chỉ trả lời câu ngắn ở trên, bỏ qua phần JSON dưới đây)' : '(khối JSON đặt ĐẦU TIÊN, không viết lời dẫn trước)'}
+## Định dạng đầu ra khi CÓ liều riêng (khối JSON đặt ĐẦU TIÊN, không viết lời dẫn trước; khi KHÔNG thì chỉ trả khối JSON ngắn ở BƯỚC 1)
 \`\`\`json
 {
   "dosage_instruction": "Câu hướng dẫn chi tiết cách pha và sử dụng ${name} trên cây ${plant} (không nêu tên bệnh)...",

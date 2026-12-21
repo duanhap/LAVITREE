@@ -1146,6 +1146,7 @@ export const AdminInventoryPage: React.FC = () => {
         toResearchEvidences(researchItems.length ? researchItems : [fromSuggestion]),
         fromSuggestion.mention_text
       ),
+      generalDosage: newMedDosage.trim() && newMedDosage.trim() !== 'Pha theo hướng dẫn trên bao bì' ? newMedDosage.trim() : null,
     });
     copyText(prompt, `Đã sao chép prompt tìm liều cho Cây ${plant}. Dán câu trả lời của AI vào ô bên dưới.`);
   };
@@ -1157,6 +1158,14 @@ export const AdminInventoryPage: React.FC = () => {
     );
     if (!parsed) {
       toast.error('Không đọc được JSON. Hãy copy đúng khối ```json mà AI trả về.');
+      return;
+    }
+    if (parsed.useCropDefault) {
+      // Không có liều riêng cho cây: dùng liều chung trên bao bì (khung 1)
+      setNewCropUsage({ ...newMedUsage });
+      setNewCropDosage(newMedDosage);
+      setDevCropInput('');
+      toast.info(`${parsed.reason || `Không có liều riêng cho Cây ${cropPlantName || 'này'}.`} Đã chép liều chung ở khung 1 xuống, xem lại rồi lưu.`, { duration: 9000 });
       return;
     }
     const isSupply = newMedType === 'Vật tư canh tác';
