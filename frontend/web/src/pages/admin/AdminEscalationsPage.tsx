@@ -734,6 +734,49 @@ export const AdminEscalationsPage: React.FC = () => {
                 <ClampedText text={plainText(selectedPlan.draft_answer)} />
               </div>
 
+              {selectedPlan.status !== 'PENDING' && (
+                <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-3 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-foreground">Quyết định đầu tiên:</span>
+                    <Badge variant="outline" className={cn('text-[11px]', statusBadgeMeta(selectedPlan.status).className)}>
+                      {statusBadgeMeta(selectedPlan.status).label}
+                    </Badge>
+                    <span className="text-muted-foreground">Muốn đổi thì gửi kết luận mới ở khung trao đổi.</span>
+                  </div>
+                  {selectedPlan.revised_answer && (
+                    <div className="rounded-md border border-border bg-card p-2.5">
+                      <span className="mb-1 block font-semibold">Phác đồ chính thức sau điều chỉnh:</span>
+                      <ClampedText text={plainText(selectedPlan.revised_answer)} />
+                    </div>
+                  )}
+                  {selectedPlan.reviewer_notes && (
+                    <p className="text-foreground/90">
+                      <strong>Ghi chú của {selectedPlan.reviewed_by_name || 'Kỹ sư'}:</strong> {selectedPlan.reviewer_notes}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Nhật ký kiểm toán Audit Trail */}
+              {selectedPlan.audit_log && selectedPlan.audit_log.length > 0 && (
+                <details className="rounded-lg border border-border p-3 text-xs">
+                  <summary className="cursor-pointer font-semibold text-foreground">Nhật ký duyệt ({selectedPlan.audit_log.length})</summary>
+                  <div className="mt-2 space-y-1.5">
+                    {selectedPlan.audit_log.map((entry, idx) => (
+                      <div key={idx} className="flex items-start justify-between gap-2 bg-muted/30 px-2.5 py-1.5 rounded border border-border/60 text-[11px]">
+                        <div>
+                          <span className="font-semibold">{entry.action}</span> · {entry.actor_name} ({entry.actor_role})
+                          {entry.note && <p className="text-muted-foreground mt-0.5">{entry.note}</p>}
+                        </div>
+                        <span className="text-muted-foreground shrink-0">
+                          {new Date(entry.at).toLocaleString('vi-VN')}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              )}
+
               </div>
               <div className="min-w-0 space-y-4">
               {!(hideChat && selectedPlan.status === 'PENDING') && (
@@ -816,44 +859,8 @@ export const AdminEscalationsPage: React.FC = () => {
                     />
                   </div>
                 </>
-              ) : (
-                <div className="rounded-lg border border-border bg-muted/30 p-3 space-y-2">
-                  <div className="font-semibold text-foreground">
-                    Quyết định đầu tiên (giữ nguyên, muốn đổi thì gửi kết luận mới ở khung trao đổi): {selectedPlan.status}
-                  </div>
-                  {selectedPlan.revised_answer && (
-                    <div className="rounded bg-card border border-border p-2.5 whitespace-pre-wrap leading-relaxed">
-                      <span className="font-semibold block mb-1">Phác đồ chính thức sau điều chỉnh:</span>
-                      {selectedPlan.revised_answer}
-                    </div>
-                  )}
-                  {selectedPlan.reviewer_notes && (
-                    <p className="text-foreground/90">
-                      <strong>Ghi chú của {selectedPlan.reviewed_by_name || 'Kỹ sư'}:</strong> {selectedPlan.reviewer_notes}
-                    </p>
-                  )}
-                </div>
-              )}
+              ) : null}
 
-              {/* Nhật ký kiểm toán Audit Trail */}
-              {selectedPlan.audit_log && selectedPlan.audit_log.length > 0 && (
-                <div className="border-t border-border pt-3 space-y-1.5">
-                  <div className="font-semibold text-foreground">Nhật ký kiểm toán (Audit Trail):</div>
-                  <div className="space-y-1.5">
-                    {selectedPlan.audit_log.map((entry, idx) => (
-                      <div key={idx} className="flex items-start justify-between gap-2 bg-muted/30 px-2.5 py-1.5 rounded border border-border/60 text-[11px]">
-                        <div>
-                          <span className="font-semibold">{entry.action}</span> · {entry.actor_name} ({entry.actor_role})
-                          {entry.note && <p className="text-muted-foreground mt-0.5">{entry.note}</p>}
-                        </div>
-                        <span className="text-muted-foreground shrink-0">
-                          {new Date(entry.at).toLocaleString('vi-VN')}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
               </div>
             </div>
           )}

@@ -9,6 +9,9 @@ interface TreatmentStepsProps {
   harvestDays?: number | null;
 }
 
+/** Tên bước trong dữ liệu có sẵn số ("3. Bón phân…"); bỏ đi để tự đánh số theo thứ tự đang hiện (UAT 21/12: hiện 1, 3 rồi 2). */
+const stripNumber = (title: string) => title.replace(/^\s*\d+\s*[.)]\s*/, '');
+
 export const TreatmentSteps: React.FC<TreatmentStepsProps> = ({ steps, harvestDays }) => {
   const [showPending, setShowPending] = useState(false);
   if (!steps || steps.length === 0) {
@@ -27,7 +30,7 @@ export const TreatmentSteps: React.FC<TreatmentStepsProps> = ({ steps, harvestDa
           Cách xử lý bệnh, làm từ trên xuống
         </h3>
         <span className="ml-auto text-xs text-muted-foreground font-medium">
-          {steps.length} bước tiêu chuẩn
+          {steps.length} bước
         </span>
       </div>
 
@@ -42,13 +45,13 @@ export const TreatmentSteps: React.FC<TreatmentStepsProps> = ({ steps, harvestDa
               <div className="flex items-start gap-3">
                 {/* Số thứ tự bước */}
                 <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-white text-xs font-bold shadow-xs">
-                  {step.step_order || index + 1}
+                  {index + 1}
                 </div>
 
                 <div className="flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="font-semibold text-sm text-foreground">
-                      {step.action_title}
+                      {stripNumber(step.action_title)}
                     </h4>
 
                     {/* Nhãn Cách ly nếu có */}
@@ -91,7 +94,7 @@ export const TreatmentSteps: React.FC<TreatmentStepsProps> = ({ steps, harvestDa
               {split.needsDate.map((st, i) => (
                 <li key={i} className="rounded-lg border border-border bg-card p-3 text-xs space-y-1">
                   <p className="font-semibold text-sm text-foreground">
-                    {st.action_title}
+                    Bước thêm: {stripNumber(st.action_title)}
                     {st.isolation_days && (
                       <span className="ml-1.5 font-medium text-status-confusion">(thời gian cách ly: {st.isolation_days})</span>
                     )}
@@ -112,7 +115,7 @@ export const TreatmentSteps: React.FC<TreatmentStepsProps> = ({ steps, harvestDa
           <ul className="space-y-1">
             {split.blocked.map((st, i) => (
               <li key={i} className="text-xs text-muted-foreground">
-                <span className="font-medium line-through decoration-muted-foreground/60">{st.action_title}</span>
+                <span className="font-medium line-through decoration-muted-foreground/60">{stripNumber(st.action_title)}</span>
                 {st.isolation_days ? ` (cần thời gian cách ly ${st.isolation_days})` : ''}
               </li>
             ))}
