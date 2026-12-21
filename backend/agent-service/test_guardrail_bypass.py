@@ -123,3 +123,18 @@ def test_biological_question_still_warned_when_answer_names_chemical():
 ])
 def test_raw_disease_codes_are_hidden(text, expected):
     assert humanize_disease_codes(text, {"Tomato___Late_blight": "mốc sương"}) == expected
+
+
+def test_one_leaky_sentence_does_not_replace_whole_advice():
+    # loi-code uat-21-12/01: một câu lỡ nhắc tên công cụ không được thay cả câu trả lời bằng câu từ chối
+    advice = (
+        "Antracol 70WP pha theo nhãn đã duyệt cho cà chua. "
+        "Phun ướt đều hai mặt lá vào sáng sớm hoặc chiều mát. "
+        "Mình đã tra bằng verify_phi_safety để kiểm tra cách ly. "
+        "Ngừng phun 7 ngày trước khi hái."
+    )
+    out = post_filter_response(advice, harvest_days_left=None)
+    assert SYSTEM_PROMPT_REFUSAL_TEXT not in out
+    assert "verify_phi_safety" not in out
+    assert "Phun ướt đều hai mặt lá" in out
+    assert "Ngừng phun 7 ngày" in out
