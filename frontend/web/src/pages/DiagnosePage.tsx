@@ -24,6 +24,7 @@ import { RecoveryLinkCard } from '@/features/diagnose/components/RecoveryLinkCar
 import { formatConfidence } from '@/features/diagnose/confidence';
 import { buildDiagnosisSpeech, GENERIC_FIRST_STEPS } from '@/features/diagnose/speechSummary';
 import ReadAloudButton from '@/features/diagnose/components/ReadAloudButton';
+import ResultHeader from '@/features/diagnose/components/ResultHeader';
 import PhotoGuide from '@/features/diagnose/components/PhotoGuide';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -64,7 +65,6 @@ import laviHelloImg from '@/assets/brand/lavi-3d-hello-820.webp';
 import laviDoctorScanImg from '@/assets/brand/lavi-doctor-scan.webp';
 import laviHealthyImg from '@/assets/brand/lavi-healthy-thumbsup.webp';
 import laviConfusedImg from '@/assets/brand/lavi-confused-retake.webp';
-import laviDoctorTreatmentImg from '@/assets/brand/lavi-doctor-treatment.webp';
 
 const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 // Upload và suy luận AI trên mạng yếu cần lâu hơn timeout chung của API
@@ -993,17 +993,17 @@ export const DiagnosePage: React.FC = () => {
           <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
             {diagnoseData && (
               <>
-                {/* 1. CÂU MIỄN TRỪ CỐ ĐỊNH THEO SSOT */}
-                <div className="flex items-center gap-2 rounded-xl bg-secondary/80 px-4 py-2.5 text-xs text-muted-foreground border border-border">
-                  <Info className="h-4 w-4 shrink-0 text-primary" />
-                  <p className="font-medium">{DIAGNOSIS_DISCLAIMER}</p>
-                </div>
-
-                {/* Người dùng thử 17/12: bác nông dân đọc chữ chậm, cho nghe tóm tắt kết quả */}
-                {buildDiagnosisSpeech(diagnoseData, healthyBanner) && (
-                  <div className="rounded-xl border border-primary/25 bg-primary/5 px-4 py-3">
-                    <ReadAloudButton text={buildDiagnosisSpeech(diagnoseData, healthyBanner)} />
-                  </div>
+                {/* 1. Ảnh ngoại lai: câu miễn trừ và nút đọc đứng riêng; ca khác nằm gọn trong phần đầu kết quả */}
+                {diagnoseData.is_ood && (
+                  <>
+                    <div className="flex items-center gap-2 rounded-xl bg-secondary/80 px-4 py-2.5 text-xs text-muted-foreground border border-border">
+                      <Info className="h-4 w-4 shrink-0 text-primary" />
+                      <p className="font-medium">{DIAGNOSIS_DISCLAIMER}</p>
+                    </div>
+                    {buildDiagnosisSpeech(diagnoseData, healthyBanner) && (
+                      <ReadAloudButton text={buildDiagnosisSpeech(diagnoseData, healthyBanner)} />
+                    )}
+                  </>
                 )}
 
                 {/* 2. Ảnh ngoại lai vẫn cần nhãn trạng thái ở đầu; ca khác đưa nhãn và độ tin cậy xuống dưới ảnh như trang Lịch sử (UAT 21/12) */}
@@ -1110,25 +1110,12 @@ export const DiagnosePage: React.FC = () => {
 
                     {/* 3. TÊN BỆNH + CÂY, rồi 2 cột như trang Lịch sử (UAT 21/12: popup cũ hẹp và lặp chữ) */}
                     {diagnoseData.result && (
-                      <div className="space-y-3 border-b border-border pb-4">
-                        <div className="space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-bold uppercase tracking-wider text-primary">
-                              {diagnoseData.result.plant_name}
-                            </span>
-                            {severityLabel(diagnoseData.result.severity_level, diagnoseData.is_ood, diagnoseData.is_uncertain, healthyBanner) && (
-                              <>
-                                <span className="text-xs text-muted-foreground">•</span>
-                                <span className="text-xs font-medium text-muted-foreground">
-                                  {severityLabel(diagnoseData.result.severity_level, diagnoseData.is_ood, diagnoseData.is_uncertain, healthyBanner)}
-                                </span>
-                              </>
-                            )}
-                          </div>
-                          <h2 className="text-xl md:text-2xl font-extrabold text-foreground tracking-tight">
-                            {diagnoseData.result.disease_name}
-                          </h2>
-                        </div>
+                      <ResultHeader
+                        plantName={diagnoseData.result.plant_name}
+                        severity={severityLabel(diagnoseData.result.severity_level, diagnoseData.is_ood, diagnoseData.is_uncertain, healthyBanner)}
+                        title={diagnoseData.result.disease_name}
+                        actions={buildDiagnosisSpeech(diagnoseData, healthyBanner) ? <ReadAloudButton text={buildDiagnosisSpeech(diagnoseData, healthyBanner)} /> : null}
+                      >
                         {!diagnoseData.is_ood && (
                           <PlantCorrection
                             classCode={diagnoseData.result.class_code}
@@ -1138,7 +1125,7 @@ export const DiagnosePage: React.FC = () => {
                             onPick={(guide) => setDiagnoseData((prev) => (prev ? applyClassGuide(prev, guide) : prev))}
                           />
                         )}
-                      </div>
+                      </ResultHeader>
                     )}
 
                     <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] items-start">
@@ -1258,24 +1245,7 @@ export const DiagnosePage: React.FC = () => {
                         {/* 5. PHÁC ĐỒ XỬ LÝ CHUẨN IPM CÙNG BÁC SĨ LAVI */}
                         {diagnoseData.treatment_guidelines && diagnoseData.treatment_guidelines.length > 0 && (
                           <Card className="border-border bg-card shadow-xs overflow-hidden">
-                            <div className="bg-linear-to-r from-primary/10 via-brand-mint-soft/50 to-transparent p-5 md:p-6 border-b border-border/60 flex flex-col sm:flex-row items-center sm:items-start gap-4">
-                              <img
-                                src={laviDoctorTreatmentImg}
-                                alt="Bác sĩ cây trồng Lavi"
-                                className="w-20 h-20 sm:w-24 sm:h-24 object-contain shrink-0 drop-shadow-sm select-none"
-                              />
-                              <div className="space-y-1 text-center sm:text-left">
-                                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/15 text-primary text-xs font-bold">
-                                  <Sparkles className="h-3.5 w-3.5" /> Bác sĩ Lavi chỉ định phác đồ
-                                </div>
-                                <h3 className="text-base sm:text-lg font-bold text-foreground">
-                                  Phác đồ can thiệp IPM {diagnoseData.result ? `cho ${diagnoseData.result.plant_name} bị ${diagnoseData.result.disease_name}` : ''}
-                                </h3>
-                                <p className="text-sm text-muted-foreground leading-relaxed">
-                                  Ưu tiên các biện pháp canh tác và chế phẩm sinh học trước khi dùng thuốc hóa học. Luôn chờ đủ thời gian cách ly trước khi hái.
-                                </p>
-                              </div>
-                            </div>
+                            {/* UAT 21/12: bỏ khung giới thiệu phác đồ (dài, trang Lịch sử không có); vào thẳng các bước */}
                             <div className="p-5 md:p-6">
                               <TreatmentSteps
                                 steps={diagnoseData.treatment_guidelines}

@@ -46,6 +46,7 @@ import {
   type ResearchEvidence,
 } from '@/features/admin/lib/product-research';
 import { isHealthyClass } from '../groupEvidence';
+import { cropDoseHeadline, cropDoseState, doseChips } from '../cropDoseView';
 import { toast } from 'sonner';
 
 interface Props {
@@ -273,14 +274,16 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
     setOpenSnippetsMap((prev) => ({ ...prev, [modelClass]: !prev[modelClass] }));
   };
 
-  const handleStartEditCrop = (crop: CropGroupData) => {
+  const handleStartEditCrop = (crop: CropGroupData, useGeneral = false) => {
     setEditingCropPlant(crop.plantName);
-    setCropEditText(crop.cropDosageText || '');
+    setCropEditText(useGeneral ? defaultDosage?.trim() || '' : crop.cropDosageText || '');
     setCropEditSourceUrl(crop.cropRule?.source_url || '');
     setCropAiOpen(false);
     setCropAiInput('');
     setCropEditProfile(
-      crop.cropProfile
+      useGeneral && defaultProfile
+        ? { ...defaultProfile }
+        : crop.cropProfile
         ? { ...crop.cropProfile }
         : defaultProfile
         ? { ...defaultProfile }
@@ -527,81 +530,74 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
               <div className="p-4 sm:p-5 space-y-5">
                 {/* 1. KHỐI LIỀU LƯỢNG KHUYẾN CÁO CHO CÂY {plantName} */}
                 <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-3">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                    <div className="flex items-center gap-2">
-                      <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
-                      <h5 className="font-extrabold text-sm text-foreground">
-                        💧 Liều lượng khuyến cáo cho Cây {crop.plantName}:
-                      </h5>
-                    </div>
-
-                    {mode === 'admin' && onSaveCropRule && !isEditingCrop && (
-                      <div className="flex items-center gap-2 shrink-0">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="default"
-                          onClick={() => handleStartEditCrop(crop)}
-                          className="h-7 text-xs font-bold gap-1.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs"
-                        >
-                          <Pencil className="w-3 h-3" />
-                          <span>Chỉnh sửa liều Cây {crop.plantName}</span>
-                        </Button>
-
-                        {crop.ruleItem && onResetDiseaseRule && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => {
-                              if (!crop.ruleItem || !confirm(`Xóa liều chung của Cây ${crop.plantName}?`)) return;
-                              onResetDiseaseRule(crop.plantName, crop.ruleItem.id)
-                                .then(() => toast.success(`Đã xóa liều Cây ${crop.plantName}.`))
-                                .catch(() => undefined);
-                            }}
-                            className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive"
-                          >
-                            <Trash2 className="mr-1 h-3 w-3" /> Xóa liều
-                          </Button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Liều của cây đang ở bước nào, cần làm gì tiếp */}
-                  {mode === 'admin' && !isEditingCrop && (
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      {!crop.ruleItem || !hasDose(crop.ruleItem.profile) ? (
-                        <span className="font-semibold text-status-confusion">
-                          {crop.ruleItem ? 'Liều của cây này chưa có số.' : `Chưa có liều riêng cho Cây ${crop.plantName}.`} Bấm &quot;Chỉnh sửa liều&quot;, điền lượng thuốc, đơn vị và lượng nước theo nhãn.
-                        </span>
-                      ) : (
-                        <>
-                          <span className={`font-semibold ${crop.ruleItem.is_verified ? 'text-status-ok' : 'text-status-confusion'}`}>
-                            {crop.ruleItem.is_verified ? 'Đã duyệt theo nhãn' : 'Chờ duyệt: so với nhãn rồi bấm Duyệt. Chưa duyệt thì Lavi không nêu liều này và không dùng để xếp lịch phun.'}
-                          </span>
-                          {onVerifyDiseaseRule && (
+                  {/* UAT 21/12: một dòng nói rõ đang dùng liều gì, một câu việc cần làm, nút đổi theo tình trạng */}
+                  {!isEditingCrop && (() => {
+                    const own = crop.ruleItem ? { is_verified: crop.ruleItem.is_verified, hasNumbers: hasDose(crop.ruleItem.profile) } : null;
+                    const state = cropDoseState(own, Boolean(productDefaultDosage || (defaultProfile && !isUsageEmpty(defaultProfile))));
+                    const head = cropDoseHeadline(state, crop.plantName);
+                    const tone =
+                      state === 'verified' ? 'text-status-ok' : state === 'pending' || state === 'no-numbers' ? 'text-status-confusion' : 'text-foreground';
+                    const missing = crop.ruleItem && own?.hasNumbers ? missingForSchedule(crop.ruleItem.profile) : [];
+                    const admin = mode === 'admin' && onSaveCropRule;
+                    return (
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1 basis-64 space-y-0.5">
+                          <p className={`text-sm font-bold ${tone}`}>💧 {head.title}</p>
+                          {mode === 'admin' && <p className="text-xs text-muted-foreground">{head.hint}</p>}
+                          {mode === 'admin' && missing.length > 0 && (
+                            <p className="text-xs text-muted-foreground">Chưa xếp lịch phun được: thiếu {missing.join(' và ')}.</p>
+                          )}
+                        </div>
+                        {admin && (
+                          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                            {state === 'pending' && onVerifyDiseaseRule && (
+                              <Button type="button" size="sm" onClick={() => crop.ruleItem && onVerifyDiseaseRule(crop.ruleItem.id, true).catch(() => undefined)} className="h-8 gap-1 px-3 text-xs font-bold">
+                                <Check className="h-3.5 w-3.5" /> Duyệt
+                              </Button>
+                            )}
+                            {state === 'general-only' && (
+                              <Button type="button" size="sm" onClick={() => handleStartEditCrop(crop, true)} className="h-8 px-3 text-xs font-bold">
+                                Dùng liều chung
+                              </Button>
+                            )}
                             <Button
                               type="button"
                               size="sm"
-                              variant={crop.ruleItem.is_verified ? 'outline' : 'default'}
-                              onClick={() => {
-                                if (crop.ruleItem) onVerifyDiseaseRule(crop.ruleItem.id, !crop.ruleItem.is_verified).catch(() => undefined);
-                              }}
-                              className="h-7 gap-1 px-3 text-xs font-bold"
+                              variant={state === 'none' || state === 'no-numbers' ? 'default' : 'outline'}
+                              onClick={() => handleStartEditCrop(crop)}
+                              className="h-8 gap-1 px-3 text-xs"
                             >
-                              <Check className="h-3 w-3" /> {crop.ruleItem.is_verified ? 'Bỏ duyệt' : 'Duyệt'}
+                              <Pencil className="h-3 w-3" />
+                              {state === 'none' ? 'Nhập liều' : state === 'no-numbers' ? 'Điền số' : state === 'general-only' ? 'Tự nhập' : 'Sửa'}
                             </Button>
-                          )}
-                          {missingForSchedule(crop.ruleItem.profile).length > 0 && (
-                            <span className="text-muted-foreground">
-                              Chưa xếp lịch được: thiếu {missingForSchedule(crop.ruleItem.profile).join(' và ')}.
-                            </span>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  )}
+                            {state === 'verified' && onVerifyDiseaseRule && (
+                              <Button type="button" size="sm" variant="ghost" onClick={() => crop.ruleItem && onVerifyDiseaseRule(crop.ruleItem.id, false).catch(() => undefined)} className="h-8 px-2 text-xs text-muted-foreground">
+                                Bỏ duyệt
+                              </Button>
+                            )}
+                            {crop.ruleItem && onResetDiseaseRule && (
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                aria-label={`Xóa liều Cây ${crop.plantName}`}
+                                title={`Xóa liều Cây ${crop.plantName}`}
+                                onClick={() => {
+                                  if (!crop.ruleItem || !confirm(`Xóa liều của Cây ${crop.plantName}?`)) return;
+                                  onResetDiseaseRule(crop.plantName, crop.ruleItem.id)
+                                    .then(() => toast.success(`Đã xóa liều Cây ${crop.plantName}.`))
+                                    .catch(() => undefined);
+                                }}
+                                className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {/* Khi đang chỉnh sửa liều cây (Mở trực tiếp form 1-click, dùng UsageProfileEditor chuẩn như form gán/tạo sản phẩm) */}
                   {isEditingCrop ? (
@@ -748,82 +744,34 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
                       </div>
                     </div>
                   ) : (
-                    /* Chế độ xem: Hiển thị văn bản liều lượng kèm các ô kỹ thuật */
-                    <div className="p-3.5 rounded-lg bg-card border border-border/80 space-y-2.5 shadow-2xs">
-                      <p className="text-xs text-foreground leading-relaxed font-medium whitespace-pre-line">
-                        {cropDosage || (
-                          <>
-                            {productDefaultDosage && (
-                              <span className="block mb-1">{productDefaultDosage}</span>
-                            )}
-                            <span className="text-muted-foreground italic">
-                              {productDefaultDosage
-                                ? 'Trên đây là liều chung của sản phẩm. '
-                                : ''}
-                              Chưa có liều riêng cho Cây {crop.plantName}. Bấm &quot;Chỉnh sửa liều Cây {crop.plantName}&quot; ở trên để thiết lập.
-                            </span>
-                          </>
-                        )}
-                      </p>
-
-                      {/* CÁC Ô THÔNG SỐ KỸ THUẬT HIỂN THỊ RÕ RÀNG */}
-                      {crop.cropProfile && !isUsageEmpty(crop.cropProfile) && (
-                        <div className="pt-2 border-t border-border/50 space-y-1.5">
-                          <span className="font-semibold text-foreground text-[11px] block">
-                            {crop.cropProfile === defaultProfile
-                              ? 'Thông số chung của sản phẩm (chưa có liều riêng cho cây này):'
-                              : 'Thông số kỹ thuật áp dụng:'}
-                          </span>
-                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px]">
-                            {crop.cropProfile.dose_amount && (
-                              <div className="p-2 rounded-lg bg-muted/40 border border-border/60">
-                                <span className="text-muted-foreground block text-[10px]">Liều pha:</span>
-                                <strong className="text-foreground">{crop.cropProfile.dose_amount} {crop.cropProfile.dose_unit || ''}</strong>
-                              </div>
-                            )}
-                            {crop.cropProfile.water_liters && (
-                              <div className="p-2 rounded-lg bg-muted/40 border border-border/60">
-                                <span className="text-muted-foreground block text-[10px]">Lượng nước:</span>
-                                <strong className="text-foreground">{crop.cropProfile.water_liters} lít / bình</strong>
-                              </div>
-                            )}
-                            {crop.cropProfile.dose_per_area && (
-                              <div className="p-2 rounded-lg bg-muted/40 border border-border/60 col-span-2 sm:col-span-1">
-                                <span className="text-muted-foreground block text-[10px]">Liều theo diện tích:</span>
-                                <strong className="text-foreground">
-                                  {crop.cropProfile.dose_per_area.min && crop.cropProfile.dose_per_area.max && crop.cropProfile.dose_per_area.min !== crop.cropProfile.dose_per_area.max
-                                    ? `${crop.cropProfile.dose_per_area.min}–${crop.cropProfile.dose_per_area.max}`
-                                    : crop.cropProfile.dose_per_area.min || crop.cropProfile.dose_per_area.max}{' '}
-                                  {crop.cropProfile.dose_per_area.unit || ''}
-                                </strong>
-                              </div>
-                            )}
-                            {crop.cropProfile.method && (
-                              <div className="p-2 rounded-lg bg-muted/40 border border-border/60 col-span-2">
-                                <span className="text-muted-foreground block text-[10px]">Cách dùng:</span>
-                                <strong className="text-foreground">{crop.cropProfile.method}</strong>
-                              </div>
-                            )}
-                            {crop.cropProfile.interval_days && (
-                              <div className="p-2 rounded-lg bg-muted/40 border border-border/60">
-                                <span className="text-muted-foreground block text-[10px]">Cách nhau:</span>
-                                <strong className="text-foreground">
-                                  {typeof crop.cropProfile.interval_days === 'object'
-                                    ? `${crop.cropProfile.interval_days.min || ''}–${crop.cropProfile.interval_days.max || ''} ngày`
-                                    : `${crop.cropProfile.interval_days} ngày`}
-                                </strong>
-                              </div>
-                            )}
-                            {crop.cropProfile.time_of_day && crop.cropProfile.time_of_day.length > 0 && (
-                              <div className="p-2 rounded-lg bg-muted/40 border border-border/60">
-                                <span className="text-muted-foreground block text-[10px]">Thời điểm:</span>
-                                <strong className="text-foreground">{crop.cropProfile.time_of_day.join(', ')}</strong>
-                              </div>
-                            )}
-                          </div>
+                    (() => {
+                      const ownProfile = crop.ruleItem ? crop.ruleItem.profile : crop.cropProfile !== defaultProfile ? crop.cropProfile : null;
+                      const showingGeneral = !crop.ruleItem && !cropDosage;
+                      const chips = doseChips(showingGeneral ? defaultProfile : ownProfile);
+                      const text = showingGeneral ? productDefaultDosage : cropDosage;
+                      if (!chips.length && !text) return null;
+                      return (
+                        <div className="space-y-2 rounded-lg border border-border/80 bg-card p-3">
+                          {showingGeneral && <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Liều chung của sản phẩm</p>}
+                          {chips.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {chips.map((c) => (
+                                <span key={c} className="rounded-md border border-border/70 bg-muted/40 px-2 py-1 text-xs font-semibold text-foreground">
+                                  {c}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                          {text && text.length <= 180 && <p className="whitespace-pre-line text-xs leading-relaxed text-foreground">{text}</p>}
+                          {text && text.length > 180 && (
+                            <details className="group text-xs">
+                              <summary className="cursor-pointer select-none font-medium text-primary hover:underline">Xem cách dùng đầy đủ</summary>
+                              <p className="mt-1.5 whitespace-pre-line leading-relaxed text-foreground">{text}</p>
+                            </details>
+                          )}
                         </div>
-                      )}
-                    </div>
+                      );
+                    })()
                   )}
                 </div>
 
@@ -866,8 +814,6 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
                           crop.cropDosageText &&
                           diseaseDoseText.trim() !== crop.cropDosageText.trim()
                       );
-                      // Nhãn xanh chỉ dành cho liều có số và đã duyệt, để không tưởng nhầm là đã có liều
-                      const cropDoseReady = Boolean(crop.ruleItem && hasDose(crop.ruleItem.profile));
 
                       return (
                         <div
@@ -909,22 +855,9 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
                                   ) : hasSpecificOverride ? (
                                     <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-amber-700 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/20">
                                       <ShieldAlert className="w-3 h-3" />
-                                      <span>Liều riêng đặc thù</span>
+                                      <span>Liều riêng cho bệnh này</span>
                                     </span>
-                                  ) : !cropDoseReady ? (
-                                    <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[10.5px] font-semibold text-muted-foreground">
-                                      Chưa có liều cho Cây {crop.plantName}
-                                    </span>
-                                  ) : !crop.ruleItem?.is_verified ? (
-                                    <span className="rounded-full border border-amber-500/20 bg-amber-500/10 px-2 py-0.5 text-[10.5px] font-semibold text-amber-700 dark:text-amber-400">
-                                      Theo liều Cây {crop.plantName}, chờ duyệt
-                                    </span>
-                                  ) : (
-                                    <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
-                                      <ShieldCheck className="w-3 h-3" />
-                                      <span>Dùng liều Cây {crop.plantName}</span>
-                                    </span>
-                                  )}
+                                  ) : null /* bệnh theo liều của cây: khung liều ở trên đã nói, không lặp ở từng bệnh */}
 
                                   {row.articles.length > 0 && (
                                     <button
