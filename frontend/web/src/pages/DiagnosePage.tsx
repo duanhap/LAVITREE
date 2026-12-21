@@ -17,7 +17,7 @@ import ExpertRequestDialog from '@/features/diagnose/components/ExpertRequestDia
 import VerifiedSourcesList from '@/features/diagnose/components/VerifiedSourcesList';
 import Top3List from '@/features/diagnose/components/Top3List';
 import PlantRecheck from '@/features/diagnose/components/PlantRecheck';
-import { PLANTS } from '@/features/diagnose/plants';
+import { PLANTS, plantNameOf } from '@/features/diagnose/plants';
 import LeafCropper, { autoCropFile } from '@/features/diagnose/components/LeafCropper';
 import { HomeGardenSummary } from '@/features/diagnose/components/HomeGardenSummary';
 import { RecoveryLinkCard } from '@/features/diagnose/components/RecoveryLinkCard';
@@ -1072,6 +1072,7 @@ export const DiagnosePage: React.FC = () => {
                             isUncertain={diagnoseData.is_uncertain}
                             confusionGroup={diagnoseData.result.confusion_group}
                             confidence={diagnoseData.result.confidence}
+                            plantScope={plantNameOf(diagnoseData.plant_hint)}
                           />
                         }
                         actions={buildDiagnosisSpeech(diagnoseData, healthyBanner) ? <ReadAloudButton text={buildDiagnosisSpeech(diagnoseData, healthyBanner)} /> : null}

@@ -7,18 +7,21 @@ export function ResultConfidence({
   isUncertain,
   confusionGroup,
   confidence,
+  plantScope,
 }: {
   isOod?: boolean;
   isUncertain?: boolean;
   confusionGroup?: string | null;
   confidence?: number | null;
+  /** UAT 22/12: người dùng chọn cây thì % chỉ tính trong các bệnh của cây đó, nói rõ để khỏi tưởng máy chắc tuyệt đối. */
+  plantScope?: string | null;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2 pt-0.5">
       <ResultStatusBadge isOod={isOod} isUncertain={isUncertain} confusionGroup={confusionGroup} size="sm" />
       {confidence != null && (
         <span className="text-xs text-muted-foreground">
-          Độ tin cậy của mô hình <span className="font-bold tabular-nums text-primary">{formatConfidence(confidence)}</span>
+          {plantScope ? `Giống nhất trong các bệnh của ${plantScope.toLowerCase()}` : 'Độ tin cậy của mô hình'} <span className="font-bold tabular-nums text-primary">{formatConfidence(confidence)}</span>
         </span>
       )}
     </div>

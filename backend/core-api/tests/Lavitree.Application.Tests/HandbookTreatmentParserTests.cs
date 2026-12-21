@@ -58,12 +58,14 @@ public class HandbookTreatmentParserTests
     }
 
     [Fact]
-    public void Chemical_step_without_known_phi_is_never_marked_safe()
+    public void Chemical_step_without_known_phi_follows_the_label_once_harvest_date_is_known()
     {
+        // UAT 22/12: còn 109 ngày mà bước hóa học "Theo nhãn thuốc" vẫn bị gạch. Biết ngày hái thì hiện (xem nhãn), đang hái thì chặn.
         var chem = HandbookTreatmentParser.Parse(Article, NoProducts, 30)[2];
 
         Assert.Equal(HandbookTreatmentParser.FollowLabel, chem.IsolationDays);
-        Assert.Equal(HarvestPhiRule.Blocked, chem.HarvestStatus);
+        Assert.Equal(HarvestPhiRule.Usable, chem.HarvestStatus);
+        Assert.Equal(HarvestPhiRule.Blocked, HandbookTreatmentParser.Parse(Article, NoProducts, 0)[2].HarvestStatus);
         Assert.Equal(HarvestPhiRule.NeedsDate, HandbookTreatmentParser.Parse(Article, NoProducts, null)[2].HarvestStatus);
     }
 

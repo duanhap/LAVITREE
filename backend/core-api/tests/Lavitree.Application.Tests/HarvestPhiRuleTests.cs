@@ -47,6 +47,9 @@ public class HarvestPhiRuleTests
     [InlineData("7-14 ngày", 10, HarvestPhiRule.Blocked)]
     [InlineData("7-14 ngày", 14, HarvestPhiRule.Blocked)]
     [InlineData("7-14 ngày", 15, HarvestPhiRule.Usable)]
+    [InlineData("Theo nhãn thuốc", 109, HarvestPhiRule.Usable)]
+    [InlineData("Theo nhãn thuốc", 0, HarvestPhiRule.Blocked)]
+    [InlineData("Theo nhãn thuốc", null, HarvestPhiRule.NeedsDate)]
     public void ClassifyStep_UsesIsolationText(string? isolation, int? days, string expected)
     {
         Assert.Equal(expected, HarvestPhiRule.ClassifyStep(isolation, days));

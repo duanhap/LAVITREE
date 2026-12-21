@@ -3,7 +3,7 @@ import ReactMarkdown from 'react-markdown';
 import { Link } from 'react-router-dom';
 import type { TreatmentStep } from '../types';
 import { ShieldCheck, Clock, Ban, BookOpen } from 'lucide-react';
-import { classifyStep, parseIsolationDays, phiHeadline, splitByHarvest } from '../harvestRule';
+import { classifyStep, isFollowLabel, parseIsolationDays, phiHeadline, splitByHarvest } from '../harvestRule';
 
 interface TreatmentStepsProps {
   steps: TreatmentStep[];
@@ -82,6 +82,11 @@ export const TreatmentSteps: React.FC<TreatmentStepsProps> = ({ steps, harvestDa
                   </div>
 
                   <Md text={step.instructions} />
+                  {isFollowLabel(step.isolation_days) && harvestDays != null && (
+                    <p className="rounded-lg border border-status-confusion/30 bg-status-confusion-bg/40 px-3 py-2 text-xs font-medium text-foreground">
+                      Còn {harvestDays} ngày nữa hái: chỉ chọn thuốc có số ngày cách ly ghi trên nhãn <strong>ít hơn {harvestDays} ngày</strong>.
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
