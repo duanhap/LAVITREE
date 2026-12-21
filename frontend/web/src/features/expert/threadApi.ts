@@ -54,6 +54,11 @@ export async function sendThreadMessage(
   return (await apiClient.post<SentMessage>(`${BASE}/${id}/messages`, { body, client_id: clientId, reply_to_id: replyToId ?? null })).data;
 }
 
+/** Ca "Hỏi chung" đang mở của nông dân; chưa có thì máy chủ tạo. Chuyên gia truyền farmerId. */
+export async function openGeneralThread(farmerId: string | null): Promise<{ id: string }> {
+  return (await apiClient.post<{ id: string }>(`${BASE}/general`, null, { params: { farmer_id: farmerId ?? undefined } })).data;
+}
+
 export async function sendThreadConclusion(id: string, body: string, replyToId?: number | null): Promise<SentMessage> {
   return (await apiClient.post<SentMessage>(`${BASE}/${id}/conclusion`, { body, reply_to_id: replyToId ?? null })).data;
 }

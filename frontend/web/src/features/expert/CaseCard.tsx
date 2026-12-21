@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronDown, ExternalLink, ImageIcon, MessageSquareText, Reply } from 'lucide-react';
+import { ChevronDown, ChevronsDownUp, ChevronsUpDown, ExternalLink, ImageIcon, MessageSquareText, Reply } from 'lucide-react';
 import { formatDate } from '@/lib/format';
 import { formatConfidence } from '@/features/diagnose/confidence';
 import { cn } from '@/lib/utils';
@@ -17,15 +17,19 @@ interface Props {
   farmerName?: string | null;
   /** Đang là ca sẽ nhận tin ở ô nhập */
   active?: boolean;
-  /** Bỏ trống khi chuyên gia chưa nhận ca */
+  /** Bỏ trống khi không nhắn được, hoặc ca này đang là ca của ô nhập */
   onReply?: () => void;
+  /** Ô nhập đang nhắn về ca này */
+  current?: boolean;
   /** Nút riêng của chuyên gia: nhận ca, kết luận */
   actions?: React.ReactNode;
 }
 
 /** Thẻ một lần hỏi chuyên gia: hỏi gì, ảnh lá, Lavi đã nói gì, hoàn cảnh vườn. Đọc xong thẻ là đủ để trả lời. */
-export const CaseCard: React.FC<Props> = ({ item, myRole, farmerName, active, onReply, actions }) => {
+export const CaseCard: React.FC<Props> = ({ item, myRole, farmerName, active, onReply, current, actions }) => {
   const [open, setOpen] = useState(false);
+  // Ca đã chốt thu gọn còn một dòng, để đoạn chat dài vẫn dễ đọc; bấm là mở lại
+  const [folded, setFolded] = useState(item.status === 'CLOSED');
   const farmer = myRole === 'FARMER';
   const isPhoto = item.kind === 'diagnosis';
   const facts = caseFacts(item);
@@ -42,7 +46,7 @@ export const CaseCard: React.FC<Props> = ({ item, myRole, farmerName, active, on
         data-flash
         aria-label={`Ca: ${caseTitle(item)}`}
         className={cn(
-          'w-full min-w-0 max-w-xl overflow-hidden rounded-2xl border bg-card shadow-xs transition-shadow',
+          'w-full min-w-0 max-w-2xl overflow-hidden rounded-2xl border bg-card shadow-xs transition-shadow',
           active ? 'border-primary' : 'border-border'
         )}
       >
@@ -52,9 +56,33 @@ export const CaseCard: React.FC<Props> = ({ item, myRole, farmerName, active, on
             <span className="font-semibold text-foreground">{farmer ? 'Bạn' : farmerName || 'Nông dân'} hỏi chuyên gia</span>
             <time dateTime={item.opened_at}>{formatDate(item.opened_at)}</time>
           </p>
-          <ThreadStatusBadge status={item.status} role={myRole} />
+          <span className="flex items-center gap-1">
+            <ThreadStatusBadge status={item.status} role={myRole} />
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              className="h-8 w-8"
+              aria-expanded={!folded}
+              aria-label={folded ? 'Mở thẻ ca' : 'Thu gọn thẻ ca'}
+              title={folded ? 'Mở thẻ ca' : 'Thu gọn thẻ ca'}
+              onClick={() => setFolded((v) => !v)}
+            >
+              {folded ? <ChevronsUpDown className="h-4 w-4" /> : <ChevronsDownUp className="h-4 w-4" />}
+            </Button>
+          </span>
         </header>
 
+        {folded ? (
+          <button
+            type="button"
+            onClick={() => setFolded(false)}
+            className="flex w-full min-w-0 items-center gap-2.5 px-3 py-2 text-left text-sm hover:bg-muted/40"
+          >
+            {image && <img src={image} alt="" className="h-9 w-9 shrink-0 rounded-lg border border-border object-cover" />}
+            <span className="min-w-0 flex-1 truncate font-semibold text-foreground">{caseTitle(item)}</span>
+          </button>
+        ) : (
         <div className="space-y-2.5 p-3 text-sm">
           <div className="flex min-w-0 gap-3">
             {image && (
@@ -113,14 +141,21 @@ export const CaseCard: React.FC<Props> = ({ item, myRole, farmerName, active, on
           )}
           {open && context && <ExpertContextView context={context} className="border-t border-border pt-2.5" />}
         </div>
+        )}
 
         <footer className="flex flex-wrap items-center gap-x-1 gap-y-1.5 border-t border-border px-2 py-1.5">
           {onReply && (
             <Button type="button" size="sm" variant="ghost" onClick={onReply} className="h-9 gap-1.5 text-primary">
-              <Reply className="h-4 w-4" /> {farmer ? 'Nhắn về ca này' : 'Trả lời ca này'}
+              <Reply className="h-4 w-4" />{' '}
+              {farmer ? (item.status === 'CLOSED' ? 'Hỏi tiếp ca này' : 'Nhắn về ca này') : 'Trả lời ca này'}
             </Button>
           )}
-          {hasMore && (
+          {current && (
+            <span className="inline-flex h-9 items-center gap-1.5 px-3 text-sm font-medium text-primary">
+              <Reply className="h-4 w-4" /> Đang nhắn về ca này
+            </span>
+          )}
+          {hasMore && !folded && (
             <Button type="button" size="sm" variant="ghost" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="h-9 gap-1">
               {open ? 'Thu gọn' : 'Xem bối cảnh'}
               <ChevronDown className={cn('h-4 w-4 transition-transform', open && 'rotate-180')} />

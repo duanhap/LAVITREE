@@ -197,7 +197,8 @@ export const AdminEscalationsPage: React.FC = () => {
   /** Mở ca từ danh sách chung: tải lại đúng ca đó để chắc chắn là bản mới nhất. */
   const openThread = async (item: TimelineCase) => {
     // Đang giữ ca thì đoạn chat đã ở ngay phía sau: hộp này chỉ còn phần kết luận
-    const mine = assignmentView(item.assigned_expert_id, item.assigned_expert_name, user?.id).state === 'mine';
+    // Ca chưa ai giữ cũng kết luận được ngay (gửi kết luận là tự nhận), khỏi bấm "Nhận ca" trước
+    const mine = assignmentView(item.assigned_expert_id, item.assigned_expert_name, user?.id).state !== 'other';
     try {
       if (item.diagnosis_id) {
         const res = await apiClient.get<EscalationItem[]>('/diagnose/escalations', { params: { id: item.diagnosis_id } });
@@ -267,14 +268,14 @@ export const AdminEscalationsPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight text-foreground">
             {activeTab === 'threads' ? 'Ca chuyên gia' : activeTab === 'diagnoses' ? 'Bảng kê ca khám ảnh' : 'Bảng kê câu trả lời của Lavi chờ duyệt'}
           </h1>
           {activeTab === 'threads' && (
-            <p className="text-sm text-muted-foreground">Nông dân gửi ảnh lá hoặc câu hỏi lên đây. Bấm ô số để lọc, chọn một vấn đề ở cột trái để trả lời.</p>
+            <p className="text-sm text-muted-foreground">Chọn một vấn đề ở cột trái, nhắn trả lời ngay hoặc bấm "Kết luận".</p>
           )}
         </div>
         {activeTab === 'threads' ? (
@@ -600,7 +601,7 @@ export const AdminEscalationsPage: React.FC = () => {
           setSelectedEscalation(null);
         }}
       >
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold">
               Kết luận ca khám
@@ -611,7 +612,8 @@ export const AdminEscalationsPage: React.FC = () => {
           </DialogHeader>
 
           {selectedEscalation && (
-            <div className="space-y-3.5 py-2 text-xs">
+            <div className={cn('grid gap-4 py-2 text-sm', canAct && 'md:grid-cols-2')}>
+              <div className="min-w-0 space-y-3.5">
               <div className="bg-muted/40 p-3 rounded-lg border border-border space-y-1">
                 <div>Nông dân: <strong>{selectedEscalation.userName}</strong> ({selectedEscalation.userPhone || 'Không có SĐT'})</div>
               </div>
@@ -631,8 +633,9 @@ export const AdminEscalationsPage: React.FC = () => {
               />
 
               {!hideChat && <ExpertThreadPanel target={{ diagnosisId: selectedEscalation.id }} onStatusChange={onThreadStatus} />}
+              </div>
 
-              {canAct && <><ExpertVerdictPicker
+              {canAct && <div className="min-w-0 space-y-3.5"><ExpertVerdictPicker
                 predictedClassCode={selectedEscalation.classCode}
                 predictedLabel={`${selectedEscalation.diseaseName} · ${formatConfidence(selectedEscalation.confidence)}`}
                 verdict={verdictInput}
@@ -654,13 +657,13 @@ export const AdminEscalationsPage: React.FC = () => {
                   Kết luận và cách xử lý gửi nông dân *
                 </label>
                 <Textarea
-                  rows={4}
+                  rows={7}
                   placeholder="Ghi rõ phác đồ xử lý: cách ly, tỉa cành tiêu hủy, loại thuốc sinh học/hóa học nên dùng kèm liều lượng và thời gian phun..."
                   value={expertNoteInput}
                   onChange={(e) => setExpertNoteInput(e.target.value)}
-                  className="text-xs"
+                  className="text-sm"
                 />
-              </div></>}
+              </div></div>}
             </div>
           )}
 

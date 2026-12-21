@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, CheckCircle2, ImageIcon, Inbox, MessageSquareText, MessagesSquare, Search, UserCheck, Users } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ImageIcon, Inbox, MessageSquareText, MessagesSquare, PanelLeftClose, PanelLeftOpen, Search, UserCheck, Users } from 'lucide-react';
 import { useUnreadThreads } from '@/features/expert/useUnreadThreads';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/utils';
@@ -29,18 +29,32 @@ interface Opened {
 interface FarmerChatProps {
   opened: Opened;
   onBack: () => void;
+  /** Màn rộng: ẩn/hiện cột danh sách để khung chat rộng hơn */
+  listHidden: boolean;
+  onToggleList: () => void;
   onActiveCase: (id: string | null) => void;
   onConclude: (item: TimelineCase) => void;
 }
 
 /** Đoạn chat gộp với một nông dân: đọc thẻ ca, nhận ca, trả lời hoặc kết luận ngay tại đây. */
-const FarmerChat: React.FC<FarmerChatProps> = ({ opened, onBack, onActiveCase, onConclude }) => {
+const FarmerChat: React.FC<FarmerChatProps> = ({ opened, onBack, listHidden, onToggleList, onActiveCase, onConclude }) => {
   const chat = useTimeline(opened.farmerId);
   return (
     <>
       <header className="flex min-w-0 shrink-0 items-center gap-2 border-b border-border bg-card px-3 py-2.5">
         <Button type="button" size="icon" variant="ghost" className="lg:hidden" aria-label="Về danh sách nông dân" onClick={onBack}>
           <ArrowLeft className="h-4 w-4" />
+        </Button>
+        <Button
+          type="button"
+          size="icon"
+          variant="ghost"
+          className="max-lg:hidden"
+          aria-label={listHidden ? 'Hiện danh sách nông dân' : 'Thu gọn danh sách, mở rộng khung chat'}
+          title={listHidden ? 'Hiện danh sách nông dân' : 'Thu gọn danh sách'}
+          onClick={onToggleList}
+        >
+          {listHidden ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
         </Button>
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-sm font-bold text-foreground">{chat.data?.farmer_name || 'Nông dân'}</h2>
@@ -112,7 +126,7 @@ const VIEWS: { key: QueueView; label: string; hint: string; icon: React.ElementT
   { key: 'all', label: 'Tất cả', hint: 'Mọi ca của mọi nông dân', icon: Users, tone: 'text-muted-foreground' },
 ];
 
-const STEPS = ['Chọn một vấn đề ở cột trái', 'Bấm "Nhận ca" để nông dân biết có người lo', 'Nhắn trả lời, hoặc bấm "Kết luận" khi đã đủ cơ sở'];
+const STEPS = ['Chọn một vấn đề ở cột trái', 'Nhắn trả lời ngay: gửi tin đầu là tự nhận ca', 'Bấm "Kết luận" khi đã đủ cơ sở'];
 
 const EMPTY: Record<QueueView, string> = {
   open: 'Không còn ca nào chờ xử lý.',
@@ -126,6 +140,7 @@ export const ExpertThreadsTab: React.FC<{ onConclude: (item: TimelineCase) => vo
   const { user } = useAuth();
   const [opened, setOpened] = useState<Opened | null>(null);
   const [activeCase, setActiveCase] = useState<string | null>(null);
+  const [listHidden, setListHidden] = useState(false);
   const [view, setView] = useState<QueueView>('open');
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
@@ -143,7 +158,7 @@ export const ExpertThreadsTab: React.FC<{ onConclude: (item: TimelineCase) => vo
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-5" role="group" aria-label="Lọc ca theo tình trạng">
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Lọc ca theo tình trạng">
         {VIEWS.map((v) => {
           const count = v.key === 'all' ? null : data?.counts[v.key];
           const Icon = v.icon;
@@ -153,35 +168,36 @@ export const ExpertThreadsTab: React.FC<{ onConclude: (item: TimelineCase) => vo
               type="button"
               aria-pressed={view === v.key}
               onClick={() => setView(v.key)}
+              title={v.hint}
               className={cn(
-                'flex min-w-0 items-center gap-3 rounded-xl border bg-card p-3 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                view === v.key ? 'border-primary ring-1 ring-primary' : 'border-border'
+                'flex h-10 items-center gap-2 rounded-full border bg-card px-3.5 text-sm transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                view === v.key ? 'border-primary bg-secondary ring-1 ring-primary' : 'border-border'
               )}
             >
-              <Icon className={cn('h-5 w-5 shrink-0', v.tone)} aria-hidden="true" />
-              <span className="min-w-0">
-                <span className="flex items-baseline gap-1.5">
-                  {count != null && <span className={cn('text-xl font-bold tabular-nums', v.tone)}>{count}</span>}
-                  <span className="text-sm font-semibold text-foreground">{v.label}</span>
-                </span>
-                <span className="block truncate text-xs text-muted-foreground">{v.hint}</span>
-              </span>
+              <Icon className={cn('h-4 w-4 shrink-0', v.tone)} aria-hidden="true" />
+              <span className="font-semibold text-foreground">{v.label}</span>
+              {count != null && <span className={cn('font-bold tabular-nums', v.tone)}>{count}</span>}
             </button>
           );
         })}
-        <div className="col-span-2 flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card p-3 lg:col-span-1">
-          <MessagesSquare className={cn('h-5 w-5 shrink-0', unreadCases > 0 ? 'text-red-700 dark:text-red-400' : 'text-muted-foreground')} aria-hidden="true" />
-          <span className="min-w-0">
-            <span className="flex items-baseline gap-1.5">
-              <span className={cn('text-xl font-bold tabular-nums', unreadCases > 0 ? 'text-red-700 dark:text-red-400' : 'text-muted-foreground')}>{unreadCases}</span>
-              <span className="text-sm font-semibold text-foreground">Ca có tin mới</span>
-            </span>
-            <span className="block truncate text-xs text-muted-foreground">Nông dân nhắn mà chưa đọc</span>
-          </span>
-        </div>
+        <span
+          className={cn(
+            'ml-auto flex h-10 items-center gap-2 rounded-full px-3.5 text-sm',
+            unreadCases > 0 ? 'bg-red-50 font-semibold text-red-700 dark:bg-red-950/40 dark:text-red-400' : 'text-muted-foreground'
+          )}
+          title="Nông dân nhắn mà chưa đọc"
+        >
+          <MessagesSquare className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {unreadCases > 0 ? `${unreadCases} ca có tin mới` : 'Không có tin mới'}
+        </span>
       </div>
-    <div className="grid h-[calc(100dvh-17rem)] min-h-[34rem] min-w-0 grid-cols-1 overflow-hidden rounded-2xl border border-border bg-card lg:grid-cols-[23rem_minmax(0,1fr)]">
-      <div className={cn('flex min-h-0 min-w-0 flex-col gap-3 border-border p-3 lg:border-r', opened && 'max-lg:hidden')}>
+    <div
+      className={cn(
+        'grid h-[calc(100dvh-12.5rem)] min-h-[36rem] min-w-0 grid-cols-1 overflow-hidden rounded-2xl border border-border bg-card',
+        opened && listHidden ? 'lg:grid-cols-1' : 'lg:grid-cols-[20rem_minmax(0,1fr)]'
+      )}
+    >
+      <div className={cn('flex min-h-0 min-w-0 flex-col gap-3 border-border p-3 lg:border-r', opened && 'max-lg:hidden', opened && listHidden && 'lg:hidden')}>
         <div className="relative shrink-0">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input
@@ -259,6 +275,8 @@ export const ExpertThreadsTab: React.FC<{ onConclude: (item: TimelineCase) => vo
               setOpened(null);
               setActiveCase(null);
             }}
+            listHidden={listHidden}
+            onToggleList={() => setListHidden((v) => !v)}
             onActiveCase={setActiveCase}
             onConclude={onConclude}
           />

@@ -19,7 +19,7 @@ import {
   type ThreadMessage,
   type TimelineCase,
 } from './thread';
-import { assignedElsewhereName, claimThread, releaseThread } from './threadApi';
+import { assignedElsewhereName, claimThread, openGeneralThread, releaseThread, sendThreadConclusion } from './threadApi';
 import { THREADS_CHANGED_EVENT } from './useUnreadThreads';
 import type { Timeline } from './useTimeline';
 
@@ -40,6 +40,8 @@ const EMPTY: Draft = { text: '', image: null, quote: null, clientId: null };
 const drafts = new Map<string, Draft>();
 /** Ca đang nói dở của từng đoạn chat, để quay lại trang vẫn đúng ca */
 const lastCase = new Map<string, string>();
+/** Khóa "đang nhắn chung": người dùng bấm X bỏ chọn ca, hoặc chưa có ca "Hỏi chung" nào */
+const GENERAL = 'general';
 
 interface Props {
   chat: Timeline;
@@ -75,14 +77,19 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
     [data]
   );
   const rows = useMemo(() => (data ? buildTimeline(data.cases, data.messages, data.has_more) : []), [data]);
-  const target = (picked && byCase.get(picked)) || defaultCase(cases);
-  const targetId = target?.id ?? null;
   const expert = data?.my_role === 'EXPERT';
+  const openGeneral = cases.find((c) => c.kind === 'general' && c.status !== 'CLOSED') ?? null;
+  // null = nhắn chung, ca "Hỏi chung" chưa có thì tạo khi gửi tin đầu (UAT 21/12)
+  const target: TimelineCase | null =
+    picked === GENERAL ? openGeneral : (picked && byCase.get(picked)) || defaultCase(cases);
+  const targetId = target?.id ?? null;
+  const targetKey = targetId ?? GENERAL;
+  const onCase = Boolean(target && target.kind !== 'general');
 
   useEffect(() => onActiveCase?.(targetId), [targetId, onActiveCase]);
 
   const draftKeyOf = (caseId: string) => `${storeKey}|${caseId}`;
-  const { text, image, quote } = (targetId && drafts.get(draftKeyOf(targetId))) || EMPTY;
+  const { text, image, quote } = drafts.get(draftKeyOf(targetKey)) || EMPTY;
   const pick = (caseId: string) => {
     lastCase.set(storeKey, caseId);
     setPicked(caseId);
@@ -138,7 +145,14 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
   useEffect(() => {
     if (!focusId || !data || focusDone.current === focusKey || loadingOlder) return;
     focusing.current = true;
-    if (document.getElementById(caseDomId(focusId))) {
+    if (byCase.get(focusId)?.kind === 'general') {
+      // Ca "Hỏi chung" không có thẻ: chọn làm ca của ô nhập và xuống cuối đoạn chat
+      focusDone.current = focusKey;
+      lastCase.set(storeKey, GENERAL);
+      setPicked(GENERAL);
+      focusing.current = false;
+      toEnd();
+    } else if (document.getElementById(caseDomId(focusId))) {
       focusDone.current = focusKey;
       lastCase.set(storeKey, focusId);
       setPicked(focusId);
@@ -159,31 +173,50 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
   }, [focusId, focusKey, data, byCase, loadingOlder, loadOlder, storeKey]);
 
   const reply = (caseId: string, message: ThreadMessage | null) => {
-    edit(caseId, { quote: message });
+    // Chữ đang gõ dở ở ô nhập đi theo sang ca vừa chọn, không phải gõ lại
+    const typed = drafts.get(draftKeyOf(targetKey));
+    if (typed && targetKey !== caseId && !drafts.get(draftKeyOf(caseId))?.text) {
+      drafts.delete(draftKeyOf(targetKey));
+      edit(caseId, { text: typed.text, image: typed.image, quote: message });
+    } else {
+      edit(caseId, { quote: message });
+    }
+    window.setTimeout(() => input.current?.focus(), 50);
+  };
+
+  /** Bấm X: bỏ ca đang chọn, quay về nhắn chung; chữ đang gõ đi theo. */
+  const leaveCase = () => {
+    const typed = drafts.get(draftKeyOf(targetKey));
+    drafts.delete(draftKeyOf(targetKey));
+    const key = openGeneral?.id ?? GENERAL;
+    if (typed && (typed.text || typed.image)) drafts.set(draftKeyOf(key), { ...typed, quote: null, clientId: null });
+    pick(GENERAL);
+    redraw();
     window.setTimeout(() => input.current?.focus(), 50);
   };
 
   const pickImage = (file?: File) => {
-    if (!file || !targetId) return;
+    if (!file) return;
     if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > MAX_IMAGE_BYTES) {
       toast.error('Chọn ảnh JPG, PNG hoặc WEBP dưới 10MB.');
       return;
     }
-    edit(targetId, { image: file });
+    edit(targetKey, { image: file });
   };
 
   const submit = async (to: TimelineCase | null = target) => {
-    const key = to ? draftKeyOf(to.id) : '';
+    const key = draftKeyOf(to?.id ?? GENERAL);
     const draft = drafts.get(key);
     const body = draft?.text.trim() ?? '';
-    if (inFlight.current || !to || !draft || (!body && !draft.image)) return;
+    if (inFlight.current || !draft || (!body && !draft.image)) return;
     inFlight.current = true;
     setSending(true);
-    pick(to.id);
+    pick(to && to.kind !== 'general' ? to.id : GENERAL);
     draft.clientId ??= crypto.randomUUID?.() ?? `m-${Date.now()}-${Math.random().toString(16).slice(2)}`;
     try {
       focusing.current = false;
-      await chat.send(to, body, draft.clientId, draft.image, draft.quote?.id ?? null);
+      const id = to?.id ?? (await openGeneralThread(draftKey === 'me' ? null : draftKey)).id;
+      await chat.send(id, body, draft.clientId, draft.image, draft.quote?.id ?? null);
       // Gõ thêm hoặc chuyển sang ca khác trong lúc gửi thì giữ nguyên phần mới
       if (drafts.get(key) === draft) drafts.delete(key);
     } catch (err) {
@@ -228,6 +261,21 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
     }
   };
 
+  /** Câu hỏi chung đã trả lời xong: chốt để ca không nằm mãi ở "Cần xử lý". Nông dân nhắn tiếp thì mở ca chung mới. */
+  const closeGeneral = async (item: TimelineCase) => {
+    setClaiming(item.id);
+    try {
+      await sendThreadConclusion(item.id, 'Chuyên gia đã trả lời xong câu hỏi này. Bác cần hỏi thêm cứ nhắn tiếp nhé.');
+      await chat.pull();
+      window.dispatchEvent(new Event(THREADS_CHANGED_EVENT));
+    } catch (err) {
+      const name = assignedElsewhereName(err);
+      toast.error(name ? `${name} đang giữ câu hỏi này.` : getErrorMessage(err));
+    } finally {
+      setClaiming(null);
+    }
+  };
+
   const confirmTakeover = async () => {
     const pending = takeover;
     setTakeover(null);
@@ -258,7 +306,7 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
             </Button>
           </>
         )}
-        {onConclude && (who.state === 'mine' || c.status === 'CLOSED') && (
+        {onConclude && (who.state !== 'other' || c.status === 'CLOSED') && (
           <Button
             type="button"
             size="sm"
@@ -292,10 +340,10 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
   }
 
   const holder = target && expert ? assignmentView(target.assigned_expert_id, target.assigned_expert_name, user?.id) : null;
-  // Ca đã chốt mà chưa ai giữ (ca cũ trước khi có "Nhận ca") cũng phải nhận trước khi nhắn
-  const mustClaim = Boolean(holder && holder.state !== 'mine');
+  // Chỉ phải nhận lại khi chuyên gia khác đang giữ ca; ca chưa ai giữ thì gửi tin là tự nhận (một lần bấm)
+  const mustClaim = holder?.state === 'other';
   const canWrite = (c: TimelineCase) =>
-    !expert || assignmentView(c.assigned_expert_id, c.assigned_expert_name, user?.id).state === 'mine';
+    !expert || assignmentView(c.assigned_expert_id, c.assigned_expert_name, user?.id).state !== 'other';
   return (
     <section data-testid="expert-chat" aria-label="Đoạn chat với chuyên gia" className="flex min-h-0 min-w-0 flex-1 flex-col">
       <TakeoverDialog
@@ -328,7 +376,8 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
                 myRole={data.my_role}
                 farmerName={data.farmer_name}
                 active={cases.length > 1 && row.item.id === targetId}
-                onReply={canWrite(row.item) ? () => reply(row.item.id, null) : undefined}
+                onReply={canWrite(row.item) && row.item.id !== targetId ? () => reply(row.item.id, null) : undefined}
+                current={row.item.id === targetId}
                 actions={expert ? expertActions(row.item) : undefined}
               />
             );
@@ -341,7 +390,7 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
               myRole={data.my_role}
               quoted={row.item.reply_to_id ? byMessage.get(row.item.reply_to_id) : null}
               about={
-                row.showCase && owner
+                row.showCase && owner && owner.kind !== 'general'
                   ? { title: caseTitle(owner), imageUrl: owner.image_url, onClick: () => void jumpTo(caseDomId(owner.id)) }
                   : null
               }
@@ -353,7 +402,7 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
         })}
       </ol>
 
-      {target && mustClaim && (
+      {target && mustClaim && holder && (
         <div className="flex shrink-0 flex-wrap items-center gap-3 border-t border-border bg-card p-3">
           <QuoteStrip
             className="flex-1 basis-60"
@@ -378,7 +427,7 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
           </Button>
         </div>
       )}
-      {target && !mustClaim && (
+      {!mustClaim && (
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -386,32 +435,53 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
           }}
           className="w-full min-w-0 shrink-0 space-y-2 border-t border-border bg-card p-3"
         >
-          <div className="flex items-center gap-1">
-            <QuoteStrip
-              className="flex-1"
-              who={
-                quote
-                  ? `Trả lời ${formatExpertSenderName(quote.sender_role, quote.sender_name, data.my_role)}`
-                  : 'Đang nhắn về ca'
-              }
-              text={quote ? plainText(quoteText(quote)) : caseTitle(target)}
-              imageUrl={quote ? quote.image_url : target.image_url}
-              onClick={quote ? undefined : () => void jumpTo(caseDomId(target.id))}
-            />
-            {quote && (
+          {quote || onCase ? (
+            <div className="flex items-center gap-1">
+              <QuoteStrip
+                className="flex-1"
+                who={
+                  quote
+                    ? `Trả lời ${formatExpertSenderName(quote.sender_role, quote.sender_name, data.my_role)}`
+                    : 'Đang nhắn về ca'
+                }
+                text={quote ? plainText(quoteText(quote)) : target ? caseTitle(target) : ''}
+                imageUrl={quote ? quote.image_url : target?.image_url}
+                onClick={quote || !target ? undefined : () => void jumpTo(caseDomId(target.id))}
+              />
               <Button
                 type="button"
                 size="icon"
                 variant="ghost"
-                aria-label="Bỏ trích dẫn"
-                title="Bỏ trích dẫn"
-                onClick={() => edit(target.id, { quote: null })}
+                className="h-11 w-11 shrink-0"
+                aria-label={quote ? 'Bỏ trích dẫn' : 'Bỏ chọn ca, nhắn chung'}
+                title={quote ? 'Bỏ trích dẫn' : 'Bỏ chọn ca, nhắn chung'}
+                onClick={() => (quote ? edit(targetKey, { quote: null }) : leaveCase())}
               >
-                <X className="h-4 w-4" />
+                <X className="h-5 w-5" />
               </Button>
-            )}
-          </div>
-          {!expert && target.status === 'CLOSED' && (
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+              <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+                {expert
+                  ? 'Đang nhắn chung cho nông dân. Muốn nói về một ca, bấm "Trả lời ca này" trên thẻ ca.'
+                  : 'Đang hỏi chung chuyên gia. Muốn hỏi về một lần khám, bấm "Nhắn về ca này" trên thẻ ca.'}
+              </p>
+              {expert && openGeneral && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-8"
+                  disabled={claiming === openGeneral.id}
+                  onClick={() => void closeGeneral(openGeneral)}
+                >
+                  Đã trả lời xong câu hỏi chung
+                </Button>
+              )}
+            </div>
+          )}
+          {!expert && onCase && target?.status === 'CLOSED' && (
             <p className="text-xs text-muted-foreground">Ca này đã có kết luận. Bạn nhắn thêm thì ca được mở lại.</p>
           )}
           {preview && (
@@ -420,7 +490,7 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
               <button
                 type="button"
                 aria-label="Bỏ ảnh"
-                onClick={() => edit(target.id, { image: null })}
+                onClick={() => edit(targetKey, { image: null })}
                 className="absolute -right-2 -top-2 rounded-full border border-border bg-card p-1 text-foreground shadow-sm"
               >
                 <X className="h-3.5 w-3.5" />
@@ -456,7 +526,7 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
               rows={1}
               maxLength={MAX_LENGTH}
               value={text}
-              onChange={(e) => edit(target.id, { text: e.target.value })}
+              onChange={(e) => edit(targetKey, { text: e.target.value })}
               aria-label="Nội dung tin nhắn"
               placeholder={expert ? 'Nhắn cho nông dân' : 'Nhắn cho chuyên gia'}
               className="max-h-40 min-h-11 w-full min-w-0 resize-none text-sm [field-sizing:content]"

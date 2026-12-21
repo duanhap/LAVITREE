@@ -154,7 +154,8 @@ export function assignmentView(
 /** Một lần hỏi chuyên gia, hiện thành một thẻ trong đoạn chat gộp. */
 export interface TimelineCase {
   id: string;
-  kind: 'diagnosis' | 'chat';
+  /** general: ca "Hỏi chung", không gắn lần khám hay câu trả lời nào của Lavi */
+  kind: 'diagnosis' | 'chat' | 'general';
   status: ThreadStatus;
   unread: number;
   opened_at: string;
@@ -184,7 +185,7 @@ export interface TimelineCase {
 /** Một vấn đề trong khối của một nông dân ở hàng chờ. */
 export interface FarmerCase {
   id: string;
-  kind: 'diagnosis' | 'chat';
+  kind: 'diagnosis' | 'chat' | 'general';
   status: ThreadStatus;
   unread: number;
   last_activity_at: string;
@@ -236,6 +237,8 @@ export function buildTimeline(
   const oldest = messages.length ? Math.min(...messages.map((m) => Date.parse(m.created_at))) : Number.NEGATIVE_INFINITY;
   const rows: { at: number; order: number; id: number; value: TimelineItem }[] = [];
   for (const c of cases) {
+    // Ca "Hỏi chung" không có gì để xem trên thẻ: chỉ hiện tin nhắn
+    if (c.kind === 'general') continue;
     const at = Date.parse(c.opened_at);
     if (hasMore && at < oldest) continue;
     rows.push({ at, order: 0, id: 0, value: { type: 'case', key: `c-${c.id}`, at: c.opened_at, item: c } });
@@ -254,7 +257,10 @@ export function buildTimeline(
 }
 
 /** Tên ngắn của một ca, dùng ở thẻ, ở dòng "Về ca" và ô nhập. */
+export const GENERAL_TITLE = 'Hỏi chung với chuyên gia';
+
 export function caseTitle(c: TimelineCase): string {
+  if (c.kind === 'general') return GENERAL_TITLE;
   if (c.kind === 'diagnosis') return [c.plant_name, c.disease_name].filter(Boolean).join(' · ') || 'Ca khám lá';
   return (c.question ?? '').trim() || 'Câu trả lời của Lavi';
 }
@@ -274,10 +280,16 @@ export function caseFacts(c: TimelineCase): string[] {
   return [...new Set(facts.map((f) => (f ?? '').trim()).filter(Boolean))];
 }
 
-/** Ca nhận tin khi người dùng chưa chọn: ca còn mở vừa có hoạt động, không có thì ca gần nhất. */
+/**
+ * Ca nhận tin khi người dùng chưa chọn (UAT 21/12): chỉ nối vào ca đang mở và vừa có hoạt động mới nhất;
+ * ca đã chốt không bao giờ tự nhận tin, để câu hỏi thường không mở lại ca khám cũ.
+ * Không có thì trả null: tin vào ca "Hỏi chung" (tạo khi gửi tin đầu).
+ */
 export function defaultCase(cases: ReadonlyArray<TimelineCase>): TimelineCase | null {
   const recent = [...cases].sort((a, b) => Date.parse(b.last_activity_at) - Date.parse(a.last_activity_at));
-  return recent.find((c) => c.status !== 'CLOSED') ?? recent[0] ?? null;
+  const latest = recent[0];
+  if (latest && latest.status !== 'CLOSED') return latest;
+  return recent.find((c) => c.kind === 'general' && c.status !== 'CLOSED') ?? null;
 }
 
 export function quoteText(m: ThreadMessage): string {

@@ -989,7 +989,7 @@ namespace Lavitree.Infrastructure.Migrations
 
                     b.ToTable("ExpertThreads", null, t =>
                         {
-                            t.HasCheckConstraint("CK_ExpertThreads_OneCase", "(\"DiagnosisRecordId\" IS NULL) <> (\"PlanApprovalId\" IS NULL)");
+                            t.HasCheckConstraint("CK_ExpertThreads_OneCase", "\"DiagnosisRecordId\" IS NULL OR \"PlanApprovalId\" IS NULL");
 
                             t.HasCheckConstraint("CK_ExpertThreads_Status", "\"Status\" IN ('WAITING', 'DISCUSSING', 'CLOSED')");
                         });
