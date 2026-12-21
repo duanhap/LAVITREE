@@ -254,7 +254,7 @@ export const ExpertThreadsTab: React.FC<{ onConclude: (item: TimelineCase) => vo
     return () => window.clearTimeout(timer);
   }, [search]);
   // Một danh sách duy nhất: mọi nông dân, máy chủ xếp ai có tin mới / vừa nhắn lên đầu
-  const [view, setView] = useState<'pending' | 'done' | 'all'>('all');
+  const [view, setView] = useState<'pending' | 'all'>('all');
   const load = useCallback((page: number) => fetchFarmerQueue({ view, page, q: query || undefined }), [view, query]);
   const { data, failed, page, pages, setPage, refresh } = useThreadList(load);
   const open = (farmerId: string, caseId: string) => setOpened((prev) => ({ farmerId, caseId, key: (prev?.key ?? 0) + 1 }));
@@ -274,11 +274,10 @@ export const ExpertThreadsTab: React.FC<{ onConclude: (item: TimelineCase) => vo
             maxLength={80}
           />
         </div>
-        <div role="tablist" aria-label="Lọc nông dân" className="mx-3 mb-2 grid shrink-0 grid-cols-3 gap-1 rounded-full bg-muted p-1">
+        <div role="tablist" aria-label="Lọc nông dân" className="mx-3 mb-2 grid shrink-0 grid-cols-2 gap-1 rounded-full bg-muted p-1">
           {(
             [
               ['pending', 'Cần xử lý', data?.counts.farmers_pending],
-              ['done', 'Xong hết', undefined],
               ['all', 'Tất cả', undefined],
             ] as const
           ).map(([key, label, count]) => (

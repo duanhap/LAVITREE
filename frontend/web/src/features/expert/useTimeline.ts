@@ -4,7 +4,9 @@ import { mergeMessages, type ThreadMessage, type TimelinePage } from './thread';
 import { fetchTimeline, markThreadRead, sendThreadMessage } from './threadApi';
 import { THREADS_CHANGED_EVENT } from './useUnreadThreads';
 
-const POLL_MS = 15_000;
+// Đoạn chat đang mở hỏi tin mới 3 giây một lần (chỉ khi tab đang hiện; mỗi lần chỉ lấy tin sau after_id).
+// UAT 21/12: 15 giây làm hai bên thấy tin rất chậm.
+const POLL_MS = 3_000;
 
 const lastIdOf = (messages: ThreadMessage[]) => messages.reduce((max, m) => Math.max(max, m.id), 0);
 

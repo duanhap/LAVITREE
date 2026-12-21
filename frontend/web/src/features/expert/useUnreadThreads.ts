@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { fetchExpertThreads, fetchUnreadThreadCount } from './threadApi';
 
-const POLL_MS = 60_000;
+const POLL_MS = 20_000;
 /** Phát ra khi vừa đọc hoặc gửi tin, để số đỏ đổi ngay không chờ lượt tải sau. */
 export const THREADS_CHANGED_EVENT = 'lavitree:expert-threads-changed';
 
