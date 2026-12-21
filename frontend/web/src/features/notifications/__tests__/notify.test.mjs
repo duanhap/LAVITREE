@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildGroups, orderChanges, planItems, totalCount } from '../notify.ts';
+import { buildGroups, gardenNoticeItems, orderChanges, planItems, totalCount } from '../notify.ts';
 
 const plans = [
   { id: 'p1', title: 'Vườn cà chua', steps: [
@@ -32,4 +32,16 @@ test('tổng số đếm tin chuyên gia theo số ca', () => {
   const g = buildGroups(planItems(plans, '2026-12-21'), 3, []);
   assert.deepEqual(g.map((x) => x.name), ['Kế hoạch', 'Chuyên gia']);
   assert.equal(totalCount(g, 3), 5);
+});
+
+test('chuông có cả kế hoạch qua ngày hái và đề xuất của Lavi, khớp Cần bạn xem', () => {
+  const items = gardenNoticeItems(
+    [{ id: 'p1', title: 'Vườn A', harvest_date: '2026-12-01' }, { id: 'p2', title: 'Vườn B', harvest_date: '2027-02-15' }],
+    [{ id: 'x1', care_plan_id: null, care_plan_title: 'Cà chua', summary: 's' }],
+    '2026-12-21',
+  );
+  assert.equal(items.length, 2);
+  assert.match(items[0].text, /đã qua ngày hái 01\/12/);
+  assert.equal(items[0].to, '/garden/plans/p1');
+  assert.match(items[1].text, /Cà chua/);
 });

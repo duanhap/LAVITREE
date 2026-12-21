@@ -9,7 +9,15 @@ export interface NotifyStep {
 export interface NotifyPlan {
   id: string;
   title: string;
+  harvest_date?: string | null;
   steps?: NotifyStep[];
+}
+/** Đề xuất của Lavi đang chờ người dùng duyệt (giống mục "Cần bạn xem" ở Vườn của tôi). */
+export interface NotifyProposal {
+  id: string;
+  care_plan_id: string | null;
+  care_plan_title?: string | null;
+  summary: string;
 }
 export interface NotifyOrder {
   order_id: string;
@@ -57,6 +65,29 @@ export function planItems(plans: ReadonlyArray<NotifyPlan>, today: string, max =
   }
   rows.sort((a, b) => a.date.localeCompare(b.date));
   return rows.slice(0, max).map((r) => r.item);
+}
+
+/**
+ * Việc vườn cần người dùng xem, khớp với "Cần bạn xem" ở Vườn của tôi:
+ * kế hoạch đã qua ngày hái và đề xuất của Lavi chờ duyệt (đề xuất dời vì mưa đã lọc ở nơi gọi).
+ */
+export function gardenNoticeItems(plans: ReadonlyArray<NotifyPlan>, proposals: ReadonlyArray<NotifyProposal>, today: string): NotifyItem[] {
+  const harvest = plans
+    .filter((p) => p.harvest_date && p.harvest_date.slice(0, 10) < today)
+    .map((p) => ({
+      key: `harvest-${p.id}`,
+      text: `${p.title}: đã qua ngày hái ${ddmm((p.harvest_date as string).slice(0, 10))}`,
+      sub: 'Sửa ngày hái hoặc kết thúc kế hoạch',
+      to: `/garden/plans/${p.id}`,
+      urgent: true,
+    }));
+  const props = proposals.map((x) => ({
+    key: `proposal-${x.id}`,
+    text: `Lavi đề xuất cho "${x.care_plan_title || 'kế hoạch mới'}"`,
+    sub: 'Chờ bạn áp dụng hoặc bỏ qua',
+    to: '/garden#can-xem',
+  }));
+  return [...harvest, ...props];
 }
 
 /** Đơn đổi trạng thái so với lần trước người dùng xem. Đơn lần đầu thấy thì không báo (đơn do chính họ vừa đặt). */
