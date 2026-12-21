@@ -64,9 +64,23 @@ interface Props {
 /** Một dòng trong đoạn chat: tin thường, thẻ kết luận, hoặc dòng "mở lại ca". Dùng chung cho hai bên. */
 export const MessageBubble: React.FC<Props> = ({ message, myRole, quoted, about, conclusionOf, onReply, onImageLoad }) => {
   if (message.kind === 'REOPENED') {
+    const lead = myRole === 'FARMER' ? 'Bạn hỏi lại ca' : 'Nông dân hỏi lại ca';
+    // Kèm thẻ ca thu nhỏ để biết tin ngay sau thuộc ca nào (UAT 21/12: trước chỉ có dòng chữ, dễ nhầm sang ca phía trên)
     return (
-      <li id={messageDomId(message.id)} className="py-0.5 text-center text-xs text-muted-foreground">
-        {myRole === 'FARMER' ? 'Bạn hỏi lại, ca được mở lại.' : message.body} {formatDate(message.created_at)}
+      <li id={messageDomId(message.id)} className="flex justify-center py-1">
+        {about ? (
+          <QuoteStrip
+            className="w-full max-w-md border border-amber-300/70 bg-amber-50/70 dark:border-amber-800 dark:bg-amber-950/30"
+            who={`↻ ${lead} · ${formatDate(message.created_at)}`}
+            text={about.title}
+            imageUrl={about.imageUrl}
+            onClick={about.onClick}
+          />
+        ) : (
+          <span className="text-xs text-muted-foreground">
+            {myRole === 'FARMER' ? 'Bạn hỏi lại, ca được mở lại.' : message.body} {formatDate(message.created_at)}
+          </span>
+        )}
       </li>
     );
   }

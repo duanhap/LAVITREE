@@ -1,9 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { CheckCheck, MessagesSquare } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import React from 'react';
+import { CheckCheck } from 'lucide-react';
 import { formatDate } from '@/lib/format';
 import type { PlanApprovalItem } from '@/features/chat/types';
-import ExpertThreadPanel from './ExpertThreadPanel';
+import AskExpertAgain from './AskExpertAgain';
 
 /** Chuyên gia kết luận lại sau khi trao đổi: hiện ngay trên câu trả lời, vì có thể khác quyết định đầu tiên. */
 export const LatestConclusion: React.FC<{ approval: PlanApprovalItem }> = ({ approval }) => {
@@ -32,23 +31,7 @@ interface Props {
   focused?: boolean;
 }
 
-/** Khung trao đổi dưới câu trả lời của Lavi: tự mở khi có tin mới, còn lại thu gọn để không che cuộc trò chuyện. */
-export const AnswerExpertThread: React.FC<Props> = ({ approval, focused }) => {
-  const unread = approval.thread?.unread ?? 0;
-  const [open, setOpen] = useState(Boolean(focused) || unread > 0);
-
-  useEffect(() => {
-    if (focused || unread > 0) setOpen(true);
-  }, [focused, unread]);
-
-  if (open) return <ExpertThreadPanel target={{ approvalId: approval.id }} scrollOnLoad={focused} />;
-  return (
-    <div>
-      <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)} className="h-8 text-xs">
-        <MessagesSquare className="mr-1.5 h-3.5 w-3.5" /> Trao đổi với chuyên gia
-      </Button>
-    </div>
-  );
-};
+/** Dưới câu trả lời của Lavi: chỉ còn trạng thái + nút "Hỏi tiếp chuyên gia" (trao đổi ở màn Chat với chuyên gia). */
+export const AnswerExpertThread: React.FC<Props> = ({ approval }) => <AskExpertAgain target={{ approvalId: approval.id }} />;
 
 export default AnswerExpertThread;
