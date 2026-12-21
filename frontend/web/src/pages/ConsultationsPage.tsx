@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Camera, List, Loader2, MessageSquarePlus, UserCheck } from 'lucide-react';
+import { Camera, List, Loader2, MessageSquare, MessageSquarePlus, UserCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
 import { formatDate } from '@/lib/format';
@@ -42,10 +42,11 @@ export const ConsultationsPage: React.FC = () => {
 
   const [jump, setJump] = useState<{ id: string; key: number } | null>(null);
   const [activeCase, setActiveCase] = useState<string | null>(null);
-  const [indexOpen, setIndexOpen] = useState(false);
+  // UAT 21/12: chỉ một đoạn chat; danh sách các lần gửi chuyên gia là tab riêng, bấm thì quay về chat đúng chỗ
+  const [tab, setTab] = useState<'chat' | 'sent'>('chat');
   const focus = jump ?? (threadParam ? { id: threadParam, key: 0 } : null);
   const goTo = useCallback((id: string) => {
-    setIndexOpen(false);
+    setTab('chat');
     setJump((prev) => ({ id, key: (prev?.key ?? 0) + 1 }));
   }, []);
 
@@ -105,18 +106,6 @@ export const ConsultationsPage: React.FC = () => {
 
   return (
     <div className="mx-auto flex h-full min-h-0 w-full min-w-0 max-w-7xl overflow-hidden bg-card/60 md:border-x md:border-border">
-      {cases.length > 1 && (
-        <aside
-          aria-label="Các lần hỏi chuyên gia"
-          className="hidden min-h-0 w-72 shrink-0 flex-col border-r border-border bg-card md:flex lg:w-80"
-        >
-          <h2 className="shrink-0 px-4 pb-2 pt-3.5 text-sm font-bold text-foreground">Các lần bạn hỏi ({cases.length})</h2>
-          <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-            <CaseIndex cases={cases} role="FARMER" activeId={activeCase} onPick={goTo} />
-          </div>
-        </aside>
-      )}
-
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-muted/20">
         <header className="flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-3 py-2.5 sm:px-4">
           <div className="min-w-0 flex-1 basis-52">
@@ -126,14 +115,44 @@ export const ConsultationsPage: React.FC = () => {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            {cases.length > 1 && (
-              <Button type="button" size="sm" variant="outline" onClick={() => setIndexOpen(true)} className="h-9 gap-1.5 md:hidden">
-                <List className="h-4 w-4" /> {cases.length} lần hỏi
-              </Button>
-            )}
             {askButton}
           </div>
         </header>
+
+        {cases.length > 0 && (
+          <div role="tablist" aria-label="Chat chuyên gia" className="flex shrink-0 gap-1 border-b border-border bg-card px-3 sm:px-4">
+            {([
+              ['chat', 'Đoạn chat', MessageSquare],
+              ['sent', `Các lần gửi chuyên gia (${cases.length})`, List],
+            ] as const).map(([key, text, Icon]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={tab === key}
+                onClick={() => setTab(key)}
+                className={cn(
+                  '-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  tab === key ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'
+                )}
+              >
+                <Icon className="h-4 w-4" aria-hidden="true" />
+                {text}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {tab === 'sent' && cases.length > 0 && (
+          <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
+            <p className="mb-2 px-1 text-xs text-muted-foreground">
+              Mỗi dòng là một lần bạn gửi ảnh hoặc câu hỏi lên chuyên gia. Bấm vào để tới đúng chỗ trong đoạn chat.
+            </p>
+            <div className="mx-auto max-w-2xl rounded-xl border border-border bg-card p-2">
+              <CaseIndex cases={cases} role="FARMER" activeId={activeCase} onPick={goTo} />
+            </div>
+          </div>
+        )}
 
         {chat.data && cases.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
@@ -145,21 +164,11 @@ export const ConsultationsPage: React.FC = () => {
             {askButton}
           </div>
         ) : (
-          <ExpertChat chat={chat} draftKey="me" focus={focus} onActiveCase={setActiveCase} />
+          <div className={cn('flex min-h-0 flex-1 flex-col', tab !== 'chat' && 'hidden')}>
+            <ExpertChat chat={chat} draftKey="me" focus={focus} onActiveCase={setActiveCase} />
+          </div>
         )}
       </div>
-
-      <Dialog open={indexOpen} onOpenChange={setIndexOpen}>
-        <DialogContent className="flex max-h-[85dvh] flex-col">
-          <DialogHeader className="pr-8 text-left">
-            <DialogTitle className="text-base font-bold">Các lần bạn hỏi</DialogTitle>
-            <DialogDescription className="text-xs">Bấm một lần hỏi để tới đúng chỗ trong đoạn chat.</DialogDescription>
-          </DialogHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <CaseIndex cases={cases} role="FARMER" activeId={activeCase} onPick={goTo} />
-          </div>
-        </DialogContent>
-      </Dialog>
 
       {/* DIALOG HỎI CHUYÊN GIA: Chọn ca khám đã có hoặc khám ảnh mới */}
       <Dialog open={askOpen} onOpenChange={setAskOpen}>

@@ -1,0 +1,35 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildGroups, orderChanges, planItems, totalCount } from '../notify.ts';
+
+const plans = [
+  { id: 'p1', title: 'Vườn cà chua', steps: [
+    { id: 'a', title: 'Xem lá', status: 'TODO', scheduled_date: '2026-12-20' },
+    { id: 'b', title: 'Tưới', status: 'TODO', scheduled_date: '2026-12-21' },
+    { id: 'c', title: 'Phun', status: 'TODO', scheduled_date: '2026-12-23' },
+    { id: 'd', title: 'Cắt lá', status: 'DONE', scheduled_date: '2026-12-19' },
+  ] },
+];
+
+test('chỉ báo việc chưa làm tới hạn: quá hạn trước, hôm nay sau', () => {
+  const items = planItems(plans, '2026-12-21');
+  assert.deepEqual(items.map((i) => i.text), ['Xem lá', 'Tưới']);
+  assert.equal(items[0].urgent, true);
+  assert.match(items[0].sub, /quá hạn 20\/12/);
+  assert.match(items[1].sub, /hôm nay/);
+});
+
+test('đơn chỉ báo khi trạng thái đổi so với lần đã xem', () => {
+  const orders = [{ order_id: 'abc12345xyz', order_status: 'SHIPPING' }, { order_id: 'new1', order_status: 'PENDING' }];
+  const label = (s) => s;
+  assert.deepEqual(orderChanges(orders, null, label), []);
+  const out = orderChanges(orders, { abc12345xyz: 'CONFIRMED' }, label);
+  assert.equal(out.length, 1);
+  assert.match(out[0].text, /SHIPPING/);
+});
+
+test('tổng số đếm tin chuyên gia theo số ca', () => {
+  const g = buildGroups(planItems(plans, '2026-12-21'), 3, []);
+  assert.deepEqual(g.map((x) => x.name), ['Kế hoạch', 'Chuyên gia']);
+  assert.equal(totalCount(g, 3), 5);
+});

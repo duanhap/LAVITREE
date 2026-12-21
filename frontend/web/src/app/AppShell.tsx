@@ -50,6 +50,7 @@ import { useUnreadThreads } from '@/features/expert/useUnreadThreads';
 import { isGardenPath } from '@/features/garden/gardenNav';
 import { badgeText } from '@/features/diagnose/expertReplies';
 import { useCartCount } from '@/features/orders/useCartCount';
+import { NotificationBell } from '@/features/notifications/NotificationBell';
 
 // UAT2-7: không hiện mã vai trò tiếng Anh (FARMER...) cho người dùng
 const ROLE_LABELS: Record<string, string> = {
@@ -152,14 +153,6 @@ export const AppShell: React.FC = () => {
                 >
                   <Icon className="hidden w-4 h-4 lg:block" />
                   <span>{item.name}</span>
-                  {item.to === '/garden' && expertBadge && (
-                    <span
-                      aria-label={`${expertReplies} ca có tin mới của chuyên gia`}
-                      className="ml-1 min-w-4 h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold leading-4 text-center"
-                    >
-                      {expertBadge}
-                    </span>
-                  )}
                   {item.to === '/store' && cartCount > 0 && (
                     <span
                       aria-label={`Giỏ hàng có ${cartCount} món`}
@@ -177,6 +170,7 @@ export const AppShell: React.FC = () => {
           {/* Desktop Auth / User Action */}
           <div className="hidden md:flex items-center space-x-3">
             <LargeTextToggle />
+            {isAuthenticated && user && <NotificationBell userId={user.id} />}
             {isAuthenticated && user ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -190,14 +184,6 @@ export const AppShell: React.FC = () => {
                           {user.fullName ? user.fullName[0].toUpperCase() : user.email[0].toUpperCase()}
                         </AvatarFallback>
                       </Avatar>
-                      {expertBadge && (
-                      <span
-                        aria-label={`${expertReplies} ca có tin mới của chuyên gia`}
-                        className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold leading-4 text-center"
-                      >
-                        {expertBadge}
-                      </span>
-                    )}
                     </span>
                     <span className="hidden text-sm font-medium max-w-[120px] truncate text-foreground lg:inline">
                       {user.fullName || user.email.split('@')[0]}
@@ -278,10 +264,10 @@ export const AppShell: React.FC = () => {
                   }
                 >
                   <item.icon className="h-4.5 w-4.5" aria-hidden="true" />
-                  {((item.to === '/garden' && expertBadge) || (item.to === '/store' && cartCount > 0)) && (
+                  {item.to === '/store' && cartCount > 0 && (
                     <span
                       aria-hidden="true"
-                      className={cn('absolute right-1 top-1 h-2 w-2 rounded-full', item.to === '/garden' ? 'bg-red-600' : 'bg-primary')}
+                      className="absolute right-1 top-1 h-2 w-2 rounded-full bg-primary"
                     />
                   )}
                 </NavLink>
@@ -289,6 +275,7 @@ export const AppShell: React.FC = () => {
             </nav>
             <div className="flex shrink-0 items-center gap-2">
             <LargeTextToggle compact className="h-8 px-2.5" />
+            {isAuthenticated && user && <NotificationBell userId={user.id} compact />}
             {isAuthenticated ? (
               <Button
                 variant="ghost"
@@ -303,14 +290,6 @@ export const AppShell: React.FC = () => {
                       {(user?.fullName || user?.email || 'U')[0].toUpperCase()}
                     </AvatarFallback>
                   </Avatar>
-                  {expertBadge && (
-                      <span
-                        aria-label={`${expertReplies} ca có tin mới của chuyên gia`}
-                        className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold leading-4 text-center"
-                      >
-                        {expertBadge}
-                      </span>
-                    )}
                 </span>
               </Button>
             ) : (
