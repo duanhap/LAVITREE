@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Sprout } from 'lucide-react';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
-import { Button } from '@/components/ui/button';
 import type { ClassGuide } from '../types';
 
 /** Cách chữa của một mã bệnh, kèm cùng bệnh trên cây khác (GET /diagnose/class-guide/{code}). */
@@ -56,24 +55,26 @@ export const PlantCorrection: React.FC<PlantCorrectionProps> = ({ classCode, pla
           Bạn đã đổi sang <strong>{plantName}</strong>. Máy nhận ra là {correctedFrom}. Lịch sử khám vẫn lưu kết quả của máy.
         </p>
       )}
+      {/* UAT 22/12: 13 nút cây làm trang dài; gom vào một ô chọn. Chọn cây khác thì trang đổi sang cách xử lý
+          và thuốc của cùng bệnh đó trên cây được chọn (bệnh vẫn là bệnh máy đoán). */}
       {options.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <Sprout className="h-4 w-4 text-primary shrink-0" />
-          <span className="text-muted-foreground">Không phải {plantName.toLowerCase()}? Lá này là:</span>
-          {options.map((o) => (
-            <Button
-              key={o.class_code}
-              type="button"
-              size="sm"
-              variant="outline"
-              className="h-8"
-              disabled={loadingCode !== null}
-              onClick={() => pick(o.class_code)}
-            >
-              {loadingCode === o.class_code ? 'Đang đổi…' : o.plant_name}
-            </Button>
-          ))}
-        </div>
+        <label className="flex flex-wrap items-center gap-2">
+          <Sprout className="h-4 w-4 shrink-0 text-primary" />
+          <span className="text-muted-foreground">Không phải {plantName.toLowerCase()}? Chọn đúng cây để xem cách xử lý cho cây đó:</span>
+          <select
+            value=""
+            disabled={loadingCode !== null}
+            onChange={(e) => e.target.value && void pick(e.target.value)}
+            className="h-8 rounded-md border border-border bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary disabled:opacity-60"
+          >
+            <option value="">{loadingCode ? 'Đang đổi…' : 'Chọn cây'}</option>
+            {options.map((o) => (
+              <option key={o.class_code} value={o.class_code}>
+                {o.plant_name}
+              </option>
+            ))}
+          </select>
+        </label>
       )}
     </div>
   );

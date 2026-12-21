@@ -1068,7 +1068,8 @@ export const DiagnosePage: React.FC = () => {
                         }
                         actions={buildDiagnosisSpeech(diagnoseData, healthyBanner) ? <ReadAloudButton text={buildDiagnosisSpeech(diagnoseData, healthyBanner)} /> : null}
                       >
-                        {!diagnoseData.is_ood && (
+                        {/* Lá khỏe: đổi cây không đổi lời khuyên gì, nên không hiện (UAT 22/12) */}
+                        {!diagnoseData.is_ood && !healthyBanner && (
                           <PlantCorrection
                             classCode={diagnoseData.result.class_code}
                             plantName={diagnoseData.result.plant_name}
@@ -1089,6 +1090,7 @@ export const DiagnosePage: React.FC = () => {
                               originalUrl={displayOriginalImage}
                               gradcamUrl={displayGradcamImage}
                               altText={diagnoseData.result.disease_name}
+                              healthy={healthyBanner !== null}
                             />
                             {diagnoseData.warning && healthyBanner !== 'maybe_healthy' && (
                               <p className="mt-3 rounded-xl border border-status-confusion/30 bg-status-confusion-bg/30 p-3 text-xs text-foreground">

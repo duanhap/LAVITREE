@@ -456,6 +456,7 @@ export const HistoryPage: React.FC = () => {
                       originalUrl={detailData.visual_evidence.original_image_url}
                       gradcamUrl={detailData.visual_evidence.gradcam_image_url}
                       altText={detailData.result?.disease_name}
+                      healthy={getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, effectiveUncertain(detailData)) !== null}
                     />
                   )}
 
