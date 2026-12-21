@@ -660,9 +660,6 @@ export const buildCropDosagePrompt = (opts: {
   productId?: number;
   articleUrl?: string | null;
   keySentences?: string[];
-  /** Liều chung hiện tại của cây (nếu đã có) để AI kiểm tra xem bệnh này có cần liều riêng không */
-  existingCropDosage?: string | null;
-  isDiseaseOverride?: boolean;
   /** Liều chung của sản phẩm (theo nhãn / bao bì), để AI so: cây này có liều riêng khác không */
   generalDosage?: string | null;
 }): string => {
@@ -671,13 +668,10 @@ export const buildCropDosagePrompt = (opts: {
   const isSupply = opts.medicineType === 'Vật tư canh tác';
   const doseHint = isSupply ? 'liều lượng bón / cách dùng' : 'liều lượng pha bình 16 lít và cách phun';
   const disease = opts.diseaseName || '';
-  const hasCropDefault = Boolean(opts.isDiseaseOverride && opts.existingCropDosage?.trim());
   const general = opts.generalDosage?.trim() || '';
-  // UAT 21/12: prompt liều cây trước đây vào thẳng JSON, không hỏi "có liều riêng cho cây này không".
-  // Giờ cả hai loại đều kiểm trước; không có liều riêng thì trả JSON ngắn use_crop_default (trang tự hiểu, không báo lỗi).
-  const noSpecificJson = hasCropDefault
-    ? `{ "use_crop_default": true, "reason": "Không trang nào ghi liều riêng cho bệnh ${disease || 'này'} trên cây ${plant}; dùng liều chung của cây là được." }`
-    : `{ "use_crop_default": true, "reason": "Không trang nào ghi liều riêng cho cây ${plant}; dùng liều chung của sản phẩm." }`;
+  // UAT 21/12: chỉ còn 2 prompt (tạo sản phẩm, liều riêng cho cây); liều theo bệnh admin sửa tay.
+  // Prompt cây hỏi trước "cây này có liều riêng khác liều chung không"; không có thì trả JSON ngắn use_crop_default.
+  const noSpecificJson = `{ "use_crop_default": true, "reason": "Không trang nào ghi liều riêng cho cây ${plant}; dùng liều chung của sản phẩm là được." }`;
   const excerptBlock = opts.keySentences && opts.keySentences.length
     ? [
         '',
@@ -691,17 +685,11 @@ export const buildCropDosagePrompt = (opts: {
   return `Tìm trên Google rồi MỞ và ĐỌC 2–5 trang tại Việt Nam viết về CHÍNH sản phẩm "${name}"${active ? ` (${active})` : ''}: trang cửa hàng vật tư nông nghiệp uy tín (như quocvietagri.com, sieuthinongduoc, phanbon3tot, ecomco...), nhãn / trang của nhà sản xuất, đại lý, bài hướng dẫn của khuyến nông có liều trên cây ${plant}. Gợi ý truy vấn: "${q} ${plant.toLowerCase()} ${doseHint}", "${q} cách sử dụng", "${q} liều lượng", "${name} giá bán". Ghi lại link và câu NGUYÊN VĂN có con số.
 
 ## Vai trò
-${hasCropDefault
-  ? `Bạn là kỹ sư bảo vệ thực vật tại VIỆT NAM. Cây "${plant}" ĐÃ CÓ LIỀU DÙNG CHUNG cho sản phẩm "${name}". Bạn giúp Admin kiểm tra xem bệnh "${disease || 'này'}" trên cây "${plant}" có cần LIỀU RIÊNG KHÁC BIỆT hay chỉ cần dùng liều chung của cây là được.
-
-## Liều dùng chung hiện tại của cây "${plant}"
-"${opts.existingCropDosage?.trim()}"`
-  : `Bạn là kỹ sư bảo vệ thực vật tại VIỆT NAM. Bạn giúp Admin kiểm tra xem sản phẩm "${name}" có LIỀU RIÊNG cho CÂY TRỒNG "${plant}" hay chỉ có liều chung trên nhãn. Nếu có, liều này áp dụng cho MỌI bệnh của cây ${plant} mà sản phẩm được dùng${disease ? ` (bệnh đang gắn: "${disease}")` : ''}.${general ? `
-
-## Liều chung của sản phẩm (đã có, theo nhãn / bao bì)
-"${general}"` : ''}`
-}
-
+Bạn là kỹ sư bảo vệ thực vật tại VIỆT NAM. Sản phẩm "${name}" ${general ? 'ĐÃ CÓ LIỀU DÙNG CHUNG (theo nhãn / bao bì, ghi ở dưới)' : 'có liều dùng chung trên nhãn / bao bì'}. Bạn giúp Admin kiểm tra xem cây "${plant}" có cần LIỀU RIÊNG KHÁC BIỆT hay chỉ cần dùng liều chung của sản phẩm là được. Nếu có liều riêng, liều đó áp dụng cho MỌI bệnh của cây ${plant}${disease ? ` (bệnh đang gắn: "${disease}")` : ''}.
+${general ? `
+## Liều dùng chung hiện tại của sản phẩm "${name}"
+"${general}"
+` : ''}
 ## Sản phẩm cần tra
 - Tên: "${name}"${opts.productId ? ` (#${opts.productId})` : ''}
 - Phân loại: ${opts.medicineType}
@@ -717,10 +705,7 @@ Lưu ý về bài viết này:
 - Nếu bài viết thực sự cung cấp thông tin kỹ thuật cho cây "${plant}", hãy đưa link này vào danh sách source_urls. Nếu bài chỉ nhắc tên chung chung mà không có số liệu thì bỏ qua.
 ` : ''}
 ## Nhiệm vụ
-${hasCropDefault
-  ? `BƯỚC 1, TRƯỚC TIÊN: từ các trang đã đọc, đối với bệnh "${disease || 'này'}" trên cây "${plant}", nhãn thuốc hoặc tài liệu khuyến nông có ghi LIỀU RIÊNG KHÁC BIỆT (khác nồng độ pha, cách dùng hoặc số ngày giữa 2 lần) so với "Liều dùng chung hiện tại của cây ${plant}" ở trên không?`
-  : `BƯỚC 1, TRƯỚC TIÊN: trong các trang đã đọc, có câu nào ghi liều CHO RIÊNG cây "${plant}" không? Chỉ tính là CÓ khi câu đó nêu tên cây ${plant} (hoặc nhóm cây chứa nó, VD "rau ăn quả", "cây họ cà") KÈM con số liều.${general ? ` Nếu con số giống hệt liều chung ở trên thì coi là KHÔNG.` : ''} Liều cho lúa, ngô, cây khác hay liều chung trên bao bì đều KHÔNG tính.`
-}
+BƯỚC 1, TRƯỚC TIÊN: từ các trang đã đọc, trên cây "${plant}", nhãn thuốc hoặc tài liệu khuyến nông có ghi LIỀU RIÊNG KHÁC BIỆT (khác nồng độ pha, lượng nước, cách dùng hoặc số ngày giữa 2 lần) so với ${general ? `"Liều dùng chung hiện tại của sản phẩm" ở trên` : 'liều chung trên nhãn / bao bì'} không? Chỉ tính là CÓ khi câu đó nêu tên cây ${plant} (hoặc nhóm cây chứa nó, VD "rau ăn quả", "cây họ cà") KÈM con số liều. Liều cho lúa, ngô, cây khác, hoặc con số giống hệt liều chung, đều KHÔNG tính.
 - Nếu KHÔNG: CHỈ trả về đúng khối JSON ngắn dưới đây (không trả khối đầy đủ, không tự suy liều từ cây khác):
 \`\`\`json
 ${noSpecificJson}
