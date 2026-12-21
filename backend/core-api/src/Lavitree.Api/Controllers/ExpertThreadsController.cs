@@ -341,7 +341,7 @@ public class ExpertThreadsController : ControllerBase
     /// Bỏ trống farmer_id = đoạn chat của chính mình; xem của người khác thì phải là quản trị viên.
     /// </summary>
     /// <summary>
-    /// POST /api/v1/expert-threads/general?farmer_id= — ca "Hỏi chung" đang mở của nông dân (chưa có thì tạo).
+    /// POST /api/v1/expert-threads/general?farmer_id= — ca "Hỏi chung" của nông dân (chưa có thì tạo).
     /// Tin nhắn thường trong đoạn chat chung vào ca này, không mở lại ca khám đã chốt (UAT 21/12).
     /// Nông dân gọi cho chính mình; chuyên gia gọi kèm farmer_id để nhắn trước cho một nông dân.
     /// </summary>
@@ -354,8 +354,8 @@ public class ExpertThreadsController : ControllerBase
         if (ownerId != userId && !User.IsAdmin()) return Missing();
         if (ownerId != userId && !await _db.Users.AnyAsync(u => u.Id == ownerId && !u.IsDeleted, ct)) return Missing();
 
-        var open = await Live().Where(t => t.UserId == ownerId && t.DiagnosisRecordId == null && t.PlanApprovalId == null
-                && t.Status != ExpertThreadRules.Closed)
+        // Mỗi nông dân một ca "Hỏi chung" dùng mãi: đã trả lời (đóng) thì nhắn tiếp vẫn vào ca đó, không sinh ca mới
+        var open = await Live().Where(t => t.UserId == ownerId && t.DiagnosisRecordId == null && t.PlanApprovalId == null)
             .OrderByDescending(t => t.LastActivityAt).FirstOrDefaultAsync(ct);
         if (open == null)
         {

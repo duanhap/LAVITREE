@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, ImageIcon, MessageSquareText, MessagesSquare, Search } from 'lucide-react';
+import { ArrowLeft, ImageIcon, ListChecks, MessageSquareText, MessagesSquare, Search, X } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
@@ -72,87 +72,94 @@ const FarmerRow: React.FC<{ group: FarmerGroup; active: boolean; onOpen: () => v
   );
 };
 
-const STATUS_LABEL: Record<string, string> = { WAITING: 'Chờ xử lý', DISCUSSING: 'Đang trao đổi', CLOSED: 'Đã chốt' };
+const pendingFor = (c: TimelineCase, meId?: string) =>
+  c.status !== 'CLOSED' && assignmentView(c.assigned_expert_id, c.assigned_expert_name, meId).state !== 'other';
 
-/**
- * Ngăn mép phải: bảng kê riêng của nông dân đang mở (mọi ca, ca chưa xử lý lên đầu).
- * Luôn có mấu để kéo ra; còn ca chưa xử lý thì mấu màu cam, nhấp nháy.
- */
-const CasesDrawer: React.FC<{ cases: TimelineCase[]; titles: Map<string, string>; meId?: string; onPick: (c: TimelineCase) => void }> = ({
-  cases,
-  titles,
-  meId,
-  onPick,
-}) => {
-  const [open, setOpen] = useState(false);
-  if (cases.length === 0) return null;
-  const isPending = (c: TimelineCase) =>
-    c.status !== 'CLOSED' && assignmentView(c.assigned_expert_id, c.assigned_expert_name, meId).state !== 'other';
-  const pending = cases.filter(isPending).length;
-  const sorted = [...cases].sort((a, b) => Number(isPending(b)) - Number(isPending(a)));
+/** Nút "Các ca" trên đầu khung chat. Còn ca chưa xử lý thì có chấm cam lan sóng. */
+const CasesButton: React.FC<{ total: number; pending: number; open: boolean; onToggle: () => void }> = ({ total, pending, open, onToggle }) => (
+  <button
+    type="button"
+    onClick={onToggle}
+    aria-expanded={open}
+    aria-label={pending > 0 ? `Các ca của nông dân, còn ${pending} ca chưa xử lý` : 'Các ca của nông dân'}
+    className={cn(
+      'relative inline-flex h-9 shrink-0 items-center gap-2 rounded-full border px-3.5 text-sm font-semibold transition-colors',
+      open ? 'border-primary bg-primary text-primary-foreground' : pending > 0 ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300' : 'border-border bg-card text-foreground hover:bg-muted'
+    )}
+  >
+    <ListChecks className="h-4 w-4" aria-hidden="true" />
+    Các ca
+    <span className={cn('rounded-full px-1.5 text-xs leading-5', open ? 'bg-primary-foreground/20' : pending > 0 ? 'bg-amber-500 text-white' : 'bg-muted text-muted-foreground')}>
+      {pending > 0 ? `${pending}/${total}` : total}
+    </span>
+    {pending > 0 && !open && (
+      <span className="absolute -right-0.5 -top-0.5 flex h-3 w-3" aria-hidden="true">
+        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75" />
+        <span className="relative inline-flex h-3 w-3 rounded-full bg-amber-500 ring-2 ring-card" />
+      </span>
+    )}
+  </button>
+);
+
+/** Ngăn trượt từ phải: bảng ca riêng của nông dân đang mở, ca chưa xử lý lên đầu. */
+const CasesPanel: React.FC<{
+  cases: TimelineCase[];
+  titles: Map<string, string>;
+  meId?: string;
+  onClose: () => void;
+  onPick: (c: TimelineCase) => void;
+}> = ({ cases, titles, meId, onClose, onPick }) => {
+  const sorted = [...cases].sort((a, b) => Number(pendingFor(b, meId)) - Number(pendingFor(a, meId)));
   return (
-    <div className="pointer-events-none absolute inset-y-0 right-0 z-10 flex items-center">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        aria-label={open ? 'Thu bảng ca vào' : pending > 0 ? `Còn ${pending} ca chưa xử lý, bấm để xem` : 'Xem các ca của nông dân'}
-        className={cn(
-          'pointer-events-auto flex flex-col items-center gap-1 rounded-l-xl px-1.5 py-3 shadow-md transition-colors',
-          pending > 0 ? 'bg-amber-500 text-white hover:bg-amber-600' : 'border border-r-0 border-border bg-card text-muted-foreground hover:text-foreground',
-          pending > 0 && !open && 'animate-pulse'
-        )}
-      >
-        {open ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
-        <span className="text-xs font-bold">{pending > 0 ? pending : cases.length}</span>
-        <span className="text-[10px] font-semibold [writing-mode:vertical-rl]">{pending > 0 ? 'chưa xử lý' : 'các ca'}</span>
-      </button>
-      {open && (
-        <aside aria-label="Các ca của nông dân" className="pointer-events-auto flex h-full w-80 max-w-[85vw] flex-col border-l border-border bg-card shadow-xl">
-          <p className="shrink-0 border-b border-border px-4 py-3 text-sm font-bold text-foreground">
-            {cases.length} ca{pending > 0 && <span className="font-semibold text-amber-700 dark:text-amber-400"> · {pending} chưa xử lý</span>}
-          </p>
-          <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
-            {sorted.map((c) => {
-              const who = assignmentView(c.assigned_expert_id, c.assigned_expert_name, meId);
-              const Icon = c.kind === 'diagnosis' ? ImageIcon : MessageSquareText;
-              const closed = c.status === 'CLOSED';
-              return (
-                <li key={c.id}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOpen(false);
-                      onPick(c);
-                    }}
-                    className={cn('flex w-full min-w-0 items-center gap-2.5 rounded-xl p-2 text-left hover:bg-muted/60', closed && 'opacity-70')}
-                  >
-                    {c.image_url ? (
-                      <img src={c.image_url} alt="" className="h-11 w-11 shrink-0 rounded-lg object-cover" />
-                    ) : (
-                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-muted text-primary">
-                        <Icon className="h-4 w-4" aria-hidden="true" />
-                      </span>
+    <aside aria-label="Các ca của nông dân" className="absolute bottom-0 right-0 top-[3.75rem] z-20 flex w-80 max-w-[90%] flex-col border-l border-border bg-card shadow-2xl">
+      <div className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
+        <p className="text-sm font-bold text-foreground">Các ca của nông dân</p>
+        <Button type="button" size="icon" variant="ghost" className="h-8 w-8" aria-label="Đóng" onClick={onClose}>
+          <X className="h-4 w-4" />
+        </Button>
+      </div>
+      <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
+        {sorted.map((c) => {
+          const who = assignmentView(c.assigned_expert_id, c.assigned_expert_name, meId);
+          const Icon = c.kind === 'diagnosis' ? ImageIcon : MessageSquareText;
+          const closed = c.status === 'CLOSED';
+          return (
+            <li key={c.id}>
+              <button
+                type="button"
+                onClick={() => onPick(c)}
+                className="flex w-full min-w-0 items-center gap-3 rounded-xl p-2 text-left hover:bg-muted/60"
+              >
+                {c.image_url ? (
+                  <img src={c.image_url} alt="" className={cn('h-12 w-12 shrink-0 rounded-lg object-cover', closed && 'opacity-60')} />
+                ) : (
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-muted text-primary">
+                    <Icon className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                )}
+                <span className="min-w-0 flex-1">
+                  <span className={cn('line-clamp-2 text-sm leading-snug', closed ? 'text-muted-foreground' : 'font-medium text-foreground')}>
+                    {titles.get(c.id) ?? caseTitle(c)}
+                  </span>
+                  <span
+                    className={cn(
+                      'mt-0.5 inline-block rounded-full px-2 text-[11px] font-semibold leading-5',
+                      closed
+                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'
+                        : who.state === 'none'
+                          ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400'
+                          : 'bg-muted text-muted-foreground'
                     )}
-                    <span className="min-w-0 flex-1">
-                      <span className="line-clamp-2 text-sm leading-snug text-foreground">{titles.get(c.id) ?? caseTitle(c)}</span>
-                      <span
-                        className={cn(
-                          'text-xs',
-                          closed ? 'text-emerald-700 dark:text-emerald-400' : who.state === 'none' ? 'font-semibold text-amber-700 dark:text-amber-400' : 'text-muted-foreground'
-                        )}
-                      >
-                        {closed ? STATUS_LABEL.CLOSED : who.state === 'none' ? 'Chưa ai nhận' : `${STATUS_LABEL[c.status] ?? ''} · ${who.label}`}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </aside>
-      )}
-    </div>
+                  >
+                    {closed ? 'Đã xong' : who.state === 'none' ? 'Chưa ai nhận' : who.label}
+                  </span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </aside>
   );
 };
 
@@ -164,6 +171,7 @@ const FarmerChat: React.FC<{
   onConclude: (item: TimelineCase) => void;
 }> = ({ opened, meId, onBack, onFocus, onConclude }) => {
   const chat = useTimeline(opened.farmerId);
+  const [panel, setPanel] = useState(false);
   // Ca "Hỏi chung" không có tiêu đề riêng: lấy tin nông dân nhắn gần nhất trong ca
   const titles = new Map<string, string>();
   for (const m of chat.data?.messages ?? []) {
@@ -186,17 +194,29 @@ const FarmerChat: React.FC<{
             </p>
           )}
         </div>
+        {chat.data && chat.data.cases.length > 0 && (
+          <CasesButton
+            total={chat.data.cases.length}
+            pending={chat.data.cases.filter((c) => pendingFor(c, meId)).length}
+            open={panel}
+            onToggle={() => setPanel((v) => !v)}
+          />
+        )}
       </header>
       <ExpertChat chat={chat} draftKey={opened.farmerId} focus={{ id: opened.caseId, key: opened.key }} onConclude={onConclude} />
-      <CasesDrawer
-        cases={chat.data?.cases ?? []}
-        titles={titles}
-        meId={meId}
-        onPick={(c) => {
-          onFocus(c.id);
-          if (c.kind !== 'general') onConclude(c);
-        }}
-      />
+      {panel && chat.data && (
+        <CasesPanel
+            cases={chat.data.cases}
+            titles={titles}
+            meId={meId}
+            onClose={() => setPanel(false)}
+            onPick={(c) => {
+              setPanel(false);
+              onFocus(c.id);
+              if (c.kind !== 'general') onConclude(c);
+            }}
+          />
+      )}
     </div>
   );
 };
@@ -211,7 +231,8 @@ export const ExpertThreadsTab: React.FC<{ onConclude: (item: TimelineCase) => vo
     return () => window.clearTimeout(timer);
   }, [search]);
   // Một danh sách duy nhất: mọi nông dân, máy chủ xếp ai có tin mới / vừa nhắn lên đầu
-  const load = useCallback((page: number) => fetchFarmerQueue({ view: 'all', page, q: query || undefined }), [query]);
+  const [view, setView] = useState<'open' | 'closed' | 'all'>('all');
+  const load = useCallback((page: number) => fetchFarmerQueue({ view, page, q: query || undefined }), [view, query]);
   const { data, failed, page, pages, setPage, refresh } = useThreadList(load);
   const open = (farmerId: string, caseId: string) => setOpened((prev) => ({ farmerId, caseId, key: (prev?.key ?? 0) + 1 }));
 
@@ -230,6 +251,30 @@ export const ExpertThreadsTab: React.FC<{ onConclude: (item: TimelineCase) => vo
             maxLength={80}
           />
         </div>
+        <div role="tablist" aria-label="Lọc nông dân" className="mx-3 mb-2 grid shrink-0 grid-cols-3 gap-1 rounded-full bg-muted p-1">
+          {(
+            [
+              ['open', 'Chưa xử lý', data?.counts.open],
+              ['closed', 'Đã xong', undefined],
+              ['all', 'Tất cả', undefined],
+            ] as const
+          ).map(([key, label, count]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={view === key}
+              onClick={() => setView(key)}
+              className={cn(
+                'flex h-8 items-center justify-center gap-1 rounded-full text-xs font-semibold transition-colors',
+                view === key ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
+              {label}
+              {!!count && <span className="rounded-full bg-amber-500 px-1.5 text-[10px] leading-4 text-white">{count}</span>}
+            </button>
+          ))}
+        </div>
         {!data && failed ? (
           <div className="space-y-3 p-6 text-center text-sm">
             <p>Chưa tải được danh sách.</p>
@@ -240,7 +285,7 @@ export const ExpertThreadsTab: React.FC<{ onConclude: (item: TimelineCase) => vo
         ) : !data ? (
           <div className="m-3 h-28 animate-pulse rounded-xl bg-muted/50" role="status" aria-label="Đang tải" />
         ) : data.items.length === 0 ? (
-          <p className="p-8 text-center text-sm text-muted-foreground">{query ? `Không thấy "${query}".` : 'Chưa có nông dân nào nhắn.'}</p>
+          <p className="p-8 text-center text-sm text-muted-foreground">{query ? `Không thấy "${query}".` : view === 'open' ? 'Không còn ca nào chưa xử lý.' : 'Chưa có nông dân nào ở đây.'}</p>
         ) : (
           <>
             <ul className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-2">
