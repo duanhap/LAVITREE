@@ -8,6 +8,7 @@ export interface AdminTodoCounts {
   lowStockThreshold: number;
   pendingKnowledgeSources: number;
   handbookNeedsReview: number;
+  pendingDoseRules: number;
   pendingEscalations: number;
 }
 
