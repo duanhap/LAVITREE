@@ -9,6 +9,7 @@ export interface AdminTodoCounts {
   pendingKnowledgeSources: number;
   handbookNeedsReview: number;
   pendingDoseRules: number;
+  pendingProductSuggestions: number;
   pendingEscalations: number;
 }
 

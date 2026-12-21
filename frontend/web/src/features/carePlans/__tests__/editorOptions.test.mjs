@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { diseasesForPlant, harvestDateWarning, keepDiseaseForPlant } from '../editorOptions.ts';
+import { diseasesForPlant, harvestDateWarning, harvestPassedNote, keepDiseaseForPlant, pastDateQuestion } from '../editorOptions.ts';
 
 const diseases = [
   { classCode: 'Tomato___Late_blight', plantName: 'Cà chua', commonNameVi: 'Mốc sương' },
@@ -35,4 +35,19 @@ test('isoDateToVn: ngày ISO thành dd/mm/yyyy, không lệch múi giờ', async
   assert.equal(isoDateToVn('2026-12-13'), '13/12/2026');
   assert.equal(isoDateToVn('2027-01-05T00:00:00Z'), '05/01/2027');
   assert.equal(isoDateToVn(null), '');
+});
+
+test('hỏi lại khi lưu ngày đã qua, chỉ khi ngày vừa nhập hoặc vừa đổi', () => {
+  const today = '2026-12-21';
+  assert.match(pastDateQuestion('harvest', '2026-12-01', null, today), /Ngày hái 01\/12\/2026 đã qua/);
+  assert.match(pastDateQuestion('step', '2025-01-01', '', today), /Ngày 01\/01\/2025 đã qua/);
+  assert.equal(pastDateQuestion('step', '2025-01-01', '2025-01-01', today), null);
+  assert.equal(pastDateQuestion('harvest', '2026-12-21', null, today), null);
+  assert.equal(pastDateQuestion('step', '', null, today), null);
+});
+
+test('ngày hái đã qua thì mời sửa ngày hái hoặc kết thúc vụ', () => {
+  assert.match(harvestPassedNote('2026-12-01', '2026-12-21'), /Kết thúc vụ/);
+  assert.equal(harvestPassedNote('2026-12-30', '2026-12-21'), null);
+  assert.equal(harvestPassedNote(null, '2026-12-21'), null);
 });

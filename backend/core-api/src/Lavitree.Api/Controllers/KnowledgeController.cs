@@ -233,12 +233,27 @@ public class KnowledgeController : ControllerBase
                 s.CreatedAt
             }).ToListAsync(cancellationToken);
 
-            return Ok(publicList);
+            var names = await CurrentDiseaseNamesAsync(cancellationToken);
+            return Ok(publicList.Select(s => s with { DiseaseName = names.GetValueOrDefault(s.ModelClass) ?? s.DiseaseName }));
         }
 
         var list = await query.ToListAsync(cancellationToken);
+        // Đoạn lưu tên bệnh lúc nhập; bệnh đổi tên sau đó (vd "đốm mắt chim" → "đốm mục tiêu") thì hiện tên mới trong danh mục
+        var currentNames = await CurrentDiseaseNamesAsync(cancellationToken);
+        foreach (var s in list)
+        {
+            if (currentNames.TryGetValue(s.ModelClass, out var name)) s.DiseaseName = name;
+        }
         return Ok(list);
     }
+
+    private async Task<Dictionary<string, string>> CurrentDiseaseNamesAsync(CancellationToken ct) =>
+        (await _dbContext.Diseases.AsNoTracking()
+            .Where(d => d.CommonNameVi != null && d.CommonNameVi != "")
+            .Select(d => new { d.ClassCode, d.CommonNameVi })
+            .ToListAsync(ct))
+        .GroupBy(d => d.ClassCode)
+        .ToDictionary(g => g.Key, g => g.First().CommonNameVi);
 
     public record CreateSourceDto(
         string ModelClass,

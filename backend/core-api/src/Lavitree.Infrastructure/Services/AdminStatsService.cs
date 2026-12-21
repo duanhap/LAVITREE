@@ -63,7 +63,7 @@ public class AdminStatsService
                     && p.Price > 0
                     && p.StockQuantity < InventoryRules.LowStockThreshold);
 
-    /// <summary>Số việc đang chờ (không theo kỳ): 6 phép đếm nhỏ, dùng cho số trên menu admin.</summary>
+    /// <summary>Số việc đang chờ (không theo kỳ): 7 phép đếm nhỏ, dùng cho số trên menu admin.</summary>
     public async Task<AdminTodoCountsDto> GetTodoCountsAsync(CancellationToken ct)
     {
         return new AdminTodoCountsDto
@@ -73,6 +73,7 @@ public class AdminStatsService
             LowStockThreshold = InventoryRules.LowStockThreshold,
             PendingKnowledgeSources = await _db.KnowledgeSources.AsNoTracking().CountAsync(s => !s.IsDeleted && !s.IsManualApproved, ct),
             HandbookNeedsReview = await _db.HandbookDiseases.AsNoTracking().CountAsync(h => !h.IsDeleted && h.Status == "NEEDS_REVIEW", ct),
+            PendingProductSuggestions = await _db.ProductSuggestions.AsNoTracking().CountAsync(s => !s.IsDeleted && s.Status == "PENDING", ct),
             PendingDoseRules = await _db.ProductUsageRules.AsNoTracking().CountAsync(r => !r.IsDeleted && !r.Product.IsDeleted && !r.IsVerified, ct),
             PendingEscalations = await _db.DiagnosisRecords.AsNoTracking().CountAsync(r => !r.IsDeleted && r.RequiresExpert && r.ExpertReviewedAt == null, ct),
         };

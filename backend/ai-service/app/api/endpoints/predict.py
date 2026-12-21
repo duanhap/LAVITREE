@@ -77,7 +77,7 @@ def predict_plant_disease(
                 "top3": [],
                 "is_ood": True,
                 "is_uncertain": False,
-                "warning_message": "Ảnh nằm ngoài phạm vi 38 lớp cây trồng được hỗ trợ (OOD). Vui lòng không chụp vật thể lạ hoặc ảnh không rõ lá cây.",
+                "warning_message": "Ảnh này không giống lá của các cây Lavi nhận biết được. Bạn chụp lại một lá cây rõ nét, cách 15–20 cm nhé.",
                 "gradcam_base64": None,
                 "inference_time_ms": 10,
                 # TASK-44: giữ cùng hình dạng response; ảnh giả lập nên không có điểm thật

@@ -229,7 +229,7 @@ class OODFilter:
                 "is_ood": True,
                 "is_uncertain": False,
                 "confusion_group": None,
-                "warning_message": "Ảnh nằm ngoài phạm vi 38 lớp cây trồng được hỗ trợ (OOD). Vui lòng không chụp vật thể lạ.",
+                "warning_message": "Ảnh này không giống lá của các cây Lavi nhận biết được. Bạn chụp lại một lá cây rõ nét, cách 15–20 cm nhé.",
                 "energy_score": energy_score,
                 "vegetation_ratio": vegetation_ratio,
                 "leaf_score": leaf_score,

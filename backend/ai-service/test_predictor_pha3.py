@@ -97,7 +97,7 @@ def test_predict_ood_case():
         assert res["top1"] is None, "Khi OOD, top1 phải là None"
         assert res["top3"] == [], "Khi OOD, top3 phải là []"
         assert res["gradcam_base64"] is None, "Khi OOD, gradcam_base64 phải là None"
-        assert "Ảnh nằm ngoài phạm vi 38 lớp" in res["warning_message"]
+        assert "không giống lá của các cây Lavi nhận biết" in res["warning_message"]
         print(" -> PASSED: Phản hồi OOD chuẩn 100% hợp đồng API contracts!")
     finally:
         ood_filter.energy_threshold, ood_filter.leaf_gate = original_threshold, original_gate

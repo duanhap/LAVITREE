@@ -1151,15 +1151,15 @@ public partial class CarePlanService
                     changedParts.Add($"đổi tên thành \"{title}\"");
                 }
                 if (op.ClearPlantId) { plan.PlantId = null; changedParts.Add("bỏ loài cây"); }
-                else if (op.PlantId.HasValue) { plan.PlantId = op.PlantId.Value; changedParts.Add("cập nhật loài cây"); }
+                else if (op.PlantId.HasValue) { plan.PlantId = op.PlantId.Value; changedParts.Add("loài cây"); }
 
                 if (op.ClearDiseaseCode) { plan.DiseaseCode = null; changedParts.Add("bỏ mã bệnh"); }
-                else if (op.DiseaseCode != null) { plan.DiseaseCode = TrimToNull(op.DiseaseCode, 100); changedParts.Add("cập nhật mã bệnh"); }
+                else if (op.DiseaseCode != null) { plan.DiseaseCode = TrimToNull(op.DiseaseCode, 100); changedParts.Add("bệnh"); }
 
                 if (op.ClearLocation) { plan.Location = null; changedParts.Add("xóa địa điểm"); }
                 else if (op.Location != null) { plan.Location = TrimToNull(op.Location, 120); changedParts.Add($"địa điểm \"{plan.Location}\""); }
 
-                if (op.Notes != null) { plan.Notes = TrimToNull(op.Notes, 1000); changedParts.Add("cập nhật ghi chú"); }
+                if (op.Notes != null) { plan.Notes = TrimToNull(op.Notes, 1000); changedParts.Add("ghi chú"); }
 
                 if (!string.IsNullOrWhiteSpace(op.Status))
                 {

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowRight, BookOpen, ClipboardCheck, Database, FileText, MessageSquare, Package, RefreshCw, ShieldCheck, ShoppingCart, UserCheck } from 'lucide-react';
+import { AlertTriangle, ArrowRight, BookOpen, ClipboardCheck, Database, FileText, MessageSquare, Package, RefreshCw, ShieldCheck, ShoppingCart, Sparkles, UserCheck } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCurrentUser } from '@/app/RequireRole';
 import { Button } from '@/components/ui/button';
@@ -158,6 +158,14 @@ export const AdminOverviewPage: React.FC = () => {
                 value={todo ? formatCount(todo.pendingDoseRules ?? 0) : null}
                 loading={todoLoading}
                 attention={(todo?.pendingDoseRules ?? 0) > 0}
+              />
+              <TodoRow
+                to="/admin/inventory?tab=suggestions"
+                icon={Sparkles}
+                label="Gợi ý vật tư từ bài báo chờ xử lý"
+                value={todo ? formatCount(todo.pendingProductSuggestions ?? 0) : null}
+                loading={todoLoading}
+                attention={(todo?.pendingProductSuggestions ?? 0) > 0}
               />
               <TodoRow
                 to="/admin/knowledge"
