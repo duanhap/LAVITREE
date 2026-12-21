@@ -433,9 +433,8 @@ export const HistoryPage: React.FC = () => {
                     của chuyên gia.
                   </p>
                 )}
-                <DialogDescription className="text-xs font-mono text-muted-foreground break-all">
-                  Mã ca chẩn đoán: {detailData.diagnosis_id}
-                </DialogDescription>
+                {/* UAT 22/12: bỏ mã ca (người dùng không cần); giữ mô tả ẩn cho trình đọc màn hình */}
+                <DialogDescription className="sr-only">Chi tiết hồ sơ khám lá</DialogDescription>
                 </ResultHeader>
                 </div>
               </DialogHeader>
