@@ -50,6 +50,8 @@ export const RecoveryLinkCard: React.FC<RecoveryLinkCardProps> = ({
   onUpdated,
 }) => {
   const queryClient = useQueryClient();
+  // UAT 22/12: chưa gắn vườn thì chỉ hiện một dòng, bấm mới mở (đỡ rối cho người chỉ muốn xem bệnh)
+  const [expanded, setExpanded] = useState(Boolean(carePlanId));
   const [saving, setSaving] = useState(false);
   const isHealthy = classCode.endsWith('___healthy');
   const isViral = isViralDisease(classCode);
@@ -121,6 +123,20 @@ export const RecoveryLinkCard: React.FC<RecoveryLinkCardProps> = ({
       setSaving(false);
     }
   };
+
+  if (!expanded && !carePlanId) {
+    return (
+      <button
+        type="button"
+        onClick={() => setExpanded(true)}
+        className="flex w-full items-center gap-2 rounded-xl border border-dashed border-border bg-card px-4 py-3 text-left text-xs text-muted-foreground hover:border-primary/40 hover:text-foreground"
+      >
+        <Sprout className="h-4 w-4 shrink-0 text-primary" />
+        <span className="flex-1">Muốn Lavi nhắc hỏi cây đã đỡ chưa? Gắn ca này vào vườn của bạn.</span>
+        <span className="font-semibold text-primary">Gắn vào vườn</span>
+      </button>
+    );
+  }
 
   return (
     <Card className="border-border bg-card shadow-2xs">

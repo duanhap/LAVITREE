@@ -12,7 +12,7 @@ import TreatmentSteps from '@/features/diagnose/components/TreatmentSteps';
 import RecommendedProducts from '@/features/diagnose/components/RecommendedProducts';
 import VerifiedSourcesList from '@/features/diagnose/components/VerifiedSourcesList';
 import ExpertRequestDialog from '@/features/diagnose/components/ExpertRequestDialog';
-import ResultStatusBadge from '@/features/diagnose/components/ResultStatusBadge';
+import { ResultConfidence } from '@/features/diagnose/components/ResultConfidence';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -419,6 +419,14 @@ export const HistoryPage: React.FC = () => {
                   plantName={detailData.result?.plant_name}
                   severity={severityLabel(detailData.result?.severity_level, detailData.is_ood, effectiveUncertain(detailData), getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, effectiveUncertain(detailData)))}
                   title={detailData.expert_disease_name || resultTitle(detailData.result?.disease_name, effectiveUncertain(detailData))}
+                  status={
+                    <ResultConfidence
+                      isOod={detailData.is_ood}
+                      isUncertain={effectiveUncertain(detailData)}
+                      confusionGroup={detailData.result?.confusion_group}
+                      confidence={detailData.result?.confidence}
+                    />
+                  }
                   actions={
                     buildDiagnosisSpeech(detailData, getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, effectiveUncertain(detailData))) ? (
                       <ReadAloudButton text={buildDiagnosisSpeech(detailData, getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, effectiveUncertain(detailData)))} />
@@ -433,9 +441,8 @@ export const HistoryPage: React.FC = () => {
                     của chuyên gia.
                   </p>
                 )}
-                <DialogDescription className="text-xs font-mono text-muted-foreground break-all">
-                  Mã ca chẩn đoán: {detailData.diagnosis_id}
-                </DialogDescription>
+                {/* UAT 22/12: bỏ mã ca (người dùng không cần); giữ mô tả ẩn cho trình đọc màn hình */}
+                <DialogDescription className="sr-only">Chi tiết hồ sơ khám lá</DialogDescription>
                 </ResultHeader>
                 </div>
               </DialogHeader>
@@ -451,22 +458,6 @@ export const HistoryPage: React.FC = () => {
                       altText={detailData.result?.disease_name}
                     />
                   )}
-
-                  {/* Status Badge & Độ tin cậy */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-secondary/50 p-3.5">
-                    <ResultStatusBadge
-                      isOod={detailData.is_ood}
-                      isUncertain={effectiveUncertain(detailData)}
-                      confusionGroup={detailData.result?.confusion_group}
-                      size="md"
-                    />
-                    <div>
-                      <span className="text-[11px] text-muted-foreground block">Độ tin cậy của mô hình</span>
-                      <span className="text-base font-black text-primary tabular-nums">
-                        {formatConfidence(detailData.result?.confidence)}
-                      </span>
-                    </div>
-                  </div>
 
                   {expertConfirmed(detailData) && detailData.is_uncertain && (
                     <p className="rounded-xl border border-status-ok/30 bg-status-ok-bg/40 p-3 text-xs text-foreground">

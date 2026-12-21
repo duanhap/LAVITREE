@@ -42,6 +42,8 @@ export interface DiseaseDetailResponse {
     unit?: string;
     imageUrl?: string;
     dosageInstruction?: string;
+    phiDays?: number | null;
+    medicineType?: string | null;
   }>;
 }
 
