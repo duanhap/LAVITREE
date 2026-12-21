@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CheckCheck, ImagePlus, Loader2, MessagesSquare, Send, UserCheck, X } from 'lucide-react';
+import { ImagePlus, Loader2, MessagesSquare, Send, UserCheck, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { getErrorMessage } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
@@ -51,7 +51,6 @@ const actsOn = (page: ThreadPage, userId?: string) =>
 export const ExpertThreadPanel: React.FC<Props> = ({
   target,
   scrollOnLoad,
-  allowConclusion,
   onStatusChange,
   className,
 }) => {
@@ -394,17 +393,7 @@ export const ExpertThreadPanel: React.FC<Props> = ({
                 <ImagePlus className="mr-1.5 h-4 w-4" /> Thêm ảnh
               </Button>
               <div className="flex flex-wrap items-center gap-2">
-                {expert && allowConclusion && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={sending !== null || !text.trim() || Boolean(image)}
-                    onClick={() => void submit(true)}
-                  >
-                    <CheckCheck className="mr-1.5 h-4 w-4" /> {sending === 'conclusion' ? 'Đang gửi' : 'Gửi làm kết luận'}
-                  </Button>
-                )}
+                {/* Bỏ "Gửi làm kết luận" (UAT 21/12): kết luận chính thức qua ô kết luận của hộp xử lý, tin ở đây chỉ là trao đổi */}
                 <Button type="submit" size="sm" disabled={sending !== null || (!text.trim() && !image)}>
                   {sending === 'message' ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />}
                   {sending === 'message' ? 'Đang gửi' : 'Gửi'}
