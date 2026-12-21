@@ -129,7 +129,6 @@ export const DiagnosePage: React.FC = () => {
   const [isCropping, setIsCropping] = useState<boolean>(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [notes, setNotes] = useState<string>('');
   // UAT 22/12: cây người dùng chọn trước; '' = để Lavi tự nhận
   const [plant, setPlant] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -255,9 +254,6 @@ export const DiagnosePage: React.FC = () => {
 
     const formData = new FormData();
     formData.append('image', await prepareImageForUpload(selectedFile));
-    if (notes.trim()) {
-      formData.append('notes', notes.trim());
-    }
     if (chosenPlant) {
       formData.append('plant', chosenPlant);
     }
@@ -299,7 +295,6 @@ export const DiagnosePage: React.FC = () => {
     setIsCropping(false);
     setSelectedFile(null);
     setPreviewUrl(null);
-    setNotes('');
     setPlant('');
     setDiagnoseData(null);
     setHarvestChoice(null);
@@ -659,31 +654,22 @@ export const DiagnosePage: React.FC = () => {
                       </div>
                     </div>
 
-                    {/* Thanh nhập mô tả rõ ràng + Nút Chẩn đoán ngay */}
+                    {/* UAT 22/12: chọn cây + nút khám. Bỏ ô ghi chú: muốn hỏi thì gửi chuyên gia, ở đó có ô viết. */}
                     <div className="p-1.5 sm:p-2 rounded-xl bg-neutral-900/90 dark:bg-black/90 backdrop-blur-md border border-white/20 shadow-xl flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5 sm:gap-2">
                       <select
                         aria-label="Cây gì?"
                         value={plant}
                         onChange={(e) => setPlant(e.target.value)}
                         disabled={isLoading}
-                        className="sm:w-44 shrink-0 bg-white/10 hover:bg-white/15 text-white text-sm px-2 py-1.5 rounded-lg border border-white/40 focus:outline-none focus:ring-2 focus:ring-primary font-medium [&>option]:text-neutral-900"
+                        className="min-w-0 sm:flex-1 bg-white/10 hover:bg-white/15 text-white text-sm px-2 py-1.5 rounded-lg border border-white/40 focus:outline-none focus:ring-2 focus:ring-primary font-medium [&>option]:text-neutral-900"
                       >
-                        <option value="">Cây gì?</option>
+                        <option value="">Cây gì? (không chọn thì Lavi tự nhận)</option>
                         {PLANTS.map((p) => (
                           <option key={p.key} value={p.key}>
                             {p.name}
                           </option>
                         ))}
                       </select>
-                      <input
-                        type="text"
-                        maxLength={500}
-                        placeholder="Ghi chú cho chuyên gia (không bắt buộc)"
-                        value={notes}
-                        onChange={(e) => setNotes(e.target.value)}
-                        disabled={isLoading}
-                        className="min-w-0 sm:flex-1 bg-white/10 hover:bg-white/15 focus:bg-white focus:text-neutral-900 text-white placeholder:text-white focus:placeholder:text-neutral-600 text-sm px-3 py-1.5 rounded-lg border border-white/40 focus:outline-none transition-colors font-medium"
-                      />
 
                       <Button
                         type="button"
