@@ -117,6 +117,8 @@ class CheckWeatherRiskOutput(BaseModel):
     forecast_hours: int
     is_simulated: bool
     cached_at: str
+    # UAT 20/12 lỗi 7: mưa từng ngày tới (date, rain_probability_percent, rain_mm), Core cũ không gửi thì rỗng
+    days: List[Dict[str, Any]] = Field(default_factory=list)
 
 
 # ==============================================================================

@@ -153,6 +153,10 @@ public class DiagnoseResponseDto
     [JsonPropertyName("expert_class_code")]
     public string? ExpertClassCode { get; set; }
 
+    /// <summary>Kết luận của chuyên gia: CORRECT | INCORRECT | INCONCLUSIVE. CORRECT thì trang không còn ẩn thuốc vì "chưa chắc".</summary>
+    [JsonPropertyName("expert_verdict")]
+    public string? ExpertVerdict { get; set; }
+
     [JsonPropertyName("result")]
     public DiagnoseResultDataDto? Result { get; set; }
 
@@ -397,3 +401,60 @@ public class UpdateDiagnosisRecoveryRequestDto
 }
 
 #endregion
+
+/// <summary>UAT 20/12 lỗi 5: máy nhận đúng bệnh nhưng sai cây. Cùng một bệnh trên cây khác để người dùng chọn lại.</summary>
+public class ClassOptionDto
+{
+    [JsonPropertyName("class_code")]
+    public string ClassCode { get; set; } = string.Empty;
+
+    [JsonPropertyName("plant_name")]
+    public string PlantName { get; set; } = string.Empty;
+
+    [JsonPropertyName("disease_name")]
+    public string DiseaseName { get; set; } = string.Empty;
+}
+
+/// <summary>Cách chữa của một mã bệnh, dùng khi người dùng sửa tên cây ở trang kết quả.</summary>
+public class ClassGuideDto
+{
+    [JsonPropertyName("class_code")]
+    public string ClassCode { get; set; } = string.Empty;
+
+    [JsonPropertyName("plant_name")]
+    public string PlantName { get; set; } = string.Empty;
+
+    [JsonPropertyName("disease_name")]
+    public string DiseaseName { get; set; } = string.Empty;
+
+    [JsonPropertyName("treatment_guidelines")]
+    public List<TreatmentStepDto> TreatmentGuidelines { get; set; } = new();
+
+    [JsonPropertyName("recommended_products")]
+    public List<ProductDto> RecommendedProducts { get; set; } = new();
+
+    [JsonPropertyName("verified_sources")]
+    public List<VerifiedSourceDto> VerifiedSources { get; set; } = new();
+
+    /// <summary>Cùng bệnh này trên các cây khác (không gồm cây của chính mã này).</summary>
+    [JsonPropertyName("other_plants")]
+    public List<ClassOptionDto> OtherPlants { get; set; } = new();
+
+    /// <summary>Mã cùng bệnh trên cây khác: cùng phần sau "___" ("Potato___Early_blight" và "Tomato___Early_blight").</summary>
+    public static List<string> SameDiseaseOtherPlants(string classCode, IEnumerable<string> allClassCodes)
+    {
+        var sep = classCode.IndexOf("___", StringComparison.Ordinal);
+        if (sep <= 0) return new();
+        var suffix = classCode[(sep + 3)..];
+        return allClassCodes
+            .Where(c => !string.Equals(c, classCode, StringComparison.OrdinalIgnoreCase))
+            .Where(c =>
+            {
+                var i = c.IndexOf("___", StringComparison.Ordinal);
+                return i > 0 && string.Equals(c[(i + 3)..], suffix, StringComparison.OrdinalIgnoreCase);
+            })
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(c => c, StringComparer.Ordinal)
+            .ToList();
+    }
+}

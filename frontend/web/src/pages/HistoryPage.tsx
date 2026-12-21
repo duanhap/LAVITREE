@@ -38,6 +38,7 @@ import ExpertThreadPanel from '@/features/expert/ExpertThreadPanel';
 import { fetchMyThreads } from '@/features/expert/threadApi';
 import { THREADS_CHANGED_EVENT } from '@/features/expert/useUnreadThreads';
 import { RecoveryLinkCard } from '@/features/diagnose/components/RecoveryLinkCard';
+import { effectiveUncertain, expertConfirmed } from '@/features/diagnose/expertVerdict';
 
 export interface HistoryItem {
   id: string;
@@ -411,11 +412,11 @@ export const HistoryPage: React.FC = () => {
                   <Badge variant="outline" className="text-xs font-bold text-primary border-primary/30">
                     {detailData.result?.plant_name}
                   </Badge>
-                  {severityLabel(detailData.result?.severity_level, detailData.is_ood, detailData.is_uncertain, getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, detailData.is_uncertain)) && (
+                  {severityLabel(detailData.result?.severity_level, detailData.is_ood, effectiveUncertain(detailData), getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, effectiveUncertain(detailData))) && (
                     <>
                       <span className="text-xs text-muted-foreground">•</span>
                       <span className="text-xs text-muted-foreground font-medium">
-                        {severityLabel(detailData.result?.severity_level, detailData.is_ood, detailData.is_uncertain, getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, detailData.is_uncertain))}
+                        {severityLabel(detailData.result?.severity_level, detailData.is_ood, effectiveUncertain(detailData), getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, effectiveUncertain(detailData)))}
                       </span>
                     </>
                   )}
@@ -452,7 +453,7 @@ export const HistoryPage: React.FC = () => {
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-secondary/50 p-3.5">
                     <ResultStatusBadge
                       isOod={detailData.is_ood}
-                      isUncertain={detailData.is_uncertain}
+                      isUncertain={effectiveUncertain(detailData)}
                       confusionGroup={detailData.result?.confusion_group}
                       size="md"
                     />
@@ -464,7 +465,13 @@ export const HistoryPage: React.FC = () => {
                     </div>
                   </div>
 
-                  {detailData.warning && (
+                  {expertConfirmed(detailData) && detailData.is_uncertain && (
+                    <p className="rounded-xl border border-status-ok/30 bg-status-ok-bg/40 p-3 text-xs text-foreground">
+                      Máy chưa chắc, nhưng chuyên gia đã xác nhận đúng bệnh. Bạn làm theo hướng dẫn và thuốc gợi ý bên dưới.
+                    </p>
+                  )}
+
+                  {detailData.warning && !expertConfirmed(detailData) && (
                     <p className="rounded-xl border border-status-confusion/30 bg-status-confusion-bg/30 p-3 text-xs text-foreground">
                       {detailData.warning}
                     </p>
@@ -564,7 +571,7 @@ export const HistoryPage: React.FC = () => {
                     <div className="rounded-xl border border-border bg-card p-4">
                       <RecommendedProducts
                         products={detailData.recommended_products}
-                        isUncertain={detailData.is_uncertain}
+                        isUncertain={effectiveUncertain(detailData)}
                         context="history"
                       />
                     </div>

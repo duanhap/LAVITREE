@@ -1490,28 +1490,26 @@ export const AdminInventoryPage: React.FC = () => {
                 <table className="w-full text-xs text-left">
                   <thead className="bg-muted/50 border-b border-border text-muted-foreground font-semibold">
                     <tr>
-                      <th className="p-3">Mã #</th>
-                      <th className="p-3">Tên thuốc &amp; Nguồn</th>
+                      {/* Senior 20/12 lỗi 6: 10 cột tràn ngang ở màn 1440; gộp giá, tồn kho, tình trạng bán vào một cột */}
+                      <th className="p-3 min-w-[220px]">Tên thuốc &amp; Nguồn</th>
                       <th className="p-3">Phân loại</th>
                       <th className="p-3">Căn cứ</th>
-                      <th className="p-3">Giá bán</th>
+                      <th className="p-3">Giá &amp; tồn kho</th>
                       <th className="p-3">Cách ly (PHI)</th>
-                      <th className="p-3">Tồn kho</th>
-                      <th className="p-3 text-center">Tình trạng bán</th>
-                      <th className="p-3 text-center">Trạng thái lưu hành</th>
-                      <th className="p-3 text-right">Thao tác</th>
+                      <th className="p-3 text-center">Lưu hành</th>
+                      <th className="p-3 text-right sticky right-0 bg-muted/95 backdrop-blur-xs z-10">Thao tác</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
                     {loadingMedicines ? (
                       <tr>
-                        <td colSpan={10} className="p-8 text-center text-muted-foreground">
+                        <td colSpan={7} className="p-8 text-center text-muted-foreground">
                           Đang tải danh mục thuốc...
                         </td>
                       </tr>
                     ) : filteredMedicines.length === 0 ? (
                       <tr>
-                        <td colSpan={10} className="p-8 text-center text-muted-foreground">
+                        <td colSpan={7} className="p-8 text-center text-muted-foreground">
                           Không có sản phẩm nào.
                         </td>
                       </tr>
@@ -1525,7 +1523,6 @@ export const AdminInventoryPage: React.FC = () => {
                           }}
                           className="hover:bg-muted/30 transition-colors cursor-pointer"
                         >
-                          <td className="p-3 font-mono text-muted-foreground">{med.id}</td>
                           <td className="p-3">
                             <div className="font-bold text-foreground">
                               <Link
@@ -1534,6 +1531,7 @@ export const AdminInventoryPage: React.FC = () => {
                               >
                                 {med.name}
                               </Link>
+                              <span className="ml-1.5 font-mono text-[10px] font-normal text-muted-foreground">#{med.id}</span>
                             </div>
                             {med.info_source_url && (
                               <a
@@ -1601,11 +1599,26 @@ export const AdminInventoryPage: React.FC = () => {
                               );
                             })()}
                           </td>
-                          <td className="p-3 font-semibold text-emerald-800 dark:text-emerald-400 whitespace-nowrap">
+                          <td className="p-3">
                             {med.availability === 'NOT_SOLD' ? (
-                              <span className="text-muted-foreground italic font-normal">Không bán</span>
+                              <Badge variant="outline" className="bg-secondary text-muted-foreground border-border text-[10px]">
+                                Không kinh doanh
+                              </Badge>
                             ) : (
-                              `${med.price.toLocaleString('vi-VN')} đ / ${med.unit || 'chai'}`
+                              <div className="space-y-1">
+                                <div className="font-semibold text-emerald-800 dark:text-emerald-400 whitespace-nowrap">
+                                  {`${med.price.toLocaleString('vi-VN')} đ / ${med.unit || 'chai'}`}
+                                </div>
+                                {med.stock_quantity <= 0 || med.availability === 'OUT_OF_STOCK' ? (
+                                  <Badge variant="outline" className="bg-destructive/10 text-destructive border-destructive/30 text-[10px]">
+                                    Tạm hết hàng
+                                  </Badge>
+                                ) : (
+                                  <span className="whitespace-nowrap text-[11px] text-muted-foreground">
+                                    Còn {med.stock_quantity} {med.unit || 'chai'} · đang bán
+                                  </span>
+                                )}
+                              </div>
                             )}
                           </td>
                           <td className="p-3 whitespace-nowrap">
@@ -1622,30 +1635,6 @@ export const AdminInventoryPage: React.FC = () => {
                               <span className="font-medium text-foreground">{med.phi_days} ngày</span>
                             )}
                           </td>
-                          <td className="p-3 whitespace-nowrap font-medium">
-                            {med.availability === 'NOT_SOLD' ? (
-                              <span className="text-muted-foreground text-[11px] italic">Không quản lý kho</span>
-                            ) : med.stock_quantity > 0 ? (
-                              <span>{med.stock_quantity} {med.unit || 'chai'}</span>
-                            ) : (
-                              <span className="text-destructive font-bold">Hết hàng</span>
-                            )}
-                          </td>
-                          <td className="p-3 text-center whitespace-nowrap">
-                            {med.availability === 'NOT_SOLD' ? (
-                              <Badge variant="outline" className="bg-secondary text-muted-foreground border-border text-[10px]">
-                                Không kinh doanh
-                              </Badge>
-                            ) : med.stock_quantity <= 0 || med.availability === 'OUT_OF_STOCK' ? (
-                              <Badge variant="outline" className="bg-destructive/10 text-destructive border-destructive/30 text-[10px]">
-                                Tạm hết hàng
-                              </Badge>
-                            ) : (
-                              <Badge variant="outline" className="bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60 text-[10px]">
-                                Đang bán
-                              </Badge>
-                            )}
-                          </td>
                           <td className="p-3 text-center whitespace-nowrap">
                             <Button
                               size="sm"
@@ -1659,7 +1648,7 @@ export const AdminInventoryPage: React.FC = () => {
                               {med.is_allowed ? 'Đang lưu hành' : 'Bị cấm / Dừng bán'}
                             </Button>
                           </td>
-                          <td className="p-3 text-right whitespace-nowrap">
+                          <td className="p-3 text-right whitespace-nowrap sticky right-0 bg-card/95 backdrop-blur-xs">
                             <Button
                               asChild
                               size="sm"

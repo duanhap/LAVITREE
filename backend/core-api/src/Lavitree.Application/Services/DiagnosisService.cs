@@ -499,6 +499,41 @@ public sealed class DiagnosisService : IDiagnosisService
         };
     }
 
+    public async Task<ServiceResult<ClassGuideDto>> GetClassGuideAsync(
+        string classCode, int? harvestDaysLeft, CancellationToken cancellationToken)
+    {
+        var disease = await _diseases.GetWithTreatmentAsync(classCode, cancellationToken);
+        if (disease == null || disease.IsDeleted)
+        {
+            return ServiceResult<ClassGuideDto>.Fail(ServiceStatus.NotFound, "Không có bệnh này trong danh mục.");
+        }
+
+        var all = await _diseases.ListActiveAsync(cancellationToken);
+        var options = new List<ClassOptionDto>();
+        foreach (var code in ClassGuideDto.SameDiseaseOtherPlants(disease.ClassCode, all.Select(d => d.ClassCode)))
+        {
+            var other = await _diseases.GetWithTreatmentAsync(code, cancellationToken);
+            if (other == null) continue;
+            options.Add(new ClassOptionDto
+            {
+                ClassCode = other.ClassCode,
+                PlantName = other.Plant?.Name ?? "Cây trồng",
+                DiseaseName = other.CommonNameVi ?? other.ClassCode,
+            });
+        }
+
+        return ServiceResult<ClassGuideDto>.Ok(new ClassGuideDto
+        {
+            ClassCode = disease.ClassCode,
+            PlantName = disease.Plant?.Name ?? "Cây trồng",
+            DiseaseName = disease.CommonNameVi ?? disease.ClassCode,
+            TreatmentGuidelines = MapTreatmentSteps(disease, harvestDaysLeft),
+            RecommendedProducts = MapAllowedProducts(disease, harvestDaysLeft),
+            VerifiedSources = await _knowledgeSources.GetApprovedSourcesAsync(disease.ClassCode, MaxVerifiedSources, cancellationToken),
+            OtherPlants = options,
+        });
+    }
+
     public async Task<ServiceResult<DiagnoseResponseDto>> GetHistoryDetailAsync(
         Guid id, Guid userId, bool isAdmin, int? harvestDaysLeft, CancellationToken cancellationToken)
     {
@@ -597,6 +632,7 @@ public sealed class DiagnosisService : IDiagnosisService
             ExpertReviewedAt = record.ExpertReviewedAt,
             ExpertDiseaseName = ExpertDiseaseLabel(record),
             ExpertClassCode = ExpertDiseaseLabel(record) is null ? null : record.ExpertDisease!.ClassCode,
+            ExpertVerdict = record.ExpertVerdict,
             Result = new DiagnoseResultDataDto
             {
                 PlantName = disease?.Plant?.Name ?? "Cây trồng",

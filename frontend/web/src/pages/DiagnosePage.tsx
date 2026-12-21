@@ -16,6 +16,8 @@ import HarvestQuestion, { readSavedHarvestChoice, type HarvestChoice } from '@/f
 import ExpertRequestDialog from '@/features/diagnose/components/ExpertRequestDialog';
 import VerifiedSourcesList from '@/features/diagnose/components/VerifiedSourcesList';
 import Top3List from '@/features/diagnose/components/Top3List';
+import PlantCorrection from '@/features/diagnose/components/PlantCorrection';
+import { applyClassGuide } from '@/features/diagnose/plantCorrection';
 import LeafCropper, { autoCropFile } from '@/features/diagnose/components/LeafCropper';
 import { HomeGardenSummary } from '@/features/diagnose/components/HomeGardenSummary';
 import { RecoveryLinkCard } from '@/features/diagnose/components/RecoveryLinkCard';
@@ -1004,34 +1006,11 @@ export const DiagnosePage: React.FC = () => {
                   </div>
                 )}
 
-                {/* 2. NHÃN TRẠNG THÁI + WARNING MESSAGE (lớp khỏe mà chưa chắc: khung riêng bên dưới thay cho ô này, tránh lặp) */}
-                {healthyBanner !== 'maybe_healthy' && (
-                <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl border border-border bg-card shadow-xs">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                    <ResultStatusBadge
-                      isOod={diagnoseData.is_ood}
-                      isUncertain={diagnoseData.is_uncertain}
-                      confusionGroup={diagnoseData.result?.confusion_group}
-                      size="md"
-                    />
-                    {diagnoseData.warning && (
-                      <span className="text-sm text-muted-foreground font-medium">
-                        {/* UAT2-5: kết quả đã đủ chắc thì đây chỉ là mẹo cho lần sau, không phải bảo chụp lại */}
-                        {status === 'reference' ? `Mẹo cho lần chụp sau: ${diagnoseData.warning}` : diagnoseData.warning}
-                      </span>
-                    )}
+                {/* 2. Ảnh ngoại lai vẫn cần nhãn trạng thái ở đầu; ca khác đưa nhãn và độ tin cậy xuống dưới ảnh như trang Lịch sử (UAT 21/12) */}
+                {diagnoseData.is_ood && (
+                  <div className="flex flex-wrap items-center gap-3 p-4 rounded-xl border border-border bg-card shadow-xs">
+                    <ResultStatusBadge isOod isUncertain={diagnoseData.is_uncertain} size="md" />
                   </div>
-
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={handleReset}
-                    className="text-xs border-border h-8"
-                  >
-                    <RotateCcw className="h-3 w-3 mr-1" /> Khám ảnh khác
-                  </Button>
-                </div>
                 )}
 
                 {/* TRƯỜNG HỢP ẢNH NGOẠI LAI (is_ood = true): CHỈ cảnh báo + nút chụp lại */}
@@ -1153,17 +1132,17 @@ export const DiagnosePage: React.FC = () => {
                               </h2>
                             </div>
 
-                            {/* Độ tin cậy của mô hình (Dạng %, cấm dùng 'Độ tin cậy cao') */}
-                            <div className="flex flex-col items-start md:items-end justify-center rounded-xl bg-secondary px-4 py-2.5 border border-border/50">
-                              <span className="text-xs text-muted-foreground font-medium">
-                                Độ tin cậy của máy
-                              </span>
-                              <span className="text-xl font-black text-primary tabular-nums">
-                                {formatConfidence(diagnoseData.result.confidence)}
-                              </span>
-                              <span className="text-xs text-muted-foreground">Máy chắc mấy vẫn có thể nhầm</span>
-                            </div>
                           </div>
+
+                          {!diagnoseData.is_ood && (
+                            <PlantCorrection
+                              classCode={diagnoseData.result.class_code}
+                              plantName={diagnoseData.result.plant_name}
+                              correctedFrom={diagnoseData.plant_corrected_from}
+                              harvestDays={harvestChoice ? harvestChoice.days : null}
+                              onPick={(guide) => setDiagnoseData((prev) => (prev ? applyClassGuide(prev, guide) : prev))}
+                            />
+                          )}
 
                           {/* Bố cục 2 cột: Cột trái (Ảnh gốc & Heatmap) - Cột phải (Top-3 & Thông tin thêm) */}
                           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -1174,6 +1153,26 @@ export const DiagnosePage: React.FC = () => {
                                 gradcamUrl={displayGradcamImage}
                                 altText={diagnoseData.result.disease_name}
                               />
+                              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-secondary/50 p-3.5">
+                                <ResultStatusBadge
+                                  isOod={diagnoseData.is_ood}
+                                  isUncertain={diagnoseData.is_uncertain}
+                                  confusionGroup={diagnoseData.result.confusion_group}
+                                  size="md"
+                                />
+                                <div>
+                                  <span className="text-[11px] text-muted-foreground block">Độ tin cậy của mô hình</span>
+                                  <span className="text-base font-black text-primary tabular-nums">
+                                    {formatConfidence(diagnoseData.result.confidence)}
+                                  </span>
+                                </div>
+                              </div>
+                              {diagnoseData.warning && healthyBanner !== 'maybe_healthy' && (
+                                <p className="mt-3 rounded-xl border border-status-confusion/30 bg-status-confusion-bg/30 p-3 text-xs text-foreground">
+                                  {/* UAT2-5: kết quả đã đủ chắc thì đây chỉ là mẹo cho lần sau, không phải bảo chụp lại */}
+                                  {status === 'reference' ? `Mẹo cho lần chụp sau: ${diagnoseData.warning}` : diagnoseData.warning}
+                                </p>
+                              )}
                             </div>
 
                             {/* Cột phụ: Top 3 & Hướng dẫn (Chiếm 5 cột trên màn lớn) */}

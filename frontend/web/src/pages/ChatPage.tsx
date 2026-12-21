@@ -97,6 +97,8 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { apiClient } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
+import { useLaviStatus } from '@/features/chat/useLaviStatus';
+import { LAVI_STATUS_DOT, LAVI_STATUS_TEXT } from '@/features/chat/laviStatus';
 import laviAvatarImg from '@/assets/brand/lavi-avatar-192.webp';
 import lavi3dImg from '@/assets/brand/lavi-3d-happy-720.webp';
 
@@ -254,6 +256,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
 
   const [inputMessage, setInputMessage] = useState('');
   // Điện thoại hẹp: ô gõ ngắn, chữ gợi ý ngắn để khỏi bị cụt (nút @ ẩn, vẫn gõ @ được)
+  const laviStatus = useLaviStatus();
   const [narrowChat, setNarrowChat] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 480px)').matches);
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 480px)');
@@ -1575,7 +1578,12 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
                 alt="Lavi"
                 className="w-7 h-7 rounded-full bg-emerald-50 border border-emerald-200 dark:border-emerald-800 object-contain p-0.5 shadow-2xs"
               />
-              <span className="absolute bottom-0 right-0 w-2 h-2 bg-emerald-500 border border-card rounded-full" />
+              <span
+                role="status"
+                title={LAVI_STATUS_TEXT[laviStatus]}
+                aria-label={LAVI_STATUS_TEXT[laviStatus]}
+                className={cn('absolute bottom-0 right-0 w-2 h-2 border border-card rounded-full', LAVI_STATUS_DOT[laviStatus])}
+              />
             </div>
 
             <div className="min-w-0">
@@ -1587,6 +1595,9 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
                 <Badge className="@max-[560px]:hidden bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border-none text-[10px] px-1.5 py-0">
                   AI Khuyến nông
                 </Badge>
+                {laviStatus === 'offline' && (
+                  <span className="text-[11px] font-medium text-destructive">Lavi đang tạm nghỉ</span>
+                )}
               </div>
               <div
                 role="navigation"

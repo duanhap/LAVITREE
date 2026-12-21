@@ -57,6 +57,7 @@ from app.agent.plan_autoattach import (
 )
 from app.agent.memory import extract_user_id_from_owner, refines_under_a_week, stm_memory
 from app.agent.plan_today import asks_today_tasks, means_rain, overdue_note, today_context_lines
+from app.agent.place_text import place_from_text, same_place
 from app.agent.disease_mentions import disease_from_text, final_disease_code, pick_reference_images
 from app.agent.guardrails import (
     CHEMICAL_PESTICIDES_PHI,
@@ -484,6 +485,21 @@ def is_vague_location(location: Optional[str]) -> bool:
     return " ".join(folded.split()) in _VAGUE_LOCATIONS
 
 
+def pin_new_plan_location(fn_args: Dict[str, Any], place: str) -> Dict[str, Any]:
+    """Kế hoạch mới lấy đúng nơi người dùng vừa nói, không chép địa điểm của kế hoạch khác (UAT 20/12 lỗi 6)."""
+    ops = fn_args.get("operations")
+    if not isinstance(ops, list):
+        return fn_args
+    changed = False
+    new_ops = []
+    for op in ops:
+        if isinstance(op, dict) and op.get("op") == "create_plan" and not same_place(place, op.get("location")):
+            op = {**op, "location": place}
+            changed = True
+        new_ops.append(op)
+    return {**fn_args, "operations": new_ops} if changed else fn_args
+
+
 def resolve_weather_location(requested: Optional[str], known: Optional[str]) -> Optional[str]:
     """Địa điểm để tra thời tiết: địa điểm cụ thể mô hình đưa ra, nếu mơ hồ thì địa điểm đã biết (kế hoạch/hồ sơ), không có thì None."""
     if requested and not is_vague_location(requested):
@@ -868,6 +884,11 @@ class ReActAgent:
             effective_location = plan_location or None
         else:
             effective_location = location or plan_location or session_ctx.get("location")
+        # UAT 20/12 lỗi 6: người dùng nói rõ nơi trồng ("ở Đà Lạt") thì nơi đó thắng địa điểm của kế hoạch tự gắn.
+        text_place = place_from_text(message)
+        if text_place and (care_plan is None or auto_attached) and not same_place(text_place, effective_location):
+            logger.info(f"[ReActAgent] User named place {text_place}; overriding location {effective_location}.")
+            effective_location = text_place
         session_disease = None if switched_session_disease else session_ctx.get("disease_code")
         if auto_attached:
             effective_disease = disease_code or plan_disease or session_disease
@@ -1229,6 +1250,7 @@ class ReActAgent:
         disease_code = context["disease_code"]
         location = context["location"]
         effective_harvest_days = context["harvest_days"]
+        text_place = place_from_text(message)
 
         collected_citations: Dict[str, Dict[str, Any]] = {}
         rag_diagnostics: List[Dict[str, Any]] = []
@@ -1330,6 +1352,11 @@ class ReActAgent:
                 context_lines.append(f"- Bệnh đang theo dõi: {dis_label}")
             if care_plan.get("location"):
                 context_lines.append(f"- Địa điểm lô/vườn: {care_plan.get('location')}")
+                if text_place and not same_place(text_place, care_plan.get("location")):
+                    context_lines.append(
+                        f"  -> Người dùng vừa nói nơi trồng là {text_place}. Kế hoạch mới và thời tiết dùng {text_place}, "
+                        "không dùng địa điểm của kế hoạch này."
+                    )
             if care_plan.get("harvest_date"):
                 dth = care_plan.get("days_to_harvest")
                 dth_str = f" (còn {dth} ngày)" if dth is not None else ""
@@ -1999,6 +2026,9 @@ class ReActAgent:
                     if fn_name == "query_pesticide_store" and pinned_disease and fn_args.get("disease_code") != pinned_disease:
                         logger.info(f"[ReActAgent] Pin store query disease {fn_args.get('disease_code')} -> {pinned_disease}")
                         fn_args = {**fn_args, "disease_code": pinned_disease}
+
+                    if fn_name == "propose_care_plan_change" and text_place:
+                        fn_args = pin_new_plan_location(fn_args, text_place)
 
                     planned_calls.append({
                         "skipped": False,

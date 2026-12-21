@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -50,7 +52,7 @@ public class WeatherController : ControllerBase
         try
         {
             var result = await _weatherService.GetWeatherForecastAsync(targetLocation, forecastHours, HttpContext.RequestAborted);
-            return Ok(result);
+            return Ok(result.WithDays(await DailyRainAsync(targetLocation)));
         }
         catch (WeatherUnavailableException)
         {
@@ -58,6 +60,20 @@ public class WeatherController : ControllerBase
             {
                 message = "Dịch vụ dự báo thời tiết tạm thời không khả dụng."
             });
+        }
+    }
+
+    /// <summary>Mưa từng ngày; dự báo theo khung lỗi thì trả danh sách rỗng, không làm hỏng câu trả lời chính.</summary>
+    private async Task<List<WeatherDayDto>> DailyRainAsync(string location)
+    {
+        try
+        {
+            var slots = await _weatherService.GetForecastSlotsAsync(location, HttpContext.RequestAborted);
+            return slots.IsSimulated ? new() : WeatherDayDto.FromSlots(slots.Slots, DateTime.UtcNow.AddHours(7));
+        }
+        catch (WeatherUnavailableException)
+        {
+            return new();
         }
     }
 }

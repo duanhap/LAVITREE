@@ -128,7 +128,9 @@ class ReindexRequest(BaseModel):
     action: Optional[Literal["approve", "unapprove", "delete", "manual"]] = None
 
 @app.get("/health")
+@app.get("/api/v1/agent/health")
 def health():
+    """Web dùng /api/v1/agent/health để chấm trạng thái của Lavi theo sức khỏe thật (UAT 20/12 bác Năm lỗi 1)."""
     reindex = reindex_coordinator.status()
     index_ready = get_rag_pipeline().vector_retriever.get_collection().count() > 0
     healthy = index_ready and not reindex["last_error"]
