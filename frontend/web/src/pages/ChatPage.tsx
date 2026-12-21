@@ -1947,10 +1947,10 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
                   maxLength={2000}
                   disabled={isAnalyzingImage}
                   aria-label="Câu hỏi cho Lavi"
-                  className="w-full min-h-[34px] max-h-40 resize-none overflow-hidden bg-transparent text-[length:var(--chat-text,14px)] text-foreground placeholder:text-muted-foreground placeholder:truncate focus:outline-hidden px-1.5 py-[6px] leading-[22px] disabled:opacity-50"
+                  className="w-full min-h-[44px] max-h-40 resize-none overflow-hidden bg-transparent text-[length:var(--chat-text,14px)] text-foreground placeholder:text-muted-foreground placeholder:truncate focus:outline-hidden px-1.5 py-[calc((44px-1.5em)/2)] leading-[1.5] disabled:opacity-50"
                 />
 
-                <div className="shrink-0 mr-0.5">
+                <div className="shrink-0 mr-0.5 h-11 flex items-center">
                   {isStreaming ? (
                     <Button
                       type="button"

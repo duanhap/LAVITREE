@@ -29,6 +29,10 @@ export interface CalendarItem {
   pending?: PendingKind;
   /** TASK-69: có thẻ "dời vì dự báo mưa" đang chờ cho bước này */
   rainMove?: boolean;
+  /** Việc đã làm hiện ở ngày làm thật; đây là ngày hẹn ban đầu nếu khác ngày làm */
+  plannedDate?: string | null;
+  /** Phun chưa làm mà ngày phun cộng thời gian cách ly của chính thuốc đó vượt quá ngày hái */
+  unsafeSpray?: boolean;
 }
 
 export interface DayMarks {
@@ -52,6 +56,20 @@ export function weekDays(monday: string): string[] {
 
 const day = (value: string | null | undefined) => (value ? value.slice(0, 10) : null);
 
+/** Ngày theo giờ Việt Nam (UTC+7) của một mốc thời gian lưu theo UTC, ví dụ lúc bấm "Đã làm xong". */
+export function vnDay(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const ms = Date.parse(value);
+  if (Number.isNaN(ms)) return day(value);
+  return new Date(ms + 7 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+/** Bỏ chữ chung "Thuốc trừ bệnh" để thẻ lịch còn chỗ cho tên thuốc: "Phun Thuốc trừ bệnh Ortiva® 600SC" -> "Phun Ortiva® 600SC". */
+export function chipTitle(title: string): string {
+  const short = title.replace(/\s*(thuốc trừ (bệnh|sâu|nấm|cỏ)|thuốc bvtv)\s+/iu, ' ').trim();
+  return short.length >= 3 ? short : title;
+}
+
 /** Gộp mọi kế hoạch vào một bảng chung, kèm các đề xuất chưa áp dụng để xem trước ngay trên lịch. */
 export function buildCalendarItems(plans: CarePlan[], proposals: CarePlanProposal[]): CalendarItem[] {
   const items: CalendarItem[] = [];
@@ -73,6 +91,17 @@ export function buildCalendarItems(plans: CarePlan[], proposals: CarePlanProposa
         skipped: step.status === 'SKIPPED',
         productName: step.product_name,
       };
+      // UAT 21/12: việc làm sớm vẫn nằm ở ngày hẹn trong tương lai, gạch ngang, trông như lịch sai. Hiện ở ngày làm thật.
+      const doneDay = item.done ? vnDay(step.done_at) : null;
+      if (doneDay && doneDay !== item.date) {
+        item.plannedDate = item.date;
+        item.date = doneDay;
+      }
+      // Hạn cuối phun trên đầu cột tính theo thuốc chờ lâu nhất; từng việc phun thì xét theo đúng thuốc của nó
+      const harvest = day(plan.harvest_date);
+      if (step.status === 'TODO' && step.step_type === 'SPRAY' && item.date && harvest && step.product_phi_days != null) {
+        item.unsafeSpray = addDays(item.date, step.product_phi_days) > harvest;
+      }
       items.push(item);
       byStep.set(step.id, item);
     }
