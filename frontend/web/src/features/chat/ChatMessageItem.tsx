@@ -599,8 +599,9 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
                   </span>
                 </div>
                 {approval.revised_answer && (
-                  <div className="rounded-lg bg-card/90 border border-sky-200/80 dark:border-sky-800/60 p-2.5 text-foreground whitespace-pre-wrap leading-relaxed">
-                    {approval.revised_answer}
+                  // Kỹ sư thường dán lại câu Lavi (markdown): hiện đậm/gạch đầu dòng thay vì ký hiệu ** và - (UAT 21/12)
+                  <div className="rounded-lg bg-card/90 border border-sky-200/80 dark:border-sky-800/60 p-2.5 text-foreground leading-relaxed break-words [&_p]:my-1.5 [&_p:first-child]:mt-0 [&_ul]:my-1.5 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-1.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5 [&_strong]:font-semibold">
+                    <ReactMarkdown>{approval.revised_answer}</ReactMarkdown>
                   </div>
                 )}
                 {approval.reviewer_notes && (

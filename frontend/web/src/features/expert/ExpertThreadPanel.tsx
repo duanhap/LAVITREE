@@ -166,7 +166,8 @@ export const ExpertThreadPanel: React.FC<Props> = ({
   };
 
   const submit = async (conclude: boolean) => {
-    const body = text.trim();
+    // "Kết thúc ca" không bắt gõ thêm: ô trống thì gửi câu chốt ngắn (UAT 21/12)
+    const body = text.trim() || (conclude ? 'Chuyên gia đã kết thúc ca này. Bác cần hỏi thêm cứ nhắn nhé.' : '');
     if (inFlight.current || (!body && !image)) return;
     inFlight.current = true;
     setSending(conclude ? 'conclusion' : 'message');
@@ -399,10 +400,11 @@ export const ExpertThreadPanel: React.FC<Props> = ({
                     type="button"
                     size="sm"
                     variant="outline"
-                    disabled={sending !== null || !text.trim() || Boolean(image)}
+                    disabled={sending !== null || Boolean(image)}
                     onClick={() => void submit(true)}
+                    title="Chốt ca. Có gõ chữ thì chữ đó thành kết luận; để trống thì gửi câu chốt ngắn."
                   >
-                    <CheckCheck className="mr-1.5 h-4 w-4" /> {sending === 'conclusion' ? 'Đang gửi' : 'Gửi làm kết luận'}
+                    <CheckCheck className="mr-1.5 h-4 w-4" /> {sending === 'conclusion' ? 'Đang chốt' : 'Kết thúc ca'}
                   </Button>
                 )}
                 <Button type="submit" size="sm" disabled={sending !== null || (!text.trim() && !image)}>
