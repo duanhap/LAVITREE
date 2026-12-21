@@ -71,7 +71,8 @@ public sealed class DiagnosisService : IDiagnosisService
     }
 
     public async Task<ServiceResult<DiagnoseResponseDto>> DiagnoseAsync(
-        DiagnosisImage? image, string? notes, Guid? userId, int? harvestDaysLeft, Guid? carePlanId, CancellationToken cancellationToken)
+        DiagnosisImage? image, string? notes, Guid? userId, int? harvestDaysLeft, Guid? carePlanId, CancellationToken cancellationToken,
+        string? plant = null)
     {
         var stopwatch = Stopwatch.StartNew();
 
@@ -85,7 +86,7 @@ public sealed class DiagnosisService : IDiagnosisService
         };
         try
         {
-            return await DiagnoseCoreAsync(image, notes, userId, visionLog, harvestDaysLeft, carePlanId, cancellationToken);
+            return await DiagnoseCoreAsync(image, notes, userId, visionLog, harvestDaysLeft, carePlanId, plant, cancellationToken);
         }
         catch (Exception ex)
         {
@@ -107,6 +108,7 @@ public sealed class DiagnosisService : IDiagnosisService
         VisionInferenceLog visionLog,
         int? harvestDaysLeft,
         Guid? carePlanId,
+        string? plant,
         CancellationToken cancellationToken)
     {
         // 1. Kiểm tra sự tồn tại của tệp
@@ -124,6 +126,15 @@ public sealed class DiagnosisService : IDiagnosisService
             visionLog.Outcome = VisionOutcomes.InvalidImage;
             visionLog.ErrorCode = "UNSUPPORTED_FILE";
             return ServiceResult<DiagnoseResponseDto>.Fail(ServiceStatus.Invalid, "Tệp vượt quá 10MB hoặc định dạng không hỗ trợ.");
+        }
+
+        // 2.0. UAT 22/12: cây người dùng chọn trước phải là một trong 14 cây model nhận biết
+        plant = string.IsNullOrWhiteSpace(plant) ? null : plant.Trim();
+        if (plant != null && !PlantHints.Keys.Contains(plant))
+        {
+            visionLog.Outcome = VisionOutcomes.InvalidImage;
+            visionLog.ErrorCode = "INVALID_PLANT";
+            return ServiceResult<DiagnoseResponseDto>.Fail(ServiceStatus.Invalid, "Cây đã chọn không hợp lệ.");
         }
 
         // 2.1. Kiểm tra độ dài ghi chú (tối đa 1000 ký tự - BUG-22)
@@ -157,7 +168,7 @@ public sealed class DiagnosisService : IDiagnosisService
         try
         {
             await using var imageStream = image.OpenRead();
-            aiResult = await _aiVision.PredictAsync(imageStream, image.FileName, includeHeatmap: true, cancellationToken);
+            aiResult = await _aiVision.PredictAsync(imageStream, image.FileName, includeHeatmap: true, cancellationToken, plant);
         }
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.UnprocessableEntity || ex.Message.Contains("422"))
         {
@@ -427,6 +438,12 @@ public sealed class DiagnosisService : IDiagnosisService
             CarePlanWarning = carePlanWarning,
             CarePlanMismatch = carePlanMismatch,
             RecoveryStatus = null,
+            PlantHint = plant,
+            // Người dùng chọn cây mà máy tự nhận cây khác: trang kết quả nói rõ để họ xem lại
+            AutoPlantName = plant != null && aiResult.AutoClassCode != null
+                && !aiResult.AutoClassCode.StartsWith(plant + "___", StringComparison.Ordinal)
+                ? aiResult.AutoPlantName
+                : null,
             Result = new DiagnoseResultDataDto
             {
                 PlantName = plantName,

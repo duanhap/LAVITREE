@@ -28,8 +28,13 @@ warnings.simplefilter("error", Image.DecompressionBombWarning)
 def predict_plant_disease(
     file: UploadFile = File(..., description="Tệp hình ảnh lá cây (JPEG, PNG, WEBP, BMP <= 10MB)"),
     include_heatmap: bool = Query(True, description="Có xuất ảnh Grad-CAM không"),
-    mock_ood: bool = Query(False, description="Tùy chọn giả lập phản hồi OOD cho testing")
+    mock_ood: bool = Query(False, description="Tùy chọn giả lập phản hồi OOD cho testing"),
+    plant: Optional[str] = Query(None, max_length=40, description="Cây người dùng chọn trước (phần trước '___' của mã lớp, vd 'Grape'); chỉ xét bệnh của cây này"),
 ):
+    if plant is not None:
+        plant = plant.strip() or None
+    if plant is not None and plant not in predictor.plant_keys:
+        raise HTTPException(status_code=400, detail="Cây không hợp lệ.")
     # 1. Kiểm tra định dạng tệp (MIME type)
     if file.content_type not in ALLOWED_CONTENT_TYPES:
         raise HTTPException(
@@ -91,7 +96,7 @@ def predict_plant_disease(
 
     # 6. Suy luận thực tế bằng ConvNeXt-Tiny + OOD Filter (Try/catch ẩn str(e) bảo mật)
     try:
-        result = predictor.predict(pil_image, include_heatmap=include_heatmap)
+        result = predictor.predict(pil_image, include_heatmap=include_heatmap, plant=plant)
         return result
     except Exception as exc:
         logger.error("Lỗi nội bộ khi thực hiện suy luận mô hình: %s", exc, exc_info=True)

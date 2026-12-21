@@ -23,7 +23,7 @@ public class AiVisionService : IAiVisionService
         _logger = logger;
     }
 
-    public async Task<AiPredictionResponse> PredictAsync(Stream imageStream, string fileName, bool includeHeatmap = true, CancellationToken cancellationToken = default)
+    public async Task<AiPredictionResponse> PredictAsync(Stream imageStream, string fileName, bool includeHeatmap = true, CancellationToken cancellationToken = default, string? plant = null)
     {
         using var content = new MultipartFormDataContent();
         using var streamContent = new StreamContent(imageStream);
@@ -42,6 +42,7 @@ public class AiVisionService : IAiVisionService
         content.Add(streamContent, "file", fileName);
 
         var endpointUrl = $"/api/v1/predict?include_heatmap={includeHeatmap.ToString().ToLowerInvariant()}";
+        if (!string.IsNullOrEmpty(plant)) endpointUrl += $"&plant={Uri.EscapeDataString(plant)}";
         _logger.LogInformation("Calling AI Service: {EndpointUrl}", endpointUrl);
 
         var response = await _httpClient.PostAsync(endpointUrl, content, cancellationToken);

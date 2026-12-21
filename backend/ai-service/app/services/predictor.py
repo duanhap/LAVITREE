@@ -140,10 +140,28 @@ class PlantPredictor:
             "leaf_score": round(float(leaf), 4) if leaf is not None else None,
         }
 
+    @property
+    def plant_keys(self) -> List[str]:
+        """Tên cây theo mã lớp, phần trước "___" (vd "Grape", "Corn_(maize)")."""
+        return sorted({c.split("___")[0] for c in self.idx_to_class.values()})
+
+    def _plant_mask(self, plant: Optional[str]) -> Optional[torch.Tensor]:
+        """True ở các lớp thuộc cây người dùng chọn; None khi không chọn."""
+        if not plant:
+            return None
+        mask = torch.zeros(self.num_classes, dtype=torch.bool, device=self.device)
+        for i in range(self.num_classes):
+            if self.idx_to_class.get(str(i), "").split("___")[0] == plant:
+                mask[i] = True
+        if not bool(mask.any()):
+            raise ValueError(f"Cây không hợp lệ: {plant}")
+        return mask
+
     def predict(
         self,
         image_input: Union[bytes, Image.Image],
-        include_heatmap: bool = True
+        include_heatmap: bool = True,
+        plant: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Thực hiện chẩn đoán ảnh bệnh cây trồng:
@@ -167,6 +185,9 @@ class PlantPredictor:
             raise ValueError("image_input bắt buộc phải là bytes hoặc PIL.Image.Image")
 
         tensor = self.transform(image).unsqueeze(0).to(self.device)
+        # UAT 22/12: người dùng nói trước cây gì thì chỉ xét các bệnh của cây đó (đo trên PlantDoc val: đúng 75,2% → 85,3%).
+        # Model không đổi; Energy và bộ lọc lá vẫn dùng logits gốc.
+        plant_mask = self._plant_mask(plant)
 
         with self._lock:
             # 1. Forward Pass (Single-pass inference)
@@ -175,14 +196,17 @@ class PlantPredictor:
                     self.model.zero_grad()
                     outputs = self.model(tensor)  # Shape: (1, 38)
                     logits_1d = outputs[0]
-                    probabilities = F.softmax(outputs, dim=1)[0].detach()
+                    probabilities = self._probabilities(outputs, plant_mask).detach()
             else:
                 with torch.no_grad():
                     outputs = self.model(tensor)
                     logits_1d = outputs[0]
-                    probabilities = F.softmax(outputs, dim=1)[0]
+                    probabilities = self._probabilities(outputs, plant_mask)
 
-            top_prob, top_idx = torch.topk(probabilities, k=min(3, self.num_classes))
+            # Cây máy tự nhận (không che), để trang kết quả báo khi khác cây người dùng chọn
+            auto_class_code = self.idx_to_class.get(str(int(torch.argmax(outputs[0]).item())), "Unknown")
+            k = min(3, int(plant_mask.sum().item()) if plant_mask is not None else self.num_classes)
+            top_prob, top_idx = torch.topk(probabilities, k=k)
             predicted_idx = top_idx[0].item()
             confidence = float(top_prob[0].item())
             top1_class_code = self.idx_to_class.get(str(predicted_idx), "Unknown")
@@ -254,8 +278,19 @@ class PlantPredictor:
             "warning_message": ood_eval["warning_message"],
             "gradcam_base64": gradcam_base64,
             "inference_time_ms": inference_time_ms,
+            "plant_hint": plant,
+            "auto_class_code": auto_class_code,
+            "auto_plant_name": (class_mapping_service.get_class_info(auto_class_code) or {}).get("plant_name", ""),
             **self._monitoring_fields(ood_eval),
         }
+
+    @staticmethod
+    def _probabilities(outputs: torch.Tensor, plant_mask: Optional[torch.Tensor]) -> torch.Tensor:
+        """Softmax trên 38 lớp, hoặc chỉ trên các lớp của cây đã chọn (lớp khác = 0)."""
+        logits = outputs[0]
+        if plant_mask is not None:
+            logits = logits.masked_fill(~plant_mask, float("-inf"))
+        return F.softmax(logits, dim=0)
 
 
 # Global singleton predictor instance

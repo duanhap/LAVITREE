@@ -52,6 +52,34 @@ public class DiagnosisServiceTests
     }
 
     [Fact]
+    public async Task Chosen_plant_is_sent_to_ai_and_mismatch_is_reported()
+    {
+        _ai.Response.AutoClassCode = "Potato___Early_blight";
+        _ai.Response.AutoPlantName = "Khoai tây";
+
+        var result = await CreateService().DiagnoseAsync(Image(), null, null, null, null, CancellationToken.None, " Tomato ");
+
+        Assert.Equal(ServiceStatus.Ok, result.Status);
+        Assert.Equal("Tomato", _ai.LastPlant);
+        Assert.Equal("Tomato", result.Value!.PlantHint);
+        Assert.Equal("Khoai tây", result.Value.AutoPlantName);
+    }
+
+    [Fact]
+    public async Task Chosen_plant_matching_machine_has_no_mismatch_and_unknown_plant_is_rejected()
+    {
+        _ai.Response.AutoClassCode = "Tomato___Late_blight";
+        _ai.Response.AutoPlantName = "Cà chua";
+        var ok = await CreateService().DiagnoseAsync(Image(), null, null, null, null, CancellationToken.None, "Tomato");
+        Assert.Null(ok.Value!.AutoPlantName);
+
+        var bad = await CreateService().DiagnoseAsync(Image(), null, null, null, null, CancellationToken.None, "Banana");
+        Assert.Equal(ServiceStatus.Invalid, bad.Status);
+        Assert.Equal(1, _ai.Calls);
+        Assert.Equal("INVALID_PLANT", _visionLog.Entries[^1].ErrorCode);
+    }
+
+    [Fact]
     public async Task Guest_gets_result_but_nothing_is_stored()
     {
         var result = await Diagnose(Image(), userId: null);
@@ -288,9 +316,12 @@ public class DiagnosisServiceTests
             GradcamBase64 = Convert.ToBase64String(new byte[] { 1, 2, 3 })
         };
 
-        public Task<AiPredictionResponse> PredictAsync(Stream imageStream, string fileName, bool includeHeatmap = true, CancellationToken cancellationToken = default)
+        public string? LastPlant { get; private set; }
+
+        public Task<AiPredictionResponse> PredictAsync(Stream imageStream, string fileName, bool includeHeatmap = true, CancellationToken cancellationToken = default, string? plant = null)
         {
             Calls++;
+            LastPlant = plant;
             return Task.FromResult(Response);
         }
 
