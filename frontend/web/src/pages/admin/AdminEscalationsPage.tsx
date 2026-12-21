@@ -15,8 +15,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { ArrowLeft, ChevronDown, RefreshCw, CheckCircle2, ShieldCheck, ShieldAlert, Clock, FileCheck2, Calendar, MapPin, Filter, X } from 'lucide-react';
+import { ArrowLeft, RefreshCw, CheckCircle2, ShieldCheck, ShieldAlert, Clock, FileCheck2, Calendar, MapPin, Filter, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { EscalationItem } from '@/features/admin/types';
 import type { PlanApprovalItem, PlanApprovalStatus } from '@/features/chat/types';
@@ -196,8 +195,7 @@ export const AdminEscalationsPage: React.FC = () => {
 
   /** Mở ca từ danh sách chung: tải lại đúng ca đó để chắc chắn là bản mới nhất. */
   const openThread = async (item: TimelineCase) => {
-    // Đang giữ ca thì đoạn chat đã ở ngay phía sau: hộp này chỉ còn phần kết luận
-    // Ca chưa ai giữ cũng kết luận được ngay (gửi kết luận là tự nhận), khỏi bấm "Nhận ca" trước
+    // Mở từ trang chat: đoạn chat đã ở ngay phía sau, hộp chỉ còn phần xử lý. Ca người khác giữ thì chỉ xem.
     const mine = assignmentView(item.assigned_expert_id, item.assigned_expert_name, user?.id).state !== 'other';
     try {
       if (item.diagnosis_id) {
@@ -269,28 +267,12 @@ export const AdminEscalationsPage: React.FC = () => {
 
   return (
     <div className="space-y-4">
+      {/* Trang chat không có tiêu đề hay bảng kê (UAT 21/12: cho gọn). Bảng kê chỉ còn cho link lọc từ trang Nhận diện ảnh. */}
+      {activeTab !== 'threads' && (
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            {activeTab === 'threads' ? 'Ca chuyên gia' : activeTab === 'diagnoses' ? 'Bảng kê ca khám ảnh' : 'Bảng kê câu trả lời của Lavi chờ duyệt'}
-          </h1>
-          {activeTab === 'threads' && (
-            <p className="text-sm text-muted-foreground">Chọn một nông dân bên trái. Chấm đỏ là có tin mới, chấm cam là có ca chưa ai nhận.</p>
-          )}
-        </div>
-        {activeTab === 'threads' ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button type="button" variant="outline" size="sm" className="h-9 gap-1.5">
-                Bảng kê <ChevronDown className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => setActiveTab('diagnoses')}>Ca khám ảnh ({escalations.length})</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setActiveTab('plan_approvals')}>Câu trả lời chờ duyệt ({pendingPlanCount})</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        ) : (
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">
+          {activeTab === 'diagnoses' ? 'Bảng kê ca khám ảnh' : 'Bảng kê câu trả lời của Lavi chờ duyệt'}
+        </h1>
           <div className="flex items-center gap-2">
             <Button type="button" variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => setActiveTab('threads')}>
               <ArrowLeft className="h-4 w-4" /> Về danh sách nông dân
@@ -311,8 +293,8 @@ export const AdminEscalationsPage: React.FC = () => {
               <RefreshCw className={cn('h-4 w-4', (loadingEscalations || loadingPlans) && 'animate-spin')} />
             </Button>
           </div>
-        )}
       </div>
+      )}
 
       {activeTab === 'threads' && <ExpertThreadsTab onConclude={(item) => void openThread(item)} />}
 
