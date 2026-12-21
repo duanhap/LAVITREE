@@ -402,8 +402,8 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
               myRole={data.my_role}
               quoted={row.item.reply_to_id ? byMessage.get(row.item.reply_to_id) : null}
               about={
-                // Kiểu Messenger: tin chuyên gia (và kết luận) về một ca luôn kèm trích ca đó; tin nông dân chỉ khi đổi ca
-                owner && owner.kind !== 'general' && (row.showCase || row.item.sender_role === 'EXPERT')
+                // Kiểu Messenger: mọi tin gắn với một ca (của cả hai bên, kể cả dòng "hỏi lại") đều kèm trích ca đó
+                owner && owner.kind !== 'general'
                   ? { title: caseTitle(owner), imageUrl: owner.image_url, onClick: () => void jumpTo(caseDomId(owner.id)) }
                   : null
               }

@@ -34,7 +34,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import laviWavingImg from '@/assets/brand/lavi-waving-3d.webp';
-import ExpertThreadPanel from '@/features/expert/ExpertThreadPanel';
+import AskExpertAgain from '@/features/expert/AskExpertAgain';
 import { fetchMyThreads } from '@/features/expert/threadApi';
 import { THREADS_CHANGED_EVENT } from '@/features/expert/useUnreadThreads';
 import { RecoveryLinkCard } from '@/features/diagnose/components/RecoveryLinkCard';
@@ -554,11 +554,11 @@ export const HistoryPage: React.FC = () => {
                     </div>
                   )}
 
-                  {/* TASK-71: trao đổi hai chiều; mọi kết luận cũ đều còn trong khung này */}
+                  {/* Trao đổi ở màn Chat với chuyên gia (UAT 21/12: bỏ khung chat nhúng ở đây) */}
                   {detailData.diagnosis_id && (detailData.requires_expert || detailData.expert_notes) && (
-                    <ExpertThreadPanel
+                    <AskExpertAgain
                       target={{ diagnosisId: detailData.diagnosis_id }}
-                      onStatusChange={({ hasExpertReply: replied }) => setHasExpertReply(replied)}
+                      onState={({ hasExpertReply: replied }) => setHasExpertReply(replied)}
                     />
                   )}
 
