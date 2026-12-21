@@ -80,9 +80,26 @@ export interface DiagnoseResponse {
   /** loi-code 13.3: bệnh đúng chuyên gia chọn khi kết luận Lavi đoán sai */
   expert_disease_name?: string | null;
   expert_class_code?: string | null;
+  /** Cây máy nhận ra lúc đầu, khi người dùng đã chọn lại cây (chỉ trên trang, không lưu). */
+  plant_corrected_from?: string | null;
   result?: DiagnoseResultData | null;
   visual_evidence?: VisualEvidence | null;
   treatment_guidelines: TreatmentStep[];
   recommended_products: ProductItem[];
   verified_sources: VerifiedSource[];
+}
+
+/** UAT 20/12 lỗi 5: cùng bệnh trên cây khác, để người dùng chọn lại cây ở trang kết quả. */
+export interface ClassOption {
+  class_code: string;
+  plant_name: string;
+  disease_name: string;
+}
+
+/** GET /diagnose/class-guide/{code}: cách chữa của một mã bệnh. */
+export interface ClassGuide extends ClassOption {
+  treatment_guidelines: TreatmentStep[];
+  recommended_products: ProductItem[];
+  verified_sources: VerifiedSource[];
+  other_plants: ClassOption[];
 }

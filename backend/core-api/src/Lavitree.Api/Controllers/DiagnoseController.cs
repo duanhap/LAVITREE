@@ -54,6 +54,23 @@ public class DiagnoseController : ControllerBase
     }
 
     /// <summary>
+    /// GET /api/v1/diagnose/class-guide/{classCode} - cách chữa của một mã bệnh và cùng bệnh trên cây khác.
+    /// UAT 20/12 lỗi 5: máy nhận đúng bệnh mà sai cây, người dùng chọn lại cây ở trang kết quả. Chỉ đọc danh mục, khách cũng xem được.
+    /// </summary>
+    [HttpGet("class-guide/{classCode}")]
+    [ProducesResponseType(typeof(ClassGuideDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetClassGuide(
+        string classCode,
+        CancellationToken cancellationToken,
+        [FromQuery(Name = "harvest_days_left")] int? harvestDaysLeft = null)
+    {
+        if (string.IsNullOrWhiteSpace(classCode) || classCode.Length > 100)
+            return BadRequest(new { detail = "Mã bệnh không hợp lệ." });
+        return ToActionResult(await _diagnosisService.GetClassGuideAsync(classCode.Trim(), harvestDaysLeft, cancellationToken));
+    }
+
+    /// <summary>
     /// GET /api/v1/diagnose/history - Lịch sử khám bệnh cá nhân (SSOT: api-contracts.md Mục 3.2)
     /// </summary>
     [HttpGet("history")]

@@ -187,6 +187,8 @@ class MCPServer:
             name="check_weather_risk",
             description=(
                 "Tra cứu nhiệt độ, độ ẩm và nguy cơ mưa rửa trôi thuốc bảo vệ thực vật tại địa phương trồng cây. "
+                "Kết quả có 'days': mưa từng ngày tới (tối đa 5 ngày, xác suất cao nhất và tổng lượng mưa trong ngày). "
+                "Người dùng hỏi mưa mấy ngày tới, tuần này, ngày mai thì trả lời theo từng ngày trong 'days'. "
                 "Core API chịu trách nhiệm cache 1 giờ để tiết kiệm quota gọi API ngoài."
             ),
             properties={
@@ -296,7 +298,10 @@ class MCPServer:
                         "người dùng không nhắc tới bệnh nào thì điền 'KHONG_CO'."
                     ),
                 },
-                "location": {"type": "STRING", "description": "Địa điểm canh tác."},
+                "location": {
+                    "type": "STRING",
+                    "description": "Địa điểm canh tác người dùng nói cho kế hoạch này; không chép địa điểm của kế hoạch khác.",
+                },
                 "harvest_date": {"type": "STRING", "description": "Ngày thu hoạch dự kiến định dạng YYYY-MM-DD."},
                 "clear_harvest_date": {"type": "BOOLEAN", "description": "Đặt true để xóa ngày thu hoạch."},
                 "status": {"type": "STRING", "description": "Trạng thái kế hoạch (ACTIVE = đang chạy, DONE = đã kết thúc vụ, ARCHIVED = đã cất) hoặc bước (TODO/DONE/SKIPPED)."},

@@ -16,6 +16,8 @@ import HarvestQuestion, { readSavedHarvestChoice, type HarvestChoice } from '@/f
 import ExpertRequestDialog from '@/features/diagnose/components/ExpertRequestDialog';
 import VerifiedSourcesList from '@/features/diagnose/components/VerifiedSourcesList';
 import Top3List from '@/features/diagnose/components/Top3List';
+import PlantCorrection from '@/features/diagnose/components/PlantCorrection';
+import { applyClassGuide } from '@/features/diagnose/plantCorrection';
 import LeafCropper, { autoCropFile } from '@/features/diagnose/components/LeafCropper';
 import { HomeGardenSummary } from '@/features/diagnose/components/HomeGardenSummary';
 import { RecoveryLinkCard } from '@/features/diagnose/components/RecoveryLinkCard';
@@ -1164,6 +1166,16 @@ export const DiagnosePage: React.FC = () => {
                               <span className="text-xs text-muted-foreground">Máy chắc mấy vẫn có thể nhầm</span>
                             </div>
                           </div>
+
+                          {!diagnoseData.is_ood && (
+                            <PlantCorrection
+                              classCode={diagnoseData.result.class_code}
+                              plantName={diagnoseData.result.plant_name}
+                              correctedFrom={diagnoseData.plant_corrected_from}
+                              harvestDays={harvestChoice ? harvestChoice.days : null}
+                              onPick={(guide) => setDiagnoseData((prev) => (prev ? applyClassGuide(prev, guide) : prev))}
+                            />
+                          )}
 
                           {/* Bố cục 2 cột: Cột trái (Ảnh gốc & Heatmap) - Cột phải (Top-3 & Thông tin thêm) */}
                           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

@@ -30,5 +30,8 @@ public interface IDiagnosisService
         string? predictedClass, int? expertDiseaseId, string? verdict, Guid? id, CancellationToken cancellationToken);
 
     /// <param name="reviewerId">Chuyên gia đang kết luận, để ghi kết luận vào cuộc trao đổi (TASK-71).</param>
+    /// <summary>Cách chữa của một mã bệnh và cùng bệnh trên cây khác (người dùng sửa tên cây ở trang kết quả).</summary>
+    Task<ServiceResult<ClassGuideDto>> GetClassGuideAsync(string classCode, int? harvestDaysLeft, CancellationToken cancellationToken);
+
     Task<ServiceResult<ExpertReviewResultDto>> ReviewAsync(Guid id, Guid? reviewerId, ExpertReviewDto dto, CancellationToken cancellationToken);
 }
