@@ -101,11 +101,24 @@ def contains_system_prompt_leak(text: str) -> bool:
 
 
 def redact_system_prompt_leak(text: str) -> str:
-    """Gỡ bỏ nội dung lộ system prompt và thay bằng thông báo từ chối an toàn."""
+    """Gỡ nội dung lộ system prompt.
+
+    loi-code uat-21-12/01: trước đây chỉ một câu lỡ nhắc tên công cụ cũng làm cả câu trả lời tư vấn bị thay
+    bằng câu từ chối. Giờ chỉ bỏ những câu lộ; câu từ chối chỉ dùng khi phần lộ chiếm từ một nửa trở lên
+    (người dùng cố moi hướng dẫn) hoặc phần còn lại vẫn còn dấu hiệu lộ.
+    """
     if not contains_system_prompt_leak(text):
         return text
-    logger.warning("[Guardrail] Phát hiện dấu hiệu rò rỉ system prompt nội bộ -> đã chặn và thay thế.")
-    return SYSTEM_PROMPT_REFUSAL_TEXT
+    segments, rest = split_stream_ready_segments(text, flush=True)
+    if rest:
+        segments.append(rest)
+    kept = [seg for seg in segments if seg.strip() and not contains_system_prompt_leak(seg)]
+    dropped = sum(1 for seg in segments if seg.strip()) - len(kept)
+    cleaned = "".join(kept).strip()
+    logger.warning("[Guardrail] Phát hiện dấu hiệu rò rỉ system prompt nội bộ -> đã gỡ %d câu.", dropped)
+    if not cleaned or dropped >= len(kept) or contains_system_prompt_leak(cleaned):
+        return SYSTEM_PROMPT_REFUSAL_TEXT
+    return cleaned
 
 
 @lru_cache(maxsize=512)
