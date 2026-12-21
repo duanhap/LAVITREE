@@ -46,6 +46,7 @@ import {
   isHealthyTopic,
   inferSourceScope,
   getAgriTranslation,
+  articleUrlKey,
 } from '@/features/admin/lib';
 import { useDiseaseOptions } from '@/features/admin/hooks/useDiseaseOptions';
 
@@ -291,7 +292,8 @@ export const AdminKnowledgePage: React.FC = () => {
     filteredSources.forEach((s) => {
       // Nhánh 3: Gom nhóm bài viết strictly theo URL bài báo (hoặc Title nếu không có URL)
       // 1 bài báo = 1 dòng duy nhất trên bảng, các bệnh khác nhau được tổng hợp vào diseasesList
-      const normalizedUrl = (s.sourceUrl || '').trim().toLowerCase();
+      // Cùng bài dù link lưu có đuôi theo dõi khác nhau (dữ liệu nhập trước khi Core bỏ đuôi srsltid)
+      const normalizedUrl = articleUrlKey(s.sourceUrl);
       const normalizedTitle = (s.sourceTitle || '').trim().toLowerCase();
       const key = normalizedUrl || normalizedTitle || `source_${s.id}`;
 

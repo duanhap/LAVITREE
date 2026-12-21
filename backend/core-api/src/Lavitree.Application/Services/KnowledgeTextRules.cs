@@ -107,6 +107,14 @@ public static class KnowledgeTextRules
         return "Việt Nam";
     }
 
+    // Đuôi do Google, Facebook, Zalo... gắn vào link khi bấm từ kết quả tìm kiếm hay bài chia sẻ: không đổi nội dung bài.
+    // Giữ giống TRACKING_KEYS ở web (features/admin/lib/url.ts).
+    private static readonly HashSet<string> TrackingQueryKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "srsltid", "gclid", "gbraid", "wbraid", "gad_source", "gad_campaignid", "dclid", "_gl", "_ga",
+        "fbclid", "msclkid", "yclid", "ttclid", "twclid", "igshid", "zarsrc", "mc_cid", "mc_eid", "ref", "source",
+    };
+
     public static string NormalizeUrl(string url)
     {
         if (string.IsNullOrWhiteSpace(url)) return string.Empty;
@@ -145,10 +153,7 @@ public static class KnowledgeTextRules
             var trackingKeys = queryParams.AllKeys
                 .Where(k => string.IsNullOrWhiteSpace(k) ||
                             k.StartsWith("utm", StringComparison.OrdinalIgnoreCase) ||
-                            k.Equals("fbclid", StringComparison.OrdinalIgnoreCase) ||
-                            k.Equals("gclid", StringComparison.OrdinalIgnoreCase) ||
-                            k.Equals("ref", StringComparison.OrdinalIgnoreCase) ||
-                            k.Equals("source", StringComparison.OrdinalIgnoreCase))
+                            TrackingQueryKeys.Contains(k))
                 .ToList();
 
             foreach (var k in trackingKeys)
