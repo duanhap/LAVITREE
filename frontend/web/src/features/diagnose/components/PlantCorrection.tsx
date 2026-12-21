@@ -50,7 +50,7 @@ export const PlantCorrection: React.FC<PlantCorrectionProps> = ({ classCode, pla
   };
 
   return (
-    <div className="rounded-xl border border-border bg-secondary/40 p-3 text-sm space-y-2">
+    <div className="text-sm space-y-1.5">
       {correctedFrom && (
         <p className="text-foreground">
           Bạn đã đổi sang <strong>{plantName}</strong>. Máy nhận ra là {correctedFrom}. Lịch sử khám vẫn lưu kết quả của máy.

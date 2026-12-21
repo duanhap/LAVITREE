@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Camera, List, Loader2, MessageSquarePlus, UserCheck } from 'lucide-react';
+import { Camera, Loader2, MessageSquarePlus, Search, UserCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
 import { formatDate } from '@/lib/format';
@@ -15,6 +15,11 @@ import {
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import CaseIndex from '@/features/expert/CaseIndex';
+import { searchChat } from '@/features/expert/chatSearch';
+import { jumpTo, messageDomId } from '@/features/expert/MessageBubble';
+import { formatThreadTime } from '@/features/expert/thread';
+import { Input } from '@/components/ui/input';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import ExpertChat from '@/features/expert/ExpertChat';
 import { fetchThreadByCase } from '@/features/expert/threadApi';
 import { useTimeline } from '@/features/expert/useTimeline';
@@ -42,10 +47,13 @@ export const ConsultationsPage: React.FC = () => {
 
   const [jump, setJump] = useState<{ id: string; key: number } | null>(null);
   const [activeCase, setActiveCase] = useState<string | null>(null);
-  const [indexOpen, setIndexOpen] = useState(false);
+  // UAT 21/12: chỉ một đoạn chat; nút "Tìm" mở khung bên phải (như tìm trong Messenger) có danh sách lần gửi và ô tìm chữ
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [keyword, setKeyword] = useState('');
+  const hits = searchChat(cases, chat.data?.messages ?? [], keyword);
   const focus = jump ?? (threadParam ? { id: threadParam, key: 0 } : null);
   const goTo = useCallback((id: string) => {
-    setIndexOpen(false);
+    setPanelOpen(false);
     setJump((prev) => ({ id, key: (prev?.key ?? 0) + 1 }));
   }, []);
 
@@ -105,18 +113,6 @@ export const ConsultationsPage: React.FC = () => {
 
   return (
     <div className="mx-auto flex h-full min-h-0 w-full min-w-0 max-w-7xl overflow-hidden bg-card/60 md:border-x md:border-border">
-      {cases.length > 1 && (
-        <aside
-          aria-label="Các lần hỏi chuyên gia"
-          className="hidden min-h-0 w-72 shrink-0 flex-col border-r border-border bg-card md:flex lg:w-80"
-        >
-          <h2 className="shrink-0 px-4 pb-2 pt-3.5 text-sm font-bold text-foreground">Các lần bạn hỏi ({cases.length})</h2>
-          <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-            <CaseIndex cases={cases} role="FARMER" activeId={activeCase} onPick={goTo} />
-          </div>
-        </aside>
-      )}
-
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-muted/20">
         <header className="flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-3 py-2.5 sm:px-4">
           <div className="min-w-0 flex-1 basis-52">
@@ -126,9 +122,9 @@ export const ConsultationsPage: React.FC = () => {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            {cases.length > 1 && (
-              <Button type="button" size="sm" variant="outline" onClick={() => setIndexOpen(true)} className="h-9 gap-1.5 md:hidden">
-                <List className="h-4 w-4" /> {cases.length} lần hỏi
+            {cases.length > 0 && (
+              <Button type="button" size="sm" variant="outline" onClick={() => setPanelOpen(true)} className="h-9 gap-1.5" aria-label="Tìm trong đoạn chat và xem các lần gửi chuyên gia">
+                <Search className="h-4 w-4" /> <span className="hidden sm:inline">Tìm trong chat</span>
               </Button>
             )}
             {askButton}
@@ -149,17 +145,64 @@ export const ConsultationsPage: React.FC = () => {
         )}
       </div>
 
-      <Dialog open={indexOpen} onOpenChange={setIndexOpen}>
-        <DialogContent className="flex max-h-[85dvh] flex-col">
-          <DialogHeader className="pr-8 text-left">
-            <DialogTitle className="text-base font-bold">Các lần bạn hỏi</DialogTitle>
-            <DialogDescription className="text-xs">Bấm một lần hỏi để tới đúng chỗ trong đoạn chat.</DialogDescription>
-          </DialogHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <CaseIndex cases={cases} role="FARMER" activeId={activeCase} onPick={goTo} />
+      <Sheet open={panelOpen} onOpenChange={setPanelOpen}>
+        <SheetContent side="right" className="flex w-full flex-col gap-3 sm:max-w-sm">
+          <SheetHeader className="text-left">
+            <SheetTitle className="text-base font-bold">Tìm trong đoạn chat</SheetTitle>
+            <SheetDescription className="text-xs">Gõ tên bệnh hoặc chữ trong tin nhắn. Bấm kết quả để tới đúng chỗ.</SheetDescription>
+          </SheetHeader>
+          <div className="relative shrink-0">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Input
+              type="search"
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              placeholder="VD: mốc sương, phun thuốc"
+              aria-label="Từ cần tìm"
+              className="h-10 pl-8 text-sm"
+              maxLength={80}
+            />
           </div>
-        </DialogContent>
-      </Dialog>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {keyword.trim().length >= 2 ? (
+              hits.length === 0 ? (
+                <p className="p-4 text-center text-sm text-muted-foreground">Không thấy "{keyword.trim()}".</p>
+              ) : (
+                <ul className="space-y-1">
+                  {hits.map((h) => (
+                    <li key={`${h.kind}-${h.id}`}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (h.kind === 'case') goTo(h.id);
+                          else {
+                            setPanelOpen(false);
+                            window.setTimeout(() => jumpTo(messageDomId(Number(h.id))), 250);
+                          }
+                        }}
+                        className="w-full rounded-xl p-2 text-left hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <span className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                          <span className="font-semibold text-foreground">{h.kind === 'case' ? 'Lần gửi chuyên gia' : h.title}</span>
+                          {formatThreadTime(h.at)}
+                        </span>
+                        <span className="mt-0.5 block text-sm leading-snug text-foreground [overflow-wrap:anywhere]">{h.snippet}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )
+            ) : (
+              <>
+                <p className="px-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  Các lần gửi chuyên gia ({cases.length})
+                </p>
+                <CaseIndex cases={cases} role="FARMER" activeId={activeCase} onPick={goTo} />
+              </>
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
 
       {/* DIALOG HỎI CHUYÊN GIA: Chọn ca khám đã có hoặc khám ảnh mới */}
       <Dialog open={askOpen} onOpenChange={setAskOpen}>

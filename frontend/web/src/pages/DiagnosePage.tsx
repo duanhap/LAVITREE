@@ -24,6 +24,7 @@ import { RecoveryLinkCard } from '@/features/diagnose/components/RecoveryLinkCar
 import { formatConfidence } from '@/features/diagnose/confidence';
 import { buildDiagnosisSpeech, GENERIC_FIRST_STEPS } from '@/features/diagnose/speechSummary';
 import ReadAloudButton from '@/features/diagnose/components/ReadAloudButton';
+import ResultHeader from '@/features/diagnose/components/ResultHeader';
 import PhotoGuide from '@/features/diagnose/components/PhotoGuide';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -64,7 +65,6 @@ import laviHelloImg from '@/assets/brand/lavi-3d-hello-820.webp';
 import laviDoctorScanImg from '@/assets/brand/lavi-doctor-scan.webp';
 import laviHealthyImg from '@/assets/brand/lavi-healthy-thumbsup.webp';
 import laviConfusedImg from '@/assets/brand/lavi-confused-retake.webp';
-import laviDoctorTreatmentImg from '@/assets/brand/lavi-doctor-treatment.webp';
 
 const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 // Upload và suy luận AI trên mạng yếu cần lâu hơn timeout chung của API
@@ -961,7 +961,7 @@ export const DiagnosePage: React.FC = () => {
         }}
       >
         <DialogContent
-          className="max-w-4xl max-h-[90vh] flex flex-col p-0 overflow-hidden bg-card border-border shadow-2xl"
+          className="w-[calc(100%-1.5rem)] sm:w-full max-w-6xl max-h-[94dvh] flex flex-col p-0 overflow-hidden bg-card border-border shadow-2xl"
           // UAT2-9: bấm lỡ ra vùng tối không đóng mất kết quả; muốn đóng thì bấm nút X hoặc "Khám ảnh khác"
           onInteractOutside={(e) => e.preventDefault()}
         >
@@ -993,17 +993,17 @@ export const DiagnosePage: React.FC = () => {
           <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
             {diagnoseData && (
               <>
-                {/* 1. CÂU MIỄN TRỪ CỐ ĐỊNH THEO SSOT */}
-                <div className="flex items-center gap-2 rounded-xl bg-secondary/80 px-4 py-2.5 text-xs text-muted-foreground border border-border">
-                  <Info className="h-4 w-4 shrink-0 text-primary" />
-                  <p className="font-medium">{DIAGNOSIS_DISCLAIMER}</p>
-                </div>
-
-                {/* Người dùng thử 17/12: bác nông dân đọc chữ chậm, cho nghe tóm tắt kết quả */}
-                {buildDiagnosisSpeech(diagnoseData, healthyBanner) && (
-                  <div className="rounded-xl border border-primary/25 bg-primary/5 px-4 py-3">
-                    <ReadAloudButton text={buildDiagnosisSpeech(diagnoseData, healthyBanner)} />
-                  </div>
+                {/* 1. Ảnh ngoại lai: câu miễn trừ và nút đọc đứng riêng; ca khác nằm gọn trong phần đầu kết quả */}
+                {diagnoseData.is_ood && (
+                  <>
+                    <div className="flex items-center gap-2 rounded-xl bg-secondary/80 px-4 py-2.5 text-xs text-muted-foreground border border-border">
+                      <Info className="h-4 w-4 shrink-0 text-primary" />
+                      <p className="font-medium">{DIAGNOSIS_DISCLAIMER}</p>
+                    </div>
+                    {buildDiagnosisSpeech(diagnoseData, healthyBanner) && (
+                      <ReadAloudButton text={buildDiagnosisSpeech(diagnoseData, healthyBanner)} />
+                    )}
+                  </>
                 )}
 
                 {/* 2. Ảnh ngoại lai vẫn cần nhãn trạng thái ở đầu; ca khác đưa nhãn và độ tin cậy xuống dưới ảnh như trang Lịch sử (UAT 21/12) */}
@@ -1108,225 +1108,190 @@ export const DiagnosePage: React.FC = () => {
                       </Card>
                     )}
 
-                    {/* 3. TÊN BỆNH TOP-1, CÂY TRỒNG, SEVERITY & ĐỘ TIN CẬY */}
+                    {/* 3. TÊN BỆNH + CÂY, rồi 2 cột như trang Lịch sử (UAT 21/12: popup cũ hẹp và lặp chữ) */}
                     {diagnoseData.result && (
-                      <Card className="border-border bg-card shadow-xs overflow-hidden">
-                        <div className="p-5 md:p-6 space-y-4">
-                          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-border pb-4">
-                            <div className="space-y-1">
-                              <div className="flex items-center gap-2">
-                                <span className="text-xs font-bold uppercase tracking-wider text-primary">
-                                  {diagnoseData.result.plant_name}
+                      <ResultHeader
+                        plantName={diagnoseData.result.plant_name}
+                        severity={severityLabel(diagnoseData.result.severity_level, diagnoseData.is_ood, diagnoseData.is_uncertain, healthyBanner)}
+                        title={diagnoseData.result.disease_name}
+                        actions={buildDiagnosisSpeech(diagnoseData, healthyBanner) ? <ReadAloudButton text={buildDiagnosisSpeech(diagnoseData, healthyBanner)} /> : null}
+                      >
+                        {!diagnoseData.is_ood && (
+                          <PlantCorrection
+                            classCode={diagnoseData.result.class_code}
+                            plantName={diagnoseData.result.plant_name}
+                            correctedFrom={diagnoseData.plant_corrected_from}
+                            harvestDays={harvestChoice ? harvestChoice.days : null}
+                            onPick={(guide) => setDiagnoseData((prev) => (prev ? applyClassGuide(prev, guide) : prev))}
+                          />
+                        )}
+                      </ResultHeader>
+                    )}
+
+                    <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] items-start">
+                      {/* Cột trái: ảnh, mức chắc của máy, bệnh khác máy nghĩ tới, gắn kế hoạch */}
+                      <div className="min-w-0 space-y-4">
+                        {diagnoseData.result && (
+                          <>
+                            <ImageCompare
+                              originalUrl={displayOriginalImage}
+                              gradcamUrl={displayGradcamImage}
+                              altText={diagnoseData.result.disease_name}
+                            />
+                            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-secondary/50 p-3.5">
+                              <ResultStatusBadge
+                                isOod={diagnoseData.is_ood}
+                                isUncertain={diagnoseData.is_uncertain}
+                                confusionGroup={diagnoseData.result.confusion_group}
+                                size="md"
+                              />
+                              <div>
+                                <span className="text-[11px] text-muted-foreground block">Độ tin cậy của mô hình</span>
+                                <span className="text-base font-black text-primary tabular-nums">
+                                  {formatConfidence(diagnoseData.result.confidence)}
                                 </span>
-                                {severityLabel(diagnoseData.result.severity_level, diagnoseData.is_ood, diagnoseData.is_uncertain, healthyBanner) && (
-                                  <>
-                                    <span className="text-xs text-muted-foreground">•</span>
-                                    <span className="text-xs font-medium text-muted-foreground">
-                                      {severityLabel(diagnoseData.result.severity_level, diagnoseData.is_ood, diagnoseData.is_uncertain, healthyBanner)}
-                                    </span>
-                                  </>
-                                )}
                               </div>
-                              <h2 className="text-xl md:text-2xl font-extrabold text-foreground tracking-tight">
-                                {diagnoseData.result.disease_name}
-                              </h2>
                             </div>
+                            {diagnoseData.warning && healthyBanner !== 'maybe_healthy' && (
+                              <p className="mt-3 rounded-xl border border-status-confusion/30 bg-status-confusion-bg/30 p-3 text-xs text-foreground">
+                                {/* UAT2-5: kết quả đã đủ chắc thì đây chỉ là mẹo cho lần sau, không phải bảo chụp lại */}
+                                {status === 'reference' ? `Mẹo cho lần chụp sau: ${diagnoseData.warning}` : diagnoseData.warning}
+                              </p>
+                            )}
+                            <Top3List
+                              top3={diagnoseData.result.top3}
+                              defaultOpen={status === 'confusion' || status === 'uncertain'}
+                            />
 
-                          </div>
+                            {/* Mẹo chụp ảnh nếu có */}
+                            {diagnoseData.result.warning && diagnoseData.result.warning !== diagnoseData.warning && (
+                              <div className="rounded-xl border border-status-confusion/30 bg-status-confusion-bg/30 p-3.5 text-xs text-foreground space-y-1">
+                                <span className="font-semibold text-status-confusion flex items-center gap-1">
+                                  <HelpCircle className="h-3.5 w-3.5" /> Khuyến nghị góc máy:
+                                </span>
+                                <p className="text-muted-foreground leading-relaxed">
+                                  {diagnoseData.result.warning}
+                                </p>
+                              </div>
+                            )}
 
-                          {!diagnoseData.is_ood && (
-                            <PlantCorrection
-                              classCode={diagnoseData.result.class_code}
-                              plantName={diagnoseData.result.plant_name}
-                              correctedFrom={diagnoseData.plant_corrected_from}
-                              harvestDays={harvestChoice ? harvestChoice.days : null}
-                              onPick={(guide) => setDiagnoseData((prev) => (prev ? applyClassGuide(prev, guide) : prev))}
+                            {/* Gợi ý cho Guest */}
+                            {!isAuthenticated && (
+                              <div className="rounded-xl border border-primary/20 bg-brand-mint-soft/50 p-4 text-xs space-y-2">
+                                <span className="font-semibold text-primary block">
+                                  📌 Bạn đang khám dưới quyền Khách vãng lai
+                                </span>
+                                <p className="text-muted-foreground leading-relaxed">
+                                  Kết quả này chỉ lưu trong phiên duyệt hiện tại. Đăng nhập để tự động lưu lịch sử khám và theo dõi bệnh của cây.
+                                </p>
+                                <Link
+                                  to={`/login?next=${encodeURIComponent('/')}`}
+                                  className="inline-flex items-center gap-1 font-semibold text-primary hover:underline pt-1"
+                                >
+                                  <LogIn className="h-3.5 w-3.5" /> Đăng nhập ngay
+                                </Link>
+                              </div>
+                            )}
+                          </>
+                        )}
+                        {/* TASK-73 Phần 2: Gắn ca khám vào kế hoạch & chọn tình trạng hồi phục */}
+                        {isAuthenticated && !diagnoseData.is_ood && diagnoseData.diagnosis_id && diagnoseData.result && (
+                          <RecoveryLinkCard
+                            diagnosisId={diagnoseData.diagnosis_id}
+                            plantName={diagnoseData.result.plant_name}
+                            classCode={diagnoseData.result.class_code}
+                            carePlanId={diagnoseData.care_plan_id}
+                            carePlanTitle={diagnoseData.care_plan_title}
+                            carePlanWarning={diagnoseData.care_plan_warning}
+                            carePlanMismatch={diagnoseData.care_plan_mismatch}
+                            recoveryStatus={diagnoseData.recovery_status}
+                            onDismissMismatch={() =>
+                              setDiagnoseData((prev) => (prev ? { ...prev, care_plan_mismatch: null } : prev))
+                            }
+                            onUpdated={(next) =>
+                              setDiagnoseData((prev) =>
+                                prev
+                                  ? {
+                                      ...prev,
+                                      care_plan_id: next.care_plan_id,
+                                      care_plan_title: next.care_plan_title,
+                                      care_plan_warning: null,
+                                      care_plan_mismatch: null,
+                                      recovery_status: next.recovery_status,
+                                    }
+                                  : prev
+                              )
+                            }
+                          />
+                        )}
+                      </div>
+
+                      {/* Cột phải: việc cần làm */}
+                      <div className="min-w-0 space-y-6">
+                        {/* B3: hỏi ngày hái trước phác đồ để thuốc hóa học theo đúng thời gian cách ly */}
+                        {!diagnoseData.is_ood &&
+                          ((diagnoseData.recommended_products?.length ?? 0) > 0 ||
+                            (diagnoseData.treatment_guidelines ?? []).some(st => !!st.isolation_days)) && (
+                            <HarvestQuestion
+                              storageKey={diagnoseData.diagnosis_id || 'khach'}
+                              plantName={diagnoseData.result?.plant_name || ''}
+                              preferredPlanId={diagnoseData.care_plan_id}
+                              isAuthenticated={isAuthenticated}
+                              value={harvestChoice}
+                              onChange={setHarvestChoice}
                             />
                           )}
 
-                          {/* Bố cục 2 cột: Cột trái (Ảnh gốc & Heatmap) - Cột phải (Top-3 & Thông tin thêm) */}
-                          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                            {/* 4. ẢNH GỐC ↔ GRAD-CAM HEATMAP (Chiếm 7 cột trên màn lớn) */}
-                            <div className="lg:col-span-7">
-                              <ImageCompare
-                                originalUrl={displayOriginalImage}
-                                gradcamUrl={displayGradcamImage}
-                                altText={diagnoseData.result.disease_name}
+                        {/* 5. PHÁC ĐỒ XỬ LÝ CHUẨN IPM CÙNG BÁC SĨ LAVI */}
+                        {diagnoseData.treatment_guidelines && diagnoseData.treatment_guidelines.length > 0 && (
+                          <Card className="border-border bg-card shadow-xs overflow-hidden">
+                            {/* UAT 21/12: bỏ khung giới thiệu phác đồ (dài, trang Lịch sử không có); vào thẳng các bước */}
+                            <div className="p-5 md:p-6">
+                              <TreatmentSteps
+                                steps={diagnoseData.treatment_guidelines}
+                                harvestDays={harvestChoice ? harvestChoice.days : undefined}
                               />
-                              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-secondary/50 p-3.5">
-                                <ResultStatusBadge
-                                  isOod={diagnoseData.is_ood}
-                                  isUncertain={diagnoseData.is_uncertain}
-                                  confusionGroup={diagnoseData.result.confusion_group}
-                                  size="md"
-                                />
-                                <div>
-                                  <span className="text-[11px] text-muted-foreground block">Độ tin cậy của mô hình</span>
-                                  <span className="text-base font-black text-primary tabular-nums">
-                                    {formatConfidence(diagnoseData.result.confidence)}
-                                  </span>
-                                </div>
-                              </div>
-                              {diagnoseData.warning && healthyBanner !== 'maybe_healthy' && (
-                                <p className="mt-3 rounded-xl border border-status-confusion/30 bg-status-confusion-bg/30 p-3 text-xs text-foreground">
-                                  {/* UAT2-5: kết quả đã đủ chắc thì đây chỉ là mẹo cho lần sau, không phải bảo chụp lại */}
-                                  {status === 'reference' ? `Mẹo cho lần chụp sau: ${diagnoseData.warning}` : diagnoseData.warning}
-                                </p>
-                              )}
                             </div>
+                          </Card>
+                        )}
 
-                            {/* Cột phụ: Top 3 & Hướng dẫn (Chiếm 5 cột trên màn lớn) */}
-                            <div className="lg:col-span-5 space-y-4">
-                              <Top3List
-                                top3={diagnoseData.result.top3}
-                                defaultOpen={status === 'confusion' || status === 'uncertain'}
-                              />
-
-                              {/* Mẹo chụp ảnh nếu có */}
-                              {diagnoseData.result.warning && (
-                                <div className="rounded-xl border border-status-confusion/30 bg-status-confusion-bg/30 p-3.5 text-xs text-foreground space-y-1">
-                                  <span className="font-semibold text-status-confusion flex items-center gap-1">
-                                    <HelpCircle className="h-3.5 w-3.5" /> Khuyến nghị góc máy:
+                        {/* 5b. UAT3-7: bệnh chưa có phác đồ trong dữ liệu thì vẫn nói việc nên làm trước khi dùng thuốc */}
+                        {(diagnoseData.treatment_guidelines ?? []).length === 0 && !diagnoseData.is_ood && !healthyBanner && (
+                          <Card className="border-primary/30 bg-primary/5 shadow-xs p-5 md:p-6 space-y-3">
+                            <h3 className="text-base sm:text-lg font-bold text-foreground">Việc nên làm ngay hôm nay</h3>
+                            <ol className="space-y-2">
+                              {GENERIC_FIRST_STEPS.map((st, i) => (
+                                <li key={st.title} className="flex gap-3">
+                                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-white">
+                                    {i + 1}
                                   </span>
-                                  <p className="text-muted-foreground leading-relaxed">
-                                    {diagnoseData.result.warning}
-                                  </p>
-                                </div>
-                              )}
+                                  <div className="text-sm leading-relaxed">
+                                    <p className="font-bold text-foreground">{st.title}</p>
+                                    <p className="text-muted-foreground">{st.detail}</p>
+                                  </div>
+                                </li>
+                              ))}
+                            </ol>
+                          </Card>
+                        )}
 
-                              {/* Gợi ý cho Guest */}
-                              {!isAuthenticated && (
-                                <div className="rounded-xl border border-primary/20 bg-brand-mint-soft/50 p-4 text-xs space-y-2">
-                                  <span className="font-semibold text-primary block">
-                                    📌 Bạn đang khám dưới quyền Khách vãng lai
-                                  </span>
-                                  <p className="text-muted-foreground leading-relaxed">
-                                    Kết quả này chỉ lưu trong phiên duyệt hiện tại. Đăng nhập để tự động lưu lịch sử khám và theo dõi bệnh của cây.
-                                  </p>
-                                  <Link
-                                    to={`/login?next=${encodeURIComponent('/')}`}
-                                    className="inline-flex items-center gap-1 font-semibold text-primary hover:underline pt-1"
-                                  >
-                                    <LogIn className="h-3.5 w-3.5" /> Đăng nhập ngay
-                                  </Link>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </Card>
-                    )}
-
-                    {/* B3: hỏi ngày hái trước phác đồ để thuốc hóa học theo đúng thời gian cách ly */}
-                    {!diagnoseData.is_ood &&
-                      ((diagnoseData.recommended_products?.length ?? 0) > 0 ||
-                        (diagnoseData.treatment_guidelines ?? []).some(st => !!st.isolation_days)) && (
-                        <HarvestQuestion
-                          storageKey={diagnoseData.diagnosis_id || 'khach'}
-                          plantName={diagnoseData.result?.plant_name || ''}
-                          preferredPlanId={diagnoseData.care_plan_id}
-                          isAuthenticated={isAuthenticated}
-                          value={harvestChoice}
-                          onChange={setHarvestChoice}
-                        />
-                      )}
-
-                    {/* TASK-73 Phần 2: Gắn ca khám vào kế hoạch & chọn tình trạng hồi phục */}
-                    {isAuthenticated && !diagnoseData.is_ood && diagnoseData.diagnosis_id && diagnoseData.result && (
-                      <RecoveryLinkCard
-                        diagnosisId={diagnoseData.diagnosis_id}
-                        plantName={diagnoseData.result.plant_name}
-                        classCode={diagnoseData.result.class_code}
-                        carePlanId={diagnoseData.care_plan_id}
-                        carePlanTitle={diagnoseData.care_plan_title}
-                        carePlanWarning={diagnoseData.care_plan_warning}
-                        carePlanMismatch={diagnoseData.care_plan_mismatch}
-                        recoveryStatus={diagnoseData.recovery_status}
-                        onDismissMismatch={() =>
-                          setDiagnoseData((prev) => (prev ? { ...prev, care_plan_mismatch: null } : prev))
-                        }
-                        onUpdated={(next) =>
-                          setDiagnoseData((prev) =>
-                            prev
-                              ? {
-                                  ...prev,
-                                  care_plan_id: next.care_plan_id,
-                                  care_plan_title: next.care_plan_title,
-                                  care_plan_warning: null,
-                                  care_plan_mismatch: null,
-                                  recovery_status: next.recovery_status,
-                                }
-                              : prev
-                          )
-                        }
-                      />
-                    )}
-
-                    {/* 5. PHÁC ĐỒ XỬ LÝ CHUẨN IPM CÙNG BÁC SĨ LAVI */}
-                    {diagnoseData.treatment_guidelines && diagnoseData.treatment_guidelines.length > 0 && (
-                      <Card className="border-border bg-card shadow-xs overflow-hidden">
-                        <div className="bg-linear-to-r from-primary/10 via-brand-mint-soft/50 to-transparent p-5 md:p-6 border-b border-border/60 flex flex-col sm:flex-row items-center sm:items-start gap-4">
-                          <img
-                            src={laviDoctorTreatmentImg}
-                            alt="Bác sĩ cây trồng Lavi"
-                            className="w-20 h-20 sm:w-24 sm:h-24 object-contain shrink-0 drop-shadow-sm select-none"
-                          />
-                          <div className="space-y-1 text-center sm:text-left">
-                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/15 text-primary text-xs font-bold">
-                              <Sparkles className="h-3.5 w-3.5" /> Bác sĩ Lavi chỉ định phác đồ
-                            </div>
-                            <h3 className="text-base sm:text-lg font-bold text-foreground">
-                              Phác đồ can thiệp IPM {diagnoseData.result ? `cho ${diagnoseData.result.plant_name} bị ${diagnoseData.result.disease_name}` : ''}
-                            </h3>
-                            <p className="text-sm text-muted-foreground leading-relaxed">
-                              Ưu tiên các biện pháp canh tác và chế phẩm sinh học trước khi dùng thuốc hóa học. Luôn chờ đủ thời gian cách ly trước khi hái.
-                            </p>
-                          </div>
-                        </div>
-                        <div className="p-5 md:p-6">
-                          <TreatmentSteps
-                            steps={diagnoseData.treatment_guidelines}
+                        {/* 6. VẬT TƯ & THUỐC BVTV GỢI Ý */}
+                        <Card className="border-border bg-card shadow-xs p-5 md:p-6">
+                          <RecommendedProducts
+                            products={diagnoseData.recommended_products}
+                            isUncertain={diagnoseData.is_uncertain}
                             harvestDays={harvestChoice ? harvestChoice.days : undefined}
                           />
-                        </div>
-                      </Card>
-                    )}
+                        </Card>
 
-                    {/* 5b. UAT3-7: bệnh chưa có phác đồ trong dữ liệu thì vẫn nói việc nên làm trước khi dùng thuốc */}
-                    {(diagnoseData.treatment_guidelines ?? []).length === 0 && !diagnoseData.is_ood && !healthyBanner && (
-                      <Card className="border-primary/30 bg-primary/5 shadow-xs p-5 md:p-6 space-y-3">
-                        <h3 className="text-base sm:text-lg font-bold text-foreground">Việc nên làm ngay hôm nay</h3>
-                        <ol className="space-y-2">
-                          {GENERIC_FIRST_STEPS.map((st, i) => (
-                            <li key={st.title} className="flex gap-3">
-                              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-white">
-                                {i + 1}
-                              </span>
-                              <div className="text-sm leading-relaxed">
-                                <p className="font-bold text-foreground">{st.title}</p>
-                                <p className="text-muted-foreground">{st.detail}</p>
-                              </div>
-                            </li>
-                          ))}
-                        </ol>
-                      </Card>
-                    )}
-
-                    {/* 6. VẬT TƯ & THUỐC BVTV GỢI Ý */}
-                    <Card className="border-border bg-card shadow-xs p-5 md:p-6">
-                      <RecommendedProducts
-                        products={diagnoseData.recommended_products}
-                        isUncertain={diagnoseData.is_uncertain}
-                        harvestDays={harvestChoice ? harvestChoice.days : undefined}
-                      />
-                    </Card>
-
-                    {/* 7. NGUỒN KIỂM CHỨNG ĐỐI CHỨNG */}
-                    {diagnoseData.verified_sources && diagnoseData.verified_sources.length > 0 && (
-                      <Card className="border-border bg-card shadow-xs p-5 md:p-6">
-                        <VerifiedSourcesList sources={diagnoseData.verified_sources} />
-                      </Card>
-                    )}
+                        {/* 7. NGUỒN KIỂM CHỨNG ĐỐI CHỨNG */}
+                        {diagnoseData.verified_sources && diagnoseData.verified_sources.length > 0 && (
+                          <Card className="border-border bg-card shadow-xs p-5 md:p-6">
+                            <VerifiedSourcesList sources={diagnoseData.verified_sources} />
+                          </Card>
+                        )}
+                      </div>
+                    </div>
 
                     {/* 8. HÀNH ĐỘNG TIẾP THEO (HỎI TRỢ LÝ / KHÁM ẢNH KHÁC / THẨM ĐỊNH) */}
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-2">

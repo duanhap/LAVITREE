@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, ImageIcon, MessageSquareText, MessagesSquare, Search } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ImageIcon, Inbox, MessageSquareText, MessagesSquare, Search, UserCheck, Users } from 'lucide-react';
+import { useUnreadThreads } from '@/features/expert/useUnreadThreads';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
@@ -103,12 +104,15 @@ const CaseRow: React.FC<{ item: FarmerCase; active: boolean; meId?: string; onOp
 
 const initialOf = (name?: string | null) => (name?.trim().split(/\s+/).filter((w) => /^\p{L}/u.test(w)).pop()?.[0] ?? 'N').toUpperCase();
 
-const VIEWS: { key: QueueView; label: string }[] = [
-  { key: 'open', label: 'Cần xử lý' },
-  { key: 'mine', label: 'Ca của tôi' },
-  { key: 'closed', label: 'Đã chốt' },
-  { key: 'all', label: 'Tất cả' },
+// UAT 21/12: bảng số nhỏ thay cho 4 nút lọc khó hiểu; mỗi ô vừa là con số vừa là bộ lọc
+const VIEWS: { key: QueueView; label: string; hint: string; icon: React.ElementType; tone: string }[] = [
+  { key: 'open', label: 'Cần xử lý', hint: 'Chưa chốt, chờ chuyên gia', icon: Inbox, tone: 'text-red-700 dark:text-red-400' },
+  { key: 'mine', label: 'Ca của tôi', hint: 'Bạn đã nhận, chưa chốt', icon: UserCheck, tone: 'text-primary' },
+  { key: 'closed', label: 'Đã chốt', hint: 'Đã có kết luận', icon: CheckCircle2, tone: 'text-emerald-700 dark:text-emerald-400' },
+  { key: 'all', label: 'Tất cả', hint: 'Mọi ca của mọi nông dân', icon: Users, tone: 'text-muted-foreground' },
 ];
+
+const STEPS = ['Chọn một vấn đề ở cột trái', 'Bấm "Nhận ca" để nông dân biết có người lo', 'Nhắn trả lời, hoặc bấm "Kết luận" khi đã đủ cơ sở'];
 
 const EMPTY: Record<QueueView, string> = {
   open: 'Không còn ca nào chờ xử lý.',
@@ -132,12 +136,51 @@ export const ExpertThreadsTab: React.FC<{ onConclude: (item: TimelineCase) => vo
   }, [search]);
   const load = useCallback((page: number) => fetchFarmerQueue({ view, page, q: query || undefined }), [view, query]);
   const { data, failed, page, pages, setPage, refresh } = useThreadList(load);
+  const unreadCases = useUnreadThreads('expert');
 
   const open = (group: FarmerGroup, caseId: string) =>
     setOpened((prev) => ({ farmerId: group.farmer_id, caseId, key: (prev?.key ?? 0) + 1 }));
 
   return (
-    <div className="grid h-[calc(100dvh-11rem)] min-h-[34rem] min-w-0 grid-cols-1 overflow-hidden rounded-2xl border border-border bg-card lg:grid-cols-[23rem_minmax(0,1fr)]">
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-5" role="group" aria-label="Lọc ca theo tình trạng">
+        {VIEWS.map((v) => {
+          const count = v.key === 'all' ? null : data?.counts[v.key];
+          const Icon = v.icon;
+          return (
+            <button
+              key={v.key}
+              type="button"
+              aria-pressed={view === v.key}
+              onClick={() => setView(v.key)}
+              className={cn(
+                'flex min-w-0 items-center gap-3 rounded-xl border bg-card p-3 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                view === v.key ? 'border-primary ring-1 ring-primary' : 'border-border'
+              )}
+            >
+              <Icon className={cn('h-5 w-5 shrink-0', v.tone)} aria-hidden="true" />
+              <span className="min-w-0">
+                <span className="flex items-baseline gap-1.5">
+                  {count != null && <span className={cn('text-xl font-bold tabular-nums', v.tone)}>{count}</span>}
+                  <span className="text-sm font-semibold text-foreground">{v.label}</span>
+                </span>
+                <span className="block truncate text-xs text-muted-foreground">{v.hint}</span>
+              </span>
+            </button>
+          );
+        })}
+        <div className="col-span-2 flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card p-3 lg:col-span-1">
+          <MessagesSquare className={cn('h-5 w-5 shrink-0', unreadCases > 0 ? 'text-red-700 dark:text-red-400' : 'text-muted-foreground')} aria-hidden="true" />
+          <span className="min-w-0">
+            <span className="flex items-baseline gap-1.5">
+              <span className={cn('text-xl font-bold tabular-nums', unreadCases > 0 ? 'text-red-700 dark:text-red-400' : 'text-muted-foreground')}>{unreadCases}</span>
+              <span className="text-sm font-semibold text-foreground">Ca có tin mới</span>
+            </span>
+            <span className="block truncate text-xs text-muted-foreground">Nông dân nhắn mà chưa đọc</span>
+          </span>
+        </div>
+      </div>
+    <div className="grid h-[calc(100dvh-17rem)] min-h-[34rem] min-w-0 grid-cols-1 overflow-hidden rounded-2xl border border-border bg-card lg:grid-cols-[23rem_minmax(0,1fr)]">
       <div className={cn('flex min-h-0 min-w-0 flex-col gap-3 border-border p-3 lg:border-r', opened && 'max-lg:hidden')}>
         <div className="relative shrink-0">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
@@ -151,26 +194,6 @@ export const ExpertThreadsTab: React.FC<{ onConclude: (item: TimelineCase) => vo
             maxLength={80}
           />
         </div>
-        <div className="flex shrink-0 flex-wrap gap-1" role="group" aria-label="Lọc ca">
-          {VIEWS.map((v) => {
-            const count = v.key === 'all' ? null : data?.counts[v.key];
-            return (
-              <Button
-                key={v.key}
-                type="button"
-                size="sm"
-                aria-pressed={view === v.key}
-                variant={view === v.key ? 'default' : 'ghost'}
-                onClick={() => setView(v.key)}
-                className="h-9 px-2.5 text-xs"
-              >
-                {v.label}
-                {count ? <span className="ml-1 tabular-nums">{count}</span> : null}
-              </Button>
-            );
-          })}
-        </div>
-
         {!data && failed ? (
           <div className="space-y-3 p-6 text-center text-sm">
             <p>Chưa tải được danh sách.</p>
@@ -240,12 +263,21 @@ export const ExpertThreadsTab: React.FC<{ onConclude: (item: TimelineCase) => vo
             onConclude={onConclude}
           />
         ) : (
-          <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-sm text-muted-foreground">
+          <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-sm text-muted-foreground">
             <MessagesSquare className="h-9 w-9 text-primary" aria-hidden="true" />
-            Chọn một vấn đề bên trái để đọc và trả lời.
+            <p className="font-semibold text-foreground">Cách xử lý một ca</p>
+            <ol className="space-y-2">
+              {STEPS.map((t, i) => (
+                <li key={t} className="flex items-center gap-2.5">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">{i + 1}</span>
+                  {t}
+                </li>
+              ))}
+            </ol>
           </div>
         )}
       </div>
+    </div>
     </div>
   );
 };

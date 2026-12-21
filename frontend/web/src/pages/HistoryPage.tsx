@@ -39,6 +39,9 @@ import { fetchMyThreads } from '@/features/expert/threadApi';
 import { THREADS_CHANGED_EVENT } from '@/features/expert/useUnreadThreads';
 import { RecoveryLinkCard } from '@/features/diagnose/components/RecoveryLinkCard';
 import { effectiveUncertain, expertConfirmed } from '@/features/diagnose/expertVerdict';
+import ResultHeader from '@/features/diagnose/components/ResultHeader';
+import ReadAloudButton from '@/features/diagnose/components/ReadAloudButton';
+import { buildDiagnosisSpeech } from '@/features/diagnose/speechSummary';
 
 export interface HistoryItem {
   id: string;
@@ -406,24 +409,19 @@ export const HistoryPage: React.FC = () => {
           ) : (
             // min-w-0: ô lưới không bị nội dung bên trong kéo rộng hơn màn hình (TASK-68 I)
             <div className="min-w-0 space-y-4">
-              <DialogHeader className="min-w-0 space-y-1.5 text-left border-b border-border pb-3">
-                {/* pr-10: chừa chỗ cho nút đóng góc phải, không đè chữ (TASK-68 I) */}
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pr-10">
-                  <Badge variant="outline" className="text-xs font-bold text-primary border-primary/30">
-                    {detailData.result?.plant_name}
-                  </Badge>
-                  {severityLabel(detailData.result?.severity_level, detailData.is_ood, effectiveUncertain(detailData), getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, effectiveUncertain(detailData))) && (
-                    <>
-                      <span className="text-xs text-muted-foreground">•</span>
-                      <span className="text-xs text-muted-foreground font-medium">
-                        {severityLabel(detailData.result?.severity_level, detailData.is_ood, effectiveUncertain(detailData), getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, effectiveUncertain(detailData)))}
-                      </span>
-                    </>
-                  )}
-                </div>
-                <DialogTitle className="text-xl md:text-2xl font-extrabold text-foreground tracking-tight break-words">
-                  {detailData.expert_disease_name || detailData.result?.disease_name}
-                </DialogTitle>
+              <DialogHeader className="min-w-0 text-left">
+                <div className="pr-10">
+                <ResultHeader
+                  TitleTag={DialogTitle}
+                  plantName={detailData.result?.plant_name}
+                  severity={severityLabel(detailData.result?.severity_level, detailData.is_ood, effectiveUncertain(detailData), getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, effectiveUncertain(detailData)))}
+                  title={detailData.expert_disease_name || detailData.result?.disease_name}
+                  actions={
+                    buildDiagnosisSpeech(detailData, getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, effectiveUncertain(detailData))) ? (
+                      <ReadAloudButton text={buildDiagnosisSpeech(detailData, getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, effectiveUncertain(detailData)))} />
+                    ) : null
+                  }
+                >
                 {detailData.expert_disease_name && (
                   <p className="text-xs text-foreground/80 bg-sky-50 border border-sky-200 rounded-md px-2 py-1 dark:bg-sky-950/40 dark:border-sky-800">
                     <UserCheck className="inline h-3.5 w-3.5 mr-1 -mt-0.5" />
@@ -435,6 +433,8 @@ export const HistoryPage: React.FC = () => {
                 <DialogDescription className="text-xs font-mono text-muted-foreground break-all">
                   Mã ca chẩn đoán: {detailData.diagnosis_id}
                 </DialogDescription>
+                </ResultHeader>
+                </div>
               </DialogHeader>
 
               {/* Như trang chủ: trái là ảnh và tình trạng, phải là việc cần làm. Màn hẹp thì xếp dọc */}
