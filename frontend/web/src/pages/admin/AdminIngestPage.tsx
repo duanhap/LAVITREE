@@ -133,6 +133,8 @@ export const AdminIngestPage: React.FC = () => {
   const editParam = searchParams.get('edit');
   const [editUrl, setEditUrl] = useState<string | null>(null);
   const [editRows, setEditRows] = useState<KnowledgeSourceItem[]>([]);
+  // Link vừa dán đã có bài lưu trước đó: báo để thêm đoạn vào bài cũ, không tạo bài trùng
+  const [savedArticle, setSavedArticle] = useState<{ url: string; count: number; topics: string[] } | null>(null);
   const [editLoading, setEditLoading] = useState<boolean>(false);
   const [editSaving, setEditSaving] = useState<boolean>(false);
   const [deletingAllEditRows, setDeletingAllEditRows] = useState<boolean>(false);
@@ -1418,6 +1420,28 @@ export const AdminIngestPage: React.FC = () => {
   };
 
   // ==================== SỬA BÀI ĐÃ LƯU ====================
+  useEffect(() => {
+    setSavedArticle(null);
+    const url = ingestUrl.trim();
+    if (editUrl || !isSafeHttpUrl(url)) return;
+    let alive = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await apiClient.get<{ source_url: string; sources: KnowledgeSourceItem[] }>('/knowledge/sources/by-url', { params: { url } });
+        const rows = res.data.sources || [];
+        if (!alive || rows.length === 0) return;
+        const topics = [...new Set(rows.map((r) => r.diseaseName || r.modelClass).filter(Boolean))].slice(0, 3);
+        setSavedArticle({ url: res.data.source_url || url, count: rows.length, topics });
+      } catch {
+        // 404: link chưa có bài nào, nhập như bình thường
+      }
+    }, 500);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [ingestUrl, editUrl]);
+
   const loadArticleForEdit = async (url: string, keepForm = false) => {
     if (!isSafeHttpUrl(url)) {
       toast.error('Đường dẫn bài viết không hợp lệ (chỉ hỗ trợ http:// hoặc https://).');
@@ -4779,6 +4803,7 @@ export const AdminIngestPage: React.FC = () => {
                           }}
                           required
                           className="text-xs flex-1"
+                          aria-describedby={savedArticle ? 'saved-article-note' : undefined}
                         />
                         {isSafeHttpUrl(ingestUrl) && (
                           <a
@@ -4792,6 +4817,27 @@ export const AdminIngestPage: React.FC = () => {
                           </a>
                         )}
                       </div>
+                      {savedArticle && (
+                        <div
+                          id="saved-article-note"
+                          role="status"
+                          className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100"
+                        >
+                          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                          <span className="min-w-0 flex-1 basis-56">
+                            Bài này đã được nhập ({savedArticle.count} đoạn
+                            {savedArticle.topics.length > 0 ? `, ${savedArticle.topics.join(', ')}` : ''}). Mở bài đã lưu để thêm đoạn, tránh tạo bài trùng.
+                          </span>
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="h-8 shrink-0 bg-emerald-700 text-white hover:bg-emerald-800"
+                            onClick={() => navigate(`/admin/ingest?edit=${encodeURIComponent(savedArticle.url)}`)}
+                          >
+                            Mở bài đã lưu
+                          </Button>
+                        </div>
+                      )}
                       <div className="flex items-center justify-between mt-1">
                         <span className="text-[11px] text-muted-foreground">
                           {ingestUrl ? 'Đã liên kết nguồn' : 'Dán link trang báo khuyến nông'}

@@ -275,14 +275,11 @@ public class KnowledgeController : ControllerBase
             return BadRequest(new { message = "Đường dẫn nguồn phải là URL http:// hoặc https:// (tối đa 2048 ký tự)." });
         }
 
-        var trimmedUrl = dto.SourceUrl.Trim().TrimEnd('/');
-
-        // Check duplicate URL logic
-        var existingSources = await _dbContext.KnowledgeSources
-            .Where(s => !s.IsDeleted && 
-                        (s.SourceUrl.Trim().ToLower() == trimmedUrl.ToLower() || 
-                         s.SourceUrl.Trim().TrimEnd('/').ToLower() == trimmedUrl.ToLower()))
-            .ToListAsync();
+        // Cùng một bài dù link khác đuôi theo dõi (srsltid, utm...) hay có/không "www", "/" cuối
+        var normalizedUrl = NormalizeUrl(dto.SourceUrl);
+        var existingSources = string.IsNullOrEmpty(normalizedUrl)
+            ? new List<KnowledgeSource>()
+            : await LoadArticleRowsAsync(normalizedUrl, tracking: false);
 
         var existingSameClass = existingSources.FirstOrDefault(s => s.ModelClass == dto.ModelClass);
 
@@ -324,7 +321,7 @@ public class KnowledgeController : ControllerBase
             ModelClass = dto.ModelClass,
             PlantName = dto.PlantName,
             DiseaseName = dto.DiseaseName,
-            SourceUrl = dto.SourceUrl,
+            SourceUrl = string.IsNullOrEmpty(normalizedUrl) ? dto.SourceUrl.Trim() : normalizedUrl,
             SourceTitle = string.IsNullOrWhiteSpace(dto.SourceTitle) ? dto.SourceUrl : dto.SourceTitle,
             Organization = string.IsNullOrWhiteSpace(dto.Organization) ? "Chưa xác định" : dto.Organization,
             PublishedDate = string.IsNullOrWhiteSpace(dto.PublishedDate) ? "Không ghi ngày" : dto.PublishedDate,
