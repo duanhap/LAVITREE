@@ -21,6 +21,7 @@ import { extractCarePlanError, fetchPlanWeather } from './carePlanApi';
 import { plantEmoji } from './plantEmoji';
 import { TIME_OF_DAY_LABEL, formatDateDdMm, todayIso } from './scheduleText';
 import { STEP_TYPE_META } from './stepMeta';
+import CalendarLegend from './CalendarLegend';
 import {
   OPEN_METEO_URL,
   RAIN_ICON,
@@ -524,10 +525,7 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
         </div>
       )}
 
-      <p className="text-[10.5px] leading-relaxed text-muted-foreground">
-        💧 Phun · 🌱 Bón · ✂️ Canh tác · 🔍 Kiểm tra · 🧺 Thu hoạch · ⛔ trên đầu cột: hạn cuối phun của thuốc phải chờ lâu nhất; thuốc chờ ngắn hơn vẫn phun được sau ngày này. Thẻ viền đỏ ⛔ là việc phun không kịp cách ly. Việc đã làm hiện ở ngày làm thật. Viền đứt là đề xuất chưa áp dụng, chấm đỏ là đề xuất dời vì mưa.
-        Bấm vào việc để xem, kéo sang ngày hoặc buổi khác để dời.
-      </p>
+      <CalendarLegend />
     </div>
   );
 };
