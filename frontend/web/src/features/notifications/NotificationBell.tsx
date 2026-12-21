@@ -18,10 +18,21 @@ import { isRainRecheck } from '@/features/carePlans/rainRecheck';
 import { todayIso } from '@/features/carePlans/scheduleText';
 import { getOrderStatusMeta } from '@/features/orders/status';
 import { useUnreadThreads } from '@/features/expert/useUnreadThreads';
-import { buildGroups, gardenNoticeItems, orderChanges, planItems, seenFrom, totalCount, type NotifyOrder, type SeenOrders } from './notify';
+import { HUB_FILTER_EVENT, hiddenPlanIds } from '@/features/carePlans/hubFilter';
+import { buildGroups, gardenNoticeItems, orderChanges, planItems, seenFrom, unseenCount, type NotifyOrder, type SeenOrders } from './notify';
 
 const POLL_MS = 60_000;
 const seenKey = (userId: string) => `lavitree_seen_orders_${userId}`;
+const seenNoticesKey = (userId: string) => `lavitree_seen_notices_${userId}`;
+
+function readSeenNotices(userId: string): Set<string> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(seenNoticesKey(userId)) || '[]');
+    return new Set(Array.isArray(raw) ? raw.filter((x) => typeof x === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
 
 function readSeen(userId: string): SeenOrders | null {
   try {
@@ -65,24 +76,44 @@ export const NotificationBell: React.FC<{ userId: string; compact?: boolean }> =
     if (ordersQ.data && (seen === null || location.pathname.startsWith('/orders'))) markOrdersSeen();
   }, [ordersQ.data, seen, location.pathname, markOrdersSeen]);
 
+  // Kế hoạch đã bấm ẩn ở Vườn của tôi thì chuông cũng bỏ qua
+  const [hidden, setHidden] = useState(() => hiddenPlanIds(localStorage, userId));
+  useEffect(() => {
+    const reload = () => setHidden(hiddenPlanIds(localStorage, userId));
+    window.addEventListener(HUB_FILTER_EVENT, reload);
+    window.addEventListener('storage', reload);
+    return () => {
+      window.removeEventListener(HUB_FILTER_EVENT, reload);
+      window.removeEventListener('storage', reload);
+    };
+  }, [userId]);
+  const [seenNotices, setSeenNotices] = useState(() => readSeenNotices(userId));
+
   const label = (s: string) => getOrderStatusMeta(s).label;
   const today = todayIso();
-  const planNotices = [
-    ...gardenNoticeItems(plansQ.data ?? [], (proposalsQ.data ?? []).filter((x) => !isRainRecheck(x)), today),
-    ...planItems(plansQ.data ?? [], today),
-  ];
+  const shownPlans = (plansQ.data ?? []).filter((p) => !hidden.has(p.id));
+  const shownProposals = (proposalsQ.data ?? []).filter((x) => !isRainRecheck(x) && !(x.care_plan_id && hidden.has(x.care_plan_id)));
+  const planNotices = [...gardenNoticeItems(shownPlans, shownProposals, today), ...planItems(shownPlans, today)];
   const groups = buildGroups(planNotices, expertUnread, orderChanges(orders, seen, label));
-  const total = totalCount(groups, expertUnread);
+  const total = unseenCount(groups, expertUnread, seenNotices);
+
+  /** Mở chuông = đã thấy mọi việc đang có. Chỉ giữ khóa còn hiện, để bộ nhớ không phình. */
+  const markNoticesSeen = () => {
+    const keys = groups.flatMap((g) => g.items.map((it) => it.key));
+    const next = new Set(keys);
+    localStorage.setItem(seenNoticesKey(userId), JSON.stringify(keys));
+    setSeenNotices(next);
+  };
   const badge = total > 99 ? '99+' : String(total);
 
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={(open) => open && markNoticesSeen()}>
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
           size="icon"
           className={cn('relative rounded-full', compact ? 'h-9 w-9' : 'h-10 w-10')}
-          aria-label={total > 0 ? `Thông báo: ${total} việc cần xem` : 'Thông báo: không có gì mới'}
+          aria-label={total > 0 ? `Thông báo: ${total} việc mới` : 'Thông báo: không có gì mới'}
           title="Thông báo"
         >
           <Bell className="h-5 w-5" />

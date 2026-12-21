@@ -110,9 +110,7 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
 
   const plans = useMemo(() => calendarQuery.data?.plans ?? [], [calendarQuery.data]);
   const proposals = useMemo(() => proposalsQuery.data ?? [], [proposalsQuery.data]);
-  const otherProposals = proposals.filter((p) => !isRainRecheck(p));
-  const overdueItems = findOverdueSteps(plans, today);
-  const pastHarvest = pastHarvestPlans(plans, today);
+
   const colors = useMemo(() => planColorMap(plans), [plans]);
 
   // Bộ lọc 2 cấp: địa điểm → tích từng kế hoạch. Ghi nhớ theo người dùng; lưu danh sách BỎ tích nên kế hoạch mới mặc định hiện.
@@ -124,6 +122,12 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
   const locationGroup = groups.find((g) => g.key === location) ?? null;
   const listPlans = plansAtLocation(plans, location);
   const shownPlans = visiblePlans(plans, location, unticked);
+  // UAT 21/12: kế hoạch đã bấm ẩn (con mắt) cũng ẩn ở Tổng quan, "Cần bạn xem" và chuông, không chỉ ở lịch tuần
+  const unhidden = useMemo(() => plans.filter((p) => !unticked.has(p.id)), [plans, unticked]);
+  const otherProposals = proposals.filter((p) => !isRainRecheck(p) && !(p.care_plan_id && unticked.has(p.care_plan_id)));
+  const overdueItems = findOverdueSteps(unhidden, today);
+  const pastHarvest = pastHarvestPlans(unhidden, today);
+  const shownRain = (planId: string) => !unticked.has(planId);
   const [showAllPlans, setShowAllPlans] = useState(false);
   // Thẻ bị ẩn nằm sau nút "Xem thêm" vẫn được đếm và báo ra
   const hiddenBelow = listPlans.slice(PLAN_LIST_PREVIEW).filter((p) => unticked.has(p.id)).length;
@@ -132,8 +136,8 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
     expertUnread +
     overdueNoticeCount(overdueItems, today) +
     pastHarvest.length +
-    pendingRainMoves(rainQuery.data).length +
-    noSafeDateWarnings(rainQuery.data).length +
+    pendingRainMoves(rainQuery.data).filter((m) => shownRain(m.plan_id)).length +
+    noSafeDateWarnings(rainQuery.data).filter((w) => shownRain(w.plan_id)).length +
     otherProposals.length;
   const [focus, setFocus] = useState<{ stepId: string; date: string } | null>(null);
   const [timelinePlan, setTimelinePlan] = useState<{ id: string; title: string } | null>(null);
@@ -265,7 +269,8 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
       today={today}
       pastHarvest={pastHarvest}
       proposals={otherProposals}
-      plans={plans}
+      plans={unhidden}
+      hiddenPlanIds={unticked}
       onMoveToToday={async (item) => {
         await moveStep(item.planId, item.stepId, today);
         toast.success(`Đã dời "${item.stepTitle}" sang hôm nay.`);
@@ -381,13 +386,13 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
     <div className="space-y-5">
       {view === 'today' && (
         <GardenToday
-          plans={plans}
+          plans={unhidden}
           today={today}
           weather={calendarQuery.data?.weather ?? []}
           noticeCount={noticeCount}
           expertUnread={expertUnread}
           notices={notices}
-          calendar={calendarOf(plans)}
+          calendar={calendarOf(unhidden)}
           onToggleStep={toggleStep}
           askUrl={askLaviUrl}
         />

@@ -116,6 +116,16 @@ const CaseRow: React.FC<{ item: FarmerCase; active: boolean; meId?: string; onOp
   );
 };
 
+const CASES_PREVIEW = 3;
+
+/** Vấn đề hiện trong khối: 3 cái đầu (máy chủ đã xếp tin mới, việc mới lên trước); ca đang mở luôn hiện. */
+function visibleCases(group: FarmerGroup, all: boolean, activeCase: string | null): FarmerCase[] {
+  if (all || group.cases.length <= CASES_PREVIEW) return group.cases;
+  const head = group.cases.slice(0, CASES_PREVIEW);
+  const active = group.cases.find((c) => c.id === activeCase);
+  return active && !head.includes(active) ? [...head, active] : head;
+}
+
 const initialOf = (name?: string | null) => (name?.trim().split(/\s+/).filter((w) => /^\p{L}/u.test(w)).pop()?.[0] ?? 'N').toUpperCase();
 
 // UAT 21/12: bảng số nhỏ thay cho 4 nút lọc khó hiểu; mỗi ô vừa là con số vừa là bộ lọc
@@ -141,6 +151,8 @@ export const ExpertThreadsTab: React.FC<{ onConclude: (item: TimelineCase) => vo
   const [opened, setOpened] = useState<Opened | null>(null);
   const [activeCase, setActiveCase] = useState<string | null>(null);
   const [listHidden, setListHidden] = useState(false);
+  // UAT 21/12: nông dân hỏi nhiều thì khối dài lê thê; chỉ hiện vài vấn đề mới nhất, bấm mới mở hết
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [view, setView] = useState<QueueView>('open');
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
@@ -251,11 +263,29 @@ export const ExpertThreadsTab: React.FC<{ onConclude: (item: TimelineCase) => vo
                       )}
                     </button>
                     <ul className="space-y-0.5 border-t border-border p-1.5">
-                      {group.cases.map((c) => (
+                      {visibleCases(group, expanded.has(group.farmer_id), activeCase).map((c) => (
                         <li key={c.id}>
                           <CaseRow item={c} meId={user?.id} active={activeCase === c.id} onOpen={() => open(group, c.id)} />
                         </li>
                       ))}
+                      {group.cases.length > CASES_PREVIEW && (
+                        <li>
+                          <button
+                            type="button"
+                            className="min-h-9 w-full rounded-lg px-2 text-left text-xs font-semibold text-primary hover:bg-muted/60"
+                            onClick={() =>
+                              setExpanded((prev) => {
+                                const next = new Set(prev);
+                                if (next.has(group.farmer_id)) next.delete(group.farmer_id);
+                                else next.add(group.farmer_id);
+                                return next;
+                              })
+                            }
+                          >
+                            {expanded.has(group.farmer_id) ? 'Thu gọn' : `Xem thêm ${group.cases.length - visibleCases(group, false, activeCase).length} vấn đề`}
+                          </button>
+                        </li>
+                      )}
                     </ul>
                   </li>
                 );

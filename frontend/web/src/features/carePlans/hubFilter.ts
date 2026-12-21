@@ -92,6 +92,13 @@ export interface StorageLike {
 }
 
 export const hubFilterKey = (userId: string) => `lavitree:account-hub-filter:${userId}`;
+/** Phát khi người dùng ẩn / hiện kế hoạch, để chuông thông báo cùng tab cập nhật ngay */
+export const HUB_FILTER_EVENT = 'lavitree:hub-filter-changed';
+
+/** Kế hoạch người dùng đã bấm ẩn (con mắt): không hiện ở lịch, "Cần bạn xem" lẫn chuông thông báo. */
+export function hiddenPlanIds(storage: StorageLike | null | undefined, userId: string | null | undefined): Set<string> {
+  return new Set(loadHubFilter(storage, userId).unticked);
+}
 
 /** Đọc lựa chọn đã lưu; hỏng / không có thì "Tất cả", không bỏ tích kế hoạch nào. */
 export function loadHubFilter(storage: StorageLike | null | undefined, userId: string | null | undefined): HubFilterState {
@@ -113,6 +120,7 @@ export function saveHubFilter(storage: StorageLike | null | undefined, userId: s
   if (!storage || !userId) return;
   try {
     storage.setItem(hubFilterKey(userId), JSON.stringify(state));
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event(HUB_FILTER_EVENT));
   } catch {
     // Bộ nhớ đầy / bị chặn: bỏ qua, lần sau về mặc định
   }

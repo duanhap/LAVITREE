@@ -37,6 +37,8 @@ interface RainRecheckListProps {
   /** Gọi sau khi người dùng bấm Dời / Giữ ngày cũ, để trang chứa tải lại kế hoạch. */
   onChanged?: (result: RainMoveResult) => void;
   className?: string;
+  /** Kế hoạch người dùng đã ẩn: không hiện thẻ của chúng */
+  hiddenPlanIds?: ReadonlySet<string>;
 }
 
 /**
@@ -44,13 +46,13 @@ interface RainRecheckListProps {
  * người dùng). Dùng lại được ở khung chat và trang Tài khoản. "Dời" đi qua đường áp dụng đề xuất chung,
  * "Giữ ngày cũ" bỏ qua thẻ. Bước bị mưa mà không có ngày khô hợp lệ chỉ hiện cảnh báo.
  */
-export const RainRecheckList: React.FC<RainRecheckListProps> = ({ refreshKey, onChanged, className }) => {
+export const RainRecheckList: React.FC<RainRecheckListProps> = ({ refreshKey, onChanged, className, hiddenPlanIds }) => {
   const queryClient = useQueryClient();
   const [busyId, setBusyId] = useState<string | null>(null);
   // Cùng khóa với số đỏ ở menu nên chỉ tải một lần
   const { data } = useQuery({ queryKey: RAIN_KEY, queryFn: fetchRainRecheck, staleTime: 0 });
-  const moves = pendingRainMoves(data);
-  const warnings = noSafeDateWarnings(data);
+  const moves = pendingRainMoves(data).filter((m) => !hiddenPlanIds?.has(m.plan_id));
+  const warnings = noSafeDateWarnings(data).filter((w) => !hiddenPlanIds?.has(w.plan_id));
 
   const lastKey = useRef(refreshKey);
   useEffect(() => {
