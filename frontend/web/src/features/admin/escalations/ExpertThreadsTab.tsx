@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, ImageIcon, ListChecks, MessageSquareText, MessagesSquare, Search, X } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ImageIcon, ListChecks, MessageSquareText, MessagesSquare, Search, X } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
@@ -109,7 +109,49 @@ const CasesPanel: React.FC<{
   onClose: () => void;
   onPick: (c: TimelineCase) => void;
 }> = ({ cases, titles, meId, onClose, onPick }) => {
-  const sorted = [...cases].sort((a, b) => Number(pendingFor(b, meId)) - Number(pendingFor(a, meId)));
+  // Hai nhóm: chưa xử lý ở trên; đã xong (và ca người khác giữ) ở dưới, thu gọn sẵn khi còn việc
+  const pending = cases.filter((c) => pendingFor(c, meId));
+  const rest = cases.filter((c) => !pendingFor(c, meId));
+  const [showRest, setShowRest] = useState(pending.length === 0);
+  const row = (c: TimelineCase) => {
+    const who = assignmentView(c.assigned_expert_id, c.assigned_expert_name, meId);
+    const Icon = c.kind === 'diagnosis' ? ImageIcon : MessageSquareText;
+    const closed = c.status === 'CLOSED';
+    return (
+      <li key={c.id}>
+        <button
+          type="button"
+          onClick={() => onPick(c)}
+          className="flex w-full min-w-0 items-center gap-3 rounded-xl p-2 text-left hover:bg-muted/60"
+        >
+          {c.image_url ? (
+            <img src={c.image_url} alt="" className={cn('h-12 w-12 shrink-0 rounded-lg object-cover', closed && 'opacity-60')} />
+          ) : (
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-muted text-primary">
+              <Icon className="h-5 w-5" aria-hidden="true" />
+            </span>
+          )}
+          <span className="min-w-0 flex-1">
+            <span className={cn('line-clamp-2 text-sm leading-snug', closed ? 'text-muted-foreground' : 'font-medium text-foreground')}>
+              {titles.get(c.id) ?? caseTitle(c)}
+            </span>
+            <span
+              className={cn(
+                'mt-0.5 inline-block rounded-full px-2 text-[11px] font-semibold leading-5',
+                closed
+                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'
+                  : who.state === 'none'
+                    ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400'
+                    : 'bg-muted text-muted-foreground'
+              )}
+            >
+              {closed ? 'Đã xong' : who.state === 'none' ? 'Chưa ai nhận' : who.label}
+            </span>
+          </span>
+        </button>
+      </li>
+    );
+  };
   return (
     <aside aria-label="Các ca của nông dân" className="absolute bottom-0 right-0 top-[3.75rem] z-20 flex w-80 max-w-[90%] flex-col border-l border-border bg-card shadow-2xl">
       <div className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
@@ -118,47 +160,28 @@ const CasesPanel: React.FC<{
           <X className="h-4 w-4" />
         </Button>
       </div>
-      <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
-        {sorted.map((c) => {
-          const who = assignmentView(c.assigned_expert_id, c.assigned_expert_name, meId);
-          const Icon = c.kind === 'diagnosis' ? ImageIcon : MessageSquareText;
-          const closed = c.status === 'CLOSED';
-          return (
-            <li key={c.id}>
-              <button
-                type="button"
-                onClick={() => onPick(c)}
-                className="flex w-full min-w-0 items-center gap-3 rounded-xl p-2 text-left hover:bg-muted/60"
-              >
-                {c.image_url ? (
-                  <img src={c.image_url} alt="" className={cn('h-12 w-12 shrink-0 rounded-lg object-cover', closed && 'opacity-60')} />
-                ) : (
-                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-muted text-primary">
-                    <Icon className="h-5 w-5" aria-hidden="true" />
-                  </span>
-                )}
-                <span className="min-w-0 flex-1">
-                  <span className={cn('line-clamp-2 text-sm leading-snug', closed ? 'text-muted-foreground' : 'font-medium text-foreground')}>
-                    {titles.get(c.id) ?? caseTitle(c)}
-                  </span>
-                  <span
-                    className={cn(
-                      'mt-0.5 inline-block rounded-full px-2 text-[11px] font-semibold leading-5',
-                      closed
-                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'
-                        : who.state === 'none'
-                          ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400'
-                          : 'bg-muted text-muted-foreground'
-                    )}
-                  >
-                    {closed ? 'Đã xong' : who.state === 'none' ? 'Chưa ai nhận' : who.label}
-                  </span>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-2">
+        {pending.length > 0 && (
+          <section aria-label="Ca chưa xử lý">
+            <p className="px-2 pb-1 text-xs font-bold uppercase tracking-wide text-amber-700 dark:text-amber-400">Chưa xử lý ({pending.length})</p>
+            <ul className="space-y-1">{pending.map(row)}</ul>
+          </section>
+        )}
+        {rest.length > 0 && (
+          <section aria-label="Ca đã xong">
+            <button
+              type="button"
+              onClick={() => setShowRest((v) => !v)}
+              aria-expanded={showRest}
+              className="flex w-full items-center justify-between rounded-lg px-2 py-1 text-xs font-bold uppercase tracking-wide text-muted-foreground hover:text-foreground"
+            >
+              {rest.every((c) => c.status === 'CLOSED') ? 'Đã xong' : 'Đã xong / người khác giữ'} ({rest.length})
+              <ChevronDown className={cn('h-4 w-4 transition-transform', showRest && 'rotate-180')} aria-hidden="true" />
+            </button>
+            {showRest && <ul className="mt-1 space-y-1">{rest.map(row)}</ul>}
+          </section>
+        )}
+      </div>
     </aside>
   );
 };
@@ -231,7 +254,7 @@ export const ExpertThreadsTab: React.FC<{ onConclude: (item: TimelineCase) => vo
     return () => window.clearTimeout(timer);
   }, [search]);
   // Một danh sách duy nhất: mọi nông dân, máy chủ xếp ai có tin mới / vừa nhắn lên đầu
-  const [view, setView] = useState<'open' | 'closed' | 'all'>('all');
+  const [view, setView] = useState<'pending' | 'done' | 'all'>('all');
   const load = useCallback((page: number) => fetchFarmerQueue({ view, page, q: query || undefined }), [view, query]);
   const { data, failed, page, pages, setPage, refresh } = useThreadList(load);
   const open = (farmerId: string, caseId: string) => setOpened((prev) => ({ farmerId, caseId, key: (prev?.key ?? 0) + 1 }));
@@ -254,8 +277,8 @@ export const ExpertThreadsTab: React.FC<{ onConclude: (item: TimelineCase) => vo
         <div role="tablist" aria-label="Lọc nông dân" className="mx-3 mb-2 grid shrink-0 grid-cols-3 gap-1 rounded-full bg-muted p-1">
           {(
             [
-              ['open', 'Chưa xử lý', data?.counts.open],
-              ['closed', 'Đã xong', undefined],
+              ['pending', 'Cần xử lý', data?.counts.farmers_pending],
+              ['done', 'Xong hết', undefined],
               ['all', 'Tất cả', undefined],
             ] as const
           ).map(([key, label, count]) => (
@@ -285,7 +308,7 @@ export const ExpertThreadsTab: React.FC<{ onConclude: (item: TimelineCase) => vo
         ) : !data ? (
           <div className="m-3 h-28 animate-pulse rounded-xl bg-muted/50" role="status" aria-label="Đang tải" />
         ) : data.items.length === 0 ? (
-          <p className="p-8 text-center text-sm text-muted-foreground">{query ? `Không thấy "${query}".` : view === 'open' ? 'Không còn ca nào chưa xử lý.' : 'Chưa có nông dân nào ở đây.'}</p>
+          <p className="p-8 text-center text-sm text-muted-foreground">{query ? `Không thấy "${query}".` : view === 'pending' ? 'Không còn nông dân nào cần xử lý.' : 'Chưa có nông dân nào ở đây.'}</p>
         ) : (
           <>
             <ul className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-2">

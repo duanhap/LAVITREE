@@ -202,13 +202,14 @@ export interface FarmerGroup {
   cases: FarmerCase[];
 }
 
-export type QueueView = 'open' | 'mine' | 'closed' | 'all';
+/** pending/done lọc theo nông dân (còn ca chưa chốt / chốt hết); các giá trị khác lọc theo ca. */
+export type QueueView = 'open' | 'mine' | 'closed' | 'all' | 'pending' | 'done';
 
 export interface FarmerQueue {
   total: number;
   page: number;
   page_size: number;
-  counts: { open: number; mine: number; closed: number };
+  counts: { open: number; mine: number; closed: number; farmers_pending?: number };
   items: FarmerGroup[];
 }
 
