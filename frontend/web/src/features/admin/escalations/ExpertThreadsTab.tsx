@@ -72,33 +72,51 @@ const FarmerRow: React.FC<{ group: FarmerGroup; active: boolean; onOpen: () => v
   );
 };
 
-/** Tab mép phải: các ca chưa xử lý của nông dân đang mở. Thu vào thì chỉ còn một mấu nhấp nháy. */
-const PendingDrawer: React.FC<{ cases: TimelineCase[]; meId?: string; onPick: (c: TimelineCase) => void }> = ({ cases, meId, onPick }) => {
+const STATUS_LABEL: Record<string, string> = { WAITING: 'Chờ xử lý', DISCUSSING: 'Đang trao đổi', CLOSED: 'Đã chốt' };
+
+/**
+ * Ngăn mép phải: bảng kê riêng của nông dân đang mở (mọi ca, ca chưa xử lý lên đầu).
+ * Luôn có mấu để kéo ra; còn ca chưa xử lý thì mấu màu cam, nhấp nháy.
+ */
+const CasesDrawer: React.FC<{ cases: TimelineCase[]; titles: Map<string, string>; meId?: string; onPick: (c: TimelineCase) => void }> = ({
+  cases,
+  titles,
+  meId,
+  onPick,
+}) => {
   const [open, setOpen] = useState(false);
   if (cases.length === 0) return null;
+  const isPending = (c: TimelineCase) =>
+    c.status !== 'CLOSED' && assignmentView(c.assigned_expert_id, c.assigned_expert_name, meId).state !== 'other';
+  const pending = cases.filter(isPending).length;
+  const sorted = [...cases].sort((a, b) => Number(isPending(b)) - Number(isPending(a)));
   return (
     <div className="pointer-events-none absolute inset-y-0 right-0 z-10 flex items-center">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        aria-label={open ? 'Thu ca chưa xử lý vào' : `Còn ${cases.length} ca chưa xử lý, bấm để xem`}
+        aria-label={open ? 'Thu bảng ca vào' : pending > 0 ? `Còn ${pending} ca chưa xử lý, bấm để xem` : 'Xem các ca của nông dân'}
         className={cn(
-          'pointer-events-auto flex flex-col items-center gap-1 rounded-l-xl bg-amber-500 px-1.5 py-3 text-white shadow-md hover:bg-amber-600',
-          !open && 'animate-pulse'
+          'pointer-events-auto flex flex-col items-center gap-1 rounded-l-xl px-1.5 py-3 shadow-md transition-colors',
+          pending > 0 ? 'bg-amber-500 text-white hover:bg-amber-600' : 'border border-r-0 border-border bg-card text-muted-foreground hover:text-foreground',
+          pending > 0 && !open && 'animate-pulse'
         )}
       >
         {open ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
-        <span className="text-xs font-bold">{cases.length}</span>
-        <span className="text-[10px] font-semibold [writing-mode:vertical-rl]">chưa xử lý</span>
+        <span className="text-xs font-bold">{pending > 0 ? pending : cases.length}</span>
+        <span className="text-[10px] font-semibold [writing-mode:vertical-rl]">{pending > 0 ? 'chưa xử lý' : 'các ca'}</span>
       </button>
       {open && (
-        <aside aria-label="Ca chưa xử lý" className="pointer-events-auto flex h-full w-72 max-w-[80vw] flex-col border-l border-border bg-card shadow-xl">
-          <p className="shrink-0 border-b border-border px-4 py-3 text-sm font-bold text-foreground">Còn {cases.length} ca chưa xử lý</p>
+        <aside aria-label="Các ca của nông dân" className="pointer-events-auto flex h-full w-80 max-w-[85vw] flex-col border-l border-border bg-card shadow-xl">
+          <p className="shrink-0 border-b border-border px-4 py-3 text-sm font-bold text-foreground">
+            {cases.length} ca{pending > 0 && <span className="font-semibold text-amber-700 dark:text-amber-400"> · {pending} chưa xử lý</span>}
+          </p>
           <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
-            {cases.map((c) => {
+            {sorted.map((c) => {
               const who = assignmentView(c.assigned_expert_id, c.assigned_expert_name, meId);
               const Icon = c.kind === 'diagnosis' ? ImageIcon : MessageSquareText;
+              const closed = c.status === 'CLOSED';
               return (
                 <li key={c.id}>
                   <button
@@ -107,7 +125,7 @@ const PendingDrawer: React.FC<{ cases: TimelineCase[]; meId?: string; onPick: (c
                       setOpen(false);
                       onPick(c);
                     }}
-                    className="flex w-full min-w-0 items-center gap-2.5 rounded-xl p-2 text-left hover:bg-muted/60"
+                    className={cn('flex w-full min-w-0 items-center gap-2.5 rounded-xl p-2 text-left hover:bg-muted/60', closed && 'opacity-70')}
                   >
                     {c.image_url ? (
                       <img src={c.image_url} alt="" className="h-11 w-11 shrink-0 rounded-lg object-cover" />
@@ -117,9 +135,14 @@ const PendingDrawer: React.FC<{ cases: TimelineCase[]; meId?: string; onPick: (c
                       </span>
                     )}
                     <span className="min-w-0 flex-1">
-                      <span className="line-clamp-2 text-sm leading-snug text-foreground">{caseTitle(c)}</span>
-                      <span className={cn('text-xs', who.state === 'none' ? 'font-semibold text-amber-700 dark:text-amber-400' : 'text-muted-foreground')}>
-                        {who.state === 'none' ? 'Chưa ai nhận' : who.label}
+                      <span className="line-clamp-2 text-sm leading-snug text-foreground">{titles.get(c.id) ?? caseTitle(c)}</span>
+                      <span
+                        className={cn(
+                          'text-xs',
+                          closed ? 'text-emerald-700 dark:text-emerald-400' : who.state === 'none' ? 'font-semibold text-amber-700 dark:text-amber-400' : 'text-muted-foreground'
+                        )}
+                      >
+                        {closed ? STATUS_LABEL.CLOSED : who.state === 'none' ? 'Chưa ai nhận' : `${STATUS_LABEL[c.status] ?? ''} · ${who.label}`}
                       </span>
                     </span>
                   </button>
@@ -141,10 +164,11 @@ const FarmerChat: React.FC<{
   onConclude: (item: TimelineCase) => void;
 }> = ({ opened, meId, onBack, onFocus, onConclude }) => {
   const chat = useTimeline(opened.farmerId);
-  // Ca chưa xử lý mà mình xử lý được (không tính ca người khác đang giữ)
-  const pending = (chat.data?.cases ?? []).filter(
-    (c) => c.status !== 'CLOSED' && assignmentView(c.assigned_expert_id, c.assigned_expert_name, meId).state !== 'other'
-  );
+  // Ca "Hỏi chung" không có tiêu đề riêng: lấy tin nông dân nhắn gần nhất trong ca
+  const titles = new Map<string, string>();
+  for (const m of chat.data?.messages ?? []) {
+    if (m.thread_id && m.sender_role === 'FARMER' && m.kind === 'TEXT' && m.body.trim()) titles.set(m.thread_id, m.body.trim());
+  }
   return (
     <div className="relative flex min-h-0 min-w-0 flex-col bg-muted/20">
       <header className="flex min-w-0 shrink-0 items-center gap-2 border-b border-border bg-card px-3 py-2.5">
@@ -164,8 +188,9 @@ const FarmerChat: React.FC<{
         </div>
       </header>
       <ExpertChat chat={chat} draftKey={opened.farmerId} focus={{ id: opened.caseId, key: opened.key }} onConclude={onConclude} />
-      <PendingDrawer
-        cases={pending}
+      <CasesDrawer
+        cases={chat.data?.cases ?? []}
+        titles={titles}
         meId={meId}
         onPick={(c) => {
           onFocus(c.id);
@@ -191,7 +216,7 @@ export const ExpertThreadsTab: React.FC<{ onConclude: (item: TimelineCase) => vo
   const open = (farmerId: string, caseId: string) => setOpened((prev) => ({ farmerId, caseId, key: (prev?.key ?? 0) + 1 }));
 
   return (
-    <div className="grid h-[calc(100dvh-5.5rem)] min-h-[34rem] min-w-0 grid-cols-1 overflow-hidden rounded-2xl border border-border bg-card lg:grid-cols-[19rem_minmax(0,1fr)]">
+    <div className="grid h-[calc(100dvh-3.5rem)] min-h-[30rem] min-w-0 grid-cols-1 overflow-hidden bg-card lg:h-dvh lg:grid-cols-[19rem_minmax(0,1fr)]">
       <nav aria-label="Danh sách nông dân" className={cn('flex min-h-0 min-w-0 flex-col border-border lg:border-r', opened && 'max-lg:hidden')}>
         <div className="relative shrink-0 p-3 pb-2">
           <Search className="pointer-events-none absolute left-5.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />

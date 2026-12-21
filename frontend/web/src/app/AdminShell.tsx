@@ -110,6 +110,7 @@ export const AdminShell: React.FC = () => {
   const { user } = useCurrentUser();
   const navigate = useNavigate();
   const location = useLocation();
+  const fullBleed = location.pathname.startsWith('/admin/escalations');
   const [mobileOpen, setMobileOpen] = useState(false);
   const { theme, toggleTheme } = useAdminTheme();
   const themeLabel = theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối';
@@ -337,7 +338,13 @@ export const AdminShell: React.FC = () => {
         </header>
 
         {/* Content area */}
-        <main className="flex-1 min-w-0 p-3 sm:p-5 lg:p-6 max-w-7xl w-full mx-auto">
+        <main
+          className={cn(
+            'flex-1 min-w-0 w-full',
+            // Trang Ca chuyên gia là màn chat: tràn hết cỡ, không lề (UAT 21/12)
+            fullBleed ? 'p-0' : 'p-3 sm:p-5 lg:p-6 max-w-7xl mx-auto'
+          )}
+        >
           <ErrorBoundary resetKey={location.pathname}>
             <Outlet />
           </ErrorBoundary>
