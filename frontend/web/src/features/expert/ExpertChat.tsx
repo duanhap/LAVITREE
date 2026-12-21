@@ -82,8 +82,12 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
   const openGeneral =
     [...cases].filter((c) => c.kind === 'general').sort((a, b) => Date.parse(b.last_activity_at) - Date.parse(a.last_activity_at))[0] ?? null;
   // null = nhắn chung, ca "Hỏi chung" chưa có thì tạo khi gửi tin đầu (UAT 21/12)
-  const target: TimelineCase | null =
-    picked === GENERAL ? openGeneral : (picked && byCase.get(picked)) || defaultCase(cases);
+  // Nông dân luôn nhắn chung: không gắn tin vào ca, nên không mở lại ca đã chốt (UAT 21/12: nông dân cứ nhắn là mở lại ca, phiền)
+  const target: TimelineCase | null = !expert
+    ? openGeneral
+    : picked === GENERAL
+      ? openGeneral
+      : (picked && byCase.get(picked)) || defaultCase(cases);
   const targetId = target?.id ?? null;
   const targetKey = targetId ?? GENERAL;
   const onCase = Boolean(target && target.kind !== 'general');
@@ -388,7 +392,7 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
                 myRole={data.my_role}
                 farmerName={data.farmer_name}
                 active={cases.length > 1 && row.item.id === targetId}
-                onReply={canWrite(row.item) && row.item.id !== targetId ? () => reply(row.item.id, null) : undefined}
+                onReply={expert && canWrite(row.item) && row.item.id !== targetId ? () => reply(row.item.id, null) : undefined}
                 current={row.item.id === targetId}
                 actions={expert ? expertActions(row.item) : undefined}
               />
@@ -408,7 +412,7 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
                   : null
               }
               conclusionOf={owner ? caseTitle(owner) : null}
-              onReply={owner && canWrite(owner) ? () => reply(owner.id, row.item) : undefined}
+              onReply={expert && owner && canWrite(owner) ? () => reply(owner.id, row.item) : undefined}
               onImageLoad={row.key === lastKey ? toEnd : undefined}
             />
           );
@@ -478,12 +482,9 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
               <p className="min-w-0 flex-1 text-xs text-muted-foreground">
                 {expert
                   ? 'Đang nhắn chung cho nông dân. Muốn nói về một ca, bấm "Trả lời ca này" trên thẻ ca.'
-                  : 'Đang hỏi chung chuyên gia. Muốn hỏi về một lần khám, bấm "Nhắn về ca này" trên thẻ ca.'}
+                  : 'Cứ nhắn ở đây, chuyên gia trả lời ngay trong đoạn chat này.'}
               </p>
             </div>
-          )}
-          {!expert && onCase && target?.status === 'CLOSED' && (
-            <p className="text-xs text-muted-foreground">Ca này đã có kết luận. Bạn nhắn thêm thì ca được mở lại.</p>
           )}
           {preview && (
             <div className="relative w-fit">
