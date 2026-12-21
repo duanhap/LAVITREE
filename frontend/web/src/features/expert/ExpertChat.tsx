@@ -19,7 +19,7 @@ import {
   type ThreadMessage,
   type TimelineCase,
 } from './thread';
-import { assignedElsewhereName, claimThread, openGeneralThread, releaseThread, sendThreadConclusion } from './threadApi';
+import { assignedElsewhereName, claimThread, openGeneralThread, releaseThread } from './threadApi';
 import { THREADS_CHANGED_EVENT } from './useUnreadThreads';
 import type { Timeline } from './useTimeline';
 
@@ -78,7 +78,9 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
   );
   const rows = useMemo(() => (data ? buildTimeline(data.cases, data.messages, data.has_more) : []), [data]);
   const expert = data?.my_role === 'EXPERT';
-  const openGeneral = cases.find((c) => c.kind === 'general' && c.status !== 'CLOSED') ?? null;
+  // Ca "Hỏi chung" mới nhất, đóng hay mở: trả lời là xong, nhắn tiếp vẫn vào ca đó
+  const openGeneral =
+    [...cases].filter((c) => c.kind === 'general').sort((a, b) => Date.parse(b.last_activity_at) - Date.parse(a.last_activity_at))[0] ?? null;
   // null = nhắn chung, ca "Hỏi chung" chưa có thì tạo khi gửi tin đầu (UAT 21/12)
   const target: TimelineCase | null =
     picked === GENERAL ? openGeneral : (picked && byCase.get(picked)) || defaultCase(cases);
@@ -263,19 +265,7 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
   };
 
   /** Câu hỏi chung đã trả lời xong: chốt để ca không nằm mãi ở "Cần xử lý". Nông dân nhắn tiếp thì mở ca chung mới. */
-  const closeGeneral = async (item: TimelineCase) => {
-    setClaiming(item.id);
-    try {
-      await sendThreadConclusion(item.id, 'Chuyên gia đã trả lời xong câu hỏi này. Bác cần hỏi thêm cứ nhắn tiếp nhé.');
-      await chat.pull();
-      window.dispatchEvent(new Event(THREADS_CHANGED_EVENT));
-    } catch (err) {
-      const name = assignedElsewhereName(err);
-      toast.error(name ? `${name} đang giữ câu hỏi này.` : getErrorMessage(err));
-    } finally {
-      setClaiming(null);
-    }
-  };
+
 
   const confirmTakeover = async () => {
     const pending = takeover;
@@ -412,7 +402,8 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
               myRole={data.my_role}
               quoted={row.item.reply_to_id ? byMessage.get(row.item.reply_to_id) : null}
               about={
-                row.showCase && owner && owner.kind !== 'general'
+                // Kiểu Messenger: tin chuyên gia (và kết luận) về một ca luôn kèm trích ca đó; tin nông dân chỉ khi đổi ca
+                owner && owner.kind !== 'general' && (row.showCase || row.item.sender_role === 'EXPERT')
                   ? { title: caseTitle(owner), imageUrl: owner.image_url, onClick: () => void jumpTo(caseDomId(owner.id)) }
                   : null
               }
@@ -489,18 +480,6 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
                   ? 'Đang nhắn chung cho nông dân. Muốn nói về một ca, bấm "Trả lời ca này" trên thẻ ca.'
                   : 'Đang hỏi chung chuyên gia. Muốn hỏi về một lần khám, bấm "Nhắn về ca này" trên thẻ ca.'}
               </p>
-              {expert && openGeneral && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="h-8"
-                  disabled={claiming === openGeneral.id}
-                  onClick={() => void closeGeneral(openGeneral)}
-                >
-                  Đã trả lời xong câu hỏi chung
-                </Button>
-              )}
             </div>
           )}
           {!expert && onCase && target?.status === 'CLOSED' && (

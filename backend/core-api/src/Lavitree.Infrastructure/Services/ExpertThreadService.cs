@@ -72,7 +72,10 @@ public class ExpertThreadService : IExpertThreadService
         string? imageUrl = null, string? clientId = null, long? replyToId = null)
     {
         var now = DateTime.UtcNow;
-        if (ExpertThreadRules.Reopens(thread.Status, senderRole, kind))
+        // Ca "Hỏi chung" là chat thường: chuyên gia trả lời là xong, nông dân nhắn tiếp là mở lại, không cần nút chốt
+        // hay dòng "ca được mở lại" (UAT 21/12)
+        var general = thread.DiagnosisRecordId == null && thread.PlanApprovalId == null;
+        if (!general && ExpertThreadRules.Reopens(thread.Status, senderRole, kind))
         {
             _db.ExpertThreadMessages.Add(new ExpertThreadMessage
             {
@@ -86,7 +89,9 @@ public class ExpertThreadService : IExpertThreadService
             Kind = kind, Body = body, ImageUrl = imageUrl, ClientId = clientId, ReplyToId = replyToId, CreatedAt = now.AddMilliseconds(1)
         };
         _db.ExpertThreadMessages.Add(message);
-        thread.Status = ExpertThreadRules.NextStatus(thread.Status, senderRole, kind);
+        thread.Status = general && senderRole == ExpertThreadRules.Expert && kind == ExpertThreadRules.Text
+            ? ExpertThreadRules.Closed
+            : ExpertThreadRules.NextStatus(thread.Status, senderRole, kind);
         thread.LastActivityAt = message.CreatedAt;
         // Người vừa trả lời là đã đọc mọi tin trước đó trong ca (UAT 21/12: chấm đỏ không tắt dù đã trả lời)
         if (senderRole == ExpertThreadRules.Expert) thread.ExpertLastReadAt = message.CreatedAt;

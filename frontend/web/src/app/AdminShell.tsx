@@ -77,7 +77,7 @@ const adminNavGroups: AdminNavGroup[] = [
 const adminBadgeText = (n: number) => (n > 99 ? '99+' : String(n));
 
 const BADGE_STYLE: Record<BadgeKey, { tone: 'red' | 'amber'; label: (n: number, todo?: AdminTodoCounts) => string }> = {
-  expert: { tone: 'red', label: (n) => `${n} ca có tin mới của nông dân` },
+  expert: { tone: 'red', label: (n) => `${n} ca chuyên gia cần xử lý` },
   orders: { tone: 'red', label: (n) => `${n} đơn chờ xác nhận` },
   stock: {
     tone: 'amber',

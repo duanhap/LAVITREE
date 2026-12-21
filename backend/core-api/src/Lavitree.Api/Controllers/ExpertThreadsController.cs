@@ -204,7 +204,7 @@ public class ExpertThreadsController : ControllerBase
     }
 
     /// <summary>
-    /// GET /api/v1/expert-threads/farmers?view=open|mine|closed|all&amp;q= — hàng chờ gom theo nông dân: mỗi người một khối,
+    /// GET /api/v1/expert-threads/farmers?view=open|mine|closed|all|pending|done&amp;q= — hàng chờ gom theo nông dân: mỗi người một khối,
     /// trong khối là các vấn đề đã hỏi. Khối hiện đủ mọi ca của người đó khớp bộ lọc.
     /// </summary>
     [HttpGet("farmers")]
@@ -215,7 +215,7 @@ public class ExpertThreadsController : ControllerBase
     {
         if (CurrentUserId() is not { } adminId) return Unauthorized(new { detail = "Không xác định được tài khoản." });
         var mode = string.IsNullOrWhiteSpace(view) ? "open" : view.Trim().ToLowerInvariant();
-        if (mode is not ("open" or "mine" or "closed" or "all")) return BadRequest(new { detail = "Bộ lọc không hợp lệ." });
+        if (mode is not ("open" or "mine" or "closed" or "all" or "pending" or "done")) return BadRequest(new { detail = "Bộ lọc không hợp lệ." });
         await _threads.EnsureMissingAsync(null, ct);
 
         var queue = ExpertThreadRules.ExpertQueueFor(Live(), adminId);
@@ -223,7 +223,9 @@ public class ExpertThreadsController : ControllerBase
         {
             open = await queue.CountAsync(t => t.Status != ExpertThreadRules.Closed, ct),
             mine = await queue.CountAsync(t => t.AssignedExpertId == adminId && t.Status != ExpertThreadRules.Closed, ct),
-            closed = await queue.CountAsync(t => t.Status == ExpertThreadRules.Closed, ct)
+            closed = await queue.CountAsync(t => t.Status == ExpertThreadRules.Closed, ct),
+            // Đếm theo nông dân cho bộ lọc "Cần xử lý": người còn ít nhất một ca chưa chốt
+            farmers_pending = await _db.Users.CountAsync(u => queue.Any(t => t.UserId == u.Id && t.Status != ExpertThreadRules.Closed), ct)
         };
         var scope = SearchCases(queue, q);
         scope = mode switch
@@ -236,7 +238,13 @@ public class ExpertThreadsController : ControllerBase
 
         var size = Math.Clamp(pageSize, 1, ExpertThreadRules.MaxPageSize);
         var pageNo = Math.Clamp(page, 1, 10_000);
-        var farmers = _db.Users.Where(u => scope.Any(t => t.UserId == u.Id));
+        // pending/done lọc theo NÔNG DÂN (khối vẫn hiện đủ mọi ca): còn ít nhất một ca chưa chốt / mọi ca đã chốt (UAT 21/12)
+        var farmers = mode switch
+        {
+            "pending" => _db.Users.Where(u => scope.Any(t => t.UserId == u.Id && t.Status != ExpertThreadRules.Closed)),
+            "done" => _db.Users.Where(u => scope.Any(t => t.UserId == u.Id) && !scope.Any(t => t.UserId == u.Id && t.Status != ExpertThreadRules.Closed)),
+            _ => _db.Users.Where(u => scope.Any(t => t.UserId == u.Id))
+        };
         var total = await farmers.CountAsync(ct);
         var people = await farmers
             .OrderByDescending(u => scope.Where(t => t.UserId == u.Id).Max(t => t.LastActivityAt))
@@ -341,7 +349,7 @@ public class ExpertThreadsController : ControllerBase
     /// Bỏ trống farmer_id = đoạn chat của chính mình; xem của người khác thì phải là quản trị viên.
     /// </summary>
     /// <summary>
-    /// POST /api/v1/expert-threads/general?farmer_id= — ca "Hỏi chung" đang mở của nông dân (chưa có thì tạo).
+    /// POST /api/v1/expert-threads/general?farmer_id= — ca "Hỏi chung" của nông dân (chưa có thì tạo).
     /// Tin nhắn thường trong đoạn chat chung vào ca này, không mở lại ca khám đã chốt (UAT 21/12).
     /// Nông dân gọi cho chính mình; chuyên gia gọi kèm farmer_id để nhắn trước cho một nông dân.
     /// </summary>
@@ -354,8 +362,8 @@ public class ExpertThreadsController : ControllerBase
         if (ownerId != userId && !User.IsAdmin()) return Missing();
         if (ownerId != userId && !await _db.Users.AnyAsync(u => u.Id == ownerId && !u.IsDeleted, ct)) return Missing();
 
-        var open = await Live().Where(t => t.UserId == ownerId && t.DiagnosisRecordId == null && t.PlanApprovalId == null
-                && t.Status != ExpertThreadRules.Closed)
+        // Mỗi nông dân một ca "Hỏi chung" dùng mãi: đã trả lời (đóng) thì nhắn tiếp vẫn vào ca đó, không sinh ca mới
+        var open = await Live().Where(t => t.UserId == ownerId && t.DiagnosisRecordId == null && t.PlanApprovalId == null)
             .OrderByDescending(t => t.LastActivityAt).FirstOrDefaultAsync(ct);
         if (open == null)
         {

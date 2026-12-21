@@ -15,9 +15,13 @@ export function useUnreadThreads(view: 'farmer' | 'expert' = 'farmer'): number {
   const refresh = useCallback(async () => {
     if (!userId) return;
     try {
-      setCount(
-        view === 'expert' ? (await fetchExpertThreads({ page_size: 1 })).unread_threads : await fetchUnreadThreadCount()
-      );
+      if (view === 'expert') {
+        // Menu của chuyên gia: số ca cần mình xử lý (chưa ai nhận + mình đang giữ, chưa chốt), không chỉ tin chưa đọc
+        const list = await fetchExpertThreads({ page_size: 1 });
+        setCount((list.unassigned_open ?? 0) + (list.mine_open ?? 0) || (list.unread_threads ?? 0));
+      } else {
+        setCount(await fetchUnreadThreadCount());
+      }
     } catch {
       // Số đỏ là phụ: lỗi mạng thì giữ số cũ
     }

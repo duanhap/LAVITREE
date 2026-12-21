@@ -122,7 +122,7 @@ export const AdminOverviewPage: React.FC = () => {
               <TodoRow
                 to="/admin/escalations"
                 icon={MessageSquare}
-                label="Ca có tin mới của nông dân"
+                label="Ca chuyên gia cần xử lý"
                 value={formatCount(expertUnread)}
                 loading={false}
                 attention={expertUnread > 0}
