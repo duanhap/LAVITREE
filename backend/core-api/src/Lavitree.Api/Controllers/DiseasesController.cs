@@ -132,7 +132,9 @@ public class DiseasesController : ControllerBase
                 dp.Product.Price,
                 Unit = dp.Product.Unit ?? "Chai",
                 dp.Product.ImageUrl,
-                DosageInstruction = UsageRuleResolver.GeneralDosageText(dp.Product.DosageInstruction)
+                DosageInstruction = UsageRuleResolver.GeneralDosageText(dp.Product.DosageInstruction),
+                dp.Product.PhiDays,
+                dp.Product.MedicineType
             })
         };
 
@@ -179,7 +181,9 @@ public class DiseasesController : ControllerBase
                 dp.Product.Price,
                 Unit = dp.Product.Unit ?? "Chai",
                 dp.Product.ImageUrl,
-                DosageInstruction = UsageRuleResolver.GeneralDosageText(dp.Product.DosageInstruction)
+                DosageInstruction = UsageRuleResolver.GeneralDosageText(dp.Product.DosageInstruction),
+                dp.Product.PhiDays,
+                dp.Product.MedicineType
             })
         };
 

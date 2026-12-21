@@ -59,6 +59,7 @@ import { buildDiseaseArticle } from '@/features/handbook/buildDiseaseArticle';
 import { DiseaseHeader } from '@/features/handbook/components/DiseaseHeader';
 import { KnowledgeSection } from '@/features/handbook/components/KnowledgeSection';
 import { TreatmentSection } from '@/features/handbook/components/TreatmentSection';
+import { ProductMention } from '@/features/handbook/components/ProductMention';
 import { glossaryFor, isTreatmentHeading, stripFaqSection } from '@/features/handbook/articleText';
 import { FaqSection } from '@/features/handbook/components/FaqSection';
 import { ReferenceList } from '@/features/handbook/components/ReferenceList';
@@ -821,6 +822,9 @@ export const HandbookDiseasePage: React.FC = () => {
                                 {children}
                               </td>
                             ),
+                            // Tên thuốc trong bài đã gán sản phẩm: rê chuột/chạm hiện thẻ sản phẩm (UAT 22/12)
+                            em: ({ children }) => <ProductMention as="em" products={disease.products ?? []}>{children}</ProductMention>,
+                            strong: ({ children }) => <ProductMention as="strong" products={disease.products ?? []}>{children}</ProductMention>,
                             a: ({ href, children }) => (
                               <a
                                 href={safeHref(href)}
