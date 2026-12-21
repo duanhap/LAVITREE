@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, BookOpen, CalendarDays, Sprout, UserCheck } from 'lucide-react';
@@ -7,6 +7,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { fetchCareCalendar } from '@/features/carePlans/carePlanApi';
+import { HUB_FILTER_EVENT, hiddenPlanIds } from '@/features/carePlans/hubFilter';
+import { useAuth } from '@/context/AuthContext';
 import { formatDateDdMm, todayIso } from '@/features/carePlans/scheduleText';
 import { fetchMyThreads } from '@/features/expert/threadApi';
 import { useUnreadThreads } from '@/features/expert/useUnreadThreads';
@@ -62,7 +64,22 @@ export const HomeGardenSummary: React.FC = () => {
     staleTime: 10 * 60_000,
   });
 
-  const plans = useMemo(() => calendarQuery.data?.plans ?? [], [calendarQuery.data]);
+  // Kế hoạch đã bấm ẩn (con mắt) ở Vườn của tôi thì Trang chủ cũng bỏ qua: không tính việc hôm nay, quá hạn, ngày hái
+  // (UAT 21/12: ẩn rồi mà Trang chủ vẫn báo "4 việc quá hạn")
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+  const [hidden, setHidden] = useState(() => hiddenPlanIds(localStorage, userId));
+  useEffect(() => {
+    const reload = () => setHidden(hiddenPlanIds(localStorage, userId));
+    reload();
+    window.addEventListener(HUB_FILTER_EVENT, reload);
+    window.addEventListener('storage', reload);
+    return () => {
+      window.removeEventListener(HUB_FILTER_EVENT, reload);
+      window.removeEventListener('storage', reload);
+    };
+  }, [userId]);
+  const plans = useMemo(() => (calendarQuery.data?.plans ?? []).filter((p) => !hidden.has(p.id)), [calendarQuery.data, hidden]);
 
   // Tối đa 3 việc hôm nay (ưu tiên bước scheduled_date == today, sau đó là việc TODO sắp tới)
   const todayTasks = useMemo(() => {

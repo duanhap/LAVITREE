@@ -82,9 +82,10 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
   const openGeneral =
     [...cases].filter((c) => c.kind === 'general').sort((a, b) => Date.parse(b.last_activity_at) - Date.parse(a.last_activity_at))[0] ?? null;
   // null = nhắn chung, ca "Hỏi chung" chưa có thì tạo khi gửi tin đầu (UAT 21/12)
-  // Nông dân luôn nhắn chung: không gắn tin vào ca, nên không mở lại ca đã chốt (UAT 21/12: nông dân cứ nhắn là mở lại ca, phiền)
+  // Nông dân nhắn chung; chỉ khi bấm "Hỏi tiếp" (ở nơi phát sinh hoặc trên thẻ ca) thì MỘT tin kế tiếp gắn ca đó,
+  // gửi xong tự về nhắn chung để không mở lại ca mãi (UAT 21/12)
   const target: TimelineCase | null = !expert
-    ? openGeneral
+    ? (picked && picked !== GENERAL && byCase.get(picked)) || openGeneral
     : picked === GENERAL
       ? openGeneral
       : (picked && byCase.get(picked)) || defaultCase(cases);
@@ -226,6 +227,7 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
       await chat.send(id, body, draft.clientId, draft.image, draft.quote?.id ?? null);
       // Gõ thêm hoặc chuyển sang ca khác trong lúc gửi thì giữ nguyên phần mới
       if (drafts.get(key) === draft) drafts.delete(key);
+      if (!expert && to && to.kind !== 'general') pick(GENERAL);
     } catch (err) {
       const name = assignedElsewhereName(err);
       if (name) setTakeover({ name, item: to, resend: true });
@@ -392,7 +394,7 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
                 myRole={data.my_role}
                 farmerName={data.farmer_name}
                 active={cases.length > 1 && row.item.id === targetId}
-                onReply={expert && canWrite(row.item) && row.item.id !== targetId ? () => reply(row.item.id, null) : undefined}
+                onReply={canWrite(row.item) && row.item.id !== targetId ? () => reply(row.item.id, null) : undefined}
                 current={row.item.id === targetId}
                 actions={expert ? expertActions(row.item) : undefined}
               />
@@ -459,7 +461,9 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
                 who={
                   quote
                     ? `Trả lời ${formatExpertSenderName(quote.sender_role, quote.sender_name, data.my_role)}`
-                    : 'Đang nhắn về ca'
+                    : expert
+                      ? 'Đang nhắn về ca'
+                      : 'Hỏi tiếp về ca này (gửi xong sẽ về nhắn chung)'
                 }
                 text={quote ? plainText(quoteText(quote)) : target ? caseTitle(target) : ''}
                 imageUrl={quote ? quote.image_url : target?.image_url}
