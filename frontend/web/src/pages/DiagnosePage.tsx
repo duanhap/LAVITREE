@@ -650,7 +650,7 @@ export const DiagnosePage: React.FC = () => {
                       </div>
                       <div className="relative rounded-2xl rounded-bl-2xs bg-white dark:bg-neutral-900 text-foreground px-3 py-1.5 shadow-xl border border-primary/40 max-w-[280px] sm:max-w-[340px]">
                         <span className="text-[10px] font-bold text-primary block leading-tight">💬 Lavi mách nhỏ:</span>
-                        <span className="text-[11px] font-medium text-foreground leading-snug block">Chọn đúng cây giúp Lavi đoán chuẩn hơn nhé!</span>
+                        <span className="text-[11px] font-medium text-foreground leading-snug block">Chọn đúng cây giúp Lavi đoán chuẩn hơn. Không chọn thì Lavi tự nhận.</span>
                       </div>
                     </div>
 
@@ -663,7 +663,7 @@ export const DiagnosePage: React.FC = () => {
                         disabled={isLoading}
                         className="min-w-0 sm:flex-1 bg-white/10 hover:bg-white/15 text-white text-sm px-2 py-1.5 rounded-lg border border-white/40 focus:outline-none focus:ring-2 focus:ring-primary font-medium [&>option]:text-neutral-900"
                       >
-                        <option value="">Cây gì? (không chọn thì Lavi tự nhận)</option>
+                        <option value="">Cây gì?</option>
                         {PLANTS.map((p) => (
                           <option key={p.key} value={p.key}>
                             {p.name}
