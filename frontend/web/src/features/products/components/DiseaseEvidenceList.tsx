@@ -315,6 +315,7 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
       plant: crop.plantName,
       articleUrl: articleUrls[0] || null,
       keySentences: keyMentionSentences(evidences, productName || ''),
+      generalDosage: defaultDosage?.trim() || null,
     });
     try {
       await navigator.clipboard.writeText(prompt);
@@ -329,6 +330,18 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
     const parsed = parseCropDosageJson(cropAiInput, cropEvidence(crop).articleUrls);
     if (!parsed) {
       toast.error('Không đọc được JSON. Hãy copy đúng khối ```json mà AI trả về.');
+      return;
+    }
+    if (parsed.useCropDefault) {
+      // AI nói không có liều riêng cho cây này: điền sẵn liều chung của sản phẩm để admin xem lại rồi Lưu
+      setCropAiInput('');
+      if (defaultDosage?.trim() || (defaultProfile && !isUsageEmpty(defaultProfile))) {
+        setCropEditText(defaultDosage?.trim() || '');
+        setCropEditProfile(defaultProfile ? { ...defaultProfile } : emptyUsageProfile());
+        toast.info(`${parsed.reason || `Không có liều riêng cho Cây ${crop.plantName}.`} Đã điền liều chung của sản phẩm, xem lại rồi bấm Lưu.`, { duration: 9000 });
+      } else {
+        toast.info(`${parsed.reason || `Không có liều riêng cho Cây ${crop.plantName}.`} Sản phẩm cũng chưa có liều chung: điền ở tab Thông tin sản phẩm trước.`, { duration: 9000 });
+      }
       return;
     }
     if (parsed.usage) setCropEditProfile(parsed.usage);

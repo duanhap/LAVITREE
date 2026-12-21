@@ -580,18 +580,6 @@ export const AdminInventoryPage: React.FC = () => {
     const plant = currentPlantName;
     // Câu trong đoạn trích có nhắc tên vật tư (gợi ý cùng tên, cùng cây), để AI tìm đúng loại như bài mô tả
     const group = suggestions.filter((s) => sameSuggestionGroup(s, linkingSuggestion));
-    const cropDefaultText = existingCropRuleEntry
-      ? existingCropRuleEntry.rule.dosage_instruction ||
-        (existingCropRuleEntry.rule.usage_profile
-          ? formatUsageText(
-              existingCropRuleEntry.rule.usage_profile,
-              selectedLinkMed.medicine_type === 'Vật tư canh tác' || selectedLinkMed.phi_days === null
-                ? null
-                : Number(selectedLinkMed.phi_days),
-              selectedLinkMed.medicine_type === 'Vật tư canh tác'
-            )
-          : '')
-      : '';
     const prompt = buildCropDosagePrompt({
       name: selectedLinkMed.name,
       activeIngredient: selectedLinkMed.active_ingredient || '',
@@ -604,8 +592,11 @@ export const AdminInventoryPage: React.FC = () => {
         toResearchEvidences(group.length ? group : [linkingSuggestion]),
         linkingSuggestion.mention_text
       ),
-      existingCropDosage: cropDefaultText,
-      isDiseaseOverride: Boolean(existingCropRuleEntry && dosageChoice === 'custom'),
+      // Liều chung để AI so: liều cây đã có, nếu chưa thì liều chung của sản phẩm (bỏ phần mô tả gộp chung cột)
+      generalDosage:
+        existingCropRuleEntry?.rule.dosage_instruction?.trim() ||
+        splitDescriptionDosage(selectedLinkMed.dosage_instruction || '').dosage.trim() ||
+        null,
     });
     navigator.clipboard.writeText(prompt);
     toast.success(`Đã sao chép Prompt AI tra cứu liều dùng cho Cây ${plant} vào Clipboard!`);
@@ -638,13 +629,11 @@ export const AdminInventoryPage: React.FC = () => {
       return;
     }
     if (parsed.useCropDefault) {
-      if (existingCropRuleEntry) {
-        setDosageChoice('crop_inherited');
-        setShowLinkDevMode(false);
-      }
-      toast.info(
-        parsed.reason || `AI xác nhận không cần liều riêng: dùng liều chung của Cây ${currentPlantName} là được.`
-      );
+      // Không có liều riêng cho cây: cây đã có liều thì giữ liều cây, chưa có thì dùng liều chung của kho
+      setDosageChoice(existingCropRuleEntry ? 'crop_inherited' : 'default');
+      setShowLinkDevMode(false);
+      setLinkDevAiInput('');
+      toast.info(parsed.reason || `Không có liều riêng cho Cây ${currentPlantName}: dùng liều chung là được.`, { duration: 9000 });
       return;
     }
     setLinkSourceUrl(parsed.sourceUrl);
@@ -1146,6 +1135,7 @@ export const AdminInventoryPage: React.FC = () => {
         toResearchEvidences(researchItems.length ? researchItems : [fromSuggestion]),
         fromSuggestion.mention_text
       ),
+      generalDosage: newMedDosage.trim() && newMedDosage.trim() !== 'Pha theo hướng dẫn trên bao bì' ? newMedDosage.trim() : null,
     });
     copyText(prompt, `Đã sao chép prompt tìm liều cho Cây ${plant}. Dán câu trả lời của AI vào ô bên dưới.`);
   };
@@ -1157,6 +1147,14 @@ export const AdminInventoryPage: React.FC = () => {
     );
     if (!parsed) {
       toast.error('Không đọc được JSON. Hãy copy đúng khối ```json mà AI trả về.');
+      return;
+    }
+    if (parsed.useCropDefault) {
+      // Không có liều riêng cho cây: dùng liều chung trên bao bì (khung 1)
+      setNewCropUsage({ ...newMedUsage });
+      setNewCropDosage(newMedDosage);
+      setDevCropInput('');
+      toast.info(`${parsed.reason || `Không có liều riêng cho Cây ${cropPlantName || 'này'}.`} Đã chép liều chung ở khung 1 xuống, xem lại rồi lưu.`, { duration: 9000 });
       return;
     }
     const isSupply = newMedType === 'Vật tư canh tác';
