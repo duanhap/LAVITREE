@@ -23,6 +23,7 @@ import { HomeGardenSummary } from '@/features/diagnose/components/HomeGardenSumm
 import { RecoveryLinkCard } from '@/features/diagnose/components/RecoveryLinkCard';
 import { formatConfidence, resultTitle } from '@/features/diagnose/confidence';
 import { buildDiagnosisSpeech } from '@/features/diagnose/speechSummary';
+import { ResultConfidence } from '@/features/diagnose/components/ResultConfidence';
 import { NoTreatmentGuide } from '@/features/diagnose/components/NoTreatmentGuide';
 import ReadAloudButton from '@/features/diagnose/components/ReadAloudButton';
 import ResultHeader from '@/features/diagnose/components/ResultHeader';
@@ -1051,70 +1052,20 @@ export const DiagnosePage: React.FC = () => {
                 ) : (
                   /* TRƯỜNG HỢP IN-DISTRIBUTION (Ảnh nhận diện hợp lệ) */
                   <div className="space-y-6">
-                    {/* BANNER CHÚC MỪNG NẾU CÂY KHỎE MẠNH */}
-                    {healthyBanner === 'maybe_healthy' && (
-                      <Card className="border-status-uncertain/40 bg-status-uncertain-bg/30 shadow-xs overflow-hidden">
-                        <div className="p-6 md:p-8 flex flex-col sm:flex-row items-center gap-6 text-center sm:text-left">
-                          <img
-                            src={laviConfusedImg}
-                            alt="Lavi chưa chắc chắn"
-                            className="w-28 h-28 object-contain drop-shadow-md select-none shrink-0"
-                          />
-                          <div className="space-y-2">
-                            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-status-uncertain/20 text-status-uncertain text-xs font-bold">
-                              <HelpCircle className="h-4 w-4" /> Chưa chắc chắn
-                            </div>
-                            <h3 className="text-xl sm:text-2xl font-extrabold text-foreground tracking-tight">
-                              Có thể khỏe mạnh, nhưng chưa chắc chắn – nên chụp lại
-                            </h3>
-                            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed max-w-xl">
-                              Mô hình nghiêng về cây khỏe nhưng độ tin cậy còn thấp. Bà con chụp lại cận cảnh một phiến lá, đủ ánh sáng; nếu lá có đốm, vàng hay héo thì nên nhờ chuyên gia xem.
-                            </p>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={handleReset}
-                              className="text-xs border-border h-8 mt-1"
-                            >
-                              <RotateCcw className="h-3 w-3 mr-1" /> Chụp lại / khám ảnh khác
-                            </Button>
-                          </div>
-                        </div>
-                      </Card>
-                    )}
-                    {healthyBanner === 'healthy' && (
-                      <Card className="border-status-ok/40 bg-status-ok-bg/30 shadow-xs overflow-hidden">
-                        <div className="p-6 md:p-8 flex flex-col sm:flex-row items-center gap-6 text-center sm:text-left">
-                          <div className="relative shrink-0">
-                            <div className="absolute inset-0 rounded-full bg-status-ok/20 blur-xl scale-90" />
-                            <img
-                              src={laviHealthyImg}
-                              alt="Lavi chúc mừng cây khỏe mạnh"
-                              className="relative w-32 h-32 object-contain drop-shadow-md select-none"
-                            />
-                          </div>
-                          <div className="space-y-2">
-                            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-status-ok/20 text-status-ok text-xs font-bold">
-                              <CheckCircle2 className="h-4 w-4" /> Lá trong ảnh khỏe
-                            </div>
-                            <h3 className="text-xl sm:text-2xl font-extrabold text-foreground tracking-tight">
-                              Tuyệt vời! Không phát hiện dấu hiệu bệnh hại trên phiến lá
-                            </h3>
-                            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed max-w-xl">
-                              Lá trong ảnh xanh đều, không thấy đốm hay vết của bệnh do nấm, vi khuẩn hay virus. Bà con hãy tiếp tục duy trì chế độ chăm sóc và tưới tiêu hợp lý nhé!
-                            </p>
-                          </div>
-                        </div>
-                      </Card>
-                    )}
-
                     {/* 3. TÊN BỆNH + CÂY, rồi 2 cột như trang Lịch sử (UAT 21/12: popup cũ hẹp và lặp chữ) */}
                     {diagnoseData.result && (
                       <ResultHeader
                         plantName={diagnoseData.result.plant_name}
                         severity={severityLabel(diagnoseData.result.severity_level, diagnoseData.is_ood, diagnoseData.is_uncertain, healthyBanner)}
                         title={resultTitle(diagnoseData.result.disease_name, diagnoseData.is_uncertain)}
+                        status={
+                          <ResultConfidence
+                            isOod={diagnoseData.is_ood}
+                            isUncertain={diagnoseData.is_uncertain}
+                            confusionGroup={diagnoseData.result.confusion_group}
+                            confidence={diagnoseData.result.confidence}
+                          />
+                        }
                         actions={buildDiagnosisSpeech(diagnoseData, healthyBanner) ? <ReadAloudButton text={buildDiagnosisSpeech(diagnoseData, healthyBanner)} /> : null}
                       >
                         {!diagnoseData.is_ood && (
@@ -1139,20 +1090,6 @@ export const DiagnosePage: React.FC = () => {
                               gradcamUrl={displayGradcamImage}
                               altText={diagnoseData.result.disease_name}
                             />
-                            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-secondary/50 p-3.5">
-                              <ResultStatusBadge
-                                isOod={diagnoseData.is_ood}
-                                isUncertain={diagnoseData.is_uncertain}
-                                confusionGroup={diagnoseData.result.confusion_group}
-                                size="md"
-                              />
-                              <div>
-                                <span className="text-[11px] text-muted-foreground block">Độ tin cậy của mô hình</span>
-                                <span className="text-base font-black text-primary tabular-nums">
-                                  {formatConfidence(diagnoseData.result.confidence)}
-                                </span>
-                              </div>
-                            </div>
                             {diagnoseData.warning && healthyBanner !== 'maybe_healthy' && (
                               <p className="mt-3 rounded-xl border border-status-confusion/30 bg-status-confusion-bg/30 p-3 text-xs text-foreground">
                                 {/* UAT2-5: kết quả đã đủ chắc thì đây chỉ là mẹo cho lần sau, không phải bảo chụp lại */}
@@ -1229,6 +1166,64 @@ export const DiagnosePage: React.FC = () => {
 
                       {/* Cột phải: việc cần làm */}
                       <div className="min-w-0 space-y-6">
+                        {/* Cây khỏe / có thể khỏe: thẻ gọn đầu cột phải (UAT 22/12: trước là băng to đầu trang, đẩy kết quả xuống) */}
+                        {healthyBanner === 'maybe_healthy' && (
+                          <Card className="border-status-uncertain/40 bg-status-uncertain-bg/30 shadow-xs overflow-hidden">
+                            <div className="p-4 flex items-center gap-4">
+                              <img
+                                src={laviConfusedImg}
+                                alt="Lavi chưa chắc chắn"
+                                className="w-20 h-20 object-contain drop-shadow-md select-none shrink-0"
+                              />
+                              <div className="space-y-2">
+                                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-status-uncertain/20 text-status-uncertain text-xs font-bold">
+                                  <HelpCircle className="h-4 w-4" /> Chưa chắc chắn
+                                </div>
+                                <h3 className="text-base sm:text-lg font-extrabold text-foreground tracking-tight">
+                                  Có thể khỏe mạnh, nhưng chưa chắc chắn – nên chụp lại
+                                </h3>
+                                <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+                                  Mô hình nghiêng về cây khỏe nhưng độ tin cậy còn thấp. Bà con chụp lại cận cảnh một phiến lá, đủ ánh sáng; nếu lá có đốm, vàng hay héo thì nên nhờ chuyên gia xem.
+                                </p>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={handleReset}
+                                  className="text-xs border-border h-8 mt-1"
+                                >
+                                  <RotateCcw className="h-3 w-3 mr-1" /> Chụp lại / khám ảnh khác
+                                </Button>
+                              </div>
+                            </div>
+                          </Card>
+                        )}
+                        {healthyBanner === 'healthy' && (
+                          <Card className="border-status-ok/40 bg-status-ok-bg/30 shadow-xs overflow-hidden">
+                            <div className="p-4 flex items-center gap-4">
+                              <div className="relative shrink-0">
+                                <div className="absolute inset-0 rounded-full bg-status-ok/20 blur-xl scale-90" />
+                                <img
+                                  src={laviHealthyImg}
+                                  alt="Lavi chúc mừng cây khỏe mạnh"
+                                  className="relative w-20 h-20 object-contain drop-shadow-md select-none"
+                                />
+                              </div>
+                              <div className="space-y-2">
+                                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-status-ok/20 text-status-ok text-xs font-bold">
+                                  <CheckCircle2 className="h-4 w-4" /> Lá trong ảnh khỏe
+                                </div>
+                                <h3 className="text-base sm:text-lg font-extrabold text-foreground tracking-tight">
+                                  Tuyệt vời! Không phát hiện dấu hiệu bệnh hại trên phiến lá
+                                </h3>
+                                <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+                                  Lá trong ảnh xanh đều, không thấy đốm hay vết của bệnh do nấm, vi khuẩn hay virus. Bà con hãy tiếp tục duy trì chế độ chăm sóc và tưới tiêu hợp lý nhé!
+                                </p>
+                              </div>
+                            </div>
+                          </Card>
+                        )}
+
                         {/* B3: hỏi ngày hái trước phác đồ để thuốc hóa học theo đúng thời gian cách ly */}
                         {!diagnoseData.is_ood &&
                           ((diagnoseData.recommended_products?.length ?? 0) > 0 ||
@@ -1262,14 +1257,16 @@ export const DiagnosePage: React.FC = () => {
                           <NoTreatmentGuide />
                         )}
 
-                        {/* 6. VẬT TƯ & THUỐC BVTV GỢI Ý */}
-                        <Card className="border-border bg-card shadow-xs p-5 md:p-6">
-                          <RecommendedProducts
-                            products={diagnoseData.recommended_products}
-                            isUncertain={diagnoseData.is_uncertain}
-                            harvestDays={harvestChoice ? harvestChoice.days : undefined}
-                          />
-                        </Card>
+                        {/* 6. VẬT TƯ & THUỐC BVTV GỢI Ý (không có thuốc thì không để khung trắng rỗng) */}
+                        {(diagnoseData.recommended_products?.length ?? 0) > 0 && (
+                          <Card className="border-border bg-card shadow-xs p-5 md:p-6">
+                            <RecommendedProducts
+                              products={diagnoseData.recommended_products}
+                              isUncertain={diagnoseData.is_uncertain}
+                              harvestDays={harvestChoice ? harvestChoice.days : undefined}
+                            />
+                          </Card>
+                        )}
 
                         {/* 7. NGUỒN KIỂM CHỨNG ĐỐI CHỨNG */}
                         {diagnoseData.verified_sources && diagnoseData.verified_sources.length > 0 && (
