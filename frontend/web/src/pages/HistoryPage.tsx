@@ -41,7 +41,8 @@ import { RecoveryLinkCard } from '@/features/diagnose/components/RecoveryLinkCar
 import { effectiveUncertain, expertConfirmed } from '@/features/diagnose/expertVerdict';
 import ResultHeader from '@/features/diagnose/components/ResultHeader';
 import ReadAloudButton from '@/features/diagnose/components/ReadAloudButton';
-import { buildDiagnosisSpeech, GENERIC_FIRST_STEPS } from '@/features/diagnose/speechSummary';
+import { buildDiagnosisSpeech } from '@/features/diagnose/speechSummary';
+import { NoTreatmentGuide } from '@/features/diagnose/components/NoTreatmentGuide';
 
 export interface HistoryItem {
   id: string;
@@ -565,30 +566,15 @@ export const HistoryPage: React.FC = () => {
                   {/* Cách xử lý và thuốc: không có dữ liệu thì không để khung rỗng */}
                   {detailData.treatment_guidelines?.length > 0 && (
                     <div className="rounded-xl border border-border bg-card p-4">
-                      <TreatmentSteps steps={detailData.treatment_guidelines} />
+                      <TreatmentSteps steps={detailData.treatment_guidelines} classCode={detailData.result?.class_code} />
                     </div>
                   )}
 
-                  {/* Bệnh chưa có bước xử lý trong dữ liệu (vd. bệnh virus): giống trang Khám lá, nói việc nên làm ngay,
-                      và cũng là điều nút "Đọc cho tôi nghe" đọc (UAT 21/12: cột phải trắng trơn) */}
+                  {/* UAT 21/12: bệnh chưa có bài Sổ tay thì nói thật, không hiện việc chung không nguồn */}
                   {(detailData.treatment_guidelines ?? []).length === 0 &&
                     !detailData.is_ood &&
                     !getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, effectiveUncertain(detailData)) && (
-                      <div className="space-y-3 rounded-xl border border-primary/30 bg-primary/5 p-4">
-                        <h3 className="text-base font-bold text-foreground">Việc nên làm ngay</h3>
-                        <p className="text-xs text-muted-foreground">Sổ tay chưa có cách xử lý riêng cho bệnh này. Đây là các việc chung nên làm trước.</p>
-                        <ol className="space-y-2">
-                          {GENERIC_FIRST_STEPS.map((st, i) => (
-                            <li key={st.title} className="flex gap-3">
-                              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-white">{i + 1}</span>
-                              <div className="text-sm leading-relaxed">
-                                <p className="font-bold text-foreground">{st.title}</p>
-                                <p className="text-muted-foreground">{st.detail}</p>
-                              </div>
-                            </li>
-                          ))}
-                        </ol>
-                      </div>
+                      <NoTreatmentGuide />
                     )}
 
                   {detailData.recommended_products?.length > 0 && (

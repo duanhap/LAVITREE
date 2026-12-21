@@ -5,16 +5,18 @@
  */
 import type { DiagnoseResponse } from './types';
 
-/**
- * UAT3-7 (loi-code/26): bệnh chưa có bước xử lý trong dữ liệu (ví dụ gỉ sắt ngô) thì trang chỉ có tên thuốc.
- * Mấy việc canh tác an toàn, đúng với mọi bệnh lá, để bà con biết làm gì trước khi mua thuốc.
- */
-export const GENERIC_FIRST_STEPS: { title: string; detail: string }[] = [
-  { title: 'Ngắt bỏ lá bệnh nặng', detail: 'Cho vào túi, mang ra xa vườn để hủy. Không vứt lại gốc cây.' },
-  { title: 'Không tưới lên lá', detail: 'Tưới vào gốc, tưới buổi sáng để lá mau khô.' },
-  { title: 'Rửa tay và dụng cụ', detail: 'Sau khi đụng vào cây bệnh, rửa tay và kéo cắt trước khi sang cây khác.' },
-  { title: 'Xem lại lá mỗi ngày', detail: 'Đốm lan sang lá khác thì hỏi Lavi hoặc chuyên gia về thuốc ngay hôm đó, đừng chờ.' },
-];
+/** UAT 21/12: bệnh chưa có bài Sổ tay (hoặc bài chưa có mục xử lý) thì nói thật, không đọc việc chung không có nguồn. */
+export const NO_GUIDE_SPEECH = 'Sổ tay chưa có cách xử lý cho bệnh này. Bà con nên nhờ chuyên gia xem trước khi dùng thuốc.';
+
+/** Bỏ ký hiệu markdown để giọng đọc không đọc dấu sao, thăng. */
+function plainMd(text: string): string {
+  return text.replace(/^\s*[*+-]\s+/gm, '').replace(/[*_#`>|]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+/** Tên các việc in đậm đầu mỗi gạch đầu dòng ("**Nhổ bỏ cây bệnh:** ...") của bước Sổ tay. */
+function boldLabels(md: string): string[] {
+  return [...md.matchAll(/^\s*[*+-]\s+\*\*(.+?)\*\*/gm)].map(m => m[1].replace(/[:：]\s*$/, '').trim()).filter(Boolean);
+}
 
 export type SpeechBanner = 'healthy' | 'maybe_healthy' | null;
 
@@ -91,11 +93,11 @@ export function buildDiagnosisSpeech(data: DiagnoseResponse | null | undefined, 
 
   const step = [...(data.treatment_guidelines ?? [])].sort((a, b) => a.step_order - b.step_order)[0];
   if (!step) {
-    const first = GENERIC_FIRST_STEPS[0];
-    lines.push(`Việc cần làm ngay: ${first.title}. ${first.detail}`);
+    lines.push(NO_GUIDE_SPEECH);
   } else {
-    const title = step.action_title?.replace(/^\s*\d+[.)]\s*/, '').trim();
-    const detail = firstSentence(step.instructions);
+    const title = step.action_title?.replace(/^\s*\d+[.)]\s*/, '').replace(/\s*&\s*/g, ' và ').trim();
+    const labels = boldLabels(step.instructions ?? '').slice(0, 3);
+    const detail = labels.length ? endSentence(labels.join('; ')) : firstSentence(plainMd(step.instructions ?? ''));
     if (title || detail) {
       lines.push(`Việc cần làm ngay: ${title ? endSentence(title) : ''}${title && detail ? ' ' : ''}${detail}`.trim());
     }

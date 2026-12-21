@@ -1,25 +1,5 @@
 {
   "disease_code": "Tomato___Late_blight",
-  "treatment_plans": [
-    {
-      "step_order": 1,
-      "action_title": "1. Cắt tỉa và tiêu hủy lá bệnh (Biện pháp canh tác)",
-      "instructions": "Ngắt bỏ toàn bộ các lá có triệu chứng mốc sương xám/nâu đen và đem tiêu hủy xa vườn (đốt hoặc chôn lấp vôi bột). Không vứt bừa bãi xuống mương nước tưới.",
-      "isolation_days": "Không áp dụng"
-    },
-    {
-      "step_order": 2,
-      "action_title": "2. Phun thuốc đặc trị nấm Phytophthora (Biện pháp Hóa học / Sinh học)",
-      "instructions": "Phun ướt đều 2 mặt lá vào sáng sớm hoặc chiều mát khi thời tiết khô ráo. Luân phiên hoạt chất để tránh kháng thuốc. Nếu gần kỳ thu hoạch (< 7 ngày), chuyển sang chế phẩm sinh học Trichoderma hoặc Nano Bạc.",
-      "isolation_days": "7 ngày"
-    },
-    {
-      "step_order": 3,
-      "action_title": "3. Bón phân phục hồi sinh trưởng (Biện pháp canh tác)",
-      "instructions": "Giảm bón đạm (N), tăng cường Kali và Canxi-Bo để làm dày vách tế bào lá, giúp cây tăng đề kháng tự nhiên. Bón phân không phải chờ trước khi hái; nếu đã phun thuốc ở bước 2 thì chỉ hái khi đã qua đủ số ngày phải chờ ghi trên nhãn thuốc đó.",
-      "isolation_days": "Không áp dụng"
-    }
-  ],
   "products": [
     {
       "name": "Ridomil Gold 68WG",

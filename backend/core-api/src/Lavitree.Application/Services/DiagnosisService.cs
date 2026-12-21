@@ -923,15 +923,9 @@ public sealed class DiagnosisService : IDiagnosisService
             : (ai.IsUncertain ? VisionOutcomes.Uncertain : VisionOutcomes.Confident);
     }
 
+    // UAT 21/12: các bước xử lý lấy từ mục 4 bài Sổ tay đã xuất bản (bảng phác đồ cũ chỉ có dữ liệu thử)
     private static List<TreatmentStepDto> MapTreatmentSteps(Disease? disease, int? harvestDaysLeft) =>
-        disease?.TreatmentPlans.Select(tp => new TreatmentStepDto
-        {
-            StepOrder = tp.StepOrder,
-            ActionTitle = tp.ActionTitle,
-            Instructions = tp.Instructions,
-            IsolationDays = tp.IsolationDays,
-            HarvestStatus = HarvestPhiRule.ClassifyStep(tp.IsolationDays, harvestDaysLeft)
-        }).ToList() ?? new List<TreatmentStepDto>();
+        HandbookTreatmentParser.FromDisease(disease, harvestDaysLeft);
 
     // BUG-02: bắt buộc lọc IsAllowed và !IsDeleted
     private static List<ProductDto> MapAllowedProducts(Disease? disease, int? harvestDaysLeft) =>

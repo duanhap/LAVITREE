@@ -46,7 +46,7 @@ public static class LavitreeDbContextSeeder
             await SeedKnowledgeSourcesAsync(context, knowledgeCsvPath);
         }
 
-        // 3. Seed Sample TreatmentPlans and Products (Tomato___Late_blight)
+        // 3. Seed sample Products (Tomato___Late_blight)
         var treatmentJsonPath = Path.Combine(seedDir, "sample_treatment_seed.json");
         await SeedTreatmentPlansAndProductsAsync(context, treatmentJsonPath);
 
@@ -343,68 +343,8 @@ public static class LavitreeDbContextSeeder
             }
         }
 
-        // 1. Seed TreatmentPlans for Tomato___Late_blight if not exists
-        var hasTreatment = await context.TreatmentPlans.AnyAsync(tp => tp.DiseaseId == lateBlight.Id);
-        if (!hasTreatment)
-        {
-            Console.WriteLine("[Seeder] Seeding IPM TreatmentPlan for Tomato___Late_blight...");
-            var steps = new List<TreatmentPlan>();
-            if (seedData?.treatment_plans != null && seedData.treatment_plans.Count > 0)
-            {
-                foreach (var s in seedData.treatment_plans)
-                {
-                    steps.Add(new TreatmentPlan
-                    {
-                        DiseaseId = lateBlight.Id,
-                        StepOrder = s.step_order,
-                        ActionTitle = s.action_title,
-                        Instructions = s.instructions,
-                        IsolationDays = s.isolation_days,
-                        CreatedAt = DateTime.UtcNow
-                    });
-                }
-            }
-            else
-            {
-                steps.AddRange(new[]
-                {
-                    new TreatmentPlan
-                    {
-                        DiseaseId = lateBlight.Id,
-                        StepOrder = 1,
-                        ActionTitle = "1. Cắt tỉa và tiêu hủy lá bệnh (Biện pháp canh tác)",
-                        Instructions = "Ngắt bỏ toàn bộ các lá có triệu chứng mốc sương xám/nâu đen và đem tiêu hủy xa vườn (đốt hoặc chôn lấp vôi bột). Không vứt bừa bãi xuống mương nước tưới.",
-                        IsolationDays = "Không áp dụng",
-                        CreatedAt = DateTime.UtcNow
-                    },
-                    new TreatmentPlan
-                    {
-                        DiseaseId = lateBlight.Id,
-                        StepOrder = 2,
-                        ActionTitle = "2. Phun thuốc đặc trị nấm Phytophthora (Biện pháp Hóa học / Sinh học)",
-                        Instructions = "Phun ướt đều 2 mặt lá vào sáng sớm hoặc chiều mát khi thời tiết khô ráo. Luân phiên hoạt chất để tránh kháng thuốc. Nếu gần kỳ thu hoạch (< 7 ngày), chuyển sang chế phẩm sinh học Trichoderma hoặc Nano Bạc.",
-                        IsolationDays = "7 ngày",
-                        CreatedAt = DateTime.UtcNow
-                    },
-                    new TreatmentPlan
-                    {
-                        DiseaseId = lateBlight.Id,
-                        StepOrder = 3,
-                        ActionTitle = "3. Bón phân phục hồi sinh trưởng (Biện pháp canh tác)",
-                        Instructions = "Giảm bón đạm (N), tăng cường Kali và Canxi-Bo để làm dày vách tế bào lá, giúp cây tăng đề kháng tự nhiên. Bón phân không phải chờ trước khi hái; nếu đã phun thuốc ở bước 2 thì chỉ hái khi đã qua đủ số ngày phải chờ ghi trên nhãn thuốc đó.",
-                        IsolationDays = "Không áp dụng",
-                        CreatedAt = DateTime.UtcNow
-                    }
-                });
-            }
-
-            await context.TreatmentPlans.AddRangeAsync(steps);
-            await context.SaveChangesAsync();
-        }
-        else
-        {
-            Console.WriteLine("[Seeder] TreatmentPlans for Tomato___Late_blight already exist. Skipping.");
-        }
+        // UAT 21/12: không còn tạo bước phác đồ thử (3 bước mốc sương). Các bước xử lý lấy từ bài Sổ tay
+        // (HandbookTreatmentParser); bảng TreatmentPlans để trống.
 
         // 2. Seed Products (5 clinical demo medicines)
         var sampleProducts = new List<(Product product, List<string> targetDiseases)>();
