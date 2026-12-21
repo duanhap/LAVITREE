@@ -280,42 +280,63 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
   const confirmTakeover = async () => {
     const pending = takeover;
     setTakeover(null);
-    if (pending && (await claim(pending.item, true)) && pending.resend) await submit(pending.item);
+    if (!pending || !(await claim(pending.item, true))) return;
+    if (pending.resend) await submit(pending.item);
+    else handle(pending.item);
+  };
+
+  /** Vừa nhận ca: mở ngay hộp xử lý với ca đã là của mình (ca "Hỏi chung" thì chỉ cần gõ trả lời). */
+  const handle = (c: TimelineCase) => {
+    if (c.kind !== 'general' && user) onConclude?.({ ...c, assigned_expert_id: user.id, assigned_expert_name: user.fullName ?? null });
+  };
+
+  /** "Nhận ca": khóa ca cho mình rồi mở ngay hộp xử lý. */
+  const takeAndHandle = async (c: TimelineCase) => {
+    if (await claim(c, false)) handle(c);
   };
 
   const expertActions = (c: TimelineCase) => {
     const who = assignmentView(c.assigned_expert_id, c.assigned_expert_name, user?.id);
-    const onClaim = () => {
-      if (who.state === 'mine') void release(c);
-      else if (who.state === 'other') setTakeover({ name: c.assigned_expert_name || 'Chuyên gia khác', item: c, resend: false });
-      else void claim(c, false);
-    };
-    return (
-      <>
-        {c.status !== 'CLOSED' && (
-          <>
-            {who.state !== 'none' && <span className="text-xs text-muted-foreground">{who.label}</span>}
-            <Button
-              type="button"
-              size="sm"
-              variant={who.state === 'mine' ? 'ghost' : 'outline'}
-              className="h-9"
-              disabled={claiming === c.id}
-              onClick={onClaim}
-            >
-              {who.state === 'mine' ? 'Trả ca' : who.state === 'other' ? 'Nhận lại ca' : 'Nhận ca'}
-            </Button>
-          </>
-        )}
-        {onConclude && (who.state !== 'other' || c.status === 'CLOSED') && (
+    if (c.status === 'CLOSED') {
+      return onConclude ? (
+        <Button type="button" size="sm" variant="outline" className="h-9" onClick={() => onConclude(c)}>
+          Xem kết luận
+        </Button>
+      ) : null;
+    }
+    if (who.state === 'other') {
+      return (
+        <>
+          <span className="text-xs text-muted-foreground">{who.label}</span>
           <Button
             type="button"
             size="sm"
+            variant="outline"
             className="h-9"
-            variant={c.status === 'CLOSED' ? 'outline' : 'default'}
-            onClick={() => onConclude(c)}
+            disabled={claiming === c.id}
+            onClick={() => setTakeover({ name: c.assigned_expert_name || 'Chuyên gia khác', item: c, resend: false })}
           >
-            {c.status === 'CLOSED' ? 'Xem kết luận' : c.approval_status === 'PENDING' ? 'Duyệt câu trả lời' : 'Kết luận'}
+            Nhận lại ca
+          </Button>
+        </>
+      );
+    }
+    if (who.state === 'none') {
+      return (
+        <Button type="button" size="sm" className="h-9 gap-1.5" disabled={claiming === c.id} onClick={() => void takeAndHandle(c)}>
+          {claiming === c.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserCheck className="h-4 w-4" />}
+          Nhận ca
+        </Button>
+      );
+    }
+    return (
+      <>
+        <Button type="button" size="sm" variant="ghost" className="h-9" disabled={claiming === c.id} onClick={() => void release(c)}>
+          Trả ca
+        </Button>
+        {onConclude && c.kind !== 'general' && (
+          <Button type="button" size="sm" className="h-9" onClick={() => onConclude(c)}>
+            {c.approval_status === 'PENDING' ? 'Duyệt câu trả lời' : 'Xử lý'}
           </Button>
         )}
       </>
