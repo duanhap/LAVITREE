@@ -119,6 +119,17 @@ export function buildGroups(plan: NotifyItem[], expertUnread: number, orders: No
   return groups;
 }
 
+/**
+ * Số trên chuông (UAT 21/12): chỉ đếm việc người dùng CHƯA thấy. Mở chuông là đã thấy, số về 0;
+ * danh sách vẫn giữ mọi việc còn tồn. Tin chuyên gia vẫn đếm theo số ca chưa đọc (đọc trong chat là hết).
+ */
+export function unseenCount(groups: ReadonlyArray<NotifyGroup>, expertUnread: number, seen: ReadonlySet<string>): number {
+  return groups.reduce(
+    (n, g) => n + (g.name === 'Chuyên gia' ? expertUnread : g.items.filter((it) => !seen.has(it.key)).length),
+    0
+  );
+}
+
 export function totalCount(groups: ReadonlyArray<NotifyGroup>, expertUnread: number): number {
   return groups.reduce((n, g) => n + (g.name === 'Chuyên gia' ? expertUnread : g.items.length), 0);
 }

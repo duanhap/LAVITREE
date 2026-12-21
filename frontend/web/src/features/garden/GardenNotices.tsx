@@ -18,6 +18,8 @@ interface Props {
   pastHarvest: CarePlan[];
   proposals: CarePlanProposal[];
   plans: CarePlan[];
+  /** Kế hoạch đang ẩn: bỏ cả thẻ dời vì mưa của chúng */
+  hiddenPlanIds?: ReadonlySet<string>;
   today: string;
   onMoveToToday: (item: OverdueStepItem) => Promise<unknown>;
   onMarkDone: (item: OverdueStepItem) => Promise<unknown>;
@@ -93,6 +95,7 @@ export const GardenNotices: React.FC<Props> = ({
   pastHarvest,
   proposals,
   plans,
+  hiddenPlanIds,
   today,
   onMoveToToday,
   onMarkDone,
@@ -135,7 +138,7 @@ export const GardenNotices: React.FC<Props> = ({
       </div>
     ))}
     <OverdueNotices overdue={overdue} today={today} onMoveToToday={onMoveToToday} onMarkDone={onMarkDone} />
-    <RainRecheckList onChanged={onRainChanged} />
+    <RainRecheckList onChanged={onRainChanged} hiddenPlanIds={hiddenPlanIds} />
     {proposals.map((prop) => (
       <CarePlanProposalCard
         key={prop.id}

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildGroups, gardenNoticeItems, orderChanges, planItems, totalCount } from '../notify.ts';
+import { buildGroups, gardenNoticeItems, orderChanges, planItems, totalCount, unseenCount } from '../notify.ts';
 
 const plans = [
   { id: 'p1', title: 'Vườn cà chua', steps: [
@@ -44,4 +44,14 @@ test('chuông có cả kế hoạch qua ngày hái và đề xuất của Lavi, 
   assert.match(items[0].text, /đã qua ngày hái 01\/12/);
   assert.equal(items[0].to, '/garden/plans/p1');
   assert.match(items[1].text, /Cà chua/);
+});
+
+test('chuông chỉ đếm việc chưa thấy; tin chuyên gia đếm theo ca chưa đọc (UAT 21/12)', () => {
+  const groups = [
+    { name: 'Kế hoạch', items: [{ key: 'step-1', text: 'a', to: '/' }, { key: 'step-2', text: 'b', to: '/' }] },
+    { name: 'Chuyên gia', items: [{ key: 'expert', text: 'c', to: '/' }] },
+  ];
+  assert.equal(unseenCount(groups, 2, new Set()), 4);
+  assert.equal(unseenCount(groups, 2, new Set(['step-1', 'step-2'])), 2);
+  assert.equal(unseenCount(groups, 0, new Set(['step-1'])), 1);
 });
