@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { LocationSelect } from '@/components/common/LocationSelect';
-import { diseasesForPlant, harvestDateWarning, isoDateToVn, keepDiseaseForPlant } from './editorOptions';
+import { diseasesForPlant, harvestDateWarning, isoDateToVn, keepDiseaseForPlant, pastDateQuestion } from './editorOptions';
 import { doseForPlan, pickMedicines } from './medicineOptions';
 import { STEP_TYPE_META } from './stepMeta';
 import { todayIso } from './scheduleText';
@@ -141,6 +141,8 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
       setPlanError({ status: 422, detail: 'Vui lòng nhập tên kế hoạch chăm vườn.', field: 'title' });
       return;
     }
+    const pastHarvest = pastDateQuestion('harvest', harvestDate, livePlan?.harvest_date, todayIso());
+    if (pastHarvest && !window.confirm(pastHarvest)) return;
 
     setSavingPlan(true);
     try {
@@ -193,6 +195,8 @@ export const CarePlanEditor: React.FC<CarePlanEditorProps> = ({
       setStepError({ status: 422, detail: 'Vui lòng nhập tên bước thực hiện.', field: 'title' });
       return;
     }
+    const pastDay = pastDateQuestion('step', stepDate, null, todayIso());
+    if (pastDay && !window.confirm(pastDay)) return;
     setSavingStep(true);
     try {
       const updated = await onAddStep(livePlan.id, {

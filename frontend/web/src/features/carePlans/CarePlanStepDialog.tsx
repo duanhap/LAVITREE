@@ -7,7 +7,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { extractCarePlanError } from './carePlanApi';
 import { doseForPlan, lastSprayDate, pickMedicines } from './medicineOptions';
-import { TIME_OF_DAY_LABEL, formatDateDdMm } from './scheduleText';
+import { TIME_OF_DAY_LABEL, formatDateDdMm, todayIso } from './scheduleText';
+import { harvestPassedNote, pastDateQuestion } from './editorOptions';
 import { STEP_TYPE_META } from './stepMeta';
 import { EMPTY_STEP_FORM, stepChanges, stepToForm, usesProduct, type StepFormValues } from './stepForm';
 import {
@@ -66,7 +67,8 @@ export const CarePlanStepDialog: React.FC<CarePlanStepDialogProps> = ({
   const productLabel = isSupplyStep ? 'Vật tư' : 'Thuốc';
   const planContext = { plantName: plan.plant_name, diseaseCode: plan.disease_code };
   const suggested = doseForPlan(selected, planContext);
-  const lastSpray = form.step_type === 'SPRAY' ? lastSprayDate(selected, plan.harvest_date) : null;
+  const harvestPassed = form.step_type === 'SPRAY' && selected ? harvestPassedNote(plan.harvest_date, todayIso()) : null;
+  const lastSpray = form.step_type === 'SPRAY' && !harvestPassed ? lastSprayDate(selected, plan.harvest_date) : null;
   const tooLate = Boolean(lastSpray && form.scheduled_date && form.scheduled_date > lastSpray);
 
   // Cửa sổ thấp thì câu báo lỗi nằm khuất dưới, bấm lưu tưởng máy đứng: tự cuộn tới chỗ báo
@@ -87,6 +89,8 @@ export const CarePlanStepDialog: React.FC<CarePlanStepDialogProps> = ({
       onClose();
       return;
     }
+    const pastDay = pastDateQuestion('step', form.scheduled_date, step ? initial.scheduled_date : null, todayIso());
+    if (pastDay && !window.confirm(pastDay)) return;
     setSaving(true);
     try {
       if (step) {
@@ -223,6 +227,11 @@ export const CarePlanStepDialog: React.FC<CarePlanStepDialogProps> = ({
               {matched.length > MEDICINE_LIMIT && (
                 <p className="text-xs text-muted-foreground">
                   Đang hiện {MEDICINE_LIMIT}/{matched.length} sản phẩm, gõ tên để tìm nhanh hơn.
+                </p>
+              )}
+              {harvestPassed && (
+                <p role="status" className="text-xs font-medium text-destructive">
+                  {harvestPassed}
                 </p>
               )}
               {lastSpray && (

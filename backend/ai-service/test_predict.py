@@ -89,7 +89,7 @@ def test_2_ood_foreign_object():
     assert data["top1"] is None, "Khi OOD, top1 bắt buộc phải là None"
     assert data["top3"] == [], "Khi OOD, top3 bắt buộc phải là []"
     assert data["gradcam_base64"] is None, "Khi OOD, gradcam_base64 bắt buộc phải là None"
-    assert "Ảnh nằm ngoài phạm vi 38 lớp" in data["warning_message"]
+    assert "không giống lá của các cây Lavi nhận biết" in data["warning_message"]
     print(f" -> PASSED: OOD thật được phát hiện xuất sắc: is_ood=True, top1=None, gradcam_base64=None (Không cần mock)")
 
 

@@ -253,6 +253,14 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
   });
 
   const [inputMessage, setInputMessage] = useState('');
+  // Điện thoại hẹp: ô gõ ngắn, chữ gợi ý ngắn để khỏi bị cụt (nút @ ẩn, vẫn gõ @ được)
+  const [narrowChat, setNarrowChat] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 480px)').matches);
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 480px)');
+    const onChange = () => setNarrowChat(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   // Chỉ tự cuộn theo câu trả lời khi người dùng đang ở cuối khung; kéo lên đọc lại thì không bị giật xuống
@@ -1573,7 +1581,8 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
                 <h1 className="text-sm font-bold text-foreground truncate">
-                  Trợ lý Cây trồng Lavi
+                  {/* Điện thoại hẹp: chỉ "Lavi", tránh tên cụt "Trợ lý Câ…" dính vào nút cỡ chữ */}
+                  <span className="@max-[480px]:hidden">Trợ lý Cây trồng </span>Lavi
                 </h1>
                 <Badge className="@max-[560px]:hidden bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border-none text-[10px] px-1.5 py-0">
                   AI Khuyến nông
@@ -1880,7 +1889,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
                         : { open: true, query: '', startIndex: null, selectedIndex: 0 }
                     )
                   }
-                  className="h-8.5 w-8.5 rounded-xl shrink-0 text-muted-foreground hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 disabled:opacity-40"
+                  className="h-8.5 w-8.5 rounded-xl shrink-0 text-muted-foreground hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 disabled:opacity-40 @max-[480px]:hidden"
                   title="Gắn @ Kế hoạch, việc hoặc bệnh từ Sổ tay cho câu hỏi này"
                   aria-label="Đính kèm ngữ cảnh bằng @"
                 >
@@ -1920,7 +1929,9 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
                         ? 'Lavi đang phân tích ảnh lá cây…'
                         : isListening
                           ? 'Lavi đang nghe bạn nói... hãy nói câu hỏi...'
-                          : 'Hỏi Lavi (gõ @ để gắn ngữ cảnh)...'
+                          : narrowChat
+                            ? 'Hỏi Lavi...'
+                            : 'Hỏi Lavi (gõ @ để gắn ngữ cảnh)...'
                   }
                   maxLength={2000}
                   disabled={isAnalyzingImage}

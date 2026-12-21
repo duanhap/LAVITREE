@@ -824,7 +824,8 @@ export const AdminInventoryPage: React.FC = () => {
       const target = suggestions.find((s) => s.id === suggestionId);
       await apiClient.post(`/knowledge/product-suggestions/${suggestionId}/dismiss`);
       if (isPractice) {
-        toast.success(target ? `Đã ghi nhận biện pháp kỹ thuật "${target.mention_text}" vào sổ tay.` : 'Đã ghi nhận biện pháp canh tác.');
+        // Chỉ đóng gợi ý: nội dung biện pháp vẫn nằm trong đoạn trích đã duyệt, sổ tay và Lavi đọc từ đó
+        toast.success(target ? `Đã đánh dấu "${target.mention_text}" là biện pháp canh tác, không cần gắn vật tư.` : 'Đã đánh dấu là biện pháp canh tác.');
       } else {
         toast.success(target ? `Đã bỏ qua gợi ý "${target.mention_text}".` : 'Đã bỏ qua gợi ý vật tư này.');
       }
@@ -1608,7 +1609,10 @@ export const AdminInventoryPage: React.FC = () => {
                             )}
                           </td>
                           <td className="p-3 whitespace-nowrap">
-                            {med.medicine_type === 'Vật tư canh tác' || med.phi_days === null || med.phi_days === undefined ? (
+                            {!med.is_allowed ? (
+                              // Thuốc cấm: không hiện số ngày cách ly, kẻo nhãn "Cận hái" xanh trông như được phun
+                              <span className="text-muted-foreground italic">Cấm dùng</span>
+                            ) : med.medicine_type === 'Vật tư canh tác' || med.phi_days === null || med.phi_days === undefined ? (
                               <span className="text-muted-foreground italic">Không áp dụng</span>
                             ) : med.phi_days <= 3 ? (
                               <Badge className="bg-emerald-700 text-white text-[10px]">
@@ -2038,7 +2042,7 @@ export const AdminInventoryPage: React.FC = () => {
                                           className="cursor-pointer gap-2 py-2 text-purple-700 dark:text-purple-300"
                                         >
                                           <Check className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
-                                          <span>Ghi nhận vào sổ tay</span>
+                                          <span>Là biện pháp canh tác, không cần vật tư</span>
                                         </DropdownMenuItem>
                                       )}
                                       <DropdownMenuSeparator className="my-1" />
@@ -2297,7 +2301,7 @@ export const AdminInventoryPage: React.FC = () => {
                                           className="cursor-pointer gap-2 py-2 text-purple-700 dark:text-purple-300"
                                         >
                                           <Check className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
-                                          <span>Ghi nhận vào sổ tay</span>
+                                          <span>Là biện pháp canh tác, không cần vật tư</span>
                                         </DropdownMenuItem>
                                       )}
                                       <DropdownMenuSeparator className="my-1" />

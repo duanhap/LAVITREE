@@ -4782,7 +4782,7 @@ export const AdminIngestPage: React.FC = () => {
                     <span>Dán văn bản bài báo khuyến nông</span>
                   </CardTitle>
                   <CardDescription className="text-xs">
-                    Server không tự tải URL để chống SSRF. Admin copy văn bản từ bài báo/PDF dán vào đây (hỗ trợ Ctrl+A cả trang).
+                    Dán link bài, rồi bấm "Crawl từ URL" để máy chủ tải chữ của bài. Trang chặn máy chủ hoặc bài PDF thì mở bài, Ctrl+A rồi dán chữ vào ô bên dưới.
                   </CardDescription>
                 </CardHeader>
 

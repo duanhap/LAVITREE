@@ -89,7 +89,7 @@ def test_decision_fusion_policy():
     dec1 = filter_instance.evaluate(low_energy_logits, black_desk, confidence=0.90, top1_class_code="Tomato___healthy")
     assert dec1["is_ood"] is True
     assert dec1["is_uncertain"] is False
-    assert "Ảnh nằm ngoài phạm vi 38 lớp" in dec1["warning_message"]
+    assert "không giống lá của các cây Lavi nhận biết" in dec1["warning_message"]
 
     # Ca 2: In-Distribution, nhưng vegetation_ratio < 5% và confidence < 0.90
     high_energy_logits = torch.zeros(38)

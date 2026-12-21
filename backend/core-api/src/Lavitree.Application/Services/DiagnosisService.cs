@@ -210,7 +210,7 @@ public sealed class DiagnosisService : IDiagnosisService
                 DiagnosisId = null,
                 IsOod = true,
                 IsUncertain = false,
-                Warning = aiResult.WarningMessage ?? "Ảnh nằm ngoài phạm vi 38 lớp cây trồng được hỗ trợ (OOD). Vui lòng chụp lại lá cây trong khung ngắm 15–20cm.",
+                Warning = aiResult.WarningMessage ?? "Ảnh này không giống lá của các cây Lavi nhận biết được. Bạn chụp lại một lá cây rõ nét, cách 15–20 cm nhé.",
                 Result = null,
                 VisualEvidence = null,
                 TreatmentGuidelines = new List<TreatmentStepDto>(),
