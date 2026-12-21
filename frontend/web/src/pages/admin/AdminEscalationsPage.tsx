@@ -275,7 +275,7 @@ export const AdminEscalationsPage: React.FC = () => {
             {activeTab === 'threads' ? 'Ca chuyên gia' : activeTab === 'diagnoses' ? 'Bảng kê ca khám ảnh' : 'Bảng kê câu trả lời của Lavi chờ duyệt'}
           </h1>
           {activeTab === 'threads' && (
-            <p className="text-sm text-muted-foreground">Chọn một vấn đề ở cột trái, nhắn trả lời ngay hoặc bấm "Kết luận".</p>
+            <p className="text-sm text-muted-foreground">Chọn một nông dân bên trái. Chấm đỏ là có tin mới, chấm cam là có ca chưa ai nhận.</p>
           )}
         </div>
         {activeTab === 'threads' ? (
