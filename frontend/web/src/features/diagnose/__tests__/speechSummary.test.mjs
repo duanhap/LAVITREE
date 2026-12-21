@@ -83,7 +83,23 @@ test('không đọc tên tiếng Anh trong ngoặc và số thứ tự bước',
   assert.match(text, /^Việc cần làm ngay: Cắt tỉa lá bệnh\. Đem đốt\.$/m);
 });
 
-test('bệnh chưa có bước xử lý vẫn đọc việc cần làm ngay (UAT3-7)', () => {
+test('bệnh chưa có bài Sổ tay: nói thật là chưa có cách xử lý, nhờ chuyên gia (UAT 21/12)', () => {
   const text = buildDiagnosisSpeech({ ...base, treatment_guidelines: [] }, null);
-  assert.match(text, /Việc cần làm ngay: Ngắt bỏ lá bệnh nặng\./);
+  assert.match(text, /Sổ tay chưa có cách xử lý cho bệnh này/);
+});
+
+test('bước lấy từ Sổ tay (markdown): đọc tên các việc in đậm, không đọc ký hiệu', () => {
+  const text = buildDiagnosisSpeech(
+    {
+      ...base,
+      treatment_guidelines: [{
+        step_order: 1,
+        action_title: 'Canh tác nông nghiệp & Vệ sinh đồng ruộng',
+        instructions: '* **Nhổ bỏ cây bệnh:** đem đốt.\n* **Rửa dụng cụ:** sau mỗi lần cắt.',
+      }],
+    },
+    null
+  );
+  assert.match(text, /^Việc cần làm ngay: Canh tác nông nghiệp và Vệ sinh đồng ruộng\. Nhổ bỏ cây bệnh; Rửa dụng cụ\.$/m);
+  assert.doesNotMatch(text, /\*/);
 });

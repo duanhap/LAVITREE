@@ -22,7 +22,8 @@ import LeafCropper, { autoCropFile } from '@/features/diagnose/components/LeafCr
 import { HomeGardenSummary } from '@/features/diagnose/components/HomeGardenSummary';
 import { RecoveryLinkCard } from '@/features/diagnose/components/RecoveryLinkCard';
 import { formatConfidence, resultTitle } from '@/features/diagnose/confidence';
-import { buildDiagnosisSpeech, GENERIC_FIRST_STEPS } from '@/features/diagnose/speechSummary';
+import { buildDiagnosisSpeech } from '@/features/diagnose/speechSummary';
+import { NoTreatmentGuide } from '@/features/diagnose/components/NoTreatmentGuide';
 import ReadAloudButton from '@/features/diagnose/components/ReadAloudButton';
 import ResultHeader from '@/features/diagnose/components/ResultHeader';
 import PhotoGuide from '@/features/diagnose/components/PhotoGuide';
@@ -1249,30 +1250,16 @@ export const DiagnosePage: React.FC = () => {
                             <div className="p-5 md:p-6">
                               <TreatmentSteps
                                 steps={diagnoseData.treatment_guidelines}
+                                classCode={diagnoseData.result?.class_code}
                                 harvestDays={harvestChoice ? harvestChoice.days : undefined}
                               />
                             </div>
                           </Card>
                         )}
 
-                        {/* 5b. UAT3-7: bệnh chưa có phác đồ trong dữ liệu thì vẫn nói việc nên làm trước khi dùng thuốc */}
+                        {/* 5b. Bệnh chưa có bài Sổ tay: nói thật, không hiện việc chung không nguồn (UAT 21/12) */}
                         {(diagnoseData.treatment_guidelines ?? []).length === 0 && !diagnoseData.is_ood && !healthyBanner && (
-                          <Card className="border-primary/30 bg-primary/5 shadow-xs p-5 md:p-6 space-y-3">
-                            <h3 className="text-base sm:text-lg font-bold text-foreground">Việc nên làm ngay hôm nay</h3>
-                            <ol className="space-y-2">
-                              {GENERIC_FIRST_STEPS.map((st, i) => (
-                                <li key={st.title} className="flex gap-3">
-                                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-white">
-                                    {i + 1}
-                                  </span>
-                                  <div className="text-sm leading-relaxed">
-                                    <p className="font-bold text-foreground">{st.title}</p>
-                                    <p className="text-muted-foreground">{st.detail}</p>
-                                  </div>
-                                </li>
-                              ))}
-                            </ol>
-                          </Card>
+                          <NoTreatmentGuide />
                         )}
 
                         {/* 6. VẬT TƯ & THUỐC BVTV GỢI Ý */}

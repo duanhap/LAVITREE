@@ -1,18 +1,29 @@
 import React, { useState } from 'react';
+import ReactMarkdown from 'react-markdown';
+import { Link } from 'react-router-dom';
 import type { TreatmentStep } from '../types';
-import { ShieldCheck, Clock, Ban } from 'lucide-react';
+import { ShieldCheck, Clock, Ban, BookOpen } from 'lucide-react';
 import { classifyStep, parseIsolationDays, phiHeadline, splitByHarvest } from '../harvestRule';
 
 interface TreatmentStepsProps {
   steps: TreatmentStep[];
   /** B3: số ngày tới lúc hái; null = chưa biết, undefined = chưa trả lời */
   harvestDays?: number | null;
+  /** Mã bệnh: có thì hiện link "Xem đầy đủ trong Sổ tay" (các bước lấy từ mục 4 của bài Sổ tay) */
+  classCode?: string | null;
 }
+
+/** Chữ hướng dẫn trong Sổ tay là markdown (gạch đầu dòng, chữ đậm): hiện đúng định dạng, không hiện ký hiệu. */
+const Md: React.FC<{ text: string; className?: string }> = ({ text, className }) => (
+  <div className={className ?? 'text-sm text-muted-foreground leading-relaxed break-words [&_p]:my-1 [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-1 [&_strong]:font-semibold [&_strong]:text-foreground'}>
+    <ReactMarkdown components={{ a: ({ children }) => <>{children}</>, img: () => null }}>{text}</ReactMarkdown>
+  </div>
+);
 
 /** Tên bước trong dữ liệu có sẵn số ("3. Bón phân…"); bỏ đi để tự đánh số theo thứ tự đang hiện (UAT 21/12: hiện 1, 3 rồi 2). */
 const stripNumber = (title: string) => title.replace(/^\s*\d+\s*[.)]\s*/, '');
 
-export const TreatmentSteps: React.FC<TreatmentStepsProps> = ({ steps, harvestDays }) => {
+export const TreatmentSteps: React.FC<TreatmentStepsProps> = ({ steps, harvestDays, classCode }) => {
   const [showPending, setShowPending] = useState(false);
   if (!steps || steps.length === 0) {
     return null;
@@ -29,9 +40,16 @@ export const TreatmentSteps: React.FC<TreatmentStepsProps> = ({ steps, harvestDa
         <h3 className="text-lg font-semibold text-foreground">
           Cách xử lý bệnh, làm từ trên xuống
         </h3>
-        <span className="ml-auto text-xs text-muted-foreground font-medium">
-          {steps.length} bước
-        </span>
+        {classCode ? (
+          <Link
+            to={`/handbook/${encodeURIComponent(classCode)}`}
+            className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-primary underline-offset-2 hover:underline"
+          >
+            <BookOpen className="h-3.5 w-3.5" /> Xem đầy đủ trong Sổ tay
+          </Link>
+        ) : (
+          <span className="ml-auto text-xs text-muted-foreground font-medium">{steps.length} bước</span>
+        )}
       </div>
 
       <div className="space-y-3">
@@ -63,9 +81,7 @@ export const TreatmentSteps: React.FC<TreatmentStepsProps> = ({ steps, harvestDa
                     )}
                   </div>
 
-                  <p className="text-sm text-muted-foreground leading-relaxed whitespace-pre-line">
-                    {step.instructions}
-                  </p>
+                  <Md text={step.instructions} />
                 </div>
               </div>
             </div>
@@ -99,7 +115,7 @@ export const TreatmentSteps: React.FC<TreatmentStepsProps> = ({ steps, harvestDa
                       <span className="ml-1.5 font-medium text-status-confusion">(thời gian cách ly: {st.isolation_days})</span>
                     )}
                   </p>
-                  <p className="text-muted-foreground whitespace-pre-line">{st.instructions}</p>
+                  <Md text={st.instructions} />
                 </li>
               ))}
             </ul>

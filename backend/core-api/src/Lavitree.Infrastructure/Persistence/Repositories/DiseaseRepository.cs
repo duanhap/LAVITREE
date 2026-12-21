@@ -13,7 +13,7 @@ public sealed class DiseaseRepository : IDiseaseRepository
     public Task<Disease?> GetWithTreatmentAsync(string classCode, CancellationToken cancellationToken) =>
         _dbContext.Diseases
             .Include(d => d.Plant)
-            .Include(d => d.TreatmentPlans.OrderBy(tp => tp.StepOrder))
+            .Include(d => d.HandbookArticle)
             .Include(d => d.DiseaseProducts)
                 .ThenInclude(dp => dp.Product)
             .FirstOrDefaultAsync(d => d.ClassCode == classCode, cancellationToken);

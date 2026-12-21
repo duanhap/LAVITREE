@@ -29,7 +29,7 @@ public sealed class DiagnosisRepository : IDiagnosisRepository
             .Include(r => r.Disease)
                 .ThenInclude(d => d.Plant)
             .Include(r => r.Disease)
-                .ThenInclude(d => d.TreatmentPlans.OrderBy(tp => tp.StepOrder))
+                .ThenInclude(d => d.HandbookArticle)
             .Include(r => r.Disease)
                 .ThenInclude(d => d.DiseaseProducts.Where(dp => dp.Product != null && dp.Product.IsAllowed && !dp.Product.IsDeleted))
                     .ThenInclude(dp => dp.Product)
