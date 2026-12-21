@@ -14,7 +14,6 @@ import {
 import { BookText, ChevronRight, Database, Image as ImageIcon, Leaf, RefreshCw, Search } from 'lucide-react';
 import type { KnowledgeImageItem } from '@/features/admin/types';
 import { toast } from 'sonner';
-import { AdminHandbookEditorModal } from '@/features/handbook/components/AdminHandbookEditorModal';
 
 export interface AdminDiseaseItem {
   id: number;
@@ -85,9 +84,6 @@ export const AdminDiseasesPage: React.FC<{ embedded?: boolean }> = ({ embedded =
   const [selectedPlant, setSelectedPlant] = useState<string>('ALL');
   const [status, setStatus] = useState<StatusFilter>('ALL');
   const [photos, setPhotos] = useState<Map<string, PhotoInfo> | null>(null);
-
-  // Handbook Editor modal state (TASK-27)
-  const [selectedHandbookDisease, setSelectedHandbookDisease] = useState<AdminDiseaseItem | null>(null);
 
   // Edit dialog state
   const [editingDisease, setEditingDisease] = useState<AdminDiseaseItem | null>(null);
@@ -436,10 +432,11 @@ export const AdminDiseasesPage: React.FC<{ embedded?: boolean }> = ({ embedded =
                     icon={BookText}
                     title="Bài sổ tay"
                     detail={
-                      (editingDisease.handbookStatus === 'NEEDS_REVIEW' && editingDisease.handbookReviewReason) ||
-                      handbookOf(editingDisease).label
+                      editingDisease.handbookStatus === 'NEEDS_REVIEW'
+                        ? 'Cần rà soát: có đoạn trích nguồn thay đổi, bấm để xem đoạn nào'
+                        : handbookOf(editingDisease).label
                     }
-                    onClick={() => leave(() => setSelectedHandbookDisease(editingDisease))}
+                    onClick={() => leave(() => navigate(`/admin/handbook/${encodeURIComponent(editingDisease.classCode)}`))}
                   />
                   <TaskRow
                     icon={ImageIcon}
@@ -480,17 +477,6 @@ export const AdminDiseasesPage: React.FC<{ embedded?: boolean }> = ({ embedded =
         </DialogContent>
       </Dialog>
 
-      {/* Modal Biên tập Cẩm nang Bệnh học (TASK-27) */}
-      {selectedHandbookDisease && (
-        <AdminHandbookEditorModal
-          isOpen={!!selectedHandbookDisease}
-          onClose={() => setSelectedHandbookDisease(null)}
-          classCode={selectedHandbookDisease.classCode}
-          diseaseName={selectedHandbookDisease.commonNameVi}
-          plantName={selectedHandbookDisease.plantName}
-          onSaved={refresh}
-        />
-      )}
     </div>
   );
 };

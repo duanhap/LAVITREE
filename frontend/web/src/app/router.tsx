@@ -24,6 +24,7 @@ const HistoryPage = React.lazy(() => import('@/pages/HistoryPage'));
 const AdminIngestPage = React.lazy(() => import('@/pages/admin/AdminIngestPage'));
 const AdminKnowledgePage = React.lazy(() => import('@/pages/admin/AdminKnowledgePage'));
 const AdminHandbookHubPage = React.lazy(() => import('@/pages/admin/AdminHandbookHubPage'));
+const AdminHandbookEditorPage = React.lazy(() => import('@/pages/admin/AdminHandbookEditorPage'));
 const AdminEscalationsPage = React.lazy(() => import('@/pages/admin/AdminEscalationsPage'));
 const AdminInventoryPage = React.lazy(() => import('@/pages/admin/AdminInventoryPage'));
 const AdminProductDetailPage = React.lazy(() => import('@/pages/admin/AdminProductDetailPage'));
@@ -272,6 +273,14 @@ export const AppRouter: React.FC = () => {
           element={
             <Suspense fallback={<PageSkeleton variant="list" />}>
               <AdminHandbookHubPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/admin/handbook/:classCode"
+          element={
+            <Suspense fallback={<PageSkeleton variant="detail" />}>
+              <AdminHandbookEditorPage />
             </Suspense>
           }
         />

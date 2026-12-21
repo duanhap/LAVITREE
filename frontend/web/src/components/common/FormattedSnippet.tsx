@@ -54,7 +54,7 @@ const renderInlineSegments = (text: string, mention?: string | string[]): React.
 
 const renderInlineMarkdown = (line: string, mention?: string | string[]): React.ReactNode => {
   const cleanedLine = line.replace(/(?:^|\s)#{1,6}\s+/g, ' ');
-  const boldSegments = cleanedLine.split(/(\*\*[^*\n]+\*\*)/g);
+  const boldSegments = cleanedLine.split(/(\*\*[^*\n]+\*\*|\*[^*\s][^*\n]*\*)/g);
   return (
     <>
       {boldSegments.map((seg, idx) => {
@@ -64,6 +64,9 @@ const renderInlineMarkdown = (line: string, mention?: string | string[]): React.
               {renderInlineSegments(seg.slice(2, -2), mention)}
             </strong>
           );
+        }
+        if (/^\*[^*\s][^*]*\*$/.test(seg)) {
+          return <em key={idx}>{renderInlineSegments(seg.slice(1, -1), mention)}</em>;
         }
         const plainText = seg.replace(/\*\*/g, '');
         if (!plainText) return null;

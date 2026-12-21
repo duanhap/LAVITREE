@@ -63,7 +63,7 @@ import { glossaryFor, isTreatmentHeading, stripFaqSection } from '@/features/han
 import { FaqSection } from '@/features/handbook/components/FaqSection';
 import { ReferenceList } from '@/features/handbook/components/ReferenceList';
 import { DiseaseToc, type TocItem } from '@/features/handbook/components/DiseaseToc';
-import { normalizeHandbookMarkdown } from '@/features/handbook/components/AdminHandbookEditorModal';
+import { normalizeHandbookMarkdown } from '@/features/handbook/articleMarkdown';
 
 const PLANT_PART_LABELS: Record<string, { label: string; badgeColor: string }> = {
   LEAF: { label: 'Lá cây', badgeColor: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20' },

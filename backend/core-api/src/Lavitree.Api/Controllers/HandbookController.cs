@@ -116,6 +116,29 @@ public class HandbookController : ControllerBase
             })
             .ToListAsync();
 
+        // Bài bị gắn cờ: chỉ rõ các đoạn đã có lúc rà soát gần nhất mà nay bị bỏ duyệt, bị sửa hoặc bị xóa
+        var withdrawnQuery = _dbContext.KnowledgeSources.Where(k => false);
+        if (article?.Status == "NEEDS_REVIEW")
+        {
+            var reviewedAt = article.LastReviewedAt ?? article.PublishedAt ?? article.CreatedAt;
+            withdrawnQuery = _dbContext.KnowledgeSources.Where(k =>
+                k.ModelClass == decoded && (k.IsDeleted || !k.IsManualApproved) && k.CreatedAt <= reviewedAt && k.UpdatedAt > reviewedAt);
+        }
+        var withdrawnSources = await withdrawnQuery
+            .OrderByDescending(k => k.UpdatedAt)
+            .Select(k => new
+            {
+                k.Id,
+                k.SourceTitle,
+                k.SourceUrl,
+                k.UnitType,
+                k.EvidenceText,
+                k.Organization,
+                k.IsDeleted,
+                k.UpdatedAt
+            })
+            .ToListAsync();
+
         return Ok(new
         {
             disease_info = new
@@ -143,7 +166,8 @@ public class HandbookController : ControllerBase
                 last_reviewed_at = article.LastReviewedAt,
                 updated_at = article.UpdatedAt
             },
-            approved_knowledge_sources = approvedSources
+            approved_knowledge_sources = approvedSources,
+            withdrawn_knowledge_sources = withdrawnSources
         });
     }
 
