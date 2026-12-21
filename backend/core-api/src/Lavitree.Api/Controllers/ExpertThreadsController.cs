@@ -142,7 +142,10 @@ public class ExpertThreadsController : ControllerBase
                 approval_id = r.Thread.PlanApprovalId,
                 title = r.Thread.DiagnosisRecord != null
                     ? r.Thread.DiagnosisRecord.Disease.Plant.Name + " · " + r.Thread.DiagnosisRecord.Disease.CommonNameVi
-                    : r.Thread.PlanApproval != null ? r.Thread.PlanApproval.UserQuestion : ExpertThreadRules.GeneralTitle,
+                    : r.Thread.PlanApproval != null ? r.Thread.PlanApproval.UserQuestion
+                    // Ca "Hỏi chung": hiện tin nông dân nhắn gần nhất thay cho tiêu đề chung chung (UAT 21/12)
+                    : r.Thread.Messages.Where(m => m.SenderRole == ExpertThreadRules.Farmer && m.Kind == ExpertThreadRules.Text && m.Body != "")
+                        .OrderByDescending(m => m.CreatedAt).Select(m => m.Body).FirstOrDefault() ?? ExpertThreadRules.GeneralTitle,
                 image_url = r.Thread.DiagnosisRecord != null ? r.Thread.DiagnosisRecord.OriginalImageUrl : null,
                 conversation_id = r.Thread.PlanApproval != null ? r.Thread.PlanApproval.ConversationId : null,
                 trace_id = r.Thread.PlanApproval != null ? r.Thread.PlanApproval.TraceId : null,
@@ -260,7 +263,10 @@ public class ExpertThreadsController : ControllerBase
                     assigned_expert_name = t.AssignedExpert != null ? t.AssignedExpert.FullName : null,
                     title = t.DiagnosisRecord != null
                         ? t.DiagnosisRecord.Disease.Plant.Name + " · " + t.DiagnosisRecord.Disease.CommonNameVi
-                        : t.PlanApproval != null ? t.PlanApproval.UserQuestion : ExpertThreadRules.GeneralTitle,
+                        : t.PlanApproval != null ? t.PlanApproval.UserQuestion
+                    // Ca "Hỏi chung": hiện tin nông dân nhắn gần nhất thay cho tiêu đề chung chung (UAT 21/12)
+                    : t.Messages.Where(m => m.SenderRole == ExpertThreadRules.Farmer && m.Kind == ExpertThreadRules.Text && m.Body != "")
+                        .OrderByDescending(m => m.CreatedAt).Select(m => m.Body).FirstOrDefault() ?? ExpertThreadRules.GeneralTitle,
                     image_url = t.DiagnosisRecord != null ? t.DiagnosisRecord.OriginalImageUrl : null
                 }
             })

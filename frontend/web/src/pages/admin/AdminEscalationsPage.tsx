@@ -266,7 +266,7 @@ export const AdminEscalationsPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-4">
+    <div className={cn('space-y-4', activeTab !== 'threads' && 'mx-auto max-w-7xl p-3 sm:p-5 lg:p-6')}>
       {/* Trang chat không có tiêu đề hay bảng kê (UAT 21/12: cho gọn). Bảng kê chỉ còn cho link lọc từ trang Nhận diện ảnh. */}
       {activeTab !== 'threads' && (
       <div className="flex flex-wrap items-center justify-between gap-3">
