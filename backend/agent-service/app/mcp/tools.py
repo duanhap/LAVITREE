@@ -171,7 +171,24 @@ def check_weather_risk(
         location=valid_input.location,
         forecast_hours=valid_input.forecast_hours
     )
-    return output.model_dump()
+    return add_humidity_warning(output.model_dump())
+
+
+HIGH_HUMIDITY_PERCENT = 85
+
+
+def add_humidity_warning(data: Dict[str, Any]) -> Dict[str, Any]:
+    """UAT 21/12 (rà UX): Lavi gọi độ ẩm 94% là "khô ráo, thuận lợi". Không mưa không có nghĩa là an toàn với nấm bệnh."""
+    humidity = data.get("humidity_percent")
+    if isinstance(humidity, (int, float)) and humidity >= HIGH_HUMIDITY_PERCENT:
+        note = (
+            f"Độ ẩm cao {int(humidity)}%: nấm bệnh (mốc sương, thán thư, đốm lá) dễ bùng phát. "
+            "Không được nói thời tiết thuận lợi hay khô ráo; nhắc bà con thăm vườn, tỉa lá cho thoáng, "
+            "phun (nếu cần) khi lá đã khô."
+        )
+        data["recommendation"] = f"{data.get('recommendation', '').rstrip()} {note}".strip()
+        data["disease_pressure"] = "HIGH_HUMIDITY"
+    return data
 
 
 # ==============================================================================

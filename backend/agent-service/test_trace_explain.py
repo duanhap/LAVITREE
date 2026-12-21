@@ -112,8 +112,11 @@ class TestSummaries:
         rain = {"location": "Hà Nội", "rainfall_probability_percent": 70, "is_rain": True, "humidity_percent": 90,
                 "forecast_hours": 72}
         assert summarize_observation("check_weather_risk", {}, rain, CTX) == (
-            "3 ngày tới ở Hà Nội có thể mưa (70%), nên chưa phun, độ ẩm cao 90%"
+            "3 ngày tới ở Hà Nội có thể mưa (70%), nên chưa phun, độ ẩm cao 90%, nấm bệnh dễ phát"
         )
+        humid = {"location": "Đà Lạt", "rainfall_probability_percent": 10, "is_rain": False, "humidity_percent": 94,
+                 "forecast_hours": 12}
+        assert "khô ráo" not in summarize_observation("check_weather_risk", {}, humid, CTX)
         dry = {"location": "Hà Nội", "rainfall_probability_percent": 10, "is_rain": False, "humidity_percent": 60,
                "forecast_hours": 120}
         assert summarize_observation("check_weather_risk", {}, dry, CTX) == (

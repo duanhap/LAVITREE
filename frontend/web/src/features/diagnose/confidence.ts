@@ -11,3 +11,10 @@ export function formatConfidence(value: number | null | undefined): string {
   if (truncated >= 100) return 'Trên 99,99%';
   return truncated.toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
 }
+
+/** UAT 21/12 (rà UX): máy chưa chắc thì không ghi tên bệnh to như kết luận. */
+export function resultTitle(name: string | null | undefined, uncertain: boolean): string {
+  const n = (name ?? '').trim();
+  if (!uncertain) return n;
+  return n ? `Chưa chắc: có thể là ${n.charAt(0).toLowerCase()}${n.slice(1)}` : 'Chưa chắc là bệnh gì';
+}

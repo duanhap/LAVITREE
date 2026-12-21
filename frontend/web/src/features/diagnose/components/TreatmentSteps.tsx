@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { TreatmentStep } from '../types';
 import { ShieldCheck, Clock, Ban } from 'lucide-react';
-import { classifyStep, parseIsolationDays, smallestPhi, splitByHarvest } from '../harvestRule';
+import { classifyStep, parseIsolationDays, phiHeadline, splitByHarvest } from '../harvestRule';
 
 interface TreatmentStepsProps {
   steps: TreatmentStep[];
@@ -17,7 +17,7 @@ export const TreatmentSteps: React.FC<TreatmentStepsProps> = ({ steps, harvestDa
   // Canh tác / sinh học trước, bước dùng thuốc hóa học theo số ngày tới lúc hái (cùng luật với Lavi)
   const split = splitByHarvest(steps, st => classifyStep(st.isolation_days, harvestDays));
   const shown = [...split.always, ...split.usable];
-  const pendingMinPhi = smallestPhi(split.needsDate.map(st => parseIsolationDays(st.isolation_days)));
+  const pendingPhis = split.needsDate.map(st => parseIsolationDays(st.isolation_days));
 
   return (
     <div className="space-y-4">
@@ -75,9 +75,7 @@ export const TreatmentSteps: React.FC<TreatmentStepsProps> = ({ steps, harvestDa
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-semibold text-foreground flex items-center gap-1.5">
               <Clock className="h-4 w-4 text-status-confusion shrink-0" />
-              {pendingMinPhi !== null && pendingMinPhi < 999
-                ? `Bước dùng thuốc hóa học: chỉ làm nếu còn hơn ${pendingMinPhi} ngày mới hái`
-                : 'Bước dùng thuốc hóa học: chỉ làm khi biết ngày hái'}
+              {phiHeadline(pendingPhis, 'Bước dùng thuốc hóa học', 'làm')}
             </p>
             <button
               type="button"

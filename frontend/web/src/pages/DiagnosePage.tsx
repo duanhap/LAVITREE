@@ -21,7 +21,7 @@ import { applyClassGuide } from '@/features/diagnose/plantCorrection';
 import LeafCropper, { autoCropFile } from '@/features/diagnose/components/LeafCropper';
 import { HomeGardenSummary } from '@/features/diagnose/components/HomeGardenSummary';
 import { RecoveryLinkCard } from '@/features/diagnose/components/RecoveryLinkCard';
-import { formatConfidence } from '@/features/diagnose/confidence';
+import { formatConfidence, resultTitle } from '@/features/diagnose/confidence';
 import { buildDiagnosisSpeech, GENERIC_FIRST_STEPS } from '@/features/diagnose/speechSummary';
 import ReadAloudButton from '@/features/diagnose/components/ReadAloudButton';
 import ResultHeader from '@/features/diagnose/components/ResultHeader';
@@ -1113,7 +1113,7 @@ export const DiagnosePage: React.FC = () => {
                       <ResultHeader
                         plantName={diagnoseData.result.plant_name}
                         severity={severityLabel(diagnoseData.result.severity_level, diagnoseData.is_ood, diagnoseData.is_uncertain, healthyBanner)}
-                        title={diagnoseData.result.disease_name}
+                        title={resultTitle(diagnoseData.result.disease_name, diagnoseData.is_uncertain)}
                         actions={buildDiagnosisSpeech(diagnoseData, healthyBanner) ? <ReadAloudButton text={buildDiagnosisSpeech(diagnoseData, healthyBanner)} /> : null}
                       >
                         {!diagnoseData.is_ood && (

@@ -2268,7 +2268,12 @@ class ReActAgent:
             ]
             if observed_weather_info:
                 loc = observed_weather_info.get("location", location or "")
-                rain_status = "có mưa/ẩm ướt" if observed_weather_info.get("is_rain") else "khô ráo"
+                humid = observed_weather_info.get("humidity_percent")
+                rain_status = (
+                    "có mưa/ẩm ướt" if observed_weather_info.get("is_rain")
+                    else f"không mưa nhưng độ ẩm cao {int(humid)}%, nấm bệnh dễ phát"
+                    if isinstance(humid, (int, float)) and humid >= 85 else "khô ráo"
+                )
                 summary_lines.append(f"- Điều kiện thời tiết tại {loc}: {rain_status} (Rủi ro rửa trôi: {observed_weather_info.get('risk_level', 'LOW')}).")
 
             if allowed_medicines:

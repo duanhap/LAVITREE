@@ -111,6 +111,20 @@ export function smallestPhi(values: number[]): number | null {
   return values.length ? Math.min(...values) : null;
 }
 
+/**
+ * UAT 21/12 (rà UX): tiêu đề cũ lấy số ngày NHỎ NHẤT ("chỉ dùng nếu còn hơn 3 ngày mới hái") trong khi hầu hết thuốc
+ * phải chờ 7 ngày: bà con phun lúc còn 4 ngày là sai. Các thuốc chờ khác nhau thì nói khoảng và bảo xem từng thuốc.
+ */
+export function phiHeadline(values: number[], subject: string, verb: string): string {
+  const known = values.filter((v) => Number.isFinite(v) && v >= 0 && v < UNKNOWN_PHI_DAYS);
+  if (!known.length) return `${subject}: chỉ ${verb} khi biết ngày hái`;
+  const lo = Math.min(...known);
+  const hi = Math.max(...known);
+  const unknownNote = known.length < values.length ? '; thuốc chưa rõ số ngày thì hỏi chuyên gia trước' : '';
+  if (lo === hi) return `${subject}: chỉ ${verb} nếu còn hơn ${hi} ngày mới hái${unknownNote}`;
+  return `${subject}: mỗi thuốc phải chờ từ ${lo} đến ${hi} ngày sau khi phun mới được hái, xem số ngày ở từng thuốc${unknownNote}`;
+}
+
 function foldVi(value: string | null | undefined): string {
   return (value ?? '')
     .normalize('NFD')

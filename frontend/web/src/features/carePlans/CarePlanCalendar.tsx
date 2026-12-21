@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import {
   addDays,
   buildCalendarItems,
+  chipTitle,
   buildDayMarks,
   calendarSignatures,
   firstChangedDate,
@@ -221,6 +222,11 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
         : null;
     const rainText = rain ? `, dự báo ${RAIN_LABEL[rain.level].toLowerCase()} ${Math.round(rain.weather.rain_probability_percent)}% tại ${planLocation.get(item.planId as string)}` : '';
     const canDrag = Boolean(item.stepId && item.planId && !item.pending && !item.done);
+    const extraText = item.unsafeSpray
+      ? ', không kịp thời gian cách ly trước ngày hái, nên dời sớm hơn hoặc đổi thuốc'
+      : item.plannedDate
+        ? `, đã làm ngày ${shortDate(item.date as string)} (hẹn ${shortDate(item.plannedDate)})`
+        : '';
     return (
       <button
         key={item.key}
@@ -240,8 +246,8 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
         }}
         onClick={() => setSelectedKey((prev) => (prev === item.key ? null : item.key))}
         aria-pressed={selectedKey === item.key}
-        aria-label={`${meta.label}: ${item.title}, ${item.planTitle}${item.pending ? `, ${PENDING_LABEL[item.pending]}` : ''}${item.rainMove ? ', đề xuất dời vì dự báo mưa' : ''}${rainText}`}
-        title={`${item.title} · ${item.planTitle}${rainText}`}
+        aria-label={`${meta.label}: ${item.title}, ${item.planTitle}${item.pending ? `, ${PENDING_LABEL[item.pending]}` : ''}${item.rainMove ? ', đề xuất dời vì dự báo mưa' : ''}${rainText}${extraText}`}
+        title={`${item.title} · ${item.planTitle}${rainText}${extraText}`}
         className={cn(
           'relative flex w-full min-w-0 flex-col items-center gap-0.5 rounded-md border px-0.5 py-1 text-xs leading-snug focus:outline-hidden focus:ring-2 focus:ring-ring @min-[900px]:flex-row @min-[900px]:gap-1 @min-[520px]:px-1',
           meta.className,
@@ -250,6 +256,7 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
           item.pending && 'border-dashed border-2',
           item.pending === 'remove' && 'opacity-50 line-through',
           (item.done || item.skipped) && 'opacity-50 line-through',
+          item.unsafeSpray && 'border-2 border-red-500 bg-red-50 text-red-900 dark:bg-red-950/40 dark:text-red-100',
           selectedKey === item.key && 'ring-2 ring-primary',
           flashId !== null && item.stepId === flashId && !item.pending && 'ring-2 ring-primary ring-offset-2 ring-offset-card motion-safe:animate-pulse'
         )}
@@ -260,11 +267,12 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
         {rain && (
           <span aria-hidden="true" className="absolute -left-1.5 -top-2 rounded-full bg-card px-px text-[12px] leading-none shadow-sm">{RAIN_ICON[rain.level]}</span>
         )}
-        <span aria-hidden="true">{item.done ? '✅' : meta.icon}</span>
+        <span aria-hidden="true">{item.done ? '✅' : item.unsafeSpray ? '⛔' : meta.icon}</span>
         <span className="@min-[520px]:hidden">{meta.short}</span>
         <span className="hidden w-full min-w-0 flex-1 break-words text-center @min-[520px]:line-clamp-3 @min-[900px]:text-left">
           {plans.length > 1 && <span aria-hidden="true">{plantEmoji(item.plantName)} </span>}
-          {item.title}
+          {chipTitle(item.title)}
+          {item.unsafeSpray && <span className="block text-[11px] font-semibold no-underline">Không kịp cách ly</span>}
         </span>
       </button>
     );
@@ -517,7 +525,7 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
       )}
 
       <p className="text-[10.5px] leading-relaxed text-muted-foreground">
-        💧 Phun · 🌱 Bón · ✂️ Canh tác · 🔍 Kiểm tra · 🧺 Thu hoạch · ⛔ Hạn cuối phun (tính theo thuốc phải chờ lâu nhất). Viền đứt là đề xuất chưa áp dụng, chấm đỏ là đề xuất dời vì mưa.
+        💧 Phun · 🌱 Bón · ✂️ Canh tác · 🔍 Kiểm tra · 🧺 Thu hoạch · ⛔ trên đầu cột: hạn cuối phun của thuốc phải chờ lâu nhất; thuốc chờ ngắn hơn vẫn phun được sau ngày này. Thẻ viền đỏ ⛔ là việc phun không kịp cách ly. Việc đã làm hiện ở ngày làm thật. Viền đứt là đề xuất chưa áp dụng, chấm đỏ là đề xuất dời vì mưa.
         Bấm vào việc để xem, kéo sang ngày hoặc buổi khác để dời.
       </p>
     </div>

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
+import { looksBiological } from '@/lib/medicineType';
 import type { ProductItem } from '../types';
-import { Package, ChevronDown, ChevronRight, AlertCircle, Ban, Clock, FlaskConical, Leaf } from 'lucide-react';
-import { FARMING_SUPPLY_TYPE, classifyMedicine, effectivePhiDays, smallestPhi, splitByHarvest } from '../harvestRule';
+import { Package, ChevronRight, AlertCircle, Ban, Clock, FlaskConical, Leaf } from 'lucide-react';
+import { FARMING_SUPPLY_TYPE, classifyMedicine, effectivePhiDays, phiHeadline, splitByHarvest } from '../harvestRule';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { formatVND } from '@/lib/format';
@@ -30,7 +31,7 @@ function phiText(p: ProductItem): string | null {
 const ProductRow: React.FC<{ product: ProductItem; newTab: boolean }> = ({ product: p, newTab }) => {
   const [failed, setFailed] = useState(false);
   const src = safeHref(p.image_url);
-  const Icon = p.medicine_type === 'Vật tư canh tác' ? Package : p.medicine_type === 'Sinh học' ? Leaf : FlaskConical;
+  const Icon = p.medicine_type === 'Vật tư canh tác' ? Package : looksBiological(p.medicine_type, p.name, p.active_ingredient) ? Leaf : FlaskConical;
   const phi = phiText(p);
   const ingredient = p.active_ingredient?.trim();
   return (
@@ -80,7 +81,6 @@ export const RecommendedProducts: React.FC<RecommendedProductsProps> = ({
   harvestDays,
   context = 'diagnose',
 }) => {
-  const [isExpanded, setIsExpanded] = useState<boolean>(!isUncertain);
   const [showPendingChemicals, setShowPendingChemicals] = useState(false);
 
   // Nếu danh sách rỗng (ví dụ cây khỏe mạnh ___healthy), ẩn hoàn toàn khối theo screens.md mục 4
@@ -92,7 +92,7 @@ export const RecommendedProducts: React.FC<RecommendedProductsProps> = ({
   const usableCards = [...split.always, ...split.usable].filter(p => !isSupply(p));
   const supplies = split.always.filter(isSupply);
   const medicineCount = products.length - supplies.length;
-  const pendingMinPhi = smallestPhi(split.needsDate.map(p => effectivePhiDays(p)));
+  const pendingPhis = split.needsDate.map(p => effectivePhiDays(p));
 
   return (
     <div className="space-y-4">
@@ -107,43 +107,19 @@ export const RecommendedProducts: React.FC<RecommendedProductsProps> = ({
       </div>
 
       {/* Trường hợp Chưa chắc chắn (isUncertain = true): Thu gọn sau dòng cảnh báo */}
-      {isUncertain && !isExpanded ? (
+      {isUncertain ? (
         <div className="rounded-xl border border-status-uncertain/30 bg-status-uncertain-bg/40 p-4 text-center space-y-3">
           <div className="flex items-center justify-center gap-2 text-status-uncertain text-sm font-medium">
             <AlertCircle className="h-4 w-4" />
-            <span>Chỉ tham khảo sau khi chuyên gia xác nhận bệnh</span>
+            <span>Lavi chưa chắc bệnh nên chưa gợi ý thuốc</span>
           </div>
-          <p className="text-xs text-muted-foreground max-w-md mx-auto">
-            Độ tin cậy của mô hình chưa đạt ngưỡng tối ưu. Để tránh phun thuốc thừa, bạn nên tham khảo kỹ trước khi áp dụng.
+          {/* UAT 21/12 (rà UX): kết quả 33% vẫn mở được 8 thuốc kèm giá. Chưa chắc bệnh thì không cho xem thuốc để mua. */}
+          <p className="text-sm text-foreground max-w-md mx-auto">
+            Phun sai thuốc vừa tốn tiền vừa hại cây. Bác chụp lại lá rõ hơn, hoặc nhờ chuyên gia xem. Chuyên gia xác nhận xong, thuốc phù hợp sẽ hiện ở đây.
           </p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setIsExpanded(true)}
-            className="text-xs font-medium border-border"
-          >
-            <span>Xem danh mục vật tư ({products.length})</span>
-            <ChevronDown className="h-3.5 w-3.5 ml-1" />
-          </Button>
         </div>
       ) : (
         <div className="space-y-3">
-          {isUncertain && (
-            <div className="flex items-center justify-between rounded-lg bg-status-uncertain-bg/40 px-3 py-2 text-xs text-status-uncertain border border-status-uncertain/20">
-              <span className="flex items-center gap-1.5 font-medium">
-                <AlertCircle className="h-3.5 w-3.5" />
-                Lưu ý: Chỉ sử dụng thuốc khi chuyên gia đã xác nhận chẩn đoán.
-              </span>
-              <button
-                type="button"
-                onClick={() => setIsExpanded(false)}
-                className="text-xs font-medium underline hover:text-foreground"
-              >
-                Thu gọn
-              </button>
-            </div>
-          )}
 
           {/* B3: sinh học / vật tư luôn đứng trước; thuốc hóa học theo số ngày tới lúc hái (cùng luật với Lavi) */}
           {usableCards.length > 0 && (
@@ -165,9 +141,7 @@ export const RecommendedProducts: React.FC<RecommendedProductsProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-sm font-semibold text-foreground flex items-center gap-1.5">
                   <Clock className="h-4 w-4 text-status-confusion shrink-0" />
-                  {pendingMinPhi !== null && pendingMinPhi < 999
-                    ? `Thuốc hóa học: chỉ dùng nếu còn hơn ${pendingMinPhi} ngày mới hái`
-                    : 'Thuốc hóa học: chỉ dùng khi biết ngày hái'}
+                  {phiHeadline(pendingPhis, 'Thuốc hóa học', 'dùng')}
                 </p>
                 <button
                   type="button"

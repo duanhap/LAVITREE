@@ -290,9 +290,10 @@ def _summarize_weather(args: Dict[str, Any], data: Dict[str, Any], ctx: Dict[str
     elif prob is not None and prob >= 30:
         text = f"{period[:1].upper()}{period[1:]}{where} có khả năng mưa {prob}%"
     else:
-        text = f"{period[:1].upper()}{period[1:]}{where} khô ráo" + (f" (khả năng mưa {prob}%)" if prob is not None else "")
+        dry = "không mưa" if humid is not None and humid >= 85 else "khô ráo"
+        text = f"{period[:1].upper()}{period[1:]}{where} {dry}" + (f" (khả năng mưa {prob}%)" if prob is not None else "")
     if humid is not None and humid >= 85:
-        text += f", độ ẩm cao {humid}%"
+        text += f", độ ẩm cao {humid}%, nấm bệnh dễ phát"
     if data.get("is_simulated"):
         text += " (số liệu mẫu)"
     return text
