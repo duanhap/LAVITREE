@@ -41,6 +41,8 @@ import { RecoveryLinkCard } from '@/features/diagnose/components/RecoveryLinkCar
 import { effectiveUncertain, expertConfirmed } from '@/features/diagnose/expertVerdict';
 import ResultHeader from '@/features/diagnose/components/ResultHeader';
 import ReadAloudButton from '@/features/diagnose/components/ReadAloudButton';
+import { singleClassOf } from '@/features/diagnose/plants';
+import LimitedPlantNote from '@/features/diagnose/components/LimitedPlantNote';
 import { buildDiagnosisSpeech } from '@/features/diagnose/speechSummary';
 import { NoTreatmentGuide } from '@/features/diagnose/components/NoTreatmentGuide';
 
@@ -288,7 +290,7 @@ export const HistoryPage: React.FC = () => {
                           ? isPlantDoubt(item.confidence, true)
                             ? 'Chưa chắc đúng cây'
                             : `Chưa chắc · ${formatConfidence(item.confidence)}`
-                          : formatConfidence(item.confidence)}
+                          : singleClassOf(item.class_code) ? 'Để tham khảo' : formatConfidence(item.confidence)}
                       </Badge>
                     </div>
                   </div>
@@ -299,7 +301,7 @@ export const HistoryPage: React.FC = () => {
                       <span>{formatDate(item.created_at)}</span>
                     </div>
                     <CardTitle className="text-base font-bold text-foreground line-clamp-1">
-                      {item.expert_disease_name || resultTitle(item.disease_name, item.is_uncertain)}
+                      {item.expert_disease_name || resultTitle(item.disease_name, item.is_uncertain, item.class_code)}
                     </CardTitle>
                     {unreadCases.has(item.id) && (
                       <span className="inline-flex w-fit items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold text-white">
@@ -421,14 +423,15 @@ export const HistoryPage: React.FC = () => {
                 <ResultHeader
                   TitleTag={DialogTitle}
                   plantName={detailData.result?.plant_name}
-                  severity={severityLabel(detailData.result?.severity_level, detailData.is_ood, effectiveUncertain(detailData), getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, effectiveUncertain(detailData)))}
-                  title={detailData.expert_disease_name || resultTitle(detailData.result?.disease_name, effectiveUncertain(detailData))}
+                  severity={singleClassOf(detailData.result?.class_code) && !expertConfirmed(detailData) ? null : severityLabel(detailData.result?.severity_level, detailData.is_ood, effectiveUncertain(detailData), getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, effectiveUncertain(detailData)))}
+                  title={detailData.expert_disease_name || resultTitle(detailData.result?.disease_name, effectiveUncertain(detailData), expertConfirmed(detailData) ? null : detailData.result?.class_code)}
                   status={
                     <ResultConfidence
                       isOod={detailData.is_ood}
                       isUncertain={effectiveUncertain(detailData)}
                       confusionGroup={detailData.result?.confusion_group}
                       confidence={detailData.result?.confidence}
+                      classCode={detailData.result?.class_code}
                     />
                   }
                   actions={
@@ -462,6 +465,10 @@ export const HistoryPage: React.FC = () => {
                       altText={detailData.result?.disease_name}
                       healthy={getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, effectiveUncertain(detailData)) !== null}
                     />
+                  )}
+
+                  {!detailData.expert_disease_name && !expertConfirmed(detailData) && (
+                    <LimitedPlantNote classCode={detailData.result?.class_code} />
                   )}
 
                   {expertConfirmed(detailData) && detailData.is_uncertain && (

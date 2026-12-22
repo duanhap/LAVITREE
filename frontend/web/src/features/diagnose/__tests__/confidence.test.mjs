@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatConfidence } from '../confidence.ts';
+import { formatConfidence, resultTitle } from '../confidence.ts';
 
 test('một số lẻ, cắt chứ không làm tròn lên', () => {
   assert.equal(formatConfidence(0.9865), '98,6%');
@@ -23,4 +23,9 @@ test('số rất nhỏ', () => {
 test('thiếu số thì báo không rõ', () => {
   assert.equal(formatConfidence(null), 'Không rõ');
   assert.equal(formatConfidence(undefined), 'Không rõ');
+});
+
+test('cây máy chưa học bệnh nào thì không kết luận khỏe mạnh', () => {
+  assert.equal(resultTitle('Cây khỏe mạnh', false, 'Soybean___healthy'), 'Chưa rõ lá có bệnh hay không');
+  assert.equal(resultTitle('Cây khỏe mạnh', false, 'Tomato___healthy'), 'Cây khỏe mạnh');
 });

@@ -24,3 +24,33 @@ export function plantKeyOf(classCode: string | null | undefined): string | null 
 export function plantNameOf(key: string | null | undefined): string | null {
   return PLANTS.find((p) => p.key === key)?.name ?? null;
 }
+
+/** Cây mà model chỉ có đúng một lớp. Chọn cây này thì kết quả luôn là lớp đó với 100%, nên % không có nghĩa. */
+const SINGLE_CLASS: Record<string, 'healthy' | 'disease'> = {
+  Orange: 'disease',
+  Squash: 'disease',
+  Soybean: 'healthy',
+  Raspberry: 'healthy',
+  Blueberry: 'healthy',
+};
+
+/** 'healthy' | 'disease' = lớp duy nhất máy biết ở cây này; null = cây máy phân biệt được nhiều loại. */
+export function singleClassOf(classCode: string | null | undefined): 'healthy' | 'disease' | null {
+  return SINGLE_CLASS[plantKeyOf(classCode) ?? ''] ?? null;
+}
+
+/** Lời nói thật khi máy chỉ biết một loại ở cây này. */
+export function limitedPlantText(classCode: string | null | undefined): { title: string; body: string } | null {
+  const kind = singleClassOf(classCode);
+  if (!kind) return null;
+  const plant = (plantNameOf(plantKeyOf(classCode)) ?? 'cây này').toLowerCase();
+  return kind === 'healthy'
+    ? {
+        title: `Lavi chưa biết bệnh nào của ${plant}`,
+        body: 'Lavi mới học lá khỏe của cây này, nên không nói chắc được lá có bệnh hay không. Nếu lá có đốm, vàng hay héo, bạn nhờ chuyên gia xem nhé.',
+      }
+    : {
+        title: `Ở ${plant}, Lavi mới biết đúng một bệnh này`,
+        body: 'Lavi chưa phân biệt được với lá khỏe hoặc bệnh khác. Bạn so với ảnh mẫu và nhờ chuyên gia xem trước khi phun thuốc hay chặt bỏ cây nhé.',
+      };
+}
