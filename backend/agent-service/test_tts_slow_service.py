@@ -31,10 +31,9 @@ SCALE = 0.01
 @pytest.fixture(autouse=True)
 def scaled_clock(monkeypatch):
     for name in ("TTS_HEDGE_DELAY_S", "TTS_ATTEMPT_TIMEOUT_S", "TTS_FIRST_AUDIO_TIMEOUT_S", "TTS_RETRY_PAUSE_S",
-                 "TTS_BACKUP_AFTER_S"):
+                 "TTS_BACKUP_AFTER_S", "TTS_ONE_VOICE_WAIT_S"):
         monkeypatch.setattr(tts, name, getattr(tts, name) * SCALE)
     # Giới hạn tối thiểu 1 giây cho mỗi lần thử không ảnh hưởng: dịch vụ giả luôn trả lời nhanh hơn thế
-    monkeypatch.setattr(tts, "TTS_STEADY_VOICE_S", 0.6)
     monkeypatch.setattr(tts, "TTS_BACKUP_VOICE", "off")
     monkeypatch.setattr(tts_limiter, "limit", 30)
 
@@ -272,34 +271,48 @@ def test_backup_is_on_by_default_and_off_disables_it():
     assert results["en-US-AvaMultilingualNeural"] == "en-US-AvaMultilingualNeural en-US-AvaMultilingualNeural"
 
 
-def test_once_the_backup_takes_over_it_stays_for_the_rest(monkeypatch):
+def test_whole_answer_is_read_by_one_voice(monkeypatch):
+    """UAT 22/12: đang nghe thì đổi giọng. Dù giọng chính lúc được lúc không, cả bài chỉ có một giọng."""
     monkeypatch.setattr(tts, "TTS_BACKUP_VOICE", BACKUP)
     healthy = tuple(BACKUP.split(","))
-    switched = 0
+    used = set()
     for seed in range(12):
-        tts.audio_cache.clear()
-        tts.voice_health.clear()
-        events, _ = listen(SlowService(reject=0.6, healthy=healthy, seed=seed), budget=200)
-        voices = [e["voice"] for e in events if e["type"] == "chunk"]
-        assert events[-1] == {"type": "end"} and len(voices) == len(CHUNKS)
-        changes = sum(a != b for a, b in zip(voices, voices[1:]))
-        assert changes <= 1, voices
-        assert NAM_MINH not in voices
-        switched += changes
-    assert switched > 0  # có lượt đổi giọng giữa bài thì phép thử này mới có nghĩa
+        for reject in (0.1, 0.6):
+            tts.audio_cache.clear()
+            tts.voice_health.clear()
+            events, first = listen(SlowService(reject=reject, healthy=healthy, seed=seed), budget=200)
+            voices = [e["voice"] for e in events if e["type"] == "chunk"]
+            assert events[-1] == {"type": "end"} and len(voices) == len(CHUNKS)
+            assert len(set(voices)) == 1, voices
+            used.add(voices[0])
+    assert "en-US-EmmaMultilingualNeural" in used and NAM_MINH not in used
 
 
-def test_old_voice_is_kept_when_the_backup_cannot_redo_a_chunk(monkeypatch):
+def test_one_late_failure_moves_the_whole_answer_to_the_backup(monkeypatch):
     monkeypatch.setattr(tts, "TTS_BACKUP_VOICE", BACKUP)
 
     async def service(text, voice, rate, first):
-        # Đoạn đầu chỉ đọc được bằng giọng dự phòng, các đoạn sau chỉ bằng giọng chính
-        if (text.startswith(CHUNKS[0][:15])) != ("Emma" in voice):
+        if voice == HOAI_MY and text.startswith(CHUNKS[-1][:15]):
             raise RuntimeError("ConnectionClosedBeforeAudio")
         return b"x"
 
+    events, _ = listen(service)
+    assert [e["voice"] for e in events if e["type"] == "chunk"] == ["en-US-EmmaMultilingualNeural"] * len(CHUNKS)
+    with patch.object(tts, "_synthesize_once", service):
+        assert asyncio.run(tts.synthesize_speech(LONG, HOAI_MY))[1] == "en-US-EmmaMultilingualNeural"
+
+
+def test_backup_down_still_reads_with_the_chosen_voice(monkeypatch):
+    monkeypatch.setattr(tts, "TTS_BACKUP_VOICE", BACKUP)
+
+    async def service(text, voice, rate, first):
+        if voice != HOAI_MY:
+            raise RuntimeError("ConnectionClosedBeforeAudio")
+        await asyncio.sleep(tts.TTS_ONE_VOICE_WAIT_S * 1.5)  # quá hạn chờ nhưng vẫn là giọng duy nhất đọc được
+        return b"x"
+
     events, _ = listen(service, budget=300)
-    assert [e["index"] for e in events if e["type"] == "chunk"] == list(range(len(CHUNKS)))
+    assert {e["voice"] for e in events if e["type"] == "chunk"} == {HOAI_MY} and events[-1] == {"type": "end"}
 
 
 def test_units_are_spelled_out_but_product_names_are_not():

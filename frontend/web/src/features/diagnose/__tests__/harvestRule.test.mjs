@@ -75,6 +75,10 @@ test('bước phác đồ: đọc thời gian cách ly bằng chữ, lấy số 
   assert.equal(parseIsolationDays('Không'), 0);
   assert.equal(parseIsolationDays(null), 0);
   assert.equal(parseIsolationDays('theo nhãn thuốc'), 999);
+  // UAT 22/12: "Theo nhãn thuốc" không có số: đã biết ngày hái thì làm được (xem nhãn), đang hái thì chặn
+  assert.equal(classifyStep('Theo nhãn thuốc', 109), 'usable');
+  assert.equal(classifyStep('Theo nhãn thuốc', 0), 'blocked');
+  assert.equal(classifyStep('Theo nhãn thuốc', null), 'needs_date');
   assert.equal(classifyStep(null, null), 'always');
   assert.equal(classifyStep('7-14 ngày', null), 'needs_date');
   assert.equal(classifyStep('7-14 ngày', 10), 'blocked');

@@ -40,7 +40,7 @@ public static class HandbookTreatmentParser
             var to = i + 1 < heads.Count ? heads[i + 1].Index : section.Length;
             var body = section[from..to].Trim();
             var title = heads[i].Groups["title"].Value.Trim();
-            if (body.Length == 0 || title.Length == 0) continue;
+            if (body.Length == 0 || title.Length == 0 || IsPlaceholder(body)) continue;
 
             var chemical = title.Contains("hóa học", StringComparison.OrdinalIgnoreCase);
             var isolation = chemical ? ChemicalIsolation(products) : NotApplicable;
@@ -55,6 +55,13 @@ public static class HandbookTreatmentParser
         }
         return steps;
     }
+
+    /// <summary>UAT 22/12: mục chỉ có câu "Chưa có dữ liệu đoạn trích đã duyệt…" là chỗ trống của bài, không phải một bước để làm.</summary>
+    private static bool IsPlaceholder(string body) =>
+        body.Split('\n')
+            .Select(line => line.Trim().TrimStart('*', '-', ' '))
+            .Where(line => line.Length > 0)
+            .All(line => line.StartsWith("Chưa có dữ liệu", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Bài Sổ tay đã xuất bản của bệnh (nếu có) → các bước; không có bài thì danh sách rỗng.</summary>
     public static List<TreatmentStepDto> FromDisease(Disease? disease, int? harvestDaysLeft)

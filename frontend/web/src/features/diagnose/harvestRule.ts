@@ -80,7 +80,20 @@ export function parseIsolationDays(text: string | null | undefined): number {
   return nums.length ? Math.max(...nums) : UNKNOWN_PHI_DAYS;
 }
 
+/**
+ * UAT 22/12: bệnh chưa gán thuốc nên bước hóa học ghi "Theo nhãn thuốc" (không có số). Trước đây coi là 999 ngày nên còn
+ * 109 ngày mới hái vẫn bị gạch. Số ngày tùy thuốc người dùng chọn: đã biết ngày hái thì hiện bước kèm lời dặn xem nhãn,
+ * chỉ chặn khi đang hái (0 ngày).
+ */
+export function isFollowLabel(isolationDays: string | null | undefined): boolean {
+  return (isolationDays ?? '').toLowerCase().includes('nhãn');
+}
+
 export function classifyStep(isolationDays: string | null | undefined, harvestDays: number | null | undefined): HarvestStatus {
+  if (isFollowLabel(isolationDays) && !/\d/.test(isolationDays ?? '')) {
+    if (harvestDays === null || harvestDays === undefined) return 'needs_date';
+    return harvestDays > 0 ? 'usable' : 'blocked';
+  }
   const phi = parseIsolationDays(isolationDays);
   if (phi === 0) return 'always';
   if (harvestDays === null || harvestDays === undefined) return 'needs_date';

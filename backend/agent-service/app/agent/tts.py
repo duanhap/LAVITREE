@@ -26,6 +26,9 @@ nhưng Ava tạo tiếng chậm hơn Emma 2-3 lần. Người dùng
 phải chờ tới ~20 giây mới nghe được. Vì vậy:
 - Giọng chính chưa có tiếng sau TTS_BACKUP_AFTER_S giây thì gọi luôn giọng dự phòng, giọng nào có tiếng trước thì dùng.
 - prepare_speech: web báo trước khi câu trả lời vừa xong, máy chủ đọc sẵn các đoạn đầu để lúc bấm là có tiếng ngay.
+
+UAT 22/12/2026: đang nghe thì đổi giọng vì từng đoạn dùng giọng nào có tiếng trước. Nay cả bài MỘT giọng: chỉ dùng giọng
+chính khi mọi đoạn đã có đủ trong TTS_ONE_VOICE_WAIT_S giây, không thì cả bài đọc bằng giọng dự phòng. Chọn xong mới phát.
 """
 
 from __future__ import annotations
@@ -41,7 +44,7 @@ import time
 import unicodedata
 import weakref
 from collections import OrderedDict
-from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
+from typing import Any, AsyncIterator, Callable, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -79,8 +82,9 @@ TTS_MAX_CONNECTIONS = max(1, int(os.getenv("TTS_MAX_CONNECTIONS", "16")))
 # Đo 19/12/2026 trên máy chủ thật, đoạn 150 ký tự: Emma xong sau 4-7 giây, Ava 11-18 giây, nên giọng nữ dự phòng là Emma.
 DEFAULT_BACKUP_VOICES = "en-US-EmmaMultilingualNeural,en-US-BrianMultilingualNeural"
 TTS_BACKUP_VOICE = os.getenv("TTS_BACKUP_VOICE", "").strip() or DEFAULT_BACKUP_VOICES
-# Đã đổi sang giọng dự phòng mà đoạn sau lại có bằng giọng cũ: chờ tối đa ngần này giây để đọc lại cho đều giọng
-TTS_STEADY_VOICE_S = float(os.getenv("TTS_STEADY_VOICE_S", "8"))
+# Chờ giọng chính đọc xong CẢ bài tối đa ngần này giây; quá hạn (hoặc hỏng TTS_ONE_VOICE_MAX_FAILS lần) thì cả bài dùng giọng dự phòng
+TTS_ONE_VOICE_WAIT_S = float(os.getenv("TTS_ONE_VOICE_WAIT_S", "6"))
+TTS_ONE_VOICE_MAX_FAILS = 2
 # Giọng chính hỏng liên tiếp ngần này lần thì coi là đang hỏng trong TTS_VOICE_DOWN_S giây: dùng thẳng giọng dự phòng
 TTS_VOICE_DOWN_AFTER = 3
 TTS_VOICE_DOWN_S = 300.0
@@ -337,55 +341,26 @@ class _AudioCache:
 audio_cache = _AudioCache(TTS_CACHE_MAX_BYTES)
 
 
-def _cached_chunk(chunk: str, voice: str, rate: str) -> Optional[Tuple[bytes, str]]:
-    audio = audio_cache.get(audio_cache.key(chunk, voice, rate))
-    if audio:
-        return audio, voice
-    backup = backup_voice(voice)
-    if backup:
-        audio = audio_cache.get(audio_cache.key(chunk, backup, rate))
-        if audio:
-            return audio, backup
-    return None
-
-
 async def _synthesize_chunk(
-    chunk: str, voice: str, rate: str, deadline: float, backup_only: bool = False
+    chunk: str, voice: str, rate: str, deadline: float, on_fail: Optional[Callable[[], None]] = None
 ) -> Tuple[bytes, str]:
     """
-    Một đoạn. Chạy "đua": bắt đầu cách thử thứ nhất, sau TTS_HEDGE_DELAY_S giây chưa xong thì chạy thêm cách kế tiếp
-    song song (tối đa TTS_INFLIGHT_PER_CHUNK lần cùng lúc), lần nào hỏng thì bắt đầu ngay cách kế tiếp. Hết các cách
-    thì quay vòng lại, có nghỉ, tới hạn chót: dịch vụ thất thường nên cùng một câu thử lại vẫn có thể được.
-    Có giọng dự phòng và giọng chính đang hỏng thì dùng giọng dự phòng trước. backup_only: chỉ dùng giọng dự phòng.
+    Một đoạn bằng một giọng. Chạy "đua": bắt đầu cách thử thứ nhất, sau TTS_HEDGE_DELAY_S giây chưa xong thì chạy thêm
+    cách kế tiếp song song (tối đa TTS_INFLIGHT_PER_CHUNK lần cùng lúc), lần nào hỏng thì bắt đầu ngay cách kế tiếp. Hết
+    các cách thì quay vòng lại, có nghỉ, tới hạn chót: dịch vụ thất thường nên cùng một câu thử lại vẫn có thể được.
+    Chỉ khi tắt giọng dự phòng mới được nhảy sang giọng Việt còn lại (cách cuối).
     """
-    backup = backup_voice(voice)
-    if backup_only:
-        audio = audio_cache.get(audio_cache.key(chunk, backup or voice, rate))
-        cached = (audio, backup or voice) if audio else None
-    else:
-        cached = _cached_chunk(chunk, voice, rate)
+    cached = audio_cache.get(audio_cache.key(chunk, voice, rate))
     if cached:
-        return cached
+        return cached, voice
     loop = asyncio.get_running_loop()
-    primary = tts_attempts(chunk, voice, rate)
-    if backup:
-        # Đã có giọng dự phòng cùng giới tính thì không nhảy sang giọng Việt còn lại hay giọng tiếng Anh thường
-        primary = [a for a in primary if a[1] == voice]
-    primary_used = backup_used = 0
+    attempts = tts_attempts(chunk, voice, rate)
+    if voice not in VOICES or backup_voice(voice):
+        attempts = [a for a in attempts if a[1] == voice]
+    tried = 0
     running: Dict[asyncio.Task, Tuple[str, int]] = {}
     last_error = "no audio"
     next_start_at = loop.time()
-
-    def next_attempt() -> Tuple[str, str, str]:
-        nonlocal primary_used, backup_used
-        # Giọng chính đang hỏng thì ưu tiên giọng dự phòng; còn lại hai giọng thay phiên, giọng chính đi trước
-        ahead = 2 if voice_health.is_down(voice) else -1
-        if backup and (backup_only or backup_used <= primary_used + ahead):
-            backup_used += 1
-            return chunk, backup, rate
-        attempt = primary[primary_used % len(primary)]
-        primary_used += 1
-        return attempt
 
     async def run(text: str, attempt_voice: str, attempt_rate: str) -> bytes:
         async with _connection_slot():
@@ -399,10 +374,10 @@ async def _synthesize_chunk(
             now = loop.time()
             can_start = len(running) < TTS_INFLIGHT_PER_CHUNK
             if can_start and now >= next_start_at:
-                attempt = next_attempt()
+                attempt = attempts[tried % len(attempts)]
+                tried += 1
                 running[asyncio.create_task(run(*attempt))] = (attempt[1], len(attempt[0]))
-                waiting_for_primary = bool(backup) and attempt[1] == voice
-                next_start_at = now + (min(TTS_BACKUP_AFTER_S, TTS_HEDGE_DELAY_S) if waiting_for_primary else TTS_HEDGE_DELAY_S)
+                next_start_at = now + TTS_HEDGE_DELAY_S
                 continue
             wake = deadline - now
             if can_start:
@@ -417,17 +392,16 @@ async def _synthesize_chunk(
                 audio = b"" if error else task.result()
                 if audio:
                     voice_health.worked(attempt_voice)
-                    if attempt_voice == backup and not backup_only:
-                        voice_health.lost_to_backup(voice)
-                    if attempt_voice in (voice, backup):
+                    if attempt_voice == voice:
                         audio_cache.put(audio_cache.key(chunk, attempt_voice, rate), audio)
                     return audio, attempt_voice
                 last_error = type(error).__name__ if error else "empty audio"
                 logger.info(f"[TTS] chunk attempt failed ({attempt_voice}, {n_chars} chars): {last_error}")
                 voice_health.failed(attempt_voice)
+                if on_fail:
+                    on_fail()
                 # Hỏng thì thử cách kế tiếp ngay; đã hết một vòng thì nghỉ một chút
-                tried = primary_used + backup_used
-                next_start_at = loop.time() + (TTS_RETRY_PAUSE_S if tried >= len(primary) else 0)
+                next_start_at = loop.time() + (TTS_RETRY_PAUSE_S if tried >= len(attempts) else 0)
     finally:
         for task in running:
             task.cancel()
@@ -447,31 +421,92 @@ class SpeechJob:
         self.voice, self.rate = normalize_voice(voice), normalize_rate(rate)
         self.chunks = split_tts_chunks(clean)
         self.budget_s = budget_s
-        self.tasks: Dict[str, "asyncio.Task[Tuple[bytes, str]]"] = {}
+        self.tasks: Dict[Tuple[str, str], "asyncio.Task[Tuple[bytes, str]]"] = {}  # (giọng, đoạn)
         self.started = 0.0
+        self.primary_fails = 0
 
-    def start(self) -> None:
-        loop = asyncio.get_running_loop()
-        self.started = loop.time()
+    def _read_all(self, voice: str, changed: Optional[asyncio.Event] = None) -> List["asyncio.Task[Tuple[bytes, str]]"]:
+        """Bắt đầu đọc mọi đoạn bằng một giọng. Đoạn trùng nhau (câu lặp lại) chỉ đọc một lần."""
         deadline = self.started + self.budget_s
         semaphore = asyncio.Semaphore(TTS_PARALLEL)
 
-        async def run(chunk: str) -> Tuple[bytes, str]:
-            preparing = _preparing.get(audio_cache.key(chunk, self.voice, self.rate))
-            if preparing is not None:
-                await asyncio.wait([preparing], timeout=self.budget_s / 2)  # xong thì kết quả nằm trong bộ nhớ đệm
-            async with semaphore:
-                return await _synthesize_chunk(chunk, self.voice, self.rate, deadline)
+        def on_fail() -> None:
+            if voice == self.voice:
+                self.primary_fails += 1
+            if changed:
+                changed.set()
 
-        # Đoạn trùng nhau (câu lặp lại) chỉ đọc một lần
+        async def run(chunk: str) -> Tuple[bytes, str]:
+            async with semaphore:
+                return await _synthesize_chunk(chunk, voice, self.rate, deadline, on_fail)
+
         for chunk in self.chunks:
-            if chunk not in self.tasks:
-                self.tasks[chunk] = asyncio.create_task(run(chunk))
+            if (voice, chunk) not in self.tasks:
+                task = self.tasks[voice, chunk] = asyncio.create_task(run(chunk))
+                if changed:
+                    task.add_done_callback(lambda _: changed.set())
+        return [self.tasks[voice, chunk] for chunk in self.chunks]
+
+    def _cached(self, voice: str, chunks: List[str]) -> bool:
+        return all(audio_cache.get(audio_cache.key(c, voice, self.rate)) for c in chunks)
+
+    async def choose_voice(self) -> str:
+        """
+        Chọn MỘT giọng cho cả bài rồi mới phát (UAT 22/12). Giọng chính thắng khi mọi đoạn đã xong; hỏng nhiều hoặc quá
+        TTS_ONE_VOICE_WAIT_S giây thì lấy giọng dự phòng, vốn đã đọc song song nên không phải chờ lại từ đầu.
+        """
+        loop = asyncio.get_running_loop()
+        self.started = loop.time()
+        preparing = _preparing.get(audio_cache.key(self.chunks[0], self.voice, self.rate))
+        if preparing is not None and preparing is not asyncio.current_task():
+            await asyncio.wait([preparing], timeout=self.budget_s / 2)  # xong thì kết quả nằm trong bộ nhớ đệm
+        backup = backup_voice(self.voice)
+        if backup is None or self._cached(self.voice, self.chunks):
+            self._read_all(self.voice)
+            return self.voice
+        first = self.chunks[:1]
+        down = voice_health.is_down(self.voice)
+        backup_ready = self._cached(backup, first) and (down or not self._cached(self.voice, first))
+        if backup_ready or (down and not voice_health.is_down(backup)):
+            self._read_all(backup)
+            return backup
+
+        changed = asyncio.Event()
+        race_from = loop.time()
+        primary = self._read_all(self.voice, changed)
+        spare: List["asyncio.Task[Tuple[bytes, str]]"] = []
+        while True:
+            changed.clear()
+            elapsed = loop.time() - race_from
+            if all(t.done() and not t.exception() for t in primary):
+                await self._cancel(backup)
+                return self.voice
+            dead = any(t.done() and t.exception() for t in primary)
+            lost = dead or self.primary_fails >= TTS_ONE_VOICE_MAX_FAILS or elapsed >= TTS_ONE_VOICE_WAIT_S
+            if not spare and (lost or elapsed >= TTS_BACKUP_AFTER_S):
+                spare = self._read_all(backup, changed)
+            if lost and spare[0].done():
+                if not spare[0].exception():
+                    voice_health.lost_to_backup(self.voice)
+                    await self._cancel(self.voice)
+                    return backup
+                if dead:
+                    raise spare[0].exception()
+            until = TTS_BACKUP_AFTER_S if not spare else TTS_ONE_VOICE_WAIT_S if not lost else None
+            try:
+                await asyncio.wait_for(changed.wait(), None if until is None else max(0.001, until - elapsed))
+            except asyncio.TimeoutError:
+                pass
+
+    async def _cancel(self, voice: Optional[str] = None) -> None:
+        """Dừng phần đọc của một giọng (không nêu giọng: dừng hết)."""
+        tasks = [t for (v, _), t in self.tasks.items() if voice in (None, v)]
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
     async def stop(self) -> None:
-        for task in self.tasks.values():
-            task.cancel()
-        await asyncio.gather(*self.tasks.values(), return_exceptions=True)
+        await self._cancel()
 
     def log(self, ready: int, reason: Optional[str] = None) -> None:
         took = asyncio.get_running_loop().time() - self.started
@@ -483,12 +518,12 @@ class SpeechJob:
 
 
 async def synthesize_speech(text: str, voice: Optional[str] = None, rate: Optional[str] = None) -> Tuple[bytes, str]:
-    """Trả về (mp3 cả bài, giọng đã chọn). Có đoạn hết cách thử mà vẫn hỏng thì ném TtsUnavailable (không trả bài thiếu câu)."""
+    """Trả về (mp3 cả bài, giọng đã đọc). Có đoạn hết cách thử mà vẫn hỏng thì ném TtsUnavailable (không trả bài thiếu câu)."""
     job = SpeechJob(text, voice, rate, TTS_TOTAL_BUDGET_S)
-    job.start()
     try:
+        used_voice = await job.choose_voice()
         # Đoạn đầu tiên hỏng là đủ để báo 503: hủy các đoạn còn lại, không chờ hết hạn chót
-        by_text = dict(zip(job.tasks, await asyncio.gather(*job.tasks.values())))
+        parts = await asyncio.gather(*[job.tasks[used_voice, c] for c in job.chunks])
     except Exception as exc:
         reason = str(exc) or type(exc).__name__
         job.log(0, reason)
@@ -496,28 +531,32 @@ async def synthesize_speech(text: str, voice: Optional[str] = None, rate: Option
     finally:
         await job.stop()
     job.log(len(job.chunks))
-    return b"".join(by_text[c][0] for c in job.chunks), job.voice
+    return b"".join(audio for audio, _ in parts), used_voice
 
 
-# Đoạn đang được đọc sẵn: người dùng bấm nghe giữa chừng thì chờ phần đang làm, không làm lại từ đầu
-_preparing: Dict[str, "asyncio.Task[Tuple[bytes, str]]"] = {}
+# Bài đang được đọc sẵn: người dùng bấm nghe giữa chừng thì chờ phần đang làm, không làm lại từ đầu
+_preparing: Dict[str, "asyncio.Task[Any]"] = {}
 
 
 async def prepare_speech(job: SpeechJob) -> None:
-    """Đọc sẵn vài đoạn đầu vào bộ nhớ đệm. Hỏng thì thôi: lúc người dùng bấm nghe sẽ thử lại như thường."""
-    deadline = asyncio.get_running_loop().time() + TTS_TOTAL_BUDGET_S
-    tasks = {}
-    for chunk in job.chunks[:TTS_PREPARE_CHUNKS]:
-        key = audio_cache.key(chunk, job.voice, job.rate)
-        if key not in _preparing:
-            tasks[key] = _preparing[key] = asyncio.create_task(_synthesize_chunk(chunk, job.voice, job.rate, deadline))
+    """Chọn giọng và đọc sẵn vài đoạn đầu vào bộ nhớ đệm. Hỏng thì thôi: lúc bấm nghe sẽ thử lại như thường."""
+    key = audio_cache.key(job.chunks[0], job.voice, job.rate)
+    if key in _preparing:
+        return
+    job.chunks = job.chunks[:TTS_PREPARE_CHUNKS]
+    job.budget_s = TTS_TOTAL_BUDGET_S
+    _preparing[key] = asyncio.current_task()
+    ready = 0
     try:
-        results = await asyncio.gather(*tasks.values(), return_exceptions=True)
+        voice = await job.choose_voice()
+        results = await asyncio.gather(*[job.tasks[voice, c] for c in job.chunks], return_exceptions=True)
+        ready = sum(not isinstance(r, BaseException) for r in results)
+    except TtsUnavailable:
+        pass
     finally:
-        for key in tasks:
-            _preparing.pop(key, None)
-    ready = sum(not isinstance(r, BaseException) for r in results)
-    logger.info(f"[TTS] prepared {ready}/{len(results)} chunks")
+        _preparing.pop(key, None)
+        await job.stop()
+    logger.info(f"[TTS] prepared {ready}/{len(job.chunks)} chunks")
 
 
 async def stream_speech(job: SpeechJob) -> AsyncIterator[Dict[str, Any]]:
@@ -525,14 +564,21 @@ async def stream_speech(job: SpeechJob) -> AsyncIterator[Dict[str, Any]]:
     Trả từng đoạn theo đúng thứ tự ngay khi có: start, chunk*, rồi end hoặc error. Không bao giờ bỏ qua một đoạn:
     đoạn nào hỏng hẳn thì dừng ở đó với error. Người nghe đóng kết nối thì các lần thử còn lại bị hủy.
     """
-    job.start()
     ready = 0
-    backup = backup_voice(job.voice)
-    on_backup = False
+    choosing = asyncio.create_task(job.choose_voice())
     try:
         yield {"type": "start", "chunks": len(job.chunks)}
+        while not choosing.done():
+            await asyncio.wait([choosing], timeout=TTS_PING_S)
+            if not choosing.done():
+                yield {"type": "ping"}
+        if choosing.exception():
+            job.log(ready, str(choosing.exception()) or type(choosing.exception()).__name__)
+            yield {"type": "error"}
+            return
+        voice = choosing.result()
         for index, chunk in enumerate(job.chunks):
-            task = job.tasks[chunk]
+            task = job.tasks[voice, chunk]
             while not task.done():
                 await asyncio.wait([task], timeout=TTS_PING_S)
                 if not task.done():
@@ -542,17 +588,11 @@ async def stream_speech(job: SpeechJob) -> AsyncIterator[Dict[str, Any]]:
                 yield {"type": "error"}
                 return
             audio, used_voice = task.result()
-            if on_backup and used_voice != backup:
-                # Đã đổi sang giọng dự phòng thì giữ tới hết bài; không đọc lại kịp thì dùng bản giọng cũ, không bỏ câu
-                try:
-                    until = asyncio.get_running_loop().time() + TTS_STEADY_VOICE_S
-                    audio, used_voice = await _synthesize_chunk(chunk, job.voice, job.rate, until, backup_only=True)
-                except TtsUnavailable:
-                    pass
-            on_backup = on_backup or (backup is not None and used_voice == backup)
             ready += 1
             yield {"type": "chunk", "index": index, "voice": used_voice, "audio": base64.b64encode(audio).decode("ascii")}
         job.log(ready)
         yield {"type": "end"}
     finally:
+        choosing.cancel()
+        await asyncio.gather(choosing, return_exceptions=True)
         await job.stop()

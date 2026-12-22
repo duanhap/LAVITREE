@@ -72,8 +72,22 @@ public static class HarvestPhiRule
         return numbers.Count > 0 ? numbers.Max() : UnknownPhiDays;
     }
 
+    /// <summary>
+    /// UAT 22/12: bước hóa học ghi "Theo nhãn thuốc" (bệnh chưa gán thuốc, không có số ngày). Số ngày tùy thuốc người dùng
+    /// chọn: biết ngày hái thì làm được (xem nhãn), chỉ chặn khi đang hái. Trước đây coi là 999 ngày nên còn 109 ngày vẫn bị chặn.
+    /// </summary>
+    public static bool IsFollowLabel(string? isolationDays) =>
+        (isolationDays ?? string.Empty).Contains("nhãn", StringComparison.OrdinalIgnoreCase)
+        && !Regex.IsMatch(isolationDays!, @"\d");
+
     public static string ClassifyStep(string? isolationDays, int? harvestDaysLeft)
     {
+        if (IsFollowLabel(isolationDays))
+        {
+            if (harvestDaysLeft is null) return NeedsDate;
+            return harvestDaysLeft.Value > 0 ? Usable : Blocked;
+        }
+
         var phi = ParseIsolationDays(isolationDays);
         return phi == 0 ? Always : Compare(phi, harvestDaysLeft);
     }
