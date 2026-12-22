@@ -81,8 +81,8 @@ export const TrafficChart: React.FC<TimeseriesChartProps> = ({ rows, loading, er
   const handleClick = useDrillHandler(rows, onDrilldown);
   return (
     <ChartCard
-      title="Traffic"
-      subtitle="Số request mỗi khung, chồng theo kết quả"
+      title="Lượt hỏi theo kết quả"
+      subtitle="Cột có màu đỏ hoặc cam là lúc có lỗi. Bấm cột để xem các lượt hỏi đó"
       info="Các nhóm rời nhau: offline (kể cả offline có mã lỗi), lỗi không qua offline, chặn PHI, còn lại là thành công. Bấm một cột để mở danh sách trace đúng khung giờ."
       ariaLabel="Biểu đồ cột chồng số request theo thời gian"
       loading={loading}
@@ -215,8 +215,8 @@ export const TtftChart: React.FC<TimeseriesChartProps> = ({ rows, data, loading,
   const gaps = series.some((s) => hasInteriorGap(rows.map((r) => r[s.key])));
   return (
     <ChartCard
-      title="TTFT (thời gian tới chữ đầu tiên)"
-      subtitle={`P50 / P95, đường nét đứt đỏ là ngưỡng SLO ${formatMs(slo)}${gaps ? `; ${GAP_NOTE}` : ''}`}
+      title="Chờ chữ đầu tiên (TTFT)"
+      subtitle={`Đường nằm trên nét đứt đỏ (${formatMs(slo)}) là đang chậm${gaps ? `; ${GAP_NOTE}` : ''}`}
       info={`${GLOSSARY.ttft} Chỉ tính trace đi qua Gemini thật. Trace trả từ cache và trace offline có TTFT gần 0 nên bị loại, tránh kéo phân vị xuống sai.`}
       ariaLabel="Biểu đồ đường TTFT P50 và P95 theo thời gian"
       loading={loading}

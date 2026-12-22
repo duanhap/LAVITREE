@@ -5,6 +5,7 @@ import type { ObservabilitySummary } from '@/features/admin/observability/types'
 import AlertBanner from './AlertBanner';
 import MonitoringKpis, { TechnicalKpis } from './MonitoringKpis';
 import QualityCard from './QualityCard';
+import HealthLine from './HealthLine';
 import SloBudgetCard from './SloBudgetCard';
 import { ErrorBreakdownTable, ToolLatencyChart } from './BreakdownCharts';
 import { LatencyChart, TokenCostChart, TrafficChart, TtftChart, toChartRows, type ChartRow } from './TimeseriesCharts';
@@ -18,7 +19,7 @@ interface MonitoringTabProps {
   onDrilldown: (fromEpoch: number, toEpoch: number) => void;
 }
 
-/** Tab "Giám sát": cảnh báo → số cần xem → chất lượng câu trả lời → 4 biểu đồ → phần kỹ thuật gập lại. */
+/** Tab "Giám sát": cảnh báo → câu kết luận → số cần xem → chất lượng → 4 biểu đồ tìm lỗi → phần kỹ thuật gập lại. */
 export const MonitoringTab: React.FC<MonitoringTabProps> = ({ hours, summaryQuery, onDrilldown }) => {
   const ts = useMonitoringTimeseries(hours);
   const slo = useMonitoringSlo();
@@ -61,27 +62,44 @@ export const MonitoringTab: React.FC<MonitoringTabProps> = ({ hours, summaryQuer
         </div>
       )}
 
+      {summary && <HealthLine summary={summary} />}
       <MonitoringKpis summary={summary} />
-      {summary && <QualityCard quality={summary.quality} />}
+      {summary && (
+        <div id="chart-quality">
+          <QualityCard quality={summary.quality} />
+        </div>
+      )}
 
+      {/* 4 biểu đồ để tìm lỗi: có lỗi lúc nào → lỗi gì → chậm lúc nào → công cụ nào hỏng */}
       <div className="grid gap-4 lg:grid-cols-2">
         <TrafficChart {...chartProps} onDrilldown={handleDrill} />
-        <TtftChart {...chartProps} onDrilldown={handleDrill} />
-        <TokenCostChart {...chartProps} />
-        <ErrorBreakdownTable
-          items={summary?.error_breakdown}
-          loading={summaryQuery.isLoading}
-          error={summaryError}
-          onRetry={() => void summaryQuery.refetch()}
-          totalRequests={kpis?.total_requests ?? 0}
-        />
+        <div id="chart-errors">
+          <ErrorBreakdownTable
+            items={summary?.error_breakdown}
+            loading={summaryQuery.isLoading}
+            error={summaryError}
+            onRetry={() => void summaryQuery.refetch()}
+            totalRequests={kpis?.total_requests ?? 0}
+          />
+        </div>
+        <div id="chart-ttft">
+          <TtftChart {...chartProps} onDrilldown={handleDrill} />
+        </div>
+        <div id="chart-tools">
+          <ToolLatencyChart
+            items={summary?.tool_latency}
+            loading={summaryQuery.isLoading}
+            error={summaryError}
+            onRetry={() => void summaryQuery.refetch()}
+          />
+        </div>
       </div>
 
       <details className="group rounded-xl border border-border bg-card">
         <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2.5 text-sm font-medium text-foreground [&::-webkit-details-marker]:hidden">
           <span>
             Chỉ số kỹ thuật
-            <span className="ml-2 text-xs font-normal text-muted-foreground">mở khi Lavi chậm hoặc lỗi để tìm nguyên nhân</span>
+            <span className="ml-2 text-xs font-normal text-muted-foreground">SLO, độ trễ chi tiết, token</span>
           </span>
           <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
         </summary>
@@ -90,12 +108,7 @@ export const MonitoringTab: React.FC<MonitoringTabProps> = ({ hours, summaryQuer
           <SloBudgetCard slo={slo.data} loading={slo.isLoading} error={slo.isError} />
           <div className="grid gap-4 lg:grid-cols-2">
             <LatencyChart {...chartProps} onDrilldown={handleDrill} />
-            <ToolLatencyChart
-              items={summary?.tool_latency}
-              loading={summaryQuery.isLoading}
-              error={summaryError}
-              onRetry={() => void summaryQuery.refetch()}
-            />
+            <TokenCostChart {...chartProps} />
           </div>
         </div>
       </details>

@@ -2,6 +2,7 @@ import React from 'react';
 import { GLOSSARY } from '@/features/admin/glossary/glossary';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ChartCard, ChartLegend, ChartTooltipBox, axisProps, chartColors, gridProps } from '@/components/charts';
+import { toolLabel } from '@/features/admin/observability/toolFlow';
 import type { ErrorBreakdownItem, ToolLatencyStat } from './types';
 import { formatPct } from '@/components/charts';
 import { formatMs, formatMsAxis } from './monitoringUtils';
@@ -21,8 +22,8 @@ export const ToolLatencyChart: React.FC<BreakdownProps<ToolLatencyStat>> = ({ it
   const height = Math.max(160, rows.length * 44 + 30);
   return (
     <ChartCard
-      title="Độ trễ theo tool"
-      subtitle="P50 / P95 mỗi lần gọi tool"
+      title="Công cụ Lavi gọi"
+      subtitle="Có số lỗi màu đỏ là công cụ đó hỏng; thanh dài là chậm"
       info={`${GLOSSARY.toolLatency} ${GLOSSARY.latencyPercentiles} Lấy từ tool_durations của từng trace (trace cũ trước TASK-43 không có nên bị bỏ qua). Lỗi đếm theo mã MCP_<TOOL>_FAILED.`}
       ariaLabel="Biểu đồ thanh ngang độ trễ P50 và P95 theo tool"
       loading={loading}
@@ -70,8 +71,8 @@ export const ToolLatencyChart: React.FC<BreakdownProps<ToolLatencyStat>> = ({ it
               const t = rows[props.payload?.index ?? -1];
               return (
                 <g transform={`translate(${props.x ?? 0},${props.y ?? 0})`}>
-                  <text x={-6} y={-3} textAnchor="end" fill={chartColors.foreground} fontSize={10.5} fontFamily="ui-monospace, monospace">
-                    {String(props.payload?.value ?? '')}
+                  <text x={-6} y={-3} textAnchor="end" fill={chartColors.foreground} fontSize={10.5}>
+                    {toolLabel(String(props.payload?.value ?? ''))}
                   </text>
                   <text x={-6} y={11} textAnchor="end" fill={t?.error_count ? chartColors.danger : chartColors.axis} fontSize={10}>
                     {t ? `${t.calls} lần · ${t.error_count} lỗi` : ''}
@@ -87,7 +88,7 @@ export const ToolLatencyChart: React.FC<BreakdownProps<ToolLatencyStat>> = ({ it
               if (!t) return null;
               return (
                 <ChartTooltipBox
-                  title={t.tool_name}
+                  title={`${toolLabel(t.tool_name)} (${t.tool_name})`}
                   rows={[
                     { label: 'P50', value: formatMs(t.p50_ms), color: chartColors.series[0] },
                     { label: 'P95', value: formatMs(t.p95_ms), color: chartColors.series[1], emphasis: true },
@@ -140,7 +141,7 @@ export const ErrorBreakdownTable: React.FC<BreakdownProps<ErrorBreakdownItem> & 
     <ChartCard
       title="Lỗi theo mã"
       subtitle={total > 0 ? `${total.toLocaleString('vi-VN')} lượt có mã lỗi` : 'Theo error_code của trace'}
-      info="Đếm trace có error_code trong khoảng đang chọn. Lỗi Gemini/tool thường rẽ sang chế độ offline nên cũng được tính ở thẻ Tỷ lệ offline."
+      info="Đếm trace có error_code trong khoảng đang chọn. Lỗi Gemini/tool thường rẽ sang chế độ offline nên cũng được tính ở ô Trả lời được."
       ariaLabel="Bảng số lỗi theo mã lỗi"
       loading={loading}
       error={error}
