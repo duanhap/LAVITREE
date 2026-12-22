@@ -578,6 +578,26 @@ def _fill_missing_harvest_date(operations: List[Dict[str, Any]], days: Optional[
     creates[0]["harvest_date"] = (today_vn() + timedelta(days=days)).isoformat()
 
 
+def _fix_last_year_dates(operations: List[Dict[str, Any]]) -> None:
+    """
+    UAT 23/12: cuối năm, mô hình viết "22/01/2026" cho ngày hái tháng sau (đúng ra là 2027). Ngày đã qua hơn một tháng
+    mà cộng một năm thì rơi vào nửa năm tới thì chắc là viết nhầm năm. Ngày vừa qua (việc trễ) thì giữ nguyên.
+    """
+    today = today_vn()
+    for op in operations:
+        for item, field in [(op, "harvest_date"), (op, "scheduled_date"), *((s, "scheduled_date") for s in op.get("steps") or [])]:
+            given = _iso_date(item.get(field)) if item.get(field) else None
+            if given is None or (today - given).days <= 31:
+                continue
+            fixed = given + timedelta(days=365)
+            try:
+                fixed = given.replace(year=given.year + 1)
+            except ValueError:
+                pass
+            if 0 <= (fixed - today).days <= 183:
+                item[field] = fixed.isoformat()
+
+
 def _drop_guessed_harvest_steps(operations: List[Dict[str, Any]]) -> bool:
     """UAT 23/12: chưa biết ngày hái mà thẻ vẫn có bước "Thu hoạch 20/01" do mô hình tự đặt. Bỏ bước đó đi."""
     dropped = False
@@ -589,6 +609,26 @@ def _drop_guessed_harvest_steps(operations: List[Dict[str, Any]]) -> bool:
         if kept and len(kept) != len(steps):
             op["steps"] = kept
             dropped = True
+    return dropped
+
+
+# Bà con tự nói tới nhiều thuốc hoặc nhiều lần phun thì giữ nguyên theo lời họ
+_WANTS_MORE_SPRAYS = re.compile(r"luân phiên|luan phien|(?:hai|ba|2|3)\s*(?:loại|loai|thuốc|thuoc|lần|lan)|đợt|dot|xen kẽ|xen ke", re.IGNORECASE)
+
+
+def _keep_one_medicine(operations: List[Dict[str, Any]], message: str) -> bool:
+    """UAT 23/12: nhờ Lavi chọn giúp mà thẻ xếp hai thuốc khác nhau thì người dùng không biết mua loại nào. Giữ thuốc phun đầu tiên."""
+    if _WANTS_MORE_SPRAYS.search(message) or not re.search(r"có phun thuốc|co phun thuoc", message, re.IGNORECASE):
+        return False
+    dropped = False
+    for op in operations:
+        steps = op.get("steps") or []
+        sprays = sorted((s for s in steps if s.get("step_type") == "SPRAY" and s.get("product_id")), key=lambda s: str(s.get("scheduled_date") or ""))
+        if op.get("op") != "create_plan" or len({s["product_id"] for s in sprays}) < 2:
+            continue
+        first = sprays[0]["product_id"]
+        op["steps"] = [s for s in steps if s.get("step_type") != "SPRAY" or s.get("product_id") in (None, first)]
+        dropped = True
     return dropped
 
 
@@ -817,10 +857,12 @@ def propose_care_plan_change(
     missing_steps = _ask_for_steps_once(serialized_ops, turn)
     if missing_steps:
         return {"status": "VALIDATION_ERROR", "error_code": "PLAN_STEPS_REQUIRED", "detail": missing_steps}
+    _fix_last_year_dates(serialized_ops)
     _fill_missing_harvest_date(serialized_ops, turn.get("message_harvest_days"))
     guessed_month = _use_first_day_of_named_month(serialized_ops, str(turn.get("message") or ""))
     no_harvest_date = _drop_guessed_harvest_steps(serialized_ops)
     _drop_misplaced_doses(serialized_ops)
+    one_medicine = _keep_one_medicine(serialized_ops, str(turn.get("message") or ""))
     client = CoreApiClient()
     summary_text = valid_input.summary
     changes_harvest = bool(valid_input.care_plan_id) and any(
@@ -891,6 +933,8 @@ def propose_care_plan_change(
         **({"harvest_date_is_guess": guessed_month} if guessed_month else {}),
         **({"harvest_note": "Chưa biết ngày hái nên thẻ không có bước thu hoạch. Nhắc người dùng thêm ngày hái khi biết."}
            if no_harvest_date else {}),
+        **({"medicine_note": "Thẻ chỉ giữ một thuốc, đã bỏ thuốc khác. Chỉ nói về thuốc còn trong operations; muốn phun lại thì hỏi Lavi sau khi kiểm tra vườn."}
+           if one_medicine else {}),
         **({"note": "Các bước thêm mới không hợp lệ nên đã bỏ khỏi đề xuất; chỉ mô tả các thao tác có trong operations."}
            if skipped_additions else {}),
     }

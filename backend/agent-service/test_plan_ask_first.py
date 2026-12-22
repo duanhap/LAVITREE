@@ -1,6 +1,6 @@
 """UAT 23/12 (bác Sáu): Lavi hỏi trước khi soạn kế hoạch, và không lẫn bệnh của vườn này sang vườn khác."""
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from unittest.mock import patch
 
 import pytest
@@ -8,9 +8,16 @@ import pytest
 import test_lavi_dates_harvest as base
 from app.agent.disease_mentions import bi_means_affected, describes_symptoms, disease_from_text
 from app.agent.harvest_text import extract_harvest_days_from_text, mark_harvest_reply
-from app.agent.plan_intent import PLAN_QUESTION_HEAD, answered_plan_request, missing_plan_info, plan_question_text
+from app.agent.plan_intent import (
+    PLAN_QUESTION_HEAD,
+    answered_plan_request,
+    missing_plan_info,
+    plan_question_form,
+    plan_question_text,
+)
+from app.agent.vn_dates import today_vn
 from app.agent.resilience import circuit_breaker
-from app.mcp.tools import _drop_guessed_harvest_steps, _drop_misplaced_doses
+from app.mcp.tools import _drop_guessed_harvest_steps, _drop_misplaced_doses, _fix_last_year_dates, _keep_one_medicine
 from test_plan_intent import CREATE, DONE, _run
 from test_react_guardrails import MockPart, gemini_reply, run_agent
 
@@ -28,8 +35,9 @@ def _reset():
     ("Tạo kế hoạch giúp mình", None, False, ["crop", "harvest"]),
     ("tao ke hoach giup minh", None, False, ["crop", "harvest"]),
     ("lên kế hoạch chăm cà chua đi", None, False, ["harvest"]),
-    (BAC_SAU, None, True, ["harvest", "medicine"]),
-    (BAC_SAU, 38, True, ["medicine"]),
+    (BAC_SAU, None, True, ["severity", "harvest", "medicine"]),
+    (BAC_SAU + ", moi vai la thoi", None, True, ["harvest", "medicine"]),
+    (BAC_SAU, 38, True, ["severity", "medicine"]),
     ("Lập kế hoạch cà chua bị mốc sương, 1 tháng nữa hái, không phun thuốc", 30, True, []),
     ("Tạo kế hoạch cà chua, ngày mai cắt tỉa lá", None, True, []),
 ])
@@ -58,6 +66,23 @@ def test_other_talk_is_not_an_answer(reply):
     assert answered_plan_request(_asked("harvest", "medicine"), reply) is None
 
 
+@pytest.mark.parametrize("severity", range(4))
+@pytest.mark.parametrize("harvest, days", [(0, 14), (1, 30), (2, 60), (3, None), ("date", 28)])
+@pytest.mark.parametrize("medicine", range(4))
+def test_every_choice_of_the_form_is_understood(severity, harvest, days, medicine):
+    """Chữ gửi đi từ hộp chọn phải đọc lại đúng ngày hái, không bị hiểu thành bệnh hay lời từ chối."""
+    keys = ["severity", "harvest", "medicine"]
+    form = {q["key"]: q["options"] for q in plan_question_form(keys)}
+    when = f"hái ngày {today_vn() + timedelta(days=28):%d/%m/%Y}" if harvest == "date" else form["harvest"][harvest]["value"]
+    med = form["medicine"][medicine]["value"]
+    reply = ", ".join([form["severity"][severity]["value"], when, med])
+    joined = answered_plan_request(_asked(*keys), reply[0].upper() + reply[1:])
+    assert joined and joined.endswith(med)
+    assert extract_harvest_days_from_text(joined) == days
+    assert disease_from_text(joined) == disease_from_text(BAC_SAU)
+    assert describes_symptoms(joined) == describes_symptoms(BAC_SAU)
+
+
 def test_asks_once_without_calling_the_model_then_creates():
     conv = f"conv-{uuid.uuid4().hex[:8]}"
     owner = f"user:{base.USER}"
@@ -65,6 +90,7 @@ def test_asks_once_without_calling_the_model_then_creates():
     assert PLAN_QUESTION_HEAD in first.final_answer and not first.plan_proposals
     assert not sent and calls == 0
     assert "1 tháng nữa hái, có phun thuốc" in first.follow_up_questions
+    assert [q["key"] for q in first.to_dict()["plan_questions"]] == ["severity", "harvest", "medicine"]
     _, sent, _ = run_agent([CREATE, DONE], message="1 thang nua, co", owner_id=owner, conversation_id=conv)
     prompt = sent[0][-1]["parts"][0]["text"]
     assert "TẠO KẾ HOẠCH CHĂM VƯỜN" in prompt and "kỳ thu hoạch: 30 ngày" in prompt
@@ -81,6 +107,29 @@ def test_guessed_harvest_step_is_dropped():
     assert _drop_guessed_harvest_steps(ops) and len(ops[0]["steps"]) == 1
     ops = [{"op": "create_plan", "harvest_date": "2027-01-20", "steps": [{"step_type": "CULTURAL"}, {"step_type": "HARVEST"}]}]
     assert not _drop_guessed_harvest_steps(ops) and len(ops[0]["steps"]) == 2
+
+
+def test_date_written_with_last_year_is_moved_forward():
+    with patch("app.mcp.tools.today_vn", return_value=date(2026, 12, 23)):
+        ops = [{"op": "create_plan", "harvest_date": "2026-01-22", "steps": [
+            {"scheduled_date": "2026-01-22"}, {"scheduled_date": "2026-12-20"}, {"scheduled_date": "2026-12-25"}, {"scheduled_date": "2026-08-01"},
+        ]}]
+        _fix_last_year_dates(ops)
+    assert ops[0]["harvest_date"] == "2027-01-22"
+    assert [s["scheduled_date"] for s in ops[0]["steps"]] == ["2027-01-22", "2026-12-20", "2026-12-25", "2026-08-01"]
+
+
+@pytest.mark.parametrize("message, products", [
+    ("Nhiều lá bị, 1 tháng nữa hái, có phun thuốc", [11, 11]),
+    ("cà chua mốc sương, có phun thuốc luân phiên hai loại", [11, 12, 11]),
+    ("cà chua mốc sương, ngày 25 phun Ridomil, ngày 31 phun Aliette", [11, 12, 11]),
+])
+def test_only_one_medicine_when_lavi_chooses(message, products):
+    steps = [{"step_type": "SPRAY", "product_id": p, "scheduled_date": f"2026-12-2{i}"} for i, p in enumerate([11, 12, 11])]
+    ops = [{"op": "create_plan", "steps": [{"step_type": "RECHECK"}, *steps]}]
+    _keep_one_medicine(ops, message)
+    assert [s["product_id"] for s in ops[0]["steps"] if s["step_type"] == "SPRAY"] == products
+    assert ops[0]["steps"][0]["step_type"] == "RECHECK"
 
 
 def test_dose_only_stays_on_spray_and_fertilizer():

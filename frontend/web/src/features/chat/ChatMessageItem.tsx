@@ -35,6 +35,8 @@ import {
 } from './traceStepText';
 import { splitSafetyBlock } from './safetyBlock';
 import { FollowUpQuestions } from './FollowUpQuestions';
+import { PlanQuestionForm } from './PlanQuestionForm';
+import { openPlanQuestions } from './planQuestions';
 import { prepareSpeechText, TTS_PLAYBACK_ERROR, ttsFailureMessage, ttsPartialMessage } from './ttsText';
 import { beginSpeech, createClipPlayer, prepareSpeech, replay, speak, type SpeechResult } from './ttsStream';
 import { ChatMessage, Citation, PlanApprovalItem } from './types';
@@ -327,6 +329,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   const displayContent = visibleAnswer(message.content);
   // UAT Gemini P1-6: khối ⛔ do hệ thống chèn hiện thành khung cảnh báo riêng
   const { body: answerBody, warning: safetyWarning } = splitSafetyBlock(displayContent);
+  const planQuestions = onAskFollowUp ? openPlanQuestions(message, isLatest) : [];
 
   return (
     <div className="flex gap-2.5 mb-5 items-start">
@@ -702,7 +705,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               },
             }}
           >
-            {answerBody}
+            {planQuestions.length > 0 ? 'Lavi hỏi vài câu rồi mới soạn kế hoạch nhé. Bạn chọn bên dưới, hoặc gõ trả lời cũng được.' : answerBody}
           </ReactMarkdown>
           {message.quota_notice?.needsLogin && (
             <div data-testid="quota-login" className="mt-3 flex flex-wrap gap-2">
@@ -907,7 +910,10 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
           </Button>
         )}
 
-        {onAskFollowUp && (
+        {onAskFollowUp && planQuestions.length > 0 && (
+          <PlanQuestionForm questions={planQuestions} disabled={isChatBusy} onSend={onAskFollowUp} />
+        )}
+        {onAskFollowUp && planQuestions.length === 0 && (
           <FollowUpQuestions message={message} isLatest={isLatest} disabled={isChatBusy} onAsk={onAskFollowUp} />
         )}
       </div>

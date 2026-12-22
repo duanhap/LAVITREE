@@ -1597,6 +1597,10 @@ Runbook ở `docs/runbooks/vision-*.md`; gốc link đổi bằng env `VISION_RU
     - Không hỏi lại điều vừa hỏi; câu đã gợi ý trong phiên xếp xuống cuối (nhớ trong tiến trình, mất khi khởi động lại). Chào hỏi hoặc ngoài chủ đề: 4 câu mở đầu chung.
     - Không có liều, không nêu tên thuốc. Chưa rõ ngày hái, sắp hái, hoặc lượt bị chốt chặn thì không gợi ý thuốc hóa học. Gợi ý về kế hoạch và lịch sử khám lá chỉ dành cho người đã đăng nhập.
     - Không lưu vào `ChatMessages`: mở lại phiên từ máy chủ thì tin cũ không có trường này. Client coi trường thiếu hoặc rỗng là bình thường và không hiện gì. Bấm một câu thì gửi như tin nhắn thường (tính hạn mức như thường).
+  - **Quy tắc `plan_questions`** (23/12/2026, có trong `final_answer` và trong phản hồi của `POST /api/v1/agent/run`):
+    - Có dữ liệu khi người dùng nhờ lập kế hoạch mà còn thiếu ý. Các lượt khác là mảng rỗng. Mỗi phần tử: `{ "key": "crop" | "severity" | "harvest" | "medicine", "header": string, "question": string, "other": "text" | "date" | null, "options": [{ "label": string, "value": string, "note": string }] }`.
+    - Web hỏi lần lượt từng câu, cho xem lại, rồi gửi các `value` nối bằng dấu phẩy như một tin nhắn thường. Client không biết trường này vẫn dùng được `answer` và `follow_up_questions`.
+    - Không lưu vào `ChatMessages`: mở lại phiên từ máy chủ thì người dùng gõ câu trả lời.
   - **Quy tắc `draft_order` (chốt 08/11/2026, BUG-106)**:
     - **Sprint 2 và đến khi xong BUG-51: Agent luôn trả `draft_order: null`.** Cả 4 thuốc trong kho vẫn ghi "CHƯA ĐỐI CHIẾU" (tình trạng lưu hành, PHI, liều dùng), nên Lavi không được tạo giỏ hàng gợi ý. Lavi vẫn có thể nhắc tên thuốc trong `answer` khi đã qua Guardrail.
     - Client (Web Chat, Android) phải coi `null` là trạng thái bình thường: không hiện nút "Thêm vào giỏ" trong khung chat. Nông dân mua qua trang Cửa hàng, nơi Core kiểm `is_allowed` và tồn kho.

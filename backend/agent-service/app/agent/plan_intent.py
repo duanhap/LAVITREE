@@ -28,7 +28,9 @@ CREATE_PLAN_INSTRUCTION = (
     "MỘT lần phun step_type SPRAY kèm product_id của thuốc hợp bệnh nhất trong kết quả, ghi liều đúng theo kho (kho chưa có liều riêng cho "
     "cây này thì dùng liều chung của kho, ghi rõ là liều chung và nhắc xem lại nhãn; không tự đặt số), và nói đây là gợi ý, người dùng đổi thuốc được. "
     "Trong câu trả lời chỉ nêu đúng MỘT thuốc đã đưa vào thẻ kèm một câu vì sao chọn, không liệt kê thêm thuốc khác và không nhắc lại liều (liều đã có trong thẻ). "
-    "Người dùng không nhắc tới thuốc thì không tra kho, trả lời thêm một câu là chọn thuốc sau cũng được. "
+    "Người dùng nói chỉ dùng thuốc sinh học thì chỉ chọn sản phẩm sinh học; kho không có loại nào hợp thì KHÔNG thêm bước phun và nói rõ là kho chưa có. "
+    "Người dùng có nói bệnh mới vài lá hay đã lan rộng thì xếp việc cho hợp; đã lan gần cả vườn thì khuyên thêm một câu là nên hỏi chuyên gia. "
+    "Người dùng không nhắc tới thuốc hoặc nói để chọn sau thì không tra kho, trả lời thêm một câu là chọn thuốc sau cũng được. "
     "KHÔNG viết lịch chỉ bằng chữ trong câu trả lời: việc nào nói ra cũng phải nằm trong thẻ. "
     "Chỉ khi người dùng chưa nói loài cây thì mới hỏi lại đúng thông tin đó thay vì gọi công cụ. "
     "Cả lượt chỉ tạo MỘT thẻ. Sau khi có thẻ đề xuất, trả lời ngắn gọn về các việc trong thẻ."
@@ -65,10 +67,14 @@ def wants_new_plan(message: str) -> bool:
 PLAN_QUESTION_HEAD = "Lavi hỏi trước rồi mới soạn kế hoạch nhé:"
 _QUESTIONS = {
     "crop": "Bạn trồng cây gì?",
+    "severity": "Bệnh lan tới đâu rồi?",
     "harvest": "Khoảng bao lâu nữa bạn hái?",
     "medicine": "Bạn có muốn phun thuốc không? Nếu có, Lavi chọn sẵn một loại hợp bệnh và kịp ngày hái để bạn xem.",
 }
 _MEDICINE_SAID = re.compile(r"(?<!\w)(?:thuoc|phun|xit|sinh hoc|huu co)(?!\w)")
+_SEVERITY_SAID = re.compile(
+    r"(?<!\w)(?:(?:vai|may|it|nhieu|nua|moi) (?:la|cay|vuon|so la|bi|cham)|(?:ca|gan het|khap|nua) (?:vuon|ruong|cay)|nang|nhe|lan rong)(?!\w)"
+)
 _STEPS_SAID = re.compile(r"(?<!\w)(?:cat|tia|don|bon|tuoi|lam co|nho co|kiem tra|ve sinh|thoat nuoc|vun goc)(?!\w)")
 _CROP_SAID = re.compile(r"(?<!\w)(?:cay|vuon|ruong) (?!trong|nay|cua|nha|toi|tui|minh|o|giup|cho|moi|khac|cay)\w+")
 _REPLY = re.compile(
@@ -89,7 +95,53 @@ def missing_plan_info(message: str, harvest_days: Optional[int], has_disease: bo
         missing.append("harvest")
     if has_disease and not _MEDICINE_SAID.search(text):
         missing.append("medicine")
+    # Bệnh nặng nhẹ chỉ hỏi kèm khi đằng nào cũng phải hỏi, không vì riêng điều này mà bắt người dùng chờ
+    if missing and has_disease and not _SEVERITY_SAID.search(text):
+        missing.insert(1 if missing[0] == "crop" else 0, "severity")
     return missing
+
+
+# Hộp hỏi từng câu trên web (UAT 23/12): (chữ trên nút, chữ gửi đi, giải thích ngắn). Chữ gửi đi phải đọc lại được
+# bằng answered_plan_request và extract_harvest_days_from_text.
+_FORM = {
+    "crop": ("Cây trồng", "text", [
+        ("Cà chua", "trồng cà chua", ""),
+        ("Khoai tây", "trồng khoai tây", ""),
+        ("Ớt chuông", "trồng ớt chuông", ""),
+        ("Cam", "trồng cam", ""),
+    ]),
+    "severity": ("Mức bệnh", None, [
+        ("Mới vài lá", "mới vài lá bị", "Thường kịp dọn lá bệnh rồi theo dõi"),
+        ("Nhiều lá, nhiều cây", "nhiều lá bị", "Cần làm sớm và kiểm tra lại sát ngày"),
+        ("Gần cả vườn", "lan gần cả vườn", "Nên hỏi thêm chuyên gia"),
+        ("Chưa rõ", "chưa rõ mức bệnh", ""),
+    ]),
+    "harvest": ("Ngày hái", "date", [
+        ("Khoảng 2 tuần nữa", "2 tuần nữa hái", "Ít thuốc kịp hết thời gian cách ly"),
+        ("Khoảng 1 tháng nữa", "1 tháng nữa hái", ""),
+        ("Khoảng 2 tháng nữa", "2 tháng nữa hái", ""),
+        ("Chưa biết", "chưa biết ngày hái", "Kế hoạch sẽ chưa có ngày hái, thêm sau được"),
+    ]),
+    "medicine": ("Phun thuốc", None, [
+        ("Có, Lavi chọn giúp", "có phun thuốc", "Lavi chọn một loại hợp bệnh, bạn xem lại trước"),
+        ("Chỉ thuốc sinh học", "có phun thuốc nhưng chỉ dùng thuốc sinh học", "Kho không có loại hợp thì Lavi nói rõ"),
+        ("Không phun", "không phun thuốc", "Chỉ dọn lá bệnh, thoát nước, theo dõi"),
+        ("Để sau", "thuốc để chọn sau", "Lập việc chăm trước, thêm thuốc sau"),
+    ]),
+}
+
+
+def plan_question_form(missing: Sequence[str]) -> List[Dict[str, Any]]:
+    """Các câu hỏi dạng chọn cho web hỏi lần lượt. Máy khách không biết trường này vẫn dùng được chữ và nút trả lời nhanh."""
+    form = []
+    for key in missing:
+        header, other, options = _FORM[key]
+        question = "Bạn có muốn phun thuốc không?" if key == "medicine" else _QUESTIONS[key]
+        form.append({
+            "key": key, "header": header, "question": question, "other": other,
+            "options": [{"label": label, "value": value, "note": note} for label, value, note in options],
+        })
+    return form
 
 
 def plan_question_text(missing: Sequence[str]) -> str:

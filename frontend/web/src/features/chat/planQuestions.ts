@@ -1,0 +1,43 @@
+/** Hộp Lavi hỏi từng câu trước khi soạn kế hoạch: phần tính toán, tách riêng để kiểm thử được. */
+import type { PlanQuestion } from './types';
+
+export interface PlanAnswer {
+  label: string;
+  value: string;
+}
+export type PlanAnswers = Record<string, PlanAnswer>;
+
+interface FormMessage {
+  role: string;
+  isStreaming?: boolean;
+  receivedFinal?: boolean;
+  plan_questions?: unknown;
+}
+
+/** Chỉ câu mới nhất, đã trả lời xong mới hiện hộp. Dữ liệu lạ thì coi như không có, người dùng vẫn gõ trả lời được. */
+export function openPlanQuestions(message: FormMessage, isLatest: boolean): PlanQuestion[] {
+  if (!isLatest || message.role !== 'assistant' || message.isStreaming || message.receivedFinal === false) return [];
+  if (!Array.isArray(message.plan_questions)) return [];
+  const list = message.plan_questions as PlanQuestion[];
+  return list.every(q => q && q.key && q.question && Array.isArray(q.options) && q.options.length > 0) ? list : [];
+}
+
+/** Bước kế: câu đầu tiên chưa trả lời; đủ rồi thì là số câu (màn xem lại). */
+export function nextStep(questions: PlanQuestion[], answers: PlanAnswers): number {
+  const index = questions.findIndex(q => !answers[q.key]);
+  return index === -1 ? questions.length : index;
+}
+
+/** "2027-01-20" -> câu trả lời ngày hái. Ngày đã qua hoặc sai thì null. */
+export function harvestDateAnswer(iso: string, todayIso: string): PlanAnswer | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!match || iso < todayIso) return null;
+  const text = `${match[3]}/${match[2]}/${match[1]}`;
+  return { label: text, value: `hái ngày ${text}` };
+}
+
+/** Tin nhắn gửi đi: đúng thứ tự câu hỏi, đọc như lời người dùng. */
+export function planReply(questions: PlanQuestion[], answers: PlanAnswers): string {
+  const text = questions.map(q => answers[q.key]?.value).filter(Boolean).join(', ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
