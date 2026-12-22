@@ -41,7 +41,7 @@ services:
       - JWT_ISSUER=${JWT_ISSUER:-LavitreeCoreApi}
       - JWT_AUDIENCE=${JWT_AUDIENCE:-LavitreeClients}
       - AGENT_DATA_DIR=/app/app/data
-      - ACTIVE_PROMPT_VERSION=${ACTIVE_PROMPT_VERSION:-v1.5}
+      - ACTIVE_PROMPT_VERSION=${ACTIVE_PROMPT_VERSION:-v1.6}
       - PERSISTENT_MEMORY_ENABLED=${PERSISTENT_MEMORY_ENABLED:-true}
       - GEMINI_MAX_RETRIES=${GEMINI_MAX_RETRIES:-2}
       - GEMINI_RETRY_BUDGET_SECONDS=${GEMINI_RETRY_BUDGET_SECONDS:-8}
@@ -71,6 +71,8 @@ services:
       - RAG_MIN_RERANK_SCORE=${RAG_MIN_RERANK_SCORE:-0.20}
       - RAG_DIVERSITY_ENABLED=${RAG_DIVERSITY_ENABLED:-true}
       - RAG_MAX_CHUNKS_PER_SOURCE=${RAG_MAX_CHUNKS_PER_SOURCE:-2}
+      # Đoạn khớp ngang nhau thì ưu tiên nguồn Việt Nam (câu hỏi thuốc), viện trường, bài mới. Đặt 1 để tắt.
+      - RAG_SOURCE_TIE_RATIO=${RAG_SOURCE_TIE_RATIO:-0.95}
     depends_on:
       - postgres
     ports:

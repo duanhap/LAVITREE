@@ -187,6 +187,8 @@ class VectorRetriever:
                         "source_url": r.source_url,
                         "unit_type": r.unit_type,
                         "is_verbatim": str(r.is_verbatim).lower(),
+                        "source_scope": r.source_scope,
+                        "published_date": r.published_date,
                         "raw_evidence": r.evidence_text
                     })
 
@@ -279,7 +281,9 @@ class VectorRetriever:
                 evidence_text=meta.get("raw_evidence", ""),
                 unit_type=meta.get("unit_type", "SUMMARY"),
                 is_verbatim=meta.get("is_verbatim", "false") == "true",
-                is_manual_approved=True
+                is_manual_approved=True,
+                source_scope=meta.get("source_scope", ""),
+                published_date=meta.get("published_date", "")
             )
             output.append((rec, round(similarity, 4), rank))
 

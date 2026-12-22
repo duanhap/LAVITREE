@@ -1571,7 +1571,10 @@ Runbook ở `docs/runbooks/vision-*.md`; gốc link đổi bằng env `VISION_RU
         "source_url": "https://khuyennongvn.gov.vn/...",
         "excerpt": "Bệnh sương mai do nấm Phytophthora infestans gây ra...",
         "unit_type": "SYMPTOMS",
-        "is_verbatim": true
+        "is_verbatim": true,
+        "source_scope": "Việt Nam",
+        "source_trust": "Cơ quan nhà nước, viện, trường",
+        "published_date": "11/07/2018"
       }
     ],
     "total_latency_ms": 1150
@@ -1586,6 +1589,7 @@ Runbook ở `docs/runbooks/vision-*.md`; gốc link đổi bằng env `VISION_RU
     - Lấy **trực tiếp từ kết quả RAG** (các đoạn đã đưa vào ngữ cảnh cho LLM), **không để LLM tự viết** nguồn hay URL. Gộp trùng theo `source_id`.
     - Không dùng tri thức RAG nào → `citations: []`; giao diện hiển thị "Không có tài liệu tham khảo".
     - `is_verbatim = true`: giao diện hiển thị `excerpt` trong dấu ngoặc kép (trích nguyên văn). `false`: hiển thị là "Tóm tắt" (không đặt trong ngoặc kép).
+    - `source_scope`, `source_trust`, `published_date` (22/12/2026): nơi đăng và ngày đăng của tài liệu, có thể rỗng. Các đoạn khớp câu hỏi ngang nhau được xếp theo thứ tự: nguồn Việt Nam (chỉ khi hỏi về thuốc, liều lượng), cơ quan nhà nước, viện, trường, rồi tới bài mới hơn. Mức "ngang nhau" là `RAG_SOURCE_TIE_RATIO` (mặc định 0.95, đặt 1 để tắt).
     - Chế độ offline: `citations` lấy từ trường nguồn được kết xuất sẵn trong `offline_ipm_cache.json`.
   - **Quy tắc `follow_up_questions`** (có trong `final_answer` và trong phản hồi của `POST /api/v1/agent/run`):
     - Luôn đúng 4 câu, không trùng, mỗi câu tối đa 60 ký tự, viết như lời nông dân. Agent chọn bằng mẫu từ ngữ cảnh của lượt (cây, bệnh, địa điểm, ngày hái, công cụ đã gọi, sản phẩm, kế hoạch), không gọi thêm mô hình. Đường trả lời từ bộ nhớ đệm và ngoại tuyến cũng có.
@@ -1660,6 +1664,9 @@ Runbook ở `docs/runbooks/vision-*.md`; gốc link đổi bằng env `VISION_RU
         "source_url": "https://...",
         "unit_type": "SYMPTOMS",
         "is_verbatim": true,
+        "source_scope": "Việt Nam",
+        "source_trust": "Cơ quan nhà nước, viện, trường",
+        "published_date": "11/07/2018",
         "rrf_score": 0.0325,
         "rerank_score": null,
         "excerpt": "<đoạn trích rút gọn>"

@@ -214,7 +214,7 @@ def _prefetched_knowledge_prompt(tool_data: Dict[str, Any], store_ready: bool = 
         "disease_code": tool_data.get("disease_code"),
         "disease_name": tool_data.get("disease_name"),
         "citations": [
-            {key: c.get(key) for key in ("source_id", "source_title", "organization", "full_text")}
+            {key: c.get(key) for key in ("source_id", "source_title", "organization", "source_scope", "source_trust", "published_date", "full_text")}
             for c in tool_data.get("citations", [])
         ],
     }

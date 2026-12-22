@@ -26,10 +26,12 @@ from app.rag.config import (
     is_reranker_enabled,
     max_chunks_per_source,
     retrieval_candidate_k,
+    source_tie_ratio,
 )
 from app.rag.hybrid_fusion import HybridFusionRRF, apply_source_diversity
 from app.rag.intent_router import classify_query_intent
 from app.rag.reranker import CrossEncoderReranker
+from app.rag.source_priority import apply_source_priority, is_unfilled
 from app.rag.vector_retriever import VectorRetriever, rag_data_dir
 
 logger = logging.getLogger("rag.pipeline")
@@ -263,6 +265,10 @@ class HybridRagPipeline:
         nhờ vậy bỏ duyệt bài cuối cùng cũng gỡ được bài đó khỏi RAG.
         BM25 được chuẩn bị xong trước khi đổi vector, nên lỗi BM25 không làm hai chỉ mục lệch nhau.
         """
+        unfilled = [r.id for r in records if is_unfilled(r.evidence_text) or is_unfilled(r.source_title)]
+        if unfilled:
+            logger.warning("Skipped %d records that are an unfilled template: %s", len(unfilled), unfilled)
+            records = [r for r in records if r.id not in unfilled]
         if not records:
             logger.warning("Reindex with 0 approved records: the knowledge index will be empty.")
 
@@ -349,6 +355,12 @@ class HybridRagPipeline:
                 disease_code=disease_code,
                 enriched=enrichment_on,
             )
+
+        ranked_chunks = apply_source_priority(
+            ranked_chunks,
+            is_medicine_question=intent.is_chemical_focus or "TREATMENT" in intent.target_unit_types,
+            tie_ratio=source_tie_ratio(),
+        )
 
         diversity_deduped = 0
         if diversity_on and ranked_chunks:

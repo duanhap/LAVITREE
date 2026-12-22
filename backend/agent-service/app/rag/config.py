@@ -13,6 +13,7 @@ DEFAULT_RERANKER_MODEL = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
 DEFAULT_MIN_RERANK_SCORE = 0.20
 DEFAULT_MAX_CHUNKS_PER_SOURCE = 2
 DEFAULT_CANDIDATE_K = 12
+DEFAULT_SOURCE_TIE_RATIO = 0.95
 
 
 def _bool_env(name: str, default: bool) -> bool:
@@ -68,6 +69,11 @@ def min_rerank_score() -> float:
 
 def max_chunks_per_source() -> int:
     return _int_env("RAG_MAX_CHUNKS_PER_SOURCE", DEFAULT_MAX_CHUNKS_PER_SOURCE, minimum=1)
+
+
+def source_tie_ratio() -> float:
+    """Điểm từ mức này trở lên so với đoạn đứng đầu nhóm thì coi là khớp ngang nhau. Đặt 1 để tắt ưu tiên nguồn."""
+    return _float_env("RAG_SOURCE_TIE_RATIO", DEFAULT_SOURCE_TIE_RATIO)
 
 
 def retrieval_candidate_k() -> int:

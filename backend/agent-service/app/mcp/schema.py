@@ -74,6 +74,9 @@ class CitationChunk(BaseModel):
     full_text: str = Field(..., description="Toàn văn bằng chứng khoa học cho AI đọc suy luận, bảo toàn liều lượng pha chế.")
     unit_type: str
     is_verbatim: bool
+    source_scope: str = Field("", description="Việt Nam hoặc Quốc tế; rỗng là chưa rõ.")
+    source_trust: str = Field("", description="Loại nơi đăng: cơ quan nhà nước, viện, trường hay công ty, trang tổng hợp.")
+    published_date: str = Field("", description="Ngày đăng hoặc cập nhật như ghi trong sổ tay.")
     rrf_score: Optional[float] = None
     rerank_score: Optional[float] = None
 

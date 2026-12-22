@@ -4,7 +4,7 @@ Unit tests for TASK-49: suggest_care_schedule MCP tool.
 - user_id luôn lấy từ ContextVar đã xác thực JWT; khách vãng lai bị từ chối.
 - Ánh xạ kết quả Core: 201 PROPOSED, 200 NO_STEPS (giải thích cảnh báo), 404, 422.
 - Tool bị loại khỏi Response Cache; tên tool nằm trong danh sách chống lộ prompt.
-- Prompt v1.5 là bản mặc định; v1.4 có Quy tắc 14.
+- Prompt v1.6 là bản mặc định; v1.4 có Quy tắc 14.
 - Lavi sửa ngày vi phạm quy tắc lịch → Core 422 SCHEDULE_RULE_VIOLATION được chuyển nguyên mã cho LLM.
 - run_stream phát sự kiện plan_proposal cho thẻ đề xuất lịch.
 """
@@ -274,7 +274,7 @@ class TestTask49SuggestCareSchedule:
         assert "suggest_care_schedule" in SYSTEM_PROMPT_LEAK_MARKERS
 
     def test_prompt_v1_4_is_default_and_contains_rule_14(self):
-        assert DEFAULT_PROMPT_VERSION == "v1.5"
+        assert DEFAULT_PROMPT_VERSION == "v1.6"
         reg = PromptRegistry()
         content = reg.get("v1.4").content
         assert "suggest_care_schedule" in content
