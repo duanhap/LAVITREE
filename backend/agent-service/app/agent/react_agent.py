@@ -27,11 +27,13 @@ from app.agent.plan_intent import (
     CREATE_PLAN_INSTRUCTION,
     CREATE_PLAN_REMINDER,
     FORCE_PLAN_TOOL_FROM_STEP,
+    PLAN_CARD_CONTEXT,
     PLAN_LOGIN_NOTE,
     PLAN_NOT_CREATED_NOTE,
     PLAN_OFFLINE_NOTE,
     PLAN_TOOLS,
     answered_plan_request,
+    made_plan_card,
     missing_plan_info,
     plan_question_form,
     plan_question_text,
@@ -1442,6 +1444,8 @@ class ReActAgent:
             )
         if bi_means_affected(message):
             context_lines.append("- Câu gõ không dấu: \"bi\" ở đây là BỊ (cây bị bệnh), không phải giống cà chua bi.")
+        if not context.get("wants_new_plan") and made_plan_card((context.get("session_ctx") or {}).get("history")):
+            context_lines.append(PLAN_CARD_CONTEXT)
         if effective_harvest_days is not None and tet_harvest_date(message):
             context_lines.append(
                 f"- Người dùng nói hái dịp Tết: hệ thống tạm tính ngày hái là {today_vn() + timedelta(days=effective_harvest_days):%d/%m/%Y} "

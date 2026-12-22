@@ -166,6 +166,23 @@ def plan_quick_replies(missing: Sequence[str]) -> List[str]:
     ]
 
 
+PLAN_CARD_CONTEXT = (
+    "- Trong cuộc trò chuyện này Lavi ĐÃ soạn một thẻ kế hoạch (xem câu trả lời trước). Thuốc trong thẻ là thuốc Lavi đã chọn: "
+    "người dùng hỏi xịt gì, chọn loại nào thì nêu đúng thuốc đó trước, nói vì sao, nhiều nhất thêm MỘT loại thay thế. "
+    "Liều đã có trong thẻ nên KHÔNG viết con số liều nào; muốn nói liều thì phải gọi query_pesticide_store trong lượt này trước. "
+    "Không mời lập kế hoạch lần nữa; nhắc bấm Áp dụng nếu chưa bấm, muốn đổi thuốc thì nói tên thuốc."
+)
+
+
+def made_plan_card(history: Optional[Sequence[Dict[str, Any]]]) -> bool:
+    """Lavi đã trả lời kèm thẻ kế hoạch trong cuộc này (câu trả lời có nhắc bấm Áp dụng), không tính câu đang hỏi thêm."""
+    return any(
+        turn.get("role") == "assistant" and "áp dụng" in str(turn.get("content") or "").lower()
+        and "kế hoạch" in str(turn.get("content") or "").lower() and PLAN_QUESTION_HEAD not in str(turn.get("content") or "")
+        for turn in history or []
+    )
+
+
 def answered_plan_request(history: Optional[Sequence[Dict[str, Any]]], reply: str) -> Optional[str]:
     """
     Lavi vừa hỏi các điều còn thiếu và người dùng đang trả lời: ghép với câu nhờ ban đầu thành một câu nhờ đủ ý.
