@@ -76,6 +76,7 @@ class SegmentItem(BaseModel):
     id: str = Field(..., description="Mã định danh đoạn P1, P2...")
     text: str = Field(..., min_length=1, max_length=10000, description="Nội dung đoạn trích hoàn chỉnh")
     unit_type: str = Field(default="SUMMARY", description="SYMPTOMS | CAUSE_CONDITIONS | PREVENTION | TREATMENT | SUMMARY")
+    model_class: Optional[str] = Field(default=None, description="Bệnh mà riêng đoạn này nói tới (bài có thể gồm nhiều bệnh)")
     mentions: List[MentionItem] = Field(default_factory=list)
 
 class SegmentArticleRequest(BaseModel):

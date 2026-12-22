@@ -32,3 +32,10 @@ export const defaultTopic = (aiTopic: string, chosen: ReadonlyArray<string>): st
   const main = mainTopic(chosen);
   return main && !isHealthyTopic('', main) ? main : aiTopic || main;
 };
+
+/** Chuyên mục cho một đoạn: bệnh AI nhận ra ở chính đoạn đó, miễn là cùng cây với bài (ô chọn chỉ liệt kê bệnh của cây đó). */
+export const paragraphTopic = (paragraphClass: string | null | undefined, articleClass: string): string => {
+  if (!paragraphClass || isHealthyTopic('', paragraphClass)) return articleClass;
+  const samePlant = !articleClass || paragraphClass.split('___')[0] === articleClass.split('___')[0];
+  return samePlant ? paragraphClass : articleClass;
+};

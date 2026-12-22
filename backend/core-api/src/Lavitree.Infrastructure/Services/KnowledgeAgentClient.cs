@@ -121,6 +121,7 @@ public sealed class KnowledgeAgentClient : IKnowledgeAgentClient
                             Id = !string.IsNullOrWhiteSpace(s.Id) ? s.Id : $"P{idx++}",
                             Text = text,
                             SuggestedUnitType = !string.IsNullOrWhiteSpace(s.UnitType) ? s.UnitType.ToUpperInvariant() : "SUMMARY",
+                            SuggestedModelClass = string.IsNullOrWhiteSpace(s.ModelClass) ? null : s.ModelClass.Trim(),
                             Mentions = s.Mentions ?? new List<MentionDto>()
                         });
                     }

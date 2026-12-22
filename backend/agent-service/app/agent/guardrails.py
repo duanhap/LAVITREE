@@ -612,6 +612,32 @@ def blocked_product_sentences(
     return sentences
 
 
+MAX_EXCLUDED_NAMES = 3
+
+
+def excluded_product_sentences(blocked_medicines: Optional[List[Dict[str, Any]]], harvest_days_left: Optional[int]) -> List[str]:
+    """
+    Kho có thuốc bị loại nhưng câu trả lời không nhắc tới: khung đỏ vẫn phải nói rõ là loại thuốc nào, nếu không
+    nông dân thấy cảnh báo mà không biết cảnh báo về cái gì. Thuốc cấm lưu hành không nêu tên ở đây.
+    """
+    banned = set(get_banned_terms())
+    sentences: List[str] = []
+    for med in blocked_medicines or []:
+        name = str(med.get("name") or med.get("product_name") or "").strip()
+        if not name or not bool(med.get("is_allowed", False)):
+            continue
+        if any(_contains_term(f"{name} {med.get('active_ingredient', '')}".lower(), b) for b in banned):
+            continue
+        raw_phi = med.get("phi_days")
+        sentence = _blocked_product_sentence(name, None if raw_phi is None else int(raw_phi), harvest_days_left)
+        if sentence not in sentences:
+            sentences.append(sentence)
+    extra = len(sentences) - MAX_EXCLUDED_NAMES
+    if extra > 0:
+        sentences = [*sentences[:MAX_EXCLUDED_NAMES], f"Và {extra} thuốc khác trong kho cũng chưa dùng được lúc này."]
+    return sentences
+
+
 def _direct_phi_answer(name: str, phi_days: Optional[int], harvest_days_left: Optional[int]) -> str:
     if phi_days is None or phi_days >= 999:
         return f"Không nên dùng {name} khi sắp hái: thuốc chưa có dữ liệu thời gian cách ly."
@@ -826,7 +852,8 @@ def post_filter_response(
     had_phi_violation: bool = False,
     blocked_medicines: Optional[List[Dict[str, Any]]] = None,
     allowed_medicines: Optional[List[Dict[str, Any]]] = None,
-    user_query: Optional[str] = None
+    user_query: Optional[str] = None,
+    name_excluded: bool = False,
 ) -> str:
     """
     Chốt chặn hậu kiểm bằng Code (Hard Post-Filter):
@@ -905,6 +932,10 @@ def post_filter_response(
             if effective_harvest_days <= 0
             else f"Nông sản dự kiến thu hoạch trong {effective_harvest_days} ngày tới."
         )
+        # Chưa biết ngày hái thì mọi thuốc đều bị loại: không liệt kê tên, chỉ nhắc chung như cũ.
+        # Câu trả lời soạn sẵn (offline) cũng không bật, vì ở đó không ai hỏi tới thuốc nào.
+        if name_excluded and not blocked_sentences and harvest_days_left is not None:
+            blocked_sentences = excluded_product_sentences(blocked_medicines, harvest_days_left)
         blocked_lines = "".join(f"- {sentence}\n" for sentence in blocked_sentences)
         warning_blocks.append(
             f"{PHI_WARNING_TITLE} (KHÔNG KỊP THỜI GIAN CÁCH LY TRƯỚC NGÀY HÁI):\n"

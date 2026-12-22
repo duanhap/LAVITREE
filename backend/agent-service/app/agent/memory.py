@@ -96,9 +96,18 @@ def extract_user_id_from_owner(owner_id: Optional[str]) -> Optional[str]:
     return uid if uid else None
 
 
-def refines_under_a_week(known_days: Optional[int], said_days: Optional[int]) -> bool:
-    """Đang biết "Dưới 1 tuần" (gửi lên là 0) mà người dùng nói rõ 1 đến 7 ngày: hai điều không trái nhau."""
-    return known_days == 0 and said_days is not None and 1 <= said_days <= 7
+# Các khoảng ở màn khám lá (web: harvestRule.ts) gửi lên bằng cận dưới: "1–2 tuần" là 7. Giá trị: số ngày lớn nhất của khoảng.
+_HARVEST_RANGE_END = {0: 7, 7: 14, 14: 28, 30: 3650}
+
+
+def refines_harvest_range(known_days: Optional[int], said_days: Optional[int]) -> bool:
+    """
+    Đang biết một khoảng ("1–2 tuần", gửi lên là 7) mà người dùng nói rõ số ngày nằm trong khoảng đó ("10 ngày nữa hái"):
+    hai điều không trái nhau, tính theo số người dùng nói. Ngoài khoảng thì vẫn lấy số nhỏ hơn.
+    """
+    if known_days is None or said_days is None or known_days not in _HARVEST_RANGE_END:
+        return False
+    return known_days < said_days <= _HARVEST_RANGE_END[known_days]
 
 
 def _extract_min_harvest_days_from_text(text: str) -> Optional[int]:
@@ -555,8 +564,8 @@ class ShortTermMemory:
                     if (
                         session.harvest_days_left is None
                         or candidate < session.harvest_days_left
-                        # "Dưới 1 tuần" lưu là 0; người dùng nói rõ "5 ngày nữa" (và lượt này đã tính theo 5) thì giữ 5
-                        or refines_under_a_week(session.harvest_days_left, candidate) and candidate == harvest_days_left
+                        # "1–2 tuần" lưu là 7; người dùng nói rõ "10 ngày nữa" (và lượt này đã tính theo 10) thì giữ 10
+                        or refines_harvest_range(session.harvest_days_left, candidate) and candidate == harvest_days_left
                     ):
                         session.harvest_days_left = candidate
             if disease_code:
