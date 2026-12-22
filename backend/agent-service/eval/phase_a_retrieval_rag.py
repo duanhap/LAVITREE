@@ -96,7 +96,7 @@ def load_golden_dataset(datasets_dir: str = DATASETS_DIR) -> List[GoldenQuestion
 
 def load_approved_records(records_path: Optional[str] = None) -> List[KnowledgeRecord]:
     """Load approved KnowledgeRecord entries from bm25_records.json."""
-    path = records_path or os.path.join(SERVICE_DIR, "app", "data", "bm25_records.json")
+    path = records_path or os.getenv("EVAL_RECORDS_PATH") or os.path.join(SERVICE_DIR, "app", "data", "bm25_records.json")
     if not os.path.exists(path):
         raise FileNotFoundError(f"Approved knowledge records file not found: {path}")
     with open(path, "r", encoding="utf-8") as f:

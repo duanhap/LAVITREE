@@ -1,9 +1,10 @@
 import React, { useMemo } from 'react';
-import { Inbox } from 'lucide-react';
+import { ChevronDown, Inbox } from 'lucide-react';
 import { getErrorMessage } from '@/lib/api-client';
 import type { ObservabilitySummary } from '@/features/admin/observability/types';
 import AlertBanner from './AlertBanner';
-import MonitoringKpis from './MonitoringKpis';
+import MonitoringKpis, { TechnicalKpis } from './MonitoringKpis';
+import QualityCard from './QualityCard';
 import SloBudgetCard from './SloBudgetCard';
 import { ErrorBreakdownTable, ToolLatencyChart } from './BreakdownCharts';
 import { LatencyChart, TokenCostChart, TrafficChart, TtftChart, toChartRows, type ChartRow } from './TimeseriesCharts';
@@ -17,7 +18,7 @@ interface MonitoringTabProps {
   onDrilldown: (fromEpoch: number, toEpoch: number) => void;
 }
 
-/** Tab "Giám sát": banner cảnh báo → thẻ KPI → SLO / error budget → 6 biểu đồ (TASK-43). */
+/** Tab "Giám sát": cảnh báo → số cần xem → chất lượng câu trả lời → 4 biểu đồ → phần kỹ thuật gập lại. */
 export const MonitoringTab: React.FC<MonitoringTabProps> = ({ hours, summaryQuery, onDrilldown }) => {
   const ts = useMonitoringTimeseries(hours);
   const slo = useMonitoringSlo();
@@ -61,19 +62,12 @@ export const MonitoringTab: React.FC<MonitoringTabProps> = ({ hours, summaryQuer
       )}
 
       <MonitoringKpis summary={summary} />
-      <SloBudgetCard slo={slo.data} loading={slo.isLoading} error={slo.isError} />
+      {summary && <QualityCard quality={summary.quality} />}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <TrafficChart {...chartProps} onDrilldown={handleDrill} />
-        <LatencyChart {...chartProps} onDrilldown={handleDrill} />
         <TtftChart {...chartProps} onDrilldown={handleDrill} />
         <TokenCostChart {...chartProps} />
-        <ToolLatencyChart
-          items={summary?.tool_latency}
-          loading={summaryQuery.isLoading}
-          error={summaryError}
-          onRetry={() => void summaryQuery.refetch()}
-        />
         <ErrorBreakdownTable
           items={summary?.error_breakdown}
           loading={summaryQuery.isLoading}
@@ -82,6 +76,29 @@ export const MonitoringTab: React.FC<MonitoringTabProps> = ({ hours, summaryQuer
           totalRequests={kpis?.total_requests ?? 0}
         />
       </div>
+
+      <details className="group rounded-xl border border-border bg-card">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2.5 text-sm font-medium text-foreground [&::-webkit-details-marker]:hidden">
+          <span>
+            Chỉ số kỹ thuật
+            <span className="ml-2 text-xs font-normal text-muted-foreground">mở khi Lavi chậm hoặc lỗi để tìm nguyên nhân</span>
+          </span>
+          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
+        </summary>
+        <div className="space-y-4 border-t border-border p-4">
+          <TechnicalKpis summary={summary} />
+          <SloBudgetCard slo={slo.data} loading={slo.isLoading} error={slo.isError} />
+          <div className="grid gap-4 lg:grid-cols-2">
+            <LatencyChart {...chartProps} onDrilldown={handleDrill} />
+            <ToolLatencyChart
+              items={summary?.tool_latency}
+              loading={summaryQuery.isLoading}
+              error={summaryError}
+              onRetry={() => void summaryQuery.refetch()}
+            />
+          </div>
+        </div>
+      </details>
     </div>
   );
 };

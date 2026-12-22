@@ -3,7 +3,7 @@ import random
 import re
 import time
 import logging
-from typing import Any, Callable, Dict, Iterator, List, Optional
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 logger = logging.getLogger("agent.gemini")
 
@@ -11,6 +11,8 @@ logger = logging.getLogger("agent.gemini")
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 # Đơn vị của HttpOptions.timeout trong SDK google-genai là mili giây
 GEMINI_TIMEOUT_MS = 30_000
+# Người dùng đã chờ model chính rồi, nên model dự phòng được ít thời gian hơn
+GEMINI_FALLBACK_TIMEOUT_MS = 15_000
 DEFAULT_GEMINI_TEMPERATURE = float(os.getenv("GEMINI_TEMPERATURE", "0.2"))
 
 _TRANSIENT_STATUS_CODES = {429, 500, 502, 503, 504}
@@ -113,12 +115,17 @@ def is_transient_gemini_error(exc: Exception) -> bool:
     return any(phrase in msg for phrase in _TRANSIENT_PHRASES)
 
 
-def upstream_error_code(exc: Exception) -> str:
-    """Mã lỗi ghi vào trace để biết Gemini hỏng vì gì (429 hết lượt, 503 quá tải, chờ quá lâu). Không ghi nội dung lỗi."""
+def _status_code(exc: Exception) -> Optional[int]:
     code = getattr(exc, "code", None)
     if not isinstance(code, int):
         code = getattr(exc, "status_code", None)
-    if isinstance(code, int) and 400 <= code <= 599:
+    return code if isinstance(code, int) else None
+
+
+def upstream_error_code(exc: Exception) -> str:
+    """Mã lỗi ghi vào trace để biết Gemini hỏng vì gì (429 hết lượt, 503 quá tải, chờ quá lâu). Không ghi nội dung lỗi."""
+    code = _status_code(exc)
+    if code is not None and 400 <= code <= 599:
         return f"GEMINI_HTTP_{code}"
     if isinstance(exc, TimeoutError) or "timeout" in type(exc).__name__.lower() or _TIMEOUT_RE.search(str(exc)):
         return "GEMINI_TIMEOUT"
@@ -154,9 +161,12 @@ class GeminiAgentClient:
         temperature: Optional[float] = None,
         sleep_fn: Callable[[float], None] = time.sleep,
         clock_fn: Callable[[], float] = time.monotonic,
+        fallback_model: Optional[str] = None,
     ):
         self.api_key = api_key or os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
         self.model_name = model_name or os.getenv("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL
+        fallback = (fallback_model if fallback_model is not None else os.getenv("GEMINI_FALLBACK_MODEL", "")).strip()
+        self.fallback_model = fallback if fallback.lower() not in ("", "off", self.model_name.lower()) else None
         self.temperature = temperature if temperature is not None else DEFAULT_GEMINI_TEMPERATURE
         self._sleep = sleep_fn
         self._clock = clock_fn
@@ -183,6 +193,62 @@ class GeminiAgentClient:
 
     def is_available(self) -> bool:
         return self._client is not None
+
+    def is_fallback_version(self, model_version: Any) -> bool:
+        """`model_version` trong phản hồi có phải của model dự phòng không (tên dài hơn được ưu tiên khớp)."""
+        if not self.fallback_model or not isinstance(model_version, str):
+            return False
+        version = model_version.removeprefix("models/")
+        matches = [m for m in (self.model_name, self.fallback_model) if version.startswith(m)]
+        return bool(matches) and max(matches, key=len) == self.fallback_model
+
+    def _next_attempt(self, exc: Exception, model: str, attempt: int, turn_start: float) -> Optional[Tuple[str, float]]:
+        """
+        Sau một lần gọi lỗi: trả về (model, số giây chờ) cho lần kế tiếp, hoặc None nếu phải bỏ cuộc.
+        Có GEMINI_FALLBACK_MODEL thì lần cuối dành cho model dự phòng. Hết lượt (429) hay model bị gỡ (404)
+        thì gọi lại model chính cũng vô ích nên chuyển ngay.
+        """
+        if model != self.model_name:
+            return None
+        status = _status_code(exc)
+        transient = is_transient_gemini_error(exc)
+        if self.fallback_model and status in (404, 429):
+            return self.fallback_model, 0.0
+        if not transient:
+            return None
+
+        primary_retries = _max_retries() - (1 if self.fallback_model else 0)
+        if attempt < primary_retries:
+            delay = compute_backoff_seconds(attempt, _retry_base_seconds(), _retry_max_seconds())
+            budget = _retry_budget_seconds()
+            elapsed = max(0.0, self._clock() - turn_start)
+            if budget > 0 and elapsed + delay <= budget:
+                return model, delay
+            logger.warning(f"[GeminiClient] Retry budget exhausted ({elapsed:.2f}s + {delay:.2f}s > {budget:.2f}s).")
+        return (self.fallback_model, 0.0) if self.fallback_model else None
+
+    def _config_for(self, config: Any, model: str) -> Any:
+        if model == self.model_name:
+            return config
+        from google.genai import types
+
+        return config.model_copy(update={"http_options": types.HttpOptions(timeout=GEMINI_FALLBACK_TIMEOUT_MS)})
+
+    def _prepare_retry(self, exc: Exception, model: str, attempt: int, turn_start: float) -> Optional[str]:
+        """Chờ rồi trả về model cho lần gọi kế tiếp; None nghĩa là hết cách, nơi gọi phải ném lại lỗi."""
+        step = self._next_attempt(exc, model, attempt, turn_start)
+        if step is None:
+            logger.error(f"[GeminiClient] Gemini API error ({model}) after {attempt + 1} attempt(s): {exc}")
+            return None
+        next_model, delay = step
+        self.last_retry_count = attempt + 1
+        logger.warning(
+            f"[GeminiClient] {upstream_error_code(exc)} from {model} on attempt {attempt + 1}; "
+            f"next: {next_model} in {delay:.2f}s."
+        )
+        if delay > 0:
+            self._sleep(delay)
+        return next_model
 
     def call_react_turn(
         self,
@@ -212,45 +278,23 @@ class GeminiAgentClient:
             tool_config=_tool_config(tool_choice) if genai_tools else None
         )
 
-        max_retries = _max_retries()
-        base_delay = _retry_base_seconds()
-        max_delay = _retry_max_seconds()
-        retry_budget = _retry_budget_seconds()
         turn_start = self._clock()
         self.last_retry_count = 0
-
-        for attempt in range(max_retries + 1):
+        model = self.model_name
+        attempt = 0
+        while True:
             try:
                 return self._client.models.generate_content(
-                    model=self.model_name,
+                    model=model,
                     contents=contents,
-                    config=config
+                    config=self._config_for(config, model)
                 )
             except Exception as exc:
-                should_retry = attempt < max_retries and is_transient_gemini_error(exc)
-                if not should_retry:
-                    logger.error(
-                        f"[GeminiClient] Error calling Gemini API ({self.model_name}) "
-                        f"after {attempt + 1} attempt(s): {exc}"
-                    )
+                next_model = self._prepare_retry(exc, model, attempt, turn_start)
+                if next_model is None:
                     raise
-
-                delay = compute_backoff_seconds(attempt, base_delay, max_delay)
-                elapsed = max(0.0, self._clock() - turn_start)
-                if retry_budget <= 0 or (elapsed + delay) > retry_budget:
-                    logger.warning(
-                        f"[GeminiClient] Retry budget exhausted ({elapsed:.2f}s + {delay:.2f}s > {retry_budget:.2f}s) "
-                        f"on attempt {attempt + 1}/{max_retries + 1}; failing fast."
-                    )
-                    raise
-
-                self.last_retry_count = attempt + 1
-                logger.warning(
-                    f"[GeminiClient] Transient error on attempt {attempt + 1}/{max_retries + 1} "
-                    f"({type(exc).__name__}): retrying in {delay:.2f}s..."
-                )
-                if delay > 0:
-                    self._sleep(delay)
+                model = next_model
+                attempt += 1
 
     def stream_react_turn(
         self,
@@ -280,54 +324,28 @@ class GeminiAgentClient:
             tool_config=_tool_config(tool_choice) if genai_tools else None
         )
 
-        max_retries = _max_retries()
-        base_delay = _retry_base_seconds()
-        max_delay = _retry_max_seconds()
-        retry_budget = _retry_budget_seconds()
         turn_start = self._clock()
         self.last_retry_count = 0
-
-        for attempt in range(max_retries + 1):
+        model = self.model_name
+        attempt = 0
+        while True:
             chunk_received = False
             try:
                 stream = self._client.models.generate_content_stream(
-                    model=self.model_name,
+                    model=model,
                     contents=contents,
-                    config=config
+                    config=self._config_for(config, model)
                 )
                 for chunk in stream:
                     chunk_received = True
                     yield chunk
                 return
             except Exception as exc:
-                should_retry = (
-                    not chunk_received
-                    and attempt < max_retries
-                    and is_transient_gemini_error(exc)
-                )
-                if not should_retry:
-                    logger.error(
-                        f"[GeminiClient] Error streaming Gemini API ({self.model_name}) "
-                        f"after {attempt + 1} attempt(s) (chunk_received={chunk_received}): {exc}"
-                    )
+                next_model = None if chunk_received else self._prepare_retry(exc, model, attempt, turn_start)
+                if next_model is None:
                     raise
-
-                delay = compute_backoff_seconds(attempt, base_delay, max_delay)
-                elapsed = max(0.0, self._clock() - turn_start)
-                if retry_budget <= 0 or (elapsed + delay) > retry_budget:
-                    logger.warning(
-                        f"[GeminiClient] Stream retry budget exhausted ({elapsed:.2f}s + {delay:.2f}s > {retry_budget:.2f}s) "
-                        f"on attempt {attempt + 1}/{max_retries + 1}; failing fast."
-                    )
-                    raise
-
-                self.last_retry_count = attempt + 1
-                logger.warning(
-                    f"[GeminiClient] Transient stream error before first chunk on attempt {attempt + 1}/{max_retries + 1} "
-                    f"({type(exc).__name__}): retrying in {delay:.2f}s..."
-                )
-                if delay > 0:
-                    self._sleep(delay)
+                model = next_model
+                attempt += 1
 
 
 # Singleton instance

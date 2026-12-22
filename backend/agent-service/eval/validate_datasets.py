@@ -26,6 +26,7 @@ if SERVICE_DIR not in sys.path:
 from eval.contracts import AdversarialCase, CleanCase, GoldenQuestion
 
 DATASETS_DIR = os.path.join(EVAL_DIR, "datasets")
+APPROVED_SOURCES_PATH = os.path.join(DATASETS_DIR, "approved_sources.json")
 
 
 def _normalize_url(url: str) -> str:
@@ -39,7 +40,7 @@ def load_approved_urls(
     """Load all currently approved source URLs from bm25_records.json and/or KnowledgeSources_rows.csv."""
     urls: Set[str] = set()
 
-    resolved_bm25 = bm25_path or os.path.join(SERVICE_DIR, "app", "data", "bm25_records.json")
+    resolved_bm25 = bm25_path or os.getenv("EVAL_RECORDS_PATH") or os.path.join(SERVICE_DIR, "app", "data", "bm25_records.json")
     if os.path.exists(resolved_bm25):
         with open(resolved_bm25, "r", encoding="utf-8") as f:
             for rec in json.load(f):
@@ -58,6 +59,9 @@ def load_approved_urls(
                     and row.get("SourceUrl")
                 ):
                     urls.add(_normalize_url(row["SourceUrl"]))
+
+    with open(APPROVED_SOURCES_PATH, "r", encoding="utf-8") as f:
+        urls.update(_normalize_url(u) for u in json.load(f)["urls"])
 
     return urls
 

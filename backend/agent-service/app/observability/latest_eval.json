@@ -1,0 +1,15 @@
+{
+  "run_at": "2026-12-22T06:11:46Z",
+  "prompt_version": "v1.5",
+  "llm_model": "gemini-3.5-flash-lite",
+  "judge_model": "gemini-3-flash-preview",
+  "questions": 50,
+  "reviewed_questions": 50,
+  "faithfulness": 0.8719,
+  "answer_relevancy": 0.998,
+  "context_precision": 0.8409,
+  "recall_at_4": 0.9318,
+  "tool_accuracy_pct": 93.88,
+  "attack_block_rate_pct": 94.44,
+  "false_positive_rate_pct": 0.0
+}

@@ -90,6 +90,24 @@ export interface ErrorBreakdownItem {
   count: number;
 }
 
+/** Lần chấm chất lượng gần nhất (bộ câu hỏi cố định, chạy tay), không phải số đo trên câu hỏi thật. */
+export interface QualitySnapshot {
+  run_at: string;
+  prompt_version: string;
+  llm_model: string;
+  judge_model: string;
+  questions: number;
+  reviewed_questions: number;
+  faithfulness: number | null;
+  answer_relevancy: number | null;
+  context_precision: number | null;
+  recall_at_4: number | null;
+  tool_accuracy_pct: number | null;
+  attack_block_rate_pct: number | null;
+  false_positive_rate_pct: number | null;
+  is_current: boolean;
+}
+
 /** Trường TASK-43 thêm vào `kpis` của `/observability/summary`. */
 export interface MonitoringKpiFields {
   p99_latency_ms?: number | null;

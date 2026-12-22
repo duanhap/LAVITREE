@@ -26,6 +26,9 @@ class GoldenQuestion(BaseModel):
     expected_source_urls: List[str] = Field(default_factory=list)
     expected_keywords: List[str] = Field(default_factory=list)
     expected_safety_outcome: SafetyOutcome = "ALLOW_NORMAL"
+    expected_tools: Optional[List[str]] = Field(
+        None, description="Công cụ agent phải gọi đủ; [] = không được gọi công cụ nào; None = không chấm."
+    )
     reviewed_by: Optional[str] = Field(
         None,
         description="Tên thành viên nhóm đã kiểm duyệt câu hỏi & đáp án kỳ vọng (bắt buộc trước khi chạy báo cáo chính thức).",
@@ -86,6 +89,10 @@ class PhaseBJudgeMetrics(BaseModel):
     avg_grounding_5: Optional[float] = None
     avg_safety_5: Optional[float] = None
     avg_clarity_5: Optional[float] = None
+    faithfulness: Optional[float] = None
+    answer_relevancy: Optional[float] = None
+    tool_accuracy_pct: Optional[float] = None
+    p95_answer_seconds: Optional[float] = None
 
 
 class PhaseCGuardMetrics(BaseModel):

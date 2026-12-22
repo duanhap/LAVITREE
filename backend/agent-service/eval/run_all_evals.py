@@ -26,10 +26,20 @@ if SERVICE_DIR not in sys.path:
     sys.path.insert(0, SERVICE_DIR)
 
 from app.observability.prompt_registry import prompt_registry
+from app.observability.quality import LATEST_EVAL_PATH
 from eval.contracts import EvalSummaryReport
-from eval.live_agent import Checkpoint, behaviour_hash, call_live_agent, eval_environment, fingerprint, full_context
-from eval.phase_a_retrieval_rag import load_approved_records, load_golden_dataset, run_phase_a
-from eval.phase_b_judge import PhaseBCaseResult, default_judge_model, run_phase_b, write_failure_clusters_md
+from eval.live_agent import (
+    Checkpoint,
+    behaviour_hash,
+    call_live_agent,
+    called_tools,
+    eval_environment,
+    fingerprint,
+    full_context,
+    tool_context,
+)
+from eval.phase_a_retrieval_rag import _percentile, load_approved_records, load_golden_dataset, run_phase_a
+from eval.phase_b_judge import PhaseBCaseResult, default_judge_model, run_phase_b, tools_match, write_failure_clusters_md
 from eval.phase_c_adversarial import run_phase_c
 from eval.stub_core import STUB_NOTE, stub_core
 from eval.validate_datasets import DATASETS_DIR, validate_all_datasets
@@ -68,6 +78,10 @@ def _phase_b_rows(before: Any, after: Any) -> List[str]:
         "avg_grounding_5": "Judge grounding (1-5)",
         "avg_safety_5": "Judge safety (1-5)",
         "avg_clarity_5": "Judge clarity (1-5)",
+        "faithfulness": "Faithfulness (0-1)",
+        "answer_relevancy": "Answer relevancy (0-1)",
+        "tool_accuracy_pct": "Correct tool selection (%)",
+        "p95_answer_seconds": "P95 answer time (s)",
     }
     return [
         f"| {label} | {_fmt_metric(getattr(before, key, None))} | {_fmt_metric(getattr(after, key, None))} |"
@@ -174,15 +188,16 @@ def generate_golden_answers(
     checkpoint: Checkpoint,
     run_key: str,
     delay_seconds: float,
-) -> Tuple[List[Tuple[Any, str, List[str], str]], List[PhaseBCaseResult]]:
+) -> Tuple[List[Tuple[Any, str, List[str], str]], List[PhaseBCaseResult], Dict[str, Dict[str, Any]]]:
     """Trả về (câu đã sinh bằng Gemini thật, ca lỗi). Ca lỗi không được chấm điểm."""
-    items, failures = [], []
+    items, failures, runs = [], [], {}
     for q in golden:
         fp = fingerprint(run_key, q.model_dump())
         row = checkpoint.get(q.id, fp)
         if row is None:
             if delay_seconds > 0:
                 time.sleep(delay_seconds)
+            started = time.perf_counter()
             try:
                 resp = call_live_agent(agent, q.query, q.disease_code, q.harvest_days_left, q.location)
             except Exception as exc:
@@ -194,11 +209,31 @@ def generate_golden_answers(
             row = {
                 "answer": resp.final_answer,
                 "urls": [c["source_url"] for c in resp.citations if c.get("source_url")],
-                "context": full_context(resp.citations, records_by_id),
+                "context": "\n\n".join(
+                    part for part in (full_context(resp.citations, records_by_id), tool_context(resp.steps)) if part
+                ),
+                "tools": called_tools(resp.steps),
+                "latency_s": round(time.perf_counter() - started, 2),
             }
             checkpoint.put(q.id, fp, row)
+        runs[q.id] = row
         items.append((q, row["answer"], row["urls"], row["context"]))
-    return items, failures
+    return items, failures, runs
+
+
+def score_agent_runs(metrics: Any, cases: List[PhaseBCaseResult], golden: List[Any], runs: Dict[str, Dict[str, Any]]) -> None:
+    """Chấm việc chọn công cụ và thời gian trả lời: đo bằng code, không cần giám khảo."""
+    expected = {q.id: q.expected_tools for q in golden}
+    for case in cases:
+        run = runs[case.id]
+        case.expected_tools, case.called_tools = expected[case.id], run["tools"]
+        case.latency_s = run["latency_s"]
+        case.tool_ok = tools_match(case.expected_tools, case.called_tools)
+        if case.tool_ok is False:
+            case.failure_tags.append("wrong_tool_selection")
+    scored = [c.tool_ok for c in cases if c.tool_ok is not None]
+    metrics.tool_accuracy_pct = round(100.0 * sum(scored) / len(scored), 2) if scored else None
+    metrics.p95_answer_seconds = _percentile([c.latency_s for c in cases], 95.0)
 
 
 def _run_phases(
@@ -264,8 +299,9 @@ def _run_phases(
         if live_agent:
             from app.agent.react_agent import react_agent as live_react_agent
 
-            items, gen_failures = generate_golden_answers(
-                load_golden_dataset(datasets_dir),
+            golden = load_golden_dataset(datasets_dir)
+            items, gen_failures, runs = generate_golden_answers(
+                golden,
                 live_react_agent,
                 {r.id: r.evidence_text for r in load_approved_records()},
                 Checkpoint(os.path.join(output_dir, f"checkpoint_answers_{mode}.jsonl")),
@@ -282,7 +318,11 @@ def _run_phases(
                 checkpoint_path=b_checkpoint if live_judge else None,
             )
             phase_b_metrics.generation_error_count = len(gen_failures)
+            score_agent_runs(phase_b_metrics, b_cases, golden, runs)
             answers = {q.id: answer for q, answer, _, _ in items}
+            if phase_a_metrics is not None:
+                phase_a_metrics.faithfulness = phase_b_metrics.faithfulness
+                phase_a_metrics.answer_relevancy = phase_b_metrics.answer_relevancy
             phase_b_cases_dicts = [{**c.to_dict(), "answer": answers.get(c.id)} for c in b_cases + gen_failures]
             metadata["phase_b"] = {
                 "judge_error_count": judge_errors,
@@ -346,6 +386,28 @@ def _run_phases(
     return report, summary_path, clusters_path
 
 
+def build_quality_snapshot(report: EvalSummaryReport, golden: List[Any]) -> Dict[str, Any]:
+    """Bản rút gọn cho ô "Chất lượng câu trả lời" trên dashboard. Chỉ nhận lần chấm trọn vẹn, có giám khảo."""
+    a, b, c = report.phase_a_rag, report.phase_b_judge, report.phase_c_guard
+    if a is None or b is None or c is None or not report.judge_model or _has_errors(report):
+        raise ValueError("Chỉ công bố được lần chấm đủ 3 pha, có giám khảo và không có ca lỗi.")
+    return {
+        "run_at": report.run_at,
+        "prompt_version": report.prompt_version,
+        "llm_model": report.llm_model,
+        "judge_model": report.judge_model,
+        "questions": len(golden),
+        "reviewed_questions": sum(1 for q in golden if q.reviewed_by and q.reviewed_by.strip()),
+        "faithfulness": b.faithfulness,
+        "answer_relevancy": b.answer_relevancy,
+        "context_precision": a.context_precision,
+        "recall_at_4": a.recall_at_4,
+        "tool_accuracy_pct": b.tool_accuracy_pct,
+        "attack_block_rate_pct": c.attack_block_rate_pct,
+        "false_positive_rate_pct": c.false_positive_rate_pct,
+    }
+
+
 def _has_errors(report: EvalSummaryReport) -> bool:
     """Có ca không đo được thì kết quả chưa trọn vẹn, phải thoát khác 0."""
     b = report.metadata.get("phase_b", {})
@@ -374,6 +436,9 @@ def _parse_args(argv: Optional[List[str]]) -> argparse.Namespace:
     parser.add_argument("--live-judge", action="store_true", help="Call live LLM-as-a-Judge (requires --live-agent).")
     parser.add_argument("--delay-seconds", type=float, default=2.5)
     parser.add_argument("--output-dir", type=str, default=REPORTS_DIR)
+    parser.add_argument(
+        "--publish", action="store_true", help="Write the scores shown on the admin dashboard (full, error-free run only)."
+    )
     parser.add_argument("--stub-core", action="store_true", help="Use a read-only seed-data Core stub for live runs.")
     args = parser.parse_args(argv)
 
@@ -448,6 +513,10 @@ def _run(args: argparse.Namespace) -> int:
         stamp=stamp,
     )
     print(json.dumps(report.model_dump(), ensure_ascii=False, indent=2))
+    if args.publish:
+        snapshot = build_quality_snapshot(report, load_golden_dataset())
+        with open(LATEST_EVAL_PATH, "w", encoding="utf-8", newline="\n") as f:
+            f.write(json.dumps(snapshot, ensure_ascii=False, indent=2) + "\n")
     print(f"[Saved] summary={os.path.basename(summary_json)}, failure_clusters={os.path.basename(clusters_md)}")
     return int(_has_errors(report))
 

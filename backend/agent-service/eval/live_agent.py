@@ -149,6 +149,20 @@ def eval_environment(
                     os.environ[k] = prev
 
 
+def called_tools(steps: Any) -> List[str]:
+    return list(dict.fromkeys(s.tool_name for s in steps or [] if s.type == "action" and s.tool_name))
+
+
+def tool_context(steps: Any) -> str:
+    """Thời tiết, thuốc trong kho, cách ly: agent nói theo kết quả công cụ thì vẫn là có căn cứ."""
+    outputs = [
+        f"[Kết quả công cụ {s.tool_name}] {json.dumps(s.tool_output, ensure_ascii=False, default=str)[:6000]}"
+        for s in steps or []
+        if s.type == "observation" and s.tool_output is not None and s.tool_name != "lookup_disease_knowledge"
+    ]
+    return "\n\n".join(outputs)
+
+
 def full_context(citations: List[Dict[str, Any]], records_by_id: Dict[str, str]) -> str:
     """Giám khảo cần toàn văn nguồn; citation trả về client chỉ có trích đoạn 220 ký tự."""
     return "\n\n".join(records_by_id.get(c.get("source_id", ""), c.get("excerpt", "")) for c in citations)
