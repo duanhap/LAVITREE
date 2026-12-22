@@ -28,6 +28,7 @@ from app.agent.trace_logger import trace_logger
 from app.observability import monitoring
 from app.observability.metrics import load_slo_config
 from app.observability.prompt_registry import prompt_registry
+from app.observability.quality import load_latest_quality
 
 logger = logging.getLogger("agent.main")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -432,11 +433,13 @@ def get_observability_summary(
     GET /api/v1/agent/observability/summary?hours=24 (Admin JWT hoặc X-Internal-Key)
     Tổng hợp chỉ số SLO, latency p50/p95, TTFT, token và phân tách theo prompt_version (TASK-11).
     """
-    return trace_logger.get_summary(
+    prompt_version = prompt_registry.active_version_id()
+    summary = trace_logger.get_summary(
         window_hours=hours,
-        active_prompt_version=prompt_registry.active_version_id(),
+        active_prompt_version=prompt_version,
         active_model=gemini_client.model_name,
     )
+    return {**summary, "quality": load_latest_quality(prompt_version, gemini_client.model_name)}
 
 
 @app.get("/api/v1/agent/observability/timeseries")

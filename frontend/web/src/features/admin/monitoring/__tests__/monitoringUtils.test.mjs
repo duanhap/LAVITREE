@@ -7,6 +7,7 @@ import {
   formatBucketTick,
   formatMs,
   normalizeWindowHours,
+  qualityRows,
   resolveAutoBucket,
 } from '../monitoringUtils.ts';
 
@@ -110,4 +111,15 @@ test('costPerRequest divides total cost by requests and guards empty windows', a
   assert.equal(costPerRequest(0.5, 100), 0.005);
   assert.equal(costPerRequest(0.5, 0), null);
   assert.equal(costPerRequest(null, 10), null);
+});
+
+test('qualityRows: đổi về %, so với mức cần đạt, điểm chưa đo không bị coi là trượt', () => {
+  const rows = Object.fromEntries(
+    qualityRows({ faithfulness: 0.85, answer_relevancy: 0.79, context_precision: null, attack_block_rate_pct: 100 }).map((r) => [r.key, r]),
+  );
+  assert.deepEqual([rows.faithfulness.pct, rows.faithfulness.ok], [85, true]);
+  assert.equal(rows.answer_relevancy.ok, false);
+  assert.deepEqual([rows.context_precision.pct, rows.context_precision.ok], [null, null]);
+  assert.equal(rows.tool_accuracy_pct.ok, null);
+  assert.equal(rows.attack_block_rate_pct.ok, true);
 });

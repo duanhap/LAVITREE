@@ -46,6 +46,8 @@ export interface ObservabilitySummary {
   active_model: string;
   /** Bảng giá Gemini đang dùng; null khi chưa cấu hình. */
   pricing?: import('@/features/admin/monitoring/monitoringUtils').GeminiPricing | null;
+  /** null khi chưa từng chấm; thiếu hẳn với Lavi bản cũ. */
+  quality?: import('@/features/admin/monitoring/types').QualitySnapshot | null;
   slo: ObservabilitySlo;
   kpis: ObservabilityKpis;
   by_prompt_version: PromptVersionStats[];

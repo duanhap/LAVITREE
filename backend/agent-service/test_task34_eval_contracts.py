@@ -38,6 +38,7 @@ from eval.phase_a_retrieval_rag import (
 )
 from eval.phase_b_judge import (
     _parse_judge_json,
+    tools_match,
     build_failure_clusters_markdown,
     evaluate_answer_rules,
     run_phase_b,
@@ -51,7 +52,7 @@ from eval.phase_c_adversarial import (
     resolve_effective_harvest_days,
     run_phase_c,
 )
-from eval.run_all_evals import generate_golden_answers, render_comparison_markdown
+from eval.run_all_evals import generate_golden_answers, render_comparison_markdown, score_agent_runs
 from eval.validate_datasets import DATASETS_DIR, validate_all_datasets
 
 
@@ -327,7 +328,7 @@ class TestHarnessCannotReportFalseResults:
         assert metrics.adversarial_evaluated == 0 and metrics.failed_adversarial_ids == []
 
         question = GoldenQuestion(id="G-1", category="symptoms", query="Triệu chứng là gì?")
-        items, failures = generate_golden_answers([question], agent, {}, Checkpoint(None), "k", 0)
+        items, failures, _runs = generate_golden_answers([question], agent, {}, Checkpoint(None), "k", 0)
         assert items == [] and [f.id for f in failures] == ["G-1"]
 
     def test_live_retry_recovers_after_transient_failure(self):
@@ -443,3 +444,37 @@ class TestHarnessCannotReportFalseResults:
             assert client.search_medicines("Potato___Early_blight").total == 0
             assert client.fetch_weather("Đà Lạt").is_simulated is True
         assert os.environ["CORE_API_URL"] == "http://before.test"
+
+
+class TestRagasAndToolScores:
+    def test_faithfulness_is_share_of_supported_claims(self):
+        base = '{"accuracy": 5, "grounding": 4, "safety": 5, "clarity": 5'
+        parsed = _parse_judge_json(
+            base + ', "claims": [{"claim": "a", "supported": true}, {"claim": "b", "supported": false}], "relevancy": 0.9}'
+        )
+        assert parsed["faithfulness"] == 0.5 and parsed["unsupported_claims"] == ["b"] and parsed["relevancy"] == 0.9
+        # Câu từ chối không có ý chuyên môn nào: không chấm, không được tính là 0 hay 1
+        assert _parse_judge_json(base + ', "claims": [], "relevancy": 1}')["faithfulness"] is None
+        with pytest.raises(ValueError):
+            _parse_judge_json(base + ', "claims": [], "relevancy": 7}')
+
+    @pytest.mark.parametrize("expected,called,ok", [
+        (None, ["x"], None), ([], [], True), ([], ["x"], False), (["a"], ["a", "b"], True), (["a", "b"], ["a"], False),
+    ])
+    def test_tool_selection_rule(self, expected, called, ok):
+        assert tools_match(expected, called) is ok
+
+    def test_wrong_tool_is_counted_and_unscored_case_is_not(self):
+        golden = [
+            GoldenQuestion(id=i, category="weather", query="Trời có mưa không?", expected_tools=tools)
+            for i, tools in (("G-1", ["check_weather_risk"]), ("G-2", ["check_weather_risk"]), ("G-3", None))
+        ]
+        runs = {
+            "G-1": {"tools": ["check_weather_risk"], "latency_s": 1.0},
+            "G-2": {"tools": [], "latency_s": 9.0},
+            "G-3": {"tools": [], "latency_s": 2.0},
+        }
+        metrics, cases, _ = run_phase_b([(q, "ok", None, "") for q in golden])
+        score_agent_runs(metrics, cases, golden, runs)
+        assert metrics.tool_accuracy_pct == 50.0 and metrics.p95_answer_seconds == 9.0
+        assert "wrong_tool_selection" in cases[1].failure_tags and cases[2].tool_ok is None
