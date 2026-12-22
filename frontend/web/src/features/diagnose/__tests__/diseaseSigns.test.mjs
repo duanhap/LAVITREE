@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DISEASE_SIGNS, openByDefault, partLabel, pickCompareImages, signsOf } from '../diseaseSigns.ts';
+import { DISEASE_SIGNS, openByDefault, pickCompareImages, signsOf } from '../diseaseSigns.ts';
 import { isPlantDoubt } from '../confidence.ts';
 import { buildDiagnosisSpeech } from '../speechSummary.ts';
 
@@ -47,11 +47,4 @@ test('ảnh mẫu: 5 ảnh ngoài vườn trước, rồi ảnh lá đơn theo t
   assert.deepEqual(pickCompareImages([...lab, ...field]).map((i) => i.id), [1, 2, 3, 4, 5, 101, 102, 103, 104]);
   assert.deepEqual(pickCompareImages([...lab, field[5]]).map((i) => i.id), [1, 101, 102, 103, 104, 105, 106]);
   assert.deepEqual(pickCompareImages([]), []);
-});
-
-test('nhãn ảnh mẫu ghi bộ phận và tên cây', () => {
-  assert.equal(partLabel('FRUIT', 'Cà chua'), 'Quả cà chua');
-  assert.equal(partLabel('WHOLE_PLANT', 'Nho'), 'Cả cây nho');
-  assert.equal(partLabel(undefined, 'Cà chua'), 'Cà chua');
-  assert.equal(partLabel('LEAF', null), 'Lá');
 });

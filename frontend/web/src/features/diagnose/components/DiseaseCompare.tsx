@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import apiClient from '@/lib/api-client';
 import type { KnowledgeImageItem } from '@/features/handbook/types';
 import { formatConfidence } from '../confidence';
-import { openByDefault, partLabel, pickCompareImages, signsOf } from '../diseaseSigns';
+import { openByDefault, pickCompareImages, signsOf } from '../diseaseSigns';
 import { plantKeyOf, plantNameOf } from '../plants';
 import type { Top3Item } from '../types';
 
@@ -90,7 +90,7 @@ export const DiseaseCompare: React.FC<DiseaseCompareProps> = ({
         <DialogContent className="max-h-[92vh] max-w-4xl overflow-y-auto">
           {zoomed && (
             <>
-              <DialogTitle className="pr-10 text-base">{zoomed.name}{zoomed.plant && ` (${zoomed.plant.toLowerCase()})`}</DialogTitle>
+              <DialogTitle className="pr-10 text-base">{zoomed.name}{zoomed.plant && ` · cây ${zoomed.plant.toLowerCase()}`}</DialogTitle>
               <div className={userImageUrl ? 'grid gap-3 sm:grid-cols-2' : ''}>
                 {userImageUrl && (
                   <figure className="space-y-1">
@@ -100,9 +100,7 @@ export const DiseaseCompare: React.FC<DiseaseCompareProps> = ({
                 )}
                 <figure className="space-y-1">
                   <img src={zoomed.image.image_url} alt={zoomed.image.caption} className="max-h-[32vh] w-full sm:max-h-[60vh] rounded-lg bg-muted object-contain" />
-                  <figcaption className="text-center text-xs font-semibold text-foreground">
-                    Ảnh mẫu: {partLabel(zoomed.image.plant_part, zoomed.plant).toLowerCase()}
-                  </figcaption>
+                  <figcaption className="text-center text-xs font-semibold text-foreground">Ảnh mẫu</figcaption>
                 </figure>
               </div>
               <DialogDescription className="text-xs">
@@ -202,17 +200,16 @@ const DiseaseRow: React.FC<DiseaseRowProps> = ({ item, index, initiallyOpen, hid
                   key={img.id}
                   type="button"
                   onClick={() => onZoom(img)}
-                  aria-label={`Xem to ảnh mẫu ${partLabel(img.plant_part, plant).toLowerCase()}: ${img.caption}`}
-                  className="space-y-1 rounded-lg text-center focus:outline-none focus:ring-2 focus:ring-primary"
+                  aria-label={`Xem to ảnh mẫu: ${img.caption}`}
+                  className="aspect-square overflow-hidden rounded-lg border border-border bg-muted focus:outline-none focus:ring-2 focus:ring-primary"
                 >
                   <img
                     src={img.image_url}
                     alt=""
                     loading="lazy"
                     onError={() => setFailed((prev) => new Set(prev).add(img.id))}
-                    className="aspect-square w-full rounded-lg border border-border bg-muted object-cover"
+                    className="h-full w-full object-cover"
                   />
-                  <span className="block text-xs leading-tight text-foreground">{partLabel(img.plant_part, plant)}</span>
                 </button>
               ))}
             </div>
