@@ -123,20 +123,42 @@ _FORM = {
         ("Chưa biết", "chưa biết ngày hái", "Kế hoạch sẽ chưa có ngày hái, thêm sau được"),
     ]),
     "medicine": ("Phun thuốc", None, [
-        ("Có, Lavi chọn giúp", "có phun thuốc", "Lavi chọn một loại hợp bệnh, bạn xem lại trước"),
-        ("Chỉ thuốc sinh học", "có phun thuốc nhưng chỉ dùng thuốc sinh học", "Kho không có loại hợp thì Lavi nói rõ"),
+        ("Lavi chọn giúp", "có phun thuốc", "Chưa rành thuốc thì chọn ô này, đổi lại được"),
+        ("Thuốc sinh học", "có phun thuốc nhưng chỉ dùng thuốc sinh học", "Làm từ nấm, vi khuẩn có lợi. Hợp khi bệnh mới chớm"),
+        ("Thuốc hóa học", "có phun thuốc hóa học", "Hợp khi bệnh lan nhiều. Phun xong phải chờ đủ ngày mới hái"),
         ("Không phun", "không phun thuốc", "Chỉ dọn lá bệnh, thoát nước, theo dõi"),
-        ("Để sau", "thuốc để chọn sau", "Lập việc chăm trước, thêm thuốc sau"),
     ]),
 }
 
 
-def plan_question_form(missing: Sequence[str]) -> List[Dict[str, Any]]:
+_BIO_FIRST_NOTE = "Lavi xem thuốc sinh học trước, như bạn đã chọn trong phần Vườn"
+_CHEMICAL_CHOSEN = re.compile(r"(?<!\w)(?:dung|phun|xit)(?: thuoc)? hoa hoc(?!\w)")
+_CHEMICAL_REFUSED = re.compile(r"(?<!\w)(?:khong|ko|k|hong|hok|dung co|han che|it|khoi)(?: \w+){0,2} hoa hoc(?!\w)")
+_WIDE_SPREAD = re.compile(r"(?<!\w)(?:nhieu (?:la|cay)|(?:ca|gan het|khap|nua) (?:vuon|ruong)|lan rong)(?!\w)")
+BIO_MAY_NOT_BE_ENOUGH = (
+    "- Bệnh đã lan nhiều. Nếu thuốc trong thẻ là thuốc sinh học thì PHẢI nói thẳng một câu: bệnh lan nhiều, thuốc sinh học có thể "
+    "không đủ, nên hỏi chuyên gia, muốn đổi sang thuốc hóa học thì nhắn Lavi."
+)
+
+
+def chooses_chemical(message: str) -> bool:
+    """Người dùng nói rõ lần này dùng thuốc hóa học: hơn mục "sinh học trước" trong hồ sơ vườn, chỉ cho kế hoạch này."""
+    text = fold_text(message)
+    return bool(_CHEMICAL_CHOSEN.search(text)) and not _CHEMICAL_REFUSED.search(text)
+
+
+def disease_spread_wide(message: str) -> bool:
+    return bool(_WIDE_SPREAD.search(fold_text(message)))
+
+
+def plan_question_form(missing: Sequence[str], bio_first: bool = False) -> List[Dict[str, Any]]:
     """Các câu hỏi dạng chọn cho web hỏi lần lượt. Máy khách không biết trường này vẫn dùng được chữ và nút trả lời nhanh."""
     form = []
     for key in missing:
         header, other, options = _FORM[key]
-        question = "Bạn có muốn phun thuốc không?" if key == "medicine" else _QUESTIONS[key]
+        question = "Bạn muốn trị bệnh bằng cách nào?" if key == "medicine" else _QUESTIONS[key]
+        if key == "medicine" and bio_first:
+            options = [(options[0][0], options[0][1], _BIO_FIRST_NOTE), *options[1:]]
         form.append({
             "key": key, "header": header, "question": question, "other": other,
             "options": [{"label": label, "value": value, "note": note} for label, value, note in options],

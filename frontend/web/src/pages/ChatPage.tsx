@@ -795,6 +795,26 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     }
   }, [contextParams.location, farmerProfile, isAuthenticated, isSavingProfile]);
 
+  // Người dùng bấm "lần sau cũng vậy" dưới thẻ kế hoạch: chỉ đổi đúng mục này, lấy hồ sơ đã lưu làm gốc
+  // để không lưu kèm những ô họ đang sửa dở trong khung Vườn.
+  const handleSaveMedicineHabit = useCallback(async (bioFirst: boolean) => {
+    try {
+      const stored = await fetchFarmerProfile();
+      const saved = await updateFarmerProfile({
+        default_location: stored.default_location,
+        primary_crops: stored.primary_crops,
+        is_vietgap: stored.is_vietgap,
+        is_organic: bioFirst,
+        farm_notes: stored.farm_notes,
+      });
+      setFarmerProfile(prev => ({ ...prev, is_organic: saved.is_organic }));
+      return true;
+    } catch {
+      toast.error('Chưa lưu được lựa chọn này, bạn thử lại nhé.');
+      return false;
+    }
+  }, []);
+
   // TASK-36: Nạp trạng thái các phiếu xin Kỹ sư xác nhận phác đồ cho phiên hiện tại
   useEffect(() => {
     const convKey = conversationId || activeSessionId;
@@ -1761,6 +1781,8 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
                       isLatest={msgIdx === messages.length - 1}
                       isChatBusy={isStreaming || isAnalyzingImage}
                       onAskFollowUp={handleQuickQuestion}
+                      bioFirst={isAuthenticated ? farmerProfile.is_organic : undefined}
+                      onSaveMedicineHabit={handleSaveMedicineHabit}
                       askedQuestion={messages[msgIdx - 1]?.role === 'user' ? messages[msgIdx - 1].content : undefined}
                     />
                   </div>

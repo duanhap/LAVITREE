@@ -36,7 +36,8 @@ import {
 import { splitSafetyBlock } from './safetyBlock';
 import { FollowUpQuestions } from './FollowUpQuestions';
 import { PlanQuestionForm } from './PlanQuestionForm';
-import { openPlanQuestions } from './planQuestions';
+import { MedicineHabitPrompt } from './MedicineHabitPrompt';
+import { medicineHabitOffer, openPlanQuestions } from './planQuestions';
 import { prepareSpeechText, TTS_PLAYBACK_ERROR, ttsFailureMessage, ttsPartialMessage } from './ttsText';
 import { beginSpeech, createClipPlayer, prepareSpeech, replay, speak, type SpeechResult } from './ttsStream';
 import { ChatMessage, Citation, PlanApprovalItem } from './types';
@@ -81,6 +82,9 @@ interface ChatMessageItemProps {
   onAskFollowUp?: (question: string) => void;
   /** Câu hỏi ngay trước câu trả lời này, để hỏi lại khi Lavi bận. */
   askedQuestion?: string;
+  /** Hồ sơ vườn đang chọn thuốc sinh học trước; không truyền thì không hỏi giữ cho lần sau */
+  bioFirst?: boolean;
+  onSaveMedicineHabit?: (bioFirst: boolean) => Promise<boolean>;
 }
 
 // Bộ nhớ đệm âm thanh MP3 Neural TTS đã tạo (tránh gọi lại API khi nghe lại)
@@ -170,6 +174,8 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   isChatBusy = false,
   onAskFollowUp,
   askedQuestion,
+  bioFirst,
+  onSaveMedicineHabit,
 }) => {
   const isUser = message.role === 'user';
   const [isStepsOpen, setIsStepsOpen] = useState(false);
@@ -329,6 +335,14 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   const displayContent = visibleAnswer(message.content);
   // UAT Gemini P1-6: khối ⛔ do hệ thống chèn hiện thành khung cảnh báo riêng
   const { body: answerBody, warning: safetyWarning } = splitSafetyBlock(displayContent);
+  const habitOffer =
+    isLatest && !message.isStreaming && bioFirst !== undefined && message.plan_proposals?.length
+      ? medicineHabitOffer(askedQuestion, bioFirst)
+      : null;
+  // Lưu xong thì hồ sơ đã khớp, nhưng vẫn giữ khung để báo "đã nhớ"
+  const [medicineHabit, setMedicineHabit] = useState(habitOffer);
+  if (habitOffer && !medicineHabit) setMedicineHabit(habitOffer);
+  const showMedicineHabit = isLatest && medicineHabit !== null;
   const planQuestions = onAskFollowUp ? openPlanQuestions(message, isLatest) : [];
 
   return (
@@ -761,6 +775,9 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
             onDismissProposal={onDismissPlanProposal}
             onAskRepropose={onAskRepropose}
           />
+          {showMedicineHabit && medicineHabit && onSaveMedicineHabit && (
+            <MedicineHabitPrompt offer={medicineHabit} onSave={onSaveMedicineHabit} />
+          )}
           </div>
         )}
 

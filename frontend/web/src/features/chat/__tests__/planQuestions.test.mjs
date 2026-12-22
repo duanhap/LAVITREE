@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { harvestDateAnswer, nextStep, openPlanQuestions, planReply } from '../planQuestions.ts';
+import { medicineHabitOffer, harvestDateAnswer, nextStep, openPlanQuestions, planReply } from '../planQuestions.ts';
 import { applySseEvent, createInitialSseStreamState } from '../sseReducer.ts';
 
 const option = (label, value) => ({ label, value, note: '' });
@@ -43,4 +43,15 @@ test('final_answer mang câu hỏi; máy chủ cũ không gửi thì rỗng', ()
   const start = createInitialSseStreamState();
   assert.equal(applySseEvent(start, 'final_answer', { answer: 'x', plan_questions: QUESTIONS }).planQuestions.length, 2);
   assert.deepEqual(applySseEvent(start, 'final_answer', { answer: 'x' }).planQuestions, []);
+});
+
+test('chỉ hỏi giữ cho lần sau khi lựa chọn khác hồ sơ vườn', () => {
+  const chemical = 'Nhiều lá bị, 1 tháng nữa hái, có phun thuốc hóa học';
+  const bio = 'Nhiều lá bị, 1 tháng nữa hái, có phun thuốc nhưng chỉ dùng thuốc sinh học';
+  assert.equal(medicineHabitOffer(chemical, true)?.bioFirst, false);
+  assert.equal(medicineHabitOffer(bio, false)?.bioFirst, true);
+  assert.equal(medicineHabitOffer(chemical, false), null);
+  assert.equal(medicineHabitOffer(bio, true), null);
+  assert.equal(medicineHabitOffer('Có phun thuốc', true), null);
+  assert.equal(medicineHabitOffer(undefined, true), null);
 });
