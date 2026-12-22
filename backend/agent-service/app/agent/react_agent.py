@@ -33,6 +33,7 @@ from app.agent.plan_card import (
     remember_card,
 )
 from app.agent.plan_intent import (
+    BIO_FIRST_IN_PLAN,
     BIO_MAY_NOT_BE_ENOUGH,
     chooses_chemical,
     disease_spread_wide,
@@ -135,11 +136,19 @@ REPLAY_CHUNK_MIN_CHARS = 40
 REPLAY_CHUNK_MAX_CHARS = 80
 
 
+# Gửi ở mọi lượt, không chỉ khi hồ sơ vườn bật sinh học trước (thử 23/12: thiếu loại thuốc là mô hình đoán theo tên)
+COPPER_IS_NOT_BIOLOGICAL = (
+    "- Thuốc sinh học hay hóa học: theo đúng medicine_type trong kho, không đoán theo tên (tên hãng có thể có chữ Sinh Học). "
+    "Thuốc gốc đồng (kể cả nano đồng), lưu huỳnh là thuốc VÔ CƠ, kho xếp vào Hóa học: không gọi là sinh học và không chọn khi người dùng muốn thuốc sinh học. "
+    "Lượt này chưa gọi query_pesticide_store thì KHÔNG giới thiệu thêm tên thuốc nào, không nói thuốc đó là sinh học hay cách ly mấy ngày."
+)
+
+
 def _farming_preference_lines(is_organic: bool, is_vietgap: bool) -> List[str]:
     """Hai lựa chọn trong "Vườn của tôi" trên web; chỉ đổi thứ tự ưu tiên, không nới chốt chặn PHI nào."""
     lines = []
     if is_organic:
-        lines.append("- Vườn ưu tiên sinh học: gợi ý biện pháp canh tác và chế phẩm sinh học trước, hạn chế thuốc hóa học. Thuốc gốc đồng, lưu huỳnh là thuốc vô cơ, KHÔNG gọi là thuốc sinh học.")
+        lines.append("- Vườn ưu tiên sinh học: gợi ý biện pháp canh tác và chế phẩm sinh học trước, hạn chế thuốc hóa học.")
     if is_vietgap:
         lines.append("- Vườn làm theo VietGAP: khi nói về phun hoặc bón, nhắc ghi nhật ký và giữ đúng thời gian cách ly.")
     return lines
@@ -1467,12 +1476,15 @@ class ReActAgent:
             context_lines.append(
                 "- Câu gõ không dấu: \"mua\" ở đây là MƯA. Trả lời trời có mưa không trước tiên (gọi check_weather_risk), không nói chuyện mua hàng."
             )
+        context_lines.append(COPPER_IS_NOT_BIOLOGICAL)
         if bi_means_affected(message):
             context_lines.append("- Câu gõ không dấu: \"bi\" ở đây là BỊ (cây bị bệnh), không phải giống cà chua bi.")
         if not context.get("wants_new_plan") and made_plan_card((context.get("session_ctx") or {}).get("history")):
             context_lines.append(PLAN_CARD_CONTEXT)
         if context.get("wants_new_plan") and disease_spread_wide(message) and not chooses_chemical(message):
             context_lines.append(BIO_MAY_NOT_BE_ENOUGH)
+        if context.get("wants_new_plan") and context.get("is_organic"):
+            context_lines.append(BIO_FIRST_IN_PLAN)
         if context.get("changing_card"):
             context_lines.append(card_context(context["changing_card"], context.get("typed_message") or message))
         if effective_harvest_days is not None and tet_harvest_date(message):

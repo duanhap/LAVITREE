@@ -234,3 +234,10 @@ def test_choice_beats_the_garden_setting_for_this_plan(choice, bio_first, warns)
     prompt = sent[0][-1]["parts"][0]["text"]
     assert ("Vườn ưu tiên sinh học" in prompt) is bio_first
     assert ("thuốc sinh học có thể không đủ" in prompt) is warns
+    assert ("medicine_type là Sinh học" in prompt) is bio_first
+
+
+@pytest.mark.parametrize("bio_first", [True, False])
+def test_copper_rule_is_always_sent(bio_first):
+    _, sent, _ = run_agent([DONE], message="Nano Đồng có phải thuốc sinh học không", is_organic=bio_first)
+    assert "là thuốc VÔ CƠ" in sent[0][-1]["parts"][0]["text"]

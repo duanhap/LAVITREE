@@ -125,7 +125,7 @@ _FORM = {
     "medicine": ("Phun thuốc", None, [
         ("Lavi chọn giúp", "có phun thuốc", "Chưa rành thuốc thì chọn ô này, đổi lại được"),
         ("Thuốc sinh học", "có phun thuốc nhưng chỉ dùng thuốc sinh học", "Làm từ nấm, vi khuẩn có lợi. Hợp khi bệnh mới chớm"),
-        ("Thuốc hóa học", "có phun thuốc hóa học", "Hợp khi bệnh lan nhiều. Phun xong phải chờ đủ ngày mới hái"),
+        ("Thuốc hóa học", "có phun thuốc hóa học", "Hợp khi bệnh lan nhiều. Nhớ mang đồ bảo hộ khi phun"),
         ("Không phun", "không phun thuốc", "Chỉ dọn lá bệnh, thoát nước, theo dõi"),
     ]),
 }
@@ -138,6 +138,11 @@ _WIDE_SPREAD = re.compile(r"(?<!\w)(?:nhieu (?:la|cay)|(?:ca|gan het|khap|nua) (
 BIO_MAY_NOT_BE_ENOUGH = (
     "- Bệnh đã lan nhiều. Nếu thuốc trong thẻ là thuốc sinh học thì PHẢI nói thẳng một câu: bệnh lan nhiều, thuốc sinh học có thể "
     "không đủ, nên hỏi chuyên gia, muốn đổi sang thuốc hóa học thì nhắn Lavi."
+)
+
+BIO_FIRST_IN_PLAN = (
+    "- Hồ sơ vườn chọn thuốc sinh học trước: nếu thẻ có bước phun thì chọn thuốc có medicine_type là Sinh học trong kết quả kho. Kho không có "
+    "loại nào kịp ngày hái mới chọn thuốc hóa học và nói rõ lý do."
 )
 
 
