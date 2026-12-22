@@ -23,6 +23,8 @@ import LeafCropper, { autoCropFile } from '@/features/diagnose/components/LeafCr
 import { HomeGardenSummary } from '@/features/diagnose/components/HomeGardenSummary';
 import { RecoveryLinkCard } from '@/features/diagnose/components/RecoveryLinkCard';
 import { formatConfidence, isPlantDoubt, resultTitle } from '@/features/diagnose/confidence';
+import { singleClassOf } from '@/features/diagnose/plants';
+import LimitedPlantNote from '@/features/diagnose/components/LimitedPlantNote';
 import { buildDiagnosisSpeech } from '@/features/diagnose/speechSummary';
 import { ResultConfidence } from '@/features/diagnose/components/ResultConfidence';
 import { NoTreatmentGuide } from '@/features/diagnose/components/NoTreatmentGuide';
@@ -327,6 +329,9 @@ export const DiagnosePage: React.FC = () => {
     diagnoseData?.is_ood,
     diagnoseData?.is_uncertain
   );
+
+  /** Cây máy chỉ biết một loại: không khoe %, không khen lá khỏe, mời chuyên gia xem */
+  const limitedPlant = singleClassOf(diagnoseData?.result?.class_code) !== null;
 
   return (
     <div className="container mx-auto px-4 py-4 sm:py-6 max-w-5xl space-y-8">
@@ -1074,6 +1079,7 @@ export const DiagnosePage: React.FC = () => {
                             confusionGroup={diagnoseData.result.confusion_group}
                             confidence={diagnoseData.result.confidence}
                             plantScope={plantNameOf(diagnoseData.plant_hint)}
+                            classCode={diagnoseData.result.class_code}
                           />
                         }
                         actions={buildDiagnosisSpeech(diagnoseData, healthyBanner) ? <ReadAloudButton text={buildDiagnosisSpeech(diagnoseData, healthyBanner)} /> : null}
@@ -1114,12 +1120,13 @@ export const DiagnosePage: React.FC = () => {
                                 {status === 'reference' ? `Mẹo cho lần chụp sau: ${diagnoseData.warning}` : diagnoseData.warning}
                               </p>
                             )}
+                            <LimitedPlantNote classCode={diagnoseData.result.class_code} />
                             <DiseaseCompare
                               key={`${diagnoseData.diagnosis_id ?? ''}-${diagnoseData.result.class_code}`}
                               top3={diagnoseData.result.top3}
                               userImageUrl={displayOriginalImage}
-                              unsure={status === 'confusion' || status === 'uncertain'}
-                              hidePercent={isPlantDoubt(diagnoseData.result.confidence, diagnoseData.is_uncertain)}
+                              unsure={status === 'confusion' || status === 'uncertain' || limitedPlant}
+                              hidePercent={limitedPlant || isPlantDoubt(diagnoseData.result.confidence, diagnoseData.is_uncertain)}
                               onRetake={handleReset}
                               onAskExpert={isAuthenticated && diagnoseData.diagnosis_id ? handleExpertReview : undefined}
                               expertSent={expertSent}
@@ -1191,7 +1198,7 @@ export const DiagnosePage: React.FC = () => {
                       {/* Cột phải: việc cần làm */}
                       <div className="min-w-0 space-y-6">
                         {/* Cây khỏe / có thể khỏe: thẻ gọn đầu cột phải (UAT 22/12: trước là băng to đầu trang, đẩy kết quả xuống) */}
-                        {healthyBanner === 'maybe_healthy' && (
+                        {healthyBanner === 'maybe_healthy' && !limitedPlant && (
                           <Card className="border-status-uncertain/40 bg-status-uncertain-bg/30 shadow-xs overflow-hidden">
                             <div className="p-4 flex items-center gap-4">
                               <img
@@ -1222,7 +1229,7 @@ export const DiagnosePage: React.FC = () => {
                             </div>
                           </Card>
                         )}
-                        {healthyBanner === 'healthy' && (
+                        {healthyBanner === 'healthy' && !limitedPlant && (
                           <Card className="border-status-ok/40 bg-status-ok-bg/30 shadow-xs overflow-hidden">
                             <div className="p-4 flex items-center gap-4">
                               <div className="relative shrink-0">
@@ -1321,7 +1328,7 @@ export const DiagnosePage: React.FC = () => {
                       </Button>
 
                       <div className="flex flex-wrap items-center gap-2">
-                        {diagnoseData.is_uncertain && (
+                        {(diagnoseData.is_uncertain || limitedPlant) && (
                           <Button
                             type="button"
                             variant="outline"

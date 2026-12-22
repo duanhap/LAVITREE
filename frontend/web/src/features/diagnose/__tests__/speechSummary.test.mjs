@@ -103,3 +103,12 @@ test('bước lấy từ Sổ tay (markdown): đọc tên các việc in đậm,
   assert.match(text, /^Việc cần làm ngay: Canh tác nông nghiệp và Vệ sinh đồng ruộng\. Nhổ bỏ cây bệnh; Rửa dụng cụ\.$/m);
   assert.doesNotMatch(text, /\*/);
 });
+
+test('cây máy chỉ biết một loại: không khen lá khỏe, không đọc phần trăm', () => {
+  const healthy = buildDiagnosisSpeech({ ...base, result: { ...base.result, class_code: 'Soybean___healthy', plant_name: 'Đậu nành' } }, 'healthy');
+  assert.match(healthy, /chưa biết bệnh nào/);
+  assert.doesNotMatch(healthy, /trong ảnh khỏe/);
+  const orange = buildDiagnosisSpeech({ ...base, result: { ...base.result, class_code: 'Orange___Haunglongbing_(Citrus_greening)', plant_name: 'Cam' } }, null);
+  assert.match(orange, /mới biết đúng một bệnh/);
+  assert.doesNotMatch(orange, /phần trăm/);
+});

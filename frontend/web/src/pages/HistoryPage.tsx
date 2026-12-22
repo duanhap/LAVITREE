@@ -41,6 +41,8 @@ import { RecoveryLinkCard } from '@/features/diagnose/components/RecoveryLinkCar
 import { effectiveUncertain, expertConfirmed } from '@/features/diagnose/expertVerdict';
 import ResultHeader from '@/features/diagnose/components/ResultHeader';
 import ReadAloudButton from '@/features/diagnose/components/ReadAloudButton';
+import { singleClassOf } from '@/features/diagnose/plants';
+import LimitedPlantNote from '@/features/diagnose/components/LimitedPlantNote';
 import { buildDiagnosisSpeech } from '@/features/diagnose/speechSummary';
 import { NoTreatmentGuide } from '@/features/diagnose/components/NoTreatmentGuide';
 
@@ -288,7 +290,7 @@ export const HistoryPage: React.FC = () => {
                           ? isPlantDoubt(item.confidence, true)
                             ? 'Chưa chắc đúng cây'
                             : `Chưa chắc · ${formatConfidence(item.confidence)}`
-                          : formatConfidence(item.confidence)}
+                          : singleClassOf(item.class_code) ? 'Để tham khảo' : formatConfidence(item.confidence)}
                       </Badge>
                     </div>
                   </div>
@@ -429,6 +431,7 @@ export const HistoryPage: React.FC = () => {
                       isUncertain={effectiveUncertain(detailData)}
                       confusionGroup={detailData.result?.confusion_group}
                       confidence={detailData.result?.confidence}
+                      classCode={detailData.result?.class_code}
                     />
                   }
                   actions={
@@ -462,6 +465,10 @@ export const HistoryPage: React.FC = () => {
                       altText={detailData.result?.disease_name}
                       healthy={getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, effectiveUncertain(detailData)) !== null}
                     />
+                  )}
+
+                  {!detailData.expert_disease_name && !expertConfirmed(detailData) && (
+                    <LimitedPlantNote classCode={detailData.result?.class_code} />
                   )}
 
                   {expertConfirmed(detailData) && detailData.is_uncertain && (
