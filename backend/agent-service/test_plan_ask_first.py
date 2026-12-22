@@ -1,6 +1,7 @@
 """UAT 23/12 (bác Sáu): Lavi hỏi trước khi soạn kế hoạch, và không lẫn bệnh của vườn này sang vườn khác."""
 import uuid
 from datetime import date, timedelta
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -11,12 +12,14 @@ from app.agent.harvest_text import extract_harvest_days_from_text, mark_harvest_
 from app.agent.plan_intent import (
     PLAN_QUESTION_HEAD,
     answered_plan_request,
+    made_plan_card,
     missing_plan_info,
     plan_question_form,
     plan_question_text,
 )
 from app.agent.vn_dates import today_vn
 from app.agent.resilience import circuit_breaker
+from app.observability.prompt_registry import DEFAULT_PROMPT_VERSION
 from app.mcp.tools import _drop_guessed_harvest_steps, _drop_misplaced_doses, _fix_last_year_dates, _keep_one_medicine
 from test_plan_intent import CREATE, DONE, _run
 from test_react_guardrails import MockPart, gemini_reply, run_agent
@@ -184,3 +187,18 @@ def test_question_after_a_new_plan_stays_on_that_plan():
     assert "Mã bệnh chẩn đoán: Tomato___Late_blight" in prompt
     assert "Nhện đỏ" not in prompt and "KẾ HOẠCH CHĂM VƯỜN ĐANG CHỌN" not in prompt
     assert "kỳ thu hoạch: 30 ngày" in prompt
+
+
+def test_remembers_the_card_it_just_made():
+    done = {"role": "assistant", "content": "Lavi đã soạn kế hoạch, phun Ridomil. Bạn bấm **Áp dụng** để lưu nhé."}
+    assert made_plan_card([{"role": "user", "content": BAC_SAU}, done])
+    assert not made_plan_card(_asked("harvest", "medicine"))
+    assert not made_plan_card([{"role": "user", "content": "kế hoạch áp dụng sao"}]) and not made_plan_card(None)
+
+
+def test_compose_runs_the_default_prompt():
+    """#209 thêm v1.7 nhưng docker-compose vẫn ghim v1.6 nên web thật chạy lời dặn cũ."""
+    compose = Path(__file__).resolve().parents[2] / "docker-compose.yml"
+    if not compose.exists():
+        pytest.skip("Không có docker-compose.yml (chạy trong container)")
+    assert f"ACTIVE_PROMPT_VERSION:-{DEFAULT_PROMPT_VERSION}}}" in compose.read_text(encoding="utf-8")
