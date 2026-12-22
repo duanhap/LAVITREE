@@ -20,8 +20,8 @@ export function ResultConfidence({
     <div className="flex flex-wrap items-center gap-2 pt-0.5">
       <ResultStatusBadge isOod={isOod} isUncertain={isUncertain} confusionGroup={confusionGroup} size="sm" />
       {confidence != null && (
-        <span className="text-xs text-muted-foreground">
-          {plantScope ? `Giống nhất trong các bệnh của ${plantScope.toLowerCase()}` : 'Độ tin cậy của mô hình'} <span className="font-bold tabular-nums text-primary">{formatConfidence(confidence)}</span>
+        <span className="text-sm text-muted-foreground">
+          {plantScope ? `Giống nhất trong các bệnh của ${plantScope.toLowerCase()}` : 'Độ tin cậy của mô hình'} <span className="ml-0.5 text-lg font-bold leading-none tabular-nums text-primary">{formatConfidence(confidence)}</span>
         </span>
       )}
     </div>

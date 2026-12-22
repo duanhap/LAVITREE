@@ -57,6 +57,18 @@ public class HandbookTreatmentParserTests
         Assert.Equal(HarvestPhiRule.Usable, HandbookTreatmentParser.Parse(Article, products, 20)[2].HarvestStatus);
     }
 
+    [Theory]
+    [InlineData("Chưa có dữ liệu đoạn trích đã duyệt cho phần này trong kho tri thức.")]
+    [InlineData("* Chưa có dữ liệu đoạn trích đã duyệt cho phần này trong kho tri thức.")]
+    public void Section_that_only_says_no_data_is_not_a_step(string placeholder)
+    {
+        var steps = HandbookTreatmentParser.Parse(Article.Replace("* Dùng Trichoderma.", placeholder), NoProducts, 30);
+
+        Assert.Equal(2, steps.Count);
+        Assert.DoesNotContain(steps, s => s.Instructions.Contains("Chưa có dữ liệu"));
+        Assert.Equal(new[] { 1, 2 }, steps.Select(s => s.StepOrder));
+    }
+
     [Fact]
     public void Chemical_step_without_known_phi_follows_the_label_once_harvest_date_is_known()
     {
