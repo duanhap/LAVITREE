@@ -53,6 +53,10 @@ public class ParagraphDto
     [JsonPropertyName("suggested_unit_type")]
     public string? SuggestedUnitType { get; set; }
 
+    /// <summary>Bệnh AI gợi ý cho riêng đoạn này (một bài có thể gồm nhiều bệnh). Admin vẫn là người chốt.</summary>
+    [JsonPropertyName("suggested_model_class")]
+    public string? SuggestedModelClass { get; set; }
+
     [JsonPropertyName("mentions")]
     public List<MentionDto> Mentions { get; set; } = new();
 }
@@ -322,6 +326,9 @@ public class AgentSegmentItem
 
     [JsonPropertyName("unit_type")]
     public string UnitType { get; set; } = "SUMMARY";
+
+    [JsonPropertyName("model_class")]
+    public string? ModelClass { get; set; }
 
     [JsonPropertyName("mentions")]
     public List<MentionDto>? Mentions { get; set; }

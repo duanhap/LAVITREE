@@ -12,6 +12,8 @@ export interface ParagraphItem {
   id: string;
   text: string;
   suggested_unit_type: string | null;
+  /** Bệnh AI gợi ý cho riêng đoạn này; bài nhiều bệnh thì mỗi đoạn một khác */
+  suggested_model_class?: string | null;
   mentions?: Array<{ text: string; kind: string }>;
 }
 

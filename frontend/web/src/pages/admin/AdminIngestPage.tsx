@@ -49,6 +49,7 @@ import {
   formatTopicLabel,
   isHealthyTopic,
   defaultTopic,
+  paragraphTopic,
   mainTopic,
   topicChange,
 } from '@/features/admin/lib';
@@ -1846,7 +1847,7 @@ export const AdminIngestPage: React.FC = () => {
         initialMap[p.id] = {
           selected: false,
           unitType: p.suggested_unit_type || (isFaqOrSummary ? 'SUMMARY' : 'SYMPTOMS'),
-          diseaseClass: defaultClassForNewParas,
+          diseaseClass: paragraphTopic(p.suggested_model_class, defaultClassForNewParas),
         };
       });
 
@@ -3256,6 +3257,7 @@ export const AdminIngestPage: React.FC = () => {
               }}
               className="px-2 py-1 text-[11px] bg-background border border-border rounded font-medium disabled:opacity-50 max-w-[160px] truncate"
               title="Chuyên đề / Bệnh hại cho đoạn trích này"
+              aria-label="Bệnh của đoạn này"
             >
               {filteredDiseasesByPlant.map((d) => (
                 <option key={d.classCode} value={d.classCode}>
@@ -3265,6 +3267,12 @@ export const AdminIngestPage: React.FC = () => {
             </select>
           </div>
         </div>
+
+        {!para.suggested_model_class && ingestionResult?.paragraphs.some((p) => p.suggested_model_class) && (
+          <p className="pl-6 text-[11px] text-amber-700 dark:text-amber-400">
+            AI thấy đoạn này không nói về bệnh nào trong danh sách. Đọc kỹ và chọn lại bệnh trước khi duyệt.
+          </p>
+        )}
 
         <div className="text-xs text-foreground/90 pl-6 leading-relaxed space-y-0.5">
           {renderParagraphWithHighlight(para.id, para.text)}

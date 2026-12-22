@@ -12,6 +12,7 @@ Bảo thủ: nêu từ hai bệnh trở lên, hoặc không biết là cây nào
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Dict, List, Optional, Tuple
 
 # Tên bệnh (đã chuẩn hóa chữ thường) -> hậu tố mã bệnh. Tên dài đặt trước để "mốc sương" không bị
@@ -172,6 +173,23 @@ def final_disease_code(
             return min(first_pos, key=lambda c: first_pos[c])
         return looked_up_codes[-1]
     return disease_from_text(final_answer)
+
+
+# Ảnh mẫu chỉ giúp khi bà con đang nhận mặt bệnh. Câu hỏi thuốc, thời tiết, kế hoạch mà kèm ảnh thì khung chat dài vô ích.
+_ASKS_LOOK = re.compile(
+    r"(?<!\w)(?:triệu chứng|dấu hiệu|nhận biết|nhận dạng|phân biệt|trông|nhìn|xem ảnh|ảnh|hình|giống (?:bệnh|vậy|thế)|"
+    r"bệnh gì|bị gì|bị sao|có phải|phải bệnh|là sao|trieu chung|dau hieu|nhan biet|phan biet|benh gi|bi gi|bi sao|co phai)(?!\w)",
+    re.IGNORECASE,
+)
+_DESCRIBES_LOOK = re.compile(
+    r"(?<!\w)(?:đốm|vết|úa|héo|thối|vàng lá|lá vàng|cháy lá|xoăn|phấn|lông tơ|dom|vet|heo|thoi|vang la|xoan)(?!\w)", re.IGNORECASE
+)
+
+
+def wants_reference_images(message: str, named_disease: Optional[str] = None) -> bool:
+    """Hỏi cách nhận mặt bệnh, hoặc đang tả vết bệnh mà chưa biết tên: kèm ảnh mẫu để so. Còn lại thì không."""
+    text = unicodedata.normalize("NFC", message or "")
+    return bool(_ASKS_LOOK.search(text)) or (not named_disease and bool(_DESCRIBES_LOOK.search(text)))
 
 
 def pick_reference_images(

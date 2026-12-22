@@ -6,7 +6,7 @@ import pytest
 
 import test_uat_20_12 as uat
 from app.agent.guardrails import PHI_WARNING_TITLE, harvest_in, post_filter_response, soften_zero_days
-from app.agent.memory import refines_under_a_week, stm_memory
+from app.agent.memory import refines_harvest_range, stm_memory
 from app.agent.plan_autoattach import MANY, TITLE_MATCH, pick_plan_for_message
 from app.agent.plan_today import asks_today_tasks, means_rain, overdue_note, today_context_lines
 from app.agent.react_agent import ReActAgent
@@ -122,8 +122,8 @@ class TestUnderAWeek:
         assert "Trichoderma" not in out.split("GIẢI PHÁP AN TOÀN")[1]
 
     def test_refine_rule(self):
-        assert refines_under_a_week(0, 5)
-        assert not refines_under_a_week(0, 20) and not refines_under_a_week(3, 5) and not refines_under_a_week(0, 0)
+        assert refines_harvest_range(0, 5)
+        assert not refines_harvest_range(0, 20) and not refines_harvest_range(3, 5) and not refines_harvest_range(0, 0)
 
     def _turn(self, message, conv, days):
         circuit_breaker.reset()
