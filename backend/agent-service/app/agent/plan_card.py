@@ -102,6 +102,43 @@ def keep_card_title(fn_args: Dict[str, Any], card: Dict[str, Any], message: str)
     return {**fn_args, "operations": [{**op, "title": card["title"]} if op is creates[0] else op for op in fn_args["operations"]]}
 
 
+_STEP_FIELDS = ("step_type", "title", "scheduled_date", "time_of_day", "notes")
+# Nhờ bỏ một việc chăm sóc (không phải bỏ phun, bỏ thuốc): khi đó thiếu việc là đúng ý người dùng
+_DROPS_CARE = re.compile(r"(?<!\w)(?:bo|xoa|bot|chi giu|chi can)(?!\w)(?!(?: bot| di| giup| cho| toi| tui| minh| het| buoc| viec| lan)* (?:phun|xit|thuoc))")
+
+
+def keep_card_steps(fn_args: Dict[str, Any], card: Dict[str, Any], message: str, today: date) -> Dict[str, Any]:
+    """
+    Nhờ đổi thuốc mà mô hình chỉ gửi lại các lần phun thì vườn mất việc cắt lá, thoát nước, kiểm tra lại (web thật 23/12).
+    Việc không phải phun, không phải thu hoạch mà thẻ mới thiếu thì lấy lại từ thẻ cũ. Lần phun thì theo thẻ mới.
+    """
+    ops = fn_args.get("operations") or []
+    creates = [op for op in ops if isinstance(op, dict) and op.get("op") == "create_plan"]
+    if len(creates) != 1 or not isinstance(creates[0].get("steps"), list) or _DROPS_CARE.search(fold_text(message)):
+        return fn_args
+    new_steps = [s for s in creates[0]["steps"] if isinstance(s, dict)]
+    titles = {fold_text(str(s.get("title") or "")) for s in new_steps}
+    last_day = str(creates[0].get("harvest_date") or card.get("harvest_date") or "9999-12-31")[:10]
+    lost = []
+    for kind in ("CULTURAL", "FERTILIZE", "RECHECK", "NOTE"):
+        old = [s for s in card.get("steps") or [] if s.get("step_type") == kind]
+        # Mô hình có thể đổi tên hoặc dời ngày một việc: chỉ bù đúng số việc còn thiếu của loại đó
+        short = len(old) - sum((s.get("step_type") or "CULTURAL") == kind for s in new_steps)
+        dates = {str(s.get("scheduled_date") or "")[:10] for s in new_steps if (s.get("step_type") or "CULTURAL") == kind}
+        missing = [s for s in old if fold_text(str(s.get("title") or "")) not in titles]
+        missing.sort(key=lambda s: str(s.get("scheduled_date") or "")[:10] in dates)
+        lost += [
+            s for s in missing[:max(short, 0)]
+            if not s.get("scheduled_date") or today.isoformat() <= str(s["scheduled_date"])[:10] <= last_day
+        ]
+    if not lost:
+        return fn_args
+    kept = [{k: s[k] for k in _STEP_FIELDS if s.get(k) is not None} for s in lost]
+    steps = [{k: v for k, v in s.items() if k != "step_order"} for s in new_steps] + kept
+    steps.sort(key=lambda s: str(s.get("scheduled_date") or "9999-12-31")[:10])
+    return {**fn_args, "operations": [{**op, "steps": steps} if op is creates[0] else op for op in ops]}
+
+
 def correct_false_change(answer: str) -> str:
     """Lượt này không tạo hay sửa thẻ nào mà câu trả lời nói đã đổi: bỏ câu đó và nói thật."""
     if not _CLAIMS_CHANGE.search(answer):
