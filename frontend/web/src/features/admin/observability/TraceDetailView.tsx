@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { safeHref } from '@/lib/utils';
 import type { TraceDetail, TraceStep } from './types';
+import ToolFlowDiagram from './ToolFlowDiagram';
 
 export function formatDurationMs(val?: number | null): string {
   if (val === null || val === undefined) return '—';
@@ -288,6 +289,8 @@ export const TraceDetailView: React.FC<TraceDetailViewProps> = ({ trace }) => {
         </Card>
       </div>
 
+      <ToolFlowDiagram key={trace.trace_id} trace={trace} />
+
       {/* 2. Biểu đồ Waterfall Chart */}
       <Card className="border-border bg-card">
         <CardContent className="p-5 space-y-4">
@@ -390,7 +393,7 @@ export const TraceDetailView: React.FC<TraceDetailViewProps> = ({ trace }) => {
                 <span>Phân rã theo từng vòng gọi Gemini ({llmTurns.length} vòng)</span>
               </div>
               <span className="text-[11px] text-muted-foreground">
-                Input token bao gồm System Prompt + 5 Tool Schemas + lịch sử + kết quả công cụ vòng trước
+                Input token bao gồm System Prompt + khai báo công cụ + lịch sử + kết quả công cụ vòng trước
               </span>
             </div>
 

@@ -75,6 +75,42 @@ export function qualityRows(quality: Partial<Record<keyof typeof QUALITY_TARGETS
   });
 }
 
+export interface HealthFinding {
+  key: 'errors' | 'speed' | 'tools' | 'quality';
+  text: string;
+  /** id của biểu đồ cần mở để tìm nguyên nhân */
+  target: string;
+}
+
+export interface HealthInput {
+  requests: number;
+  errorRatePct: number | null;
+  ttftP50Ms: number | null;
+  targetMs: number | null;
+  tools: ReadonlyArray<{ tool_name: string; calls: number; error_count: number }>;
+  failedQuality: readonly string[];
+}
+
+export const MAX_ERROR_RATE_PCT = 2;
+export const MAX_TOOL_ERROR_PCT = 5;
+
+/** Nhìn một câu là biết đang hỏng ở đâu và phải xem biểu đồ nào. Mảng rỗng = không thấy vấn đề. */
+export function healthFindings(input: HealthInput): HealthFinding[] {
+  const out: HealthFinding[] = [];
+  if (input.requests > 0 && input.errorRatePct !== null && input.errorRatePct > MAX_ERROR_RATE_PCT) {
+    out.push({ key: 'errors', text: `${pctLabel(input.errorRatePct)} lượt bị lỗi (cho phép ${MAX_ERROR_RATE_PCT}%)`, target: 'chart-errors' });
+  }
+  if (input.ttftP50Ms !== null && input.targetMs !== null && input.ttftP50Ms > input.targetMs) {
+    out.push({ key: 'speed', text: `trả lời chậm: chờ ${formatMs(input.ttftP50Ms)} mới có chữ đầu (mục tiêu ${formatMs(input.targetMs)})`, target: 'chart-ttft' });
+  }
+  const broken = input.tools.filter((t) => t.calls > 0 && (t.error_count / t.calls) * 100 > MAX_TOOL_ERROR_PCT);
+  if (broken.length > 0) out.push({ key: 'tools', text: `${broken.length} công cụ hay lỗi`, target: 'chart-tools' });
+  if (input.failedQuality.length > 0) {
+    out.push({ key: 'quality', text: `chất lượng chưa đạt ở: ${input.failedQuality.join(', ').toLowerCase()}`, target: 'chart-quality' });
+  }
+  return out;
+}
+
 /** Nhãn trục ngắn: 850 → "850ms", 4500 → "4,5s". */
 export function formatMsAxis(value: number): string {
   if (Math.abs(value) < 1000) return `${Math.round(value)}ms`;

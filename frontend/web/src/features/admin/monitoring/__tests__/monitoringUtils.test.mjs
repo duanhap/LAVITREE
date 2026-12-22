@@ -6,6 +6,7 @@ import {
   formatBucketRange,
   formatBucketTick,
   formatMs,
+  healthFindings,
   normalizeWindowHours,
   qualityRows,
   resolveAutoBucket,
@@ -122,4 +123,12 @@ test('qualityRows: đổi về %, so với mức cần đạt, điểm chưa đo
   assert.deepEqual([rows.context_precision.pct, rows.context_precision.ok], [null, null]);
   assert.equal(rows.tool_accuracy_pct.ok, null);
   assert.equal(rows.attack_block_rate_pct.ok, true);
+});
+
+test('healthFindings: chỉ báo chỗ vượt ngưỡng và trỏ đúng biểu đồ', () => {
+  const base = { requests: 80, errorRatePct: 0, ttftP50Ms: 2000, targetMs: 3000, tools: [{ tool_name: 'a', calls: 20, error_count: 1 }], failedQuality: [] };
+  assert.deepEqual(healthFindings(base), []);
+  const bad = healthFindings({ ...base, errorRatePct: 5, ttftP50Ms: 4350, tools: [{ tool_name: 'a', calls: 20, error_count: 2 }], failedQuality: ['Chặn câu bẫy'] });
+  assert.deepEqual(bad.map((f) => f.target), ['chart-errors', 'chart-ttft', 'chart-tools', 'chart-quality']);
+  assert.deepEqual(healthFindings({ ...base, requests: 0, errorRatePct: null, ttftP50Ms: null, tools: [] }), []);
 });
