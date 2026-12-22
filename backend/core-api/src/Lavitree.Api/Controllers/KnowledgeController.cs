@@ -1437,8 +1437,10 @@ public class KnowledgeController : ControllerBase
                 img.ModelClass.ToLower().Contains(s));
         }
 
+        // Ảnh lá rời của bộ PlantVillage xếp sau, để trợ lý và Sổ tay (lấy vài ảnh đầu) ưu tiên ảnh ngoài vườn
         var list = await query
-            .OrderByDescending(img => img.CreatedAt)
+            .OrderBy(img => img.Credit.StartsWith("PlantVillage"))
+            .ThenByDescending(img => img.CreatedAt)
             .ToListAsync(cancellationToken);
 
         var dtoList = list.Select(img =>

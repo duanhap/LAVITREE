@@ -514,7 +514,7 @@ export const HandbookDiseasePage: React.FC = () => {
           <div className="flex items-center gap-2">
             <ImageIcon className="w-4 h-4 sm:w-5 sm:h-5 text-primary" />
             <span className="text-xs sm:text-sm font-bold text-foreground">
-              Hình ảnh triệu chứng thực tế trên đồng ruộng ({images.length})
+              Hình ảnh triệu chứng ({images.length})
             </span>
           </div>
           <span className="text-[11px] text-muted-foreground italic">Bấm vào ảnh để phóng to chi tiết</span>
