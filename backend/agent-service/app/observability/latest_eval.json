@@ -4,7 +4,7 @@
   "llm_model": "gemini-3.5-flash-lite",
   "judge_model": "gemini-3-flash-preview",
   "questions": 50,
-  "reviewed_questions": 0,
+  "reviewed_questions": 50,
   "faithfulness": 0.8719,
   "answer_relevancy": 0.998,
   "context_precision": 0.8409,
