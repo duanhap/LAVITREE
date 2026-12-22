@@ -1,0 +1,100 @@
+"""UAT 23/12: đổi thuốc trong thẻ vừa soạn thì thẻ phải đổi thật; chưa đổi thì không được nói đã đổi."""
+import uuid
+from unittest.mock import patch
+
+import pytest
+
+import test_lavi_dates_harvest as base
+from app.agent.disease_mentions import disease_from_text
+from app.agent.harvest_text import extract_harvest_days_from_text
+from app.agent.plan_card import (
+    CARD_NOT_CHANGED_NOTE, asks_card_change, card_request, correct_false_change, keep_card_title, last_card, remember_card,
+)
+from app.agent.plan_intent import wants_new_plan
+from app.agent.resilience import circuit_breaker
+from app.mcp.tools import _align_harvest_step
+from test_plan_intent import CREATE, DONE
+from test_react_guardrails import MockPart, gemini_reply, run_agent
+
+CARD = {
+    "op": "create_plan", "title": "Cà chua Cần Thơ", "plant_name": "Cà chua", "disease_name_vi": "Bệnh mốc sương (Late blight)",
+    "location": "Cần Thơ", "harvest_date": "2099-01-22",
+    "steps": [{"step_type": "SPRAY", "product_id": 3, "title": "Phun sinh học", "scheduled_date": "2098-12-24"}],
+}
+
+
+@pytest.fixture(autouse=True)
+def _reset():
+    circuit_breaker.reset()
+    with patch("app.agent.react_agent._is_real_streaming_enabled", return_value=False):
+        yield
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("doi sang ridomil trong ke hoach giup tui", True),
+    ("đổi thuốc giúp tui", True),
+    ("thay bằng aliette đi", True),
+    ("bỏ bước phun thứ hai", True),
+    ("thêm một lần phun nữa", True),
+    ("đổi ngày hái qua 2 tháng nữa", True),
+    ("có nên đổi thuốc không", False),
+    ("bao lâu thì đổi thuốc", False),
+    ("vay chon loai nao", False),
+    ("thời tiết thay đổi liên tục", False),
+    ("pha bao nhieu mot binh", False),
+])
+def test_recognises_a_change(text, expected):
+    assert asks_card_change(text) is expected
+
+
+def test_request_keeps_the_garden_of_the_card():
+    text = card_request(CARD, "doi sang ridomil")
+    assert wants_new_plan(text) and disease_from_text(text) == "Tomato___Late_blight" and "Cần Thơ" in text and "22/01/2099" in text
+    moved = card_request(CARD, "đổi ngày hái qua 2 tháng nữa")
+    assert "2099" not in moved and extract_harvest_days_from_text("2 tháng nữa hái") == 60
+
+
+def test_title_is_kept_so_the_old_card_is_replaced():
+    args = {"operations": [{"op": "create_plan", "title": "Tên khác"}], "summary": "x"}
+    assert keep_card_title(args, CARD, "doi sang ridomil")["operations"][0]["title"] == CARD["title"]
+    assert keep_card_title(args, CARD, "đổi tên kế hoạch")["operations"][0]["title"] == "Tên khác"
+
+
+def test_card_belongs_to_one_conversation_and_owner():
+    remember_card("c1", "user:a", [CARD])
+    assert last_card("c1", "user:a")["title"] == CARD["title"]
+    assert last_card("c1", "user:b") is None and last_card("c2", "user:a") is None
+
+
+def test_false_claim_is_corrected():
+    fixed = correct_false_change("Lavi đã cập nhật kế hoạch, chuyển sang Ridomil. Thuốc này cách ly 14 ngày.")
+    assert fixed.startswith(CARD_NOT_CHANGED_NOTE) and "đã cập nhật" not in fixed and "cách ly 14 ngày" in fixed
+    honest = "Lavi đã soạn kế hoạch ở trên. Bạn bấm Áp dụng nhé."
+    assert correct_false_change(honest) == honest
+
+
+def test_harvest_step_matches_the_harvest_date():
+    one = [{"op": "create_plan", "harvest_date": "2027-02-21", "steps": [{"step_type": "HARVEST", "scheduled_date": "2027-02-23"}]}]
+    _align_harvest_step(one)
+    assert one[0]["steps"][0]["scheduled_date"] == "2027-02-21"
+    many = [{"op": "create_plan", "harvest_date": "2027-02-21", "steps": [{"step_type": "HARVEST", "scheduled_date": d} for d in ("2027-02-21", "2027-02-28")]}]
+    _align_harvest_step(many)
+    assert many[0]["steps"][1]["scheduled_date"] == "2027-02-28"
+
+
+def _turn(replies, message, conv):
+    return run_agent(replies, message=message, owner_id=f"user:{base.USER}", conversation_id=conv)
+
+
+def test_change_request_makes_a_new_card():
+    conv = f"conv-{uuid.uuid4().hex[:8]}"
+    remember_card(conv, f"user:{base.USER}", [CARD])
+    _, sent, _ = _turn([CREATE, DONE], "doi sang ridomil trong ke hoach giup tui", conv)
+    prompt = sent[0][-1]["parts"][0]["text"]
+    assert "SỬA THẺ KẾ HOẠCH" in prompt and "Phun sinh học" in prompt and "TẠO KẾ HOẠCH CHĂM VƯỜN" in prompt
+
+
+def test_no_card_and_no_tool_means_no_claim():
+    resp, _, _ = _turn([gemini_reply(MockPart(text="Lavi đã cập nhật kế hoạch sang Ridomil. Nhớ mang bảo hộ."))],
+                       "doi sang ridomil giup tui", f"conv-{uuid.uuid4().hex[:8]}")
+    assert CARD_NOT_CHANGED_NOTE in resp.final_answer and "đã cập nhật" not in resp.final_answer

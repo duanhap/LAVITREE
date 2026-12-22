@@ -23,6 +23,15 @@ from app.agent.harvest_text import (
     mentions_other_lot,
     tet_harvest_date,
 )
+from app.agent.plan_card import (
+    asks_card_change,
+    card_context,
+    card_request,
+    correct_false_change,
+    keep_card_title,
+    last_card,
+    remember_card,
+)
 from app.agent.plan_intent import (
     CREATE_PLAN_INSTRUCTION,
     CREATE_PLAN_REMINDER,
@@ -789,6 +798,16 @@ class ReActAgent:
         plan_request = None if plan_id else answered_plan_request(session_ctx.get("history"), message)
         if plan_request:
             message = plan_request
+        # Muốn đổi thẻ vừa soạn mà chưa lưu: soạn lại đúng thẻ đó. Đã bấm Áp dụng thì đó là kế hoạch thật, sửa theo luồng kế hoạch.
+        changing_card: Optional[Dict[str, Any]] = None
+        if auth_user_id and not plan_id and not plan_request and image_context is None and asks_card_change(message):
+            changing_card = last_card(conv_id, owner_id)
+            if changing_card is not None:
+                saved = core_api_client.list_active_care_plans_quick(auth_user_id) or []
+                if any(str(p.get("title") or "").strip() == str(changing_card["title"]).strip() for p in saved):
+                    changing_card = None
+            if changing_card is not None:
+                message = plan_request = card_request(changing_card, message)
         wants_plan = wants_new_plan(message)
         # B2: chưa chọn kế hoạch -> tự gắn nếu chỉ có một cách hiểu (1 kế hoạch, hoặc 1 kế hoạch khớp loại cây)
         auto_plan_reason: Optional[str] = None
@@ -1034,6 +1053,7 @@ class ReActAgent:
             farming_preferences=farming_preferences,
             is_organic=is_organic,
             wants_new_plan=wants_plan and bool(auth_user_id),
+            changing_card=changing_card,
             plan_needs_login=wants_plan and not auth_user_id,
             prompt_version=active_prompt.version,
             system_prompt=active_prompt.content,
@@ -1446,6 +1466,8 @@ class ReActAgent:
             context_lines.append("- Câu gõ không dấu: \"bi\" ở đây là BỊ (cây bị bệnh), không phải giống cà chua bi.")
         if not context.get("wants_new_plan") and made_plan_card((context.get("session_ctx") or {}).get("history")):
             context_lines.append(PLAN_CARD_CONTEXT)
+        if context.get("changing_card"):
+            context_lines.append(card_context(context["changing_card"], context.get("typed_message") or message))
         if effective_harvest_days is not None and tet_harvest_date(message):
             context_lines.append(
                 f"- Người dùng nói hái dịp Tết: hệ thống tạm tính ngày hái là {today_vn() + timedelta(days=effective_harvest_days):%d/%m/%Y} "
@@ -2180,6 +2202,8 @@ class ReActAgent:
 
                     if fn_name == "propose_care_plan_change" and text_place:
                         fn_args = pin_new_plan_location(fn_args, text_place)
+                    if fn_name == "propose_care_plan_change" and context.get("changing_card"):
+                        fn_args = keep_card_title(fn_args, context["changing_card"], context.get("typed_message") or "")
 
                     planned_calls.append({
                         "skipped": False,
@@ -2359,6 +2383,7 @@ class ReActAgent:
                                     p for p in collected_plan_proposals if p.get("proposal_id") not in replaced
                                 ]
                             collected_plan_proposals.append(proposal_ev)
+                            remember_card(context["conv_id"], context["owner_id"], proposal_ev["operations"])
                             yield ("plan_proposal", proposal_ev)
 
                     # Thêm function_response vào danh sách parts (giữ đúng thứ tự gốc của function_calls)
@@ -2444,6 +2469,8 @@ class ReActAgent:
             final_answer_text = f"{final_answer_text}\n\n{PLAN_LOGIN_NOTE}"
         if wants_plan and not collected_plan_proposals and not collected_plan_updates and "?" not in final_answer_text:
             final_answer_text = f"{final_answer_text}\n\n{PLAN_NOT_CREATED_NOTE}"
+        elif not wants_plan and not collected_plan_proposals and not collected_plan_updates:
+            final_answer_text = correct_false_change(final_answer_text)
 
         # Chốt chặn hậu kiểm: Bóc tách triệt để tên thuốc hóa học nếu vi phạm PHI
         final_answer_text = post_filter_response(

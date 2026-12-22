@@ -750,6 +750,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
         {/* Thẻ cập nhật / đề xuất Kế hoạch chăm vườn (TASK-39) */}
         {((message.plan_updates && message.plan_updates.length > 0) ||
           (message.plan_proposals && message.plan_proposals.length > 0)) && (
+          <div data-plan-card={message.id}>
           <CarePlanActionCards
             updates={message.plan_updates}
             proposals={message.plan_proposals}
@@ -760,6 +761,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
             onDismissProposal={onDismissPlanProposal}
             onAskRepropose={onAskRepropose}
           />
+          </div>
         )}
 
         {/* TASK-71: hỏi chuyên gia. Xem trước nội dung rồi mới gửi */}

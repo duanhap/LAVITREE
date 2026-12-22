@@ -424,8 +424,14 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
   // Cuộn riêng khung tin nhắn (scrollIntoView sẽ cuộn cả trang, làm trôi thanh điều hướng)
   useEffect(() => {
     const el = scrollAreaRef.current;
-    if (el && stickToBottomRef.current) {
-      el.scrollTop = el.scrollHeight;
+    if (!el || !stickToBottomRef.current) return;
+    el.scrollTop = el.scrollHeight;
+    // Có thẻ kế hoạch thì dừng ở thẻ: cuộn tới đáy là trôi mất nút Áp dụng, chỉ còn thấy gợi ý
+    const last = messages[messages.length - 1];
+    const card = !isStreaming && last?.plan_proposals?.length ? el.querySelector<HTMLElement>(`[data-plan-card="${CSS.escape(last.id)}"]`) : null;
+    if (card) {
+      el.scrollTop += card.getBoundingClientRect().top - el.getBoundingClientRect().top - 12;
+      stickToBottomRef.current = false;
     }
   }, [messages, isStreaming]);
 
