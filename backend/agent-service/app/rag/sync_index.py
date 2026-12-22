@@ -31,7 +31,7 @@ def load_records_from_postgres(db_url: str, demo_only: bool = False) -> List[Kno
             cursor.execute("""
                 SELECT "Id", "ModelClass", "PlantName", "DiseaseName", "SourceUrl",
                        "SourceTitle", "Organization", "EvidenceText", "IsManualApproved",
-                       "UnitType", "IsVerbatim"
+                       "UnitType", "IsVerbatim", "SourceScope", "PublishedDate"
                 FROM "KnowledgeSources"
                 WHERE "IsDeleted" = false AND "IsManualApproved" = true
             """)
@@ -41,7 +41,7 @@ def load_records_from_postgres(db_url: str, demo_only: bool = False) -> List[Kno
 
     records: List[KnowledgeRecord] = []
     for r in rows:
-        r_id, model_class, plant_name, disease_name, source_url, source_title, org, text, is_approved, unit_type, is_verbatim = r
+        r_id, model_class, plant_name, disease_name, source_url, source_title, org, text, is_approved, unit_type, is_verbatim, source_scope, published_date = r
         if demo_only and model_class not in DEMO_DISEASE_CODES:
             continue
         
@@ -64,7 +64,9 @@ def load_records_from_postgres(db_url: str, demo_only: bool = False) -> List[Kno
                 evidence_text=text or "",
                 unit_type=unit_type or "SUMMARY",
                 is_verbatim=bool(is_verbatim),
-                is_manual_approved=bool(is_approved)
+                is_manual_approved=bool(is_approved),
+                source_scope=source_scope or "",
+                published_date=published_date or ""
             )
         )
 
@@ -115,7 +117,9 @@ def load_records_from_csv(csv_path: Optional[str] = None, demo_only: bool = Fals
                     evidence_text=row.get("EvidenceText", ""),
                     unit_type=row.get("UnitType", "SUMMARY"),
                     is_verbatim=row.get("IsVerbatim", "false").lower() == "true",
-                    is_manual_approved=True
+                    is_manual_approved=True,
+                    source_scope=row.get("SourceScope") or "",
+                    published_date=row.get("PublishedDate") or ""
                 )
             )
 

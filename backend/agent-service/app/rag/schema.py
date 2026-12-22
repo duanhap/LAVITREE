@@ -14,6 +14,8 @@ class KnowledgeRecord(BaseModel):
     unit_type: str = "SUMMARY"
     is_verbatim: bool = False
     is_manual_approved: bool = True
+    source_scope: str = ""
+    published_date: str = ""
 
 class RetrievalChunk(BaseModel):
     """Một đoạn tri thức trích dẫn được xếp hạng từ Hybrid RAG."""
@@ -31,6 +33,8 @@ class RetrievalChunk(BaseModel):
     rerank_score: Optional[float] = None
     bm25_rank: Optional[int] = None
     vector_rank: Optional[int] = None
+    source_scope: str = ""
+    published_date: str = ""
 
 class RetrievalResult(BaseModel):
     """Kết quả trả về chuẩn của Facade RAG phục vụ FastMCP Tool lookup_disease_knowledge."""

@@ -145,6 +145,8 @@ class HybridFusionRRF:
                     rrf_score=round(rrf_scores[doc_id], 5),
                     bm25_rank=bm25_ranks.get(doc_id),
                     vector_rank=vector_ranks.get(doc_id),
+                    source_scope=rec.source_scope,
+                    published_date=rec.published_date,
                 )
             )
 

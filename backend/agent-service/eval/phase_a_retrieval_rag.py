@@ -123,6 +123,7 @@ def mode_feature_flags(
             "RAG_INTENT_BOOST_ENABLED": "false",
             "RAG_RERANKER_ENABLED": "false",
             "RAG_DIVERSITY_ENABLED": "false",
+            "RAG_SOURCE_TIE_RATIO": "1",
         }
         if mode == "baseline"
         else {

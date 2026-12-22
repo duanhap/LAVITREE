@@ -30,6 +30,7 @@ from app.mcp.schema import (
 from app.mcp.client import CoreApiClient
 from app.rag.disease_codes import canonical_disease_code
 from app.rag.pipeline import ALL_38_MODEL_CLASSES, get_rag_pipeline
+from app.rag.source_priority import clean_date, resolve_scope, source_trust
 
 logger = logging.getLogger("mcp.tools")
 
@@ -128,6 +129,9 @@ def lookup_disease_knowledge(
             full_text=c.text,  # Toàn văn bằng chứng khoa học cho LLM suy luận, bảo toàn liều lượng pha
             unit_type=c.unit_type,
             is_verbatim=c.is_verbatim,
+            source_scope=resolve_scope(c.source_url, c.source_scope),
+            source_trust=source_trust(c.source_url),
+            published_date=clean_date(c.published_date),
             rrf_score=c.rrf_score,
             rerank_score=c.rerank_score
         )
