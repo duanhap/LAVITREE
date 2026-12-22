@@ -13,6 +13,8 @@ interface DiseaseHeaderProps {
   severityLevel: number;
   totalApprovedParagraphs: number;
   totalUniqueSources: number;
+  /** Số nguồn ở danh sách cuối trang, gồm cả nguồn admin ghi trong bài. */
+  referenceCount: number;
   latestUpdatedAt?: string | null;
   isHealthy?: boolean;
 }
@@ -26,6 +28,7 @@ export const DiseaseHeader: React.FC<DiseaseHeaderProps> = ({
   severityLevel,
   totalApprovedParagraphs,
   totalUniqueSources,
+  referenceCount,
   latestUpdatedAt,
   isHealthy,
 }) => {
@@ -158,6 +161,13 @@ export const DiseaseHeader: React.FC<DiseaseHeaderProps> = ({
             {formattedDate && (
               <span>· Cập nhật: <strong>{formattedDate}</strong></span>
             )}
+          </div>
+        ) : referenceCount > 0 ? (
+          <div className="flex items-center gap-1.5">
+            <Info className="h-3.5 w-3.5 text-primary shrink-0" />
+            <span>
+              Bài soạn từ <strong>{referenceCount}</strong> nguồn tham khảo, xem ở cuối trang.
+            </span>
           </div>
         ) : (
           <div className="flex items-center gap-1.5 text-status-confusion">
