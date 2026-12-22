@@ -470,11 +470,12 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
                           title={shown ? 'Đang hiện trên lịch, bấm để ẩn' : 'Đang ẩn khỏi lịch, bấm để hiện'}
                           onClick={() => setUnticked((prev) => toggleHidden(prev, p.id))}
                           className={cn(
-                            '-mr-0.5 -mt-1 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors focus:outline-hidden focus:ring-2 focus:ring-ring sm:h-9 sm:w-9',
+                            '-mr-0.5 -mt-1 inline-flex h-11 shrink-0 items-center justify-center gap-1 rounded-full px-2 text-xs font-medium transition-colors focus:outline-hidden focus:ring-2 focus:ring-ring sm:h-9',
                             shown ? 'text-primary hover:bg-primary/10' : 'text-muted-foreground hover:bg-muted'
                           )}
                         >
                           {shown ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                          {shown ? 'Ẩn' : 'Hiện lại'}
                         </button>
                       </div>
                       <ul className="flex flex-wrap gap-1.5 text-[11px]" aria-label="Thông tin nhanh">

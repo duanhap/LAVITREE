@@ -205,6 +205,13 @@ def message_mentions_other_crop(plant_name_or_code: Optional[str], message: str)
     )
 
 
+def names_a_crop(message: str) -> bool:
+    """True nếu câu chat có nhắc tên một loại cây."""
+    return any(_own_plant_in_message(accented, message) for accented, _ in _KNOWN_CROP_PAIRS if message and not message.isascii()) or any(
+        _crop_in_message(accented, folded, *_prepare_message(message)) for accented, folded in _KNOWN_CROP_PAIRS
+    )
+
+
 # Cây hay gặp nhưng không có trong danh mục và cũng không có trong _KNOWN_CROP_PAIRS
 _UNLISTED_PLANTS = re.compile(
     r"(?<!\w)(?:bưởi|quýt|chuối|chôm chôm|măng cụt|dưa lưới|rau muống|rau cải|khoai mì|khoai lang|cây chè|cao su|"

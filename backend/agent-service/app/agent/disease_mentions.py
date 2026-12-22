@@ -77,6 +77,17 @@ def _norm(text: Optional[str]) -> str:
     return re.sub(r"\s+", " ", (text or "").lower()).strip()
 
 
+def _fold(text: str) -> str:
+    t = unicodedata.normalize("NFD", text)
+    return "".join(c for c in t if unicodedata.category(c) != "Mn").replace("đ", "d")
+
+
+# Bỏ dấu thì trùng nghĩa khác ("mốc lá" / "mọc lá") nên câu không dấu không nhận các tên này
+_AMBIGUOUS_FOLDED = {"moc la"}
+_FOLDED_NAMES = [(f, suffix) for f, suffix in ((_fold(n), s) for n, s in _DISEASE_NAMES) if f not in _AMBIGUOUS_FOLDED]
+_FOLDED_NEGATION = re.compile(r"(?:khong|ko|chang|dau)\s+(?:phai|bi)\s+(?:la\s+)?(?:benh\s+)?$")
+
+
 def _word_in(text: str, phrase: str) -> List[int]:
     """Vị trí các lần xuất hiện đủ chữ (không khớp giữa chữ)."""
     out = []
@@ -95,13 +106,14 @@ def mentioned_suffixes(text: Optional[str]) -> List[str]:
         return []
     taken: List[Tuple[int, int]] = []
     found: List[Tuple[int, str]] = []
-    for phrase, suffix in _DISEASE_NAMES:
+    names, negation = (_FOLDED_NAMES, _FOLDED_NEGATION) if t.isascii() else (_DISEASE_NAMES, _NEGATION)
+    for phrase, suffix in names:
         for pos in _word_in(t, phrase):
             end = pos + len(phrase)
             if any(pos < e and end > s for s, e in taken):
                 continue  # đã nằm trong một tên dài hơn
             taken.append((pos, end))
-            if _NEGATION.search(t[max(0, pos - 25):pos]):
+            if negation.search(t[max(0, pos - 25):pos]):
                 continue
             found.append((pos, suffix))
     ordered: List[str] = []
@@ -112,7 +124,8 @@ def mentioned_suffixes(text: Optional[str]) -> List[str]:
 
 
 def _plant_prefix(text: str) -> Optional[str]:
-    prefixes = {prefix for word, prefix in _PLANTS if _word_in(text, word)}
+    plain = text.isascii()
+    prefixes = {prefix for word, prefix in _PLANTS if _word_in(text, _fold(word) if plain else word)}
     return next(iter(prefixes)) if len(prefixes) == 1 else None
 
 
@@ -214,3 +227,20 @@ def pick_reference_images(
         if len(out) >= limit:
             break
     return out
+
+
+# Người dùng đang tả vết bệnh nhìn thấy, chưa nói tên bệnh
+_SYMPTOM = re.compile(
+    r"(?<!\w)(?:dom|vet|vang la|la vang|vang het|xoan|quan la|heo (?:la|ngon|ru|xanh|dan)|bi heo|bi thoi|thoi (?:la|qua|trai|re|goc|than)|bi moc|len moc|chay la|kho la|rung la|lung lo|phan trang|bi nam)(?!\w)"
+    r"|(?<!\w)(?:bi|benh)\s+(?:gi|sao|j)(?!\w)"
+)
+
+
+def describes_symptoms(text: Optional[str]) -> bool:
+    return bool(_SYMPTOM.search(_fold(_norm(text))))
+
+
+def bi_means_affected(text: Optional[str]) -> bool:
+    """"ca chua bi moc suong" gõ không dấu: "bi" là "bị", không phải giống cà chua bi (UAT 23/12)."""
+    t = _norm(text)
+    return t.isascii() and re.search(r"(?<!\w)bi\s+(?:benh\s+)?(?:moc|dom|vang|heo|thoi|xoan|chay|ri|gi|nhen|sau|ray|nam|kham|phan)(?!\w)", t) is not None

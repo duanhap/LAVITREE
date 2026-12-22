@@ -47,7 +47,7 @@ export function limitedPlantText(classCode: string | null | undefined): { title:
   return kind === 'healthy'
     ? {
         title: `Lavi chưa biết bệnh nào của ${plant}`,
-        body: 'Lavi mới học lá khỏe của cây này, nên không nói chắc được lá có bệnh hay không. Nếu lá có đốm, vàng hay héo, bạn nhờ chuyên gia xem nhé.',
+        body: 'Lavi mới học lá khỏe của cây này, nên lá bệnh cũng có thể bị nhận là khỏe. Lá xanh đều, không đốm thì bạn yên tâm. Lá có đốm, vàng hay héo thì nhờ chuyên gia xem nhé.',
       }
     : {
         title: `Ở ${plant}, Lavi mới biết đúng một bệnh này`,

@@ -121,19 +121,10 @@ export function buildCalendarItems(plans: CarePlan[], proposals: CarePlanProposa
         productName: null,
       };
       const key = `${proposal.id}-${opIndex}`;
-      if (op.op === 'create_plan') {
-        (op.steps || []).forEach((step, stepIndex) =>
-          items.push({
-            ...base,
-            key: `${key}-${stepIndex}`,
-            type: step.step_type,
-            title: step.title,
-            date: day(step.scheduled_date),
-            slot: step.time_of_day ?? 'ALL_DAY',
-            pending: 'add',
-          })
-        );
-      } else if (op.op === 'add_step') {
+      // UAT 23/12: kế hoạch mới chưa bấm Áp dụng thì chưa phải lịch của mình. Vẽ lên lịch làm người dùng
+      // tưởng Lavi đã tự lưu; các việc vẫn xem được ngay trên thẻ đề xuất.
+      if (op.op === 'create_plan') return;
+      if (op.op === 'add_step') {
         items.push({
           ...base,
           key,

@@ -1,7 +1,7 @@
 import React, { useId, useState } from 'react';
 import { ChevronDown, ChevronUp, HelpCircle } from 'lucide-react';
 import type { ChatMessage } from './types';
-import { cleanFollowUps, followUpMode, sendFollowUp } from './followUps';
+import { cleanFollowUps, followUpLabel, followUpMode, sendFollowUp } from './followUps';
 
 interface FollowUpQuestionsProps {
   message: ChatMessage;
@@ -18,10 +18,11 @@ export const FollowUpQuestions: React.FC<FollowUpQuestionsProps> = ({ message, i
   if (mode === 'hidden') return null;
 
   const isOpen = mode === 'open' || isExpanded;
+  const title = followUpLabel(message.content);
   const label = (
     <>
       <HelpCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-      <span>Gợi ý câu hỏi</span>
+      <span>{title}</span>
     </>
   );
 
@@ -42,7 +43,7 @@ export const FollowUpQuestions: React.FC<FollowUpQuestionsProps> = ({ message, i
         </button>
       )}
       {isOpen && (
-        <div id={listId} role="group" aria-label="Gợi ý câu hỏi" className="flex flex-wrap gap-2">
+        <div id={listId} role="group" aria-label={title} className="flex flex-wrap gap-2">
           {cleanFollowUps(message.follow_up_questions).map(question => (
             <button
               key={question}

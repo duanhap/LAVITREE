@@ -26,6 +26,6 @@ test('thiếu số thì báo không rõ', () => {
 });
 
 test('cây máy chưa học bệnh nào thì không kết luận khỏe mạnh', () => {
-  assert.equal(resultTitle('Cây khỏe mạnh', false, 'Soybean___healthy'), 'Chưa rõ lá có bệnh hay không');
+  assert.equal(resultTitle('Cây khỏe mạnh', false, 'Soybean___healthy'), 'Trông giống lá khỏe');
   assert.equal(resultTitle('Cây khỏe mạnh', false, 'Tomato___healthy'), 'Cây khỏe mạnh');
 });

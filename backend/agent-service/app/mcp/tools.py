@@ -578,6 +578,28 @@ def _fill_missing_harvest_date(operations: List[Dict[str, Any]], days: Optional[
     creates[0]["harvest_date"] = (today_vn() + timedelta(days=days)).isoformat()
 
 
+def _drop_guessed_harvest_steps(operations: List[Dict[str, Any]]) -> bool:
+    """UAT 23/12: chưa biết ngày hái mà thẻ vẫn có bước "Thu hoạch 20/01" do mô hình tự đặt. Bỏ bước đó đi."""
+    dropped = False
+    for op in operations:
+        steps = op.get("steps")
+        if op.get("op") != "create_plan" or op.get("harvest_date") or not steps:
+            continue
+        kept = [s for s in steps if s.get("step_type") != "HARVEST"]
+        if kept and len(kept) != len(steps):
+            op["steps"] = kept
+            dropped = True
+    return dropped
+
+
+def _drop_misplaced_doses(operations: List[Dict[str, Any]]) -> None:
+    """Mô hình hay chép liều thuốc vào cả việc dọn lá, kiểm tra, thu hoạch: liều chỉ có nghĩa ở việc phun và bón."""
+    for op in operations:
+        for step in (op, *(op.get("steps") or [])):
+            if step.get("step_type") in {"CULTURAL", "RECHECK", "HARVEST", "NOTE"}:
+                step.pop("dosage_text", None)
+
+
 GENERAL_DOSE_LABEL = "Liều chung, xem lại nhãn: "
 NO_DOSE_TEXT = "Cửa hàng chưa có liều: xem trên nhãn hoặc hỏi kỹ sư"
 _DOSE_NUMBER = re.compile(r"\d\s*(?:g|kg|mg|ml|cc|lít|gói|viên|chai)(?!\w)", re.IGNORECASE)
@@ -797,6 +819,8 @@ def propose_care_plan_change(
         return {"status": "VALIDATION_ERROR", "error_code": "PLAN_STEPS_REQUIRED", "detail": missing_steps}
     _fill_missing_harvest_date(serialized_ops, turn.get("message_harvest_days"))
     guessed_month = _use_first_day_of_named_month(serialized_ops, str(turn.get("message") or ""))
+    no_harvest_date = _drop_guessed_harvest_steps(serialized_ops)
+    _drop_misplaced_doses(serialized_ops)
     client = CoreApiClient()
     summary_text = valid_input.summary
     changes_harvest = bool(valid_input.care_plan_id) and any(
@@ -865,6 +889,8 @@ def propose_care_plan_change(
         "superseded_proposal_ids": [str(i) for i in data.get("superseded_proposal_ids") or []],
         **({"dose_note": dose_note} if dose_note else {}),
         **({"harvest_date_is_guess": guessed_month} if guessed_month else {}),
+        **({"harvest_note": "Chưa biết ngày hái nên thẻ không có bước thu hoạch. Nhắc người dùng thêm ngày hái khi biết."}
+           if no_harvest_date else {}),
         **({"note": "Các bước thêm mới không hợp lệ nên đã bỏ khỏi đề xuất; chỉ mô tả các thao tác có trong operations."}
            if skipped_additions else {}),
     }

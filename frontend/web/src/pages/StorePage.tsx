@@ -246,6 +246,7 @@ export const StorePage: React.FC = () => {
 
   // Tên bệnh, tên cây và loại tác nhân theo mã (để tìm "thuốc nấm" và "mốc sương" ra thuốc trị Tomato___Late_blight). Lỗi thì chỉ tìm theo tên thuốc.
   const [diseaseNames, setDiseaseNames] = useState<Record<string, string>>({});
+  const [diseaseInfo, setDiseaseInfo] = useState<Record<string, { name: string; plant: string }>>({});
   useEffect(() => {
     let cancelled = false;
     apiClient
@@ -257,6 +258,7 @@ export const StorePage: React.FC = () => {
           map[d.classCode] = `${d.commonNameVi} ${d.plantName} ${d.pathogenType ?? ''}`;
         });
         setDiseaseNames(map);
+        setDiseaseInfo(Object.fromEntries(res.data.map(d => [d.classCode, { name: d.commonNameVi, plant: d.plantName }])));
       })
       .catch(() => {});
     return () => {
@@ -582,10 +584,10 @@ export const StorePage: React.FC = () => {
           {selectedDisease && (
             <Badge
               variant="secondary"
-              className="h-7 px-2.5 bg-emerald-100 text-emerald-900 border border-emerald-300 flex items-center gap-1 cursor-pointer"
+              className="min-h-7 h-auto px-2.5 py-1 whitespace-normal bg-emerald-100 text-emerald-900 border border-emerald-300 flex items-center gap-1 cursor-pointer"
               onClick={() => setSelectedDisease('')}
             >
-              <span>Trị bệnh: {selectedDisease}</span>
+              <span>Trị bệnh: {diseaseInfo[selectedDisease]?.name ?? 'đang chọn'}</span>
               <X className="w-3 h-3 hover:text-destructive" />
             </Badge>
           )}
@@ -631,6 +633,28 @@ export const StorePage: React.FC = () => {
           <Button variant="outline" className="mt-4" onClick={() => window.location.reload()}>
             Thử lại
           </Button>
+        </div>
+      ) : selectedDisease && products.length === 0 ? (
+        // UAT 23/12: bệnh chưa có thuốc mà báo "không tìm thấy, bỏ bộ lọc" thì người dùng tưởng web lỗi, rồi mua đại thuốc khác
+        <div className="p-8 text-center bg-card border border-border rounded-xl">
+          <ShoppingBag className="w-12 h-12 mx-auto text-muted-foreground/60 mb-3" />
+          <h3 className="text-lg font-bold text-foreground">
+            Cửa hàng chưa có thuốc cho {(diseaseInfo[selectedDisease]?.name ?? 'bệnh này').replace(/^B/, 'b')}
+          </h3>
+          <p className="text-sm text-muted-foreground mt-1 max-w-md mx-auto">
+            Bạn đừng mua đại thuốc khác. Xem cách xử lý trong sổ tay hoặc hỏi chuyên gia trước nhé.
+          </p>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <Button asChild>
+              <Link to={`/handbook?plant=${encodeURIComponent(diseaseInfo[selectedDisease]?.plant ?? '')}`}>Xem sổ tay</Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link to="/consultations">Hỏi chuyên gia</Link>
+            </Button>
+            <Button variant="ghost" onClick={() => setSelectedDisease('')}>
+              Xem tất cả sản phẩm
+            </Button>
+          </div>
         </div>
       ) : filteredProducts.length === 0 ? (
         <div className="p-12 text-center bg-card border border-border rounded-xl">

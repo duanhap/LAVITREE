@@ -105,7 +105,7 @@ export const GardenToday: React.FC<Props> = ({
       {/* Màn hẹp: một cột, việc cần xem lên đầu. Màn rộng: việc và lịch bên trái, thông báo nằm cạnh nên dời xong thấy lịch đổi ngay */}
       <div className="flex flex-col gap-5 xl:grid xl:grid-cols-3 xl:items-start">
         <div className="contents xl:col-span-2 xl:flex xl:min-w-0 xl:flex-col xl:gap-5">
-        <section id="viec-hom-nay" aria-labelledby="today-tasks" className="order-2 min-w-0 scroll-mt-32 space-y-2 xl:order-none">
+        <section id="viec-hom-nay" aria-labelledby="today-tasks" className={cn('min-w-0 scroll-mt-32 space-y-2 xl:order-none', left > 0 ? 'order-1' : 'order-3')}>
           <h2 id="today-tasks" className="text-base font-bold text-foreground">Việc hôm nay</h2>
           {todays.length === 0 ? (
             <p className="rounded-xl border border-border bg-card px-3.5 py-4 text-sm text-muted-foreground">
@@ -142,14 +142,20 @@ export const GardenToday: React.FC<Props> = ({
                         <Link to={`/garden/plans/${encodeURIComponent(plan.id)}`} className="hover:text-primary hover:underline">{plan.title}</Link>
                         {step.time_of_day ? ` · ${TIME_OF_DAY_LABEL[step.time_of_day]}` : ''}
                       </p>
+                      {/* UAT 23/12: vòng tròn không có chữ nên bác Sáu không biết bấm để đánh dấu xong */}
+                      {!done && (
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          <Button type="button" size="sm" className="h-9 text-xs" disabled={busyId !== null} onClick={() => void toggle(plan.id, step)}>
+                            <Check className="mr-1 h-3.5 w-3.5" /> Đã làm xong
+                          </Button>
+                          <Button asChild size="sm" variant="outline" className="h-9 text-xs">
+                            <Link to={askUrl(plan, step)}>
+                              <MessageSquarePlus className="mr-1 h-3.5 w-3.5" /> Hỏi Lavi
+                            </Link>
+                          </Button>
+                        </div>
+                      )}
                     </div>
-                    {!done && (
-                      <Button asChild size="sm" variant="ghost" className="h-9 shrink-0 text-xs">
-                        <Link to={askUrl(plan, step)}>
-                          <MessageSquarePlus className="mr-1 h-3.5 w-3.5" /> Hỏi Lavi
-                        </Link>
-                      </Button>
-                    )}
                   </li>
                 );
               })}
@@ -157,7 +163,7 @@ export const GardenToday: React.FC<Props> = ({
           )}
         </section>
 
-          <section aria-labelledby="week-calendar" className="order-3 min-w-0 space-y-2 xl:order-none">
+          <section aria-labelledby="week-calendar" className="order-4 min-w-0 space-y-2 xl:order-none">
             <div className="flex items-center justify-between gap-2">
               <h2 id="week-calendar" className="text-base font-bold text-foreground">Lịch tuần</h2>
               <Link to="/garden/plans" className="inline-flex min-h-9 items-center gap-1 text-xs font-semibold text-primary hover:underline">
@@ -171,9 +177,9 @@ export const GardenToday: React.FC<Props> = ({
         </div>
 
         <div className="contents xl:flex xl:min-w-0 xl:flex-col xl:gap-5">
-          <div className="order-1 min-w-0 xl:order-none">{notices}</div>
+          <div className="order-2 min-w-0 xl:order-none">{notices}</div>
           {forecasts.length > 0 && (
-            <section aria-labelledby="today-weather" className="order-4 space-y-2 xl:order-none">
+            <section aria-labelledby="today-weather" className="order-5 space-y-2 xl:order-none">
               <h2 id="today-weather" className="text-base font-bold text-foreground">Dự báo mưa hôm nay</h2>
               <Card className="border-border">
                 <CardContent className="divide-y divide-border p-0">
@@ -197,7 +203,7 @@ export const GardenToday: React.FC<Props> = ({
             </section>
           )}
 
-          <section aria-labelledby="today-next" className="order-5 space-y-2 xl:order-none">
+          <section aria-labelledby="today-next" className="order-6 space-y-2 xl:order-none">
             <h2 id="today-next" className="text-base font-bold text-foreground">7 ngày tới</h2>
             <Card className="border-border">
               <CardContent className="divide-y divide-border p-0">

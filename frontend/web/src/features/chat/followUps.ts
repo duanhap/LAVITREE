@@ -9,6 +9,11 @@ export function cleanFollowUps(value: unknown): string[] {
   return [...new Set(texts)].slice(0, MAX_QUESTIONS);
 }
 
+/** Lavi đang hỏi trước khi soạn kế hoạch (khớp PLAN_QUESTION_HEAD ở agent) thì các nút là câu trả lời, không phải câu hỏi. */
+export function followUpLabel(content: string | null | undefined): string {
+  return (content ?? '').includes('Lavi hỏi trước rồi mới soạn kế hoạch') ? 'Bấm để trả lời nhanh' : 'Gợi ý câu hỏi';
+}
+
 export type FollowUpMode = 'hidden' | 'open' | 'collapsed';
 
 interface FollowUpMessage {

@@ -177,6 +177,11 @@ export const PlanDetail: React.FC = () => {
     const skipped = step.status === 'SKIPPED';
     const date = step.scheduled_date?.slice(0, 10) ?? null;
     const late = step.status === 'TODO' && date !== null && date < today;
+    const toggleDone = () => {
+      // Lỡ tay bấm xong việc chưa tới ngày (nhất là thu hoạch) thì hỏi lại
+      if (!done && date !== null && date > today) setDialog({ kind: 'doneEarly', step });
+      else void setStatus(step, done ? 'TODO' : 'DONE');
+    };
     return (
       <li key={step.id} className="flex items-start gap-1 rounded-xl border border-border bg-card p-2 sm:gap-2">
         <button
@@ -184,11 +189,7 @@ export const PlanDetail: React.FC = () => {
           aria-pressed={done}
           aria-label={`${done ? 'Bỏ đánh dấu xong' : 'Đánh dấu xong'}: ${step.title}`}
           disabled={busy}
-          onClick={() => {
-            // Lỡ tay bấm xong việc chưa tới ngày (nhất là thu hoạch) thì hỏi lại
-            if (!done && date !== null && date > today) setDialog({ kind: 'doneEarly', step });
-            else void setStatus(step, done ? 'TODO' : 'DONE');
-          }}
+          onClick={toggleDone}
           className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-wait"
         >
           <span
@@ -230,14 +231,21 @@ export const PlanDetail: React.FC = () => {
           {step.dosage_text && <p className="line-clamp-3 break-words text-xs text-muted-foreground">Liều pha: {step.dosage_text}</p>}
           {step.notes && <p className="break-words text-xs text-muted-foreground">Ghi chú: {step.notes}</p>}
           {!done && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void setStatus(step, skipped ? 'TODO' : 'SKIPPED')}
-              className="min-h-8 cursor-pointer text-xs font-medium text-primary hover:underline"
-            >
-              {skipped ? 'Làm lại bước này' : 'Bỏ qua bước này'}
-            </button>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {!skipped && (
+                <Button type="button" size="sm" variant="outline" disabled={busy} onClick={toggleDone} className="h-8 px-2.5 text-xs">
+                  <Check className="mr-1 h-3.5 w-3.5" /> Đã làm xong
+                </Button>
+              )}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void setStatus(step, skipped ? 'TODO' : 'SKIPPED')}
+                className="min-h-8 cursor-pointer text-xs font-medium text-muted-foreground hover:underline"
+              >
+                {skipped ? 'Làm lại bước này' : 'Bỏ qua bước này'}
+              </button>
+            </div>
           )}
         </div>
         <div className="flex shrink-0 flex-col sm:flex-row">
