@@ -6,7 +6,8 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import apiClient from '@/lib/api-client';
 import type { KnowledgeImageItem } from '@/features/handbook/types';
 import { formatConfidence } from '../confidence';
-import { openByDefault, pickCompareImages, signsOf } from '../diseaseSigns';
+import { openByDefault, partLabel, pickCompareImages, signsOf } from '../diseaseSigns';
+import { plantKeyOf, plantNameOf } from '../plants';
 import type { Top3Item } from '../types';
 
 interface DiseaseCompareProps {
@@ -36,7 +37,7 @@ export const DiseaseCompare: React.FC<DiseaseCompareProps> = ({
   onAskExpert,
   expertSent,
 }) => {
-  const [zoomed, setZoomed] = useState<{ image: KnowledgeImageItem; name: string } | null>(null);
+  const [zoomed, setZoomed] = useState<{ image: KnowledgeImageItem; name: string; plant: string | null } | null>(null);
   const [closer, setCloser] = useState<string | null>(null);
 
   if (!top3?.length) return null;
@@ -57,7 +58,7 @@ export const DiseaseCompare: React.FC<DiseaseCompareProps> = ({
           index={index}
           initiallyOpen={openByDefault(index, item.confidence, unsure)}
           hidePercent={hidePercent}
-          onZoom={(image) => setZoomed({ image, name: item.disease_name })}
+          onZoom={(image) => setZoomed({ image, name: item.disease_name, plant: plantNameOf(plantKeyOf(item.class_code)) })}
         >
           {index > 0 && closer !== item.class_code && (
             <Button type="button" variant="outline" size="sm" className="h-10" onClick={() => setCloser(item.class_code)}>
@@ -89,7 +90,7 @@ export const DiseaseCompare: React.FC<DiseaseCompareProps> = ({
         <DialogContent className="max-h-[92vh] max-w-4xl overflow-y-auto">
           {zoomed && (
             <>
-              <DialogTitle className="pr-10 text-base">Ảnh mẫu: {zoomed.name}</DialogTitle>
+              <DialogTitle className="pr-10 text-base">{zoomed.name}{zoomed.plant && ` (${zoomed.plant.toLowerCase()})`}</DialogTitle>
               <div className={userImageUrl ? 'grid gap-3 sm:grid-cols-2' : ''}>
                 {userImageUrl && (
                   <figure className="space-y-1">
@@ -99,7 +100,9 @@ export const DiseaseCompare: React.FC<DiseaseCompareProps> = ({
                 )}
                 <figure className="space-y-1">
                   <img src={zoomed.image.image_url} alt={zoomed.image.caption} className="max-h-[32vh] w-full sm:max-h-[60vh] rounded-lg bg-muted object-contain" />
-                  <figcaption className="text-center text-xs font-semibold text-foreground">Ảnh mẫu</figcaption>
+                  <figcaption className="text-center text-xs font-semibold text-foreground">
+                    Ảnh mẫu: {partLabel(zoomed.image.plant_part, zoomed.plant).toLowerCase()}
+                  </figcaption>
                 </figure>
               </div>
               <DialogDescription className="text-xs">
@@ -140,6 +143,7 @@ const DiseaseRow: React.FC<DiseaseRowProps> = ({ item, index, initiallyOpen, hid
   const [failed, setFailed] = useState<ReadonlySet<number>>(new Set());
   const [loadError, setLoadError] = useState(false);
   const signs = signsOf(item.class_code);
+  const plant = plantNameOf(plantKeyOf(item.class_code));
 
   useEffect(() => {
     if (!open || images) return;
@@ -168,7 +172,10 @@ const DiseaseRow: React.FC<DiseaseRowProps> = ({ item, index, initiallyOpen, hid
         className="flex min-h-11 w-full items-center justify-between gap-2 text-left"
       >
         <span className="min-w-0">
-          <span className="block text-xs text-muted-foreground">{index === 0 ? 'Lavi đoán' : 'Cũng có thể là'}</span>
+          <span className="block text-xs text-muted-foreground">
+            {index === 0 ? 'Lavi đoán' : 'Cũng có thể là'}
+            {plant && <> · <strong className="font-semibold text-primary">Cây {plant.toLowerCase()}</strong></>}
+          </span>
           <span className="block break-words text-sm font-bold text-foreground">{item.disease_name}</span>
         </span>
         <span className="flex shrink-0 items-center gap-1.5 text-sm font-semibold tabular-nums text-muted-foreground">
@@ -195,16 +202,17 @@ const DiseaseRow: React.FC<DiseaseRowProps> = ({ item, index, initiallyOpen, hid
                   key={img.id}
                   type="button"
                   onClick={() => onZoom(img)}
-                  aria-label={`Xem to ảnh mẫu: ${img.caption}`}
-                  className="aspect-square overflow-hidden rounded-lg border border-border bg-muted focus:outline-none focus:ring-2 focus:ring-primary"
+                  aria-label={`Xem to ảnh mẫu ${partLabel(img.plant_part, plant).toLowerCase()}: ${img.caption}`}
+                  className="space-y-1 rounded-lg text-center focus:outline-none focus:ring-2 focus:ring-primary"
                 >
                   <img
                     src={img.image_url}
                     alt=""
                     loading="lazy"
                     onError={() => setFailed((prev) => new Set(prev).add(img.id))}
-                    className="h-full w-full object-cover"
+                    className="aspect-square w-full rounded-lg border border-border bg-muted object-cover"
                   />
+                  <span className="block text-xs leading-tight text-foreground">{partLabel(img.plant_part, plant)}</span>
                 </button>
               ))}
             </div>

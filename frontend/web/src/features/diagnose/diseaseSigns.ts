@@ -55,3 +55,13 @@ export function pickCompareImages<T extends { id: number; credit?: string | null
   const field = byId.filter((img) => !isLab(img));
   return [...field.slice(0, 5), ...byId.filter(isLab), ...field.slice(5)].slice(0, max);
 }
+
+const PART_NAMES: Record<string, string> = { LEAF: 'Lá', FRUIT: 'Quả', STEM: 'Thân', WHOLE_PLANT: 'Cả cây' };
+
+/** Ảnh này là bộ phận gì của cây gì, ví dụ "Quả cà chua" (góp ý 22/12: ảnh mẫu không ghi thì không biết của cây nào). */
+export function partLabel(plantPart: string | null | undefined, plantName: string | null): string {
+  const part = PART_NAMES[plantPart ?? ''] ?? '';
+  const plant = (plantName ?? '').toLowerCase();
+  if (part && plant) return `${part} ${plant}`;
+  return part || plantName || '';
+}
