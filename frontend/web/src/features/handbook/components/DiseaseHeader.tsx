@@ -157,6 +157,9 @@ export const DiseaseHeader: React.FC<DiseaseHeaderProps> = ({
                 </>
               ) : null}{' '}
               đã được người duyệt kiểm tra.
+              {referenceCount > totalUniqueSources && (
+                <> Cuối trang có đủ <strong>{referenceCount}</strong> nguồn tham khảo.</>
+              )}
             </span>
             {formattedDate && (
               <span>· Cập nhật: <strong>{formattedDate}</strong></span>
