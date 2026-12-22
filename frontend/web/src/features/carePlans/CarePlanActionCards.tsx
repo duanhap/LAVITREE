@@ -16,6 +16,8 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { extractCarePlanError } from './carePlanApi';
+import { newPlanView, type ProposalStepView } from './proposalView';
+import { todayIso } from './scheduleText';
 import type {
   ApplyCarePlanProposalResponse,
   CarePlan,
@@ -122,6 +124,23 @@ export function describeCarePlanOperation(
   }
 }
 
+/** Khung bên hẹp: hiện chừng này việc, còn lại bấm xem thêm. */
+const COMPACT_STEPS = 3;
+
+const ProposalSteps: React.FC<{ steps: ProposalStepView[] }> = ({ steps }) => (
+  <ul className="divide-y divide-border/60">
+    {steps.map((s, i) => (
+      <li key={i} className="flex items-baseline gap-3 py-1.5 text-sm leading-snug text-foreground">
+        <span className="w-12 shrink-0 font-semibold tabular-nums text-primary">{s.date || 'Tùy bạn'}</span>
+        <span className="min-w-0 break-words">
+          {s.title}
+          {s.past && <span className="block text-xs text-amber-700 dark:text-amber-300">Đã qua ngày này</span>}
+        </span>
+      </li>
+    ))}
+  </ul>
+);
+
 interface CarePlanProposalCardProps {
   proposalId: string;
   carePlanId?: string | null;
@@ -166,6 +185,11 @@ export const CarePlanProposalCard: React.FC<CarePlanProposalCardProps> = ({
     carePlanTitle || liveProposal?.care_plan_title || currentPlan?.title || null;
   const effectivePreview =
     previewLastSafeSprayDate || liveProposal?.preview_last_safe_spray_date || null;
+
+  // Tạo kế hoạch mới: vẽ thông tin + việc theo ngày thay cho một dòng dài
+  const newPlan = newPlanView(operations, todayIso());
+  const shownSteps = newPlan ? newPlan.steps.slice(0, compact ? COMPACT_STEPS : undefined) : [];
+  const moreSteps = newPlan ? newPlan.steps.slice(shownSteps.length) : [];
 
   const handleApplyClick = async () => {
     setBusyAction('apply');
@@ -235,16 +259,16 @@ export const CarePlanProposalCard: React.FC<CarePlanProposalCardProps> = ({
             )}
           </div>
           <div className="min-w-0">
-            <div className="font-semibold text-foreground leading-snug">
-              {resolvedTitle ? `Đề xuất cho "${resolvedTitle}"` : 'Đề xuất tạo kế hoạch mới'}
-            </div>
-            <p className={cn('text-[11px] text-muted-foreground leading-relaxed mt-0.5', compact && 'line-clamp-2')} title={compact ? summary : undefined}>
-              {summary}
+            <p className="text-xs text-muted-foreground">
+              {newPlan ? 'Lavi soạn sẵn kế hoạch mới' : resolvedTitle ? 'Lavi đề xuất sửa kế hoạch' : 'Lavi đề xuất'}
             </p>
+            <p className="break-words text-sm font-bold leading-snug text-foreground">{newPlan?.title ?? resolvedTitle ?? summary}</p>
+            {!newPlan && resolvedTitle && <p className="mt-1 text-sm leading-snug text-foreground">{summary}</p>}
           </div>
         </div>
 
-        <Badge
+        {/* Đang chờ thì hai nút bên dưới đã nói rõ, không cần nhãn */}
+        {effectiveStatus !== 'PENDING' && <Badge
           variant="outline"
           className={cn(
             'text-[10px] px-1.5 py-0 shrink-0',
@@ -252,9 +276,7 @@ export const CarePlanProposalCard: React.FC<CarePlanProposalCardProps> = ({
               'border-emerald-300 dark:border-emerald-800 bg-emerald-100/70 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200',
             effectiveStatus === 'DISMISSED' && 'text-muted-foreground',
             effectiveStatus === 'EXPIRED' && 'text-muted-foreground',
-            effectiveStatus === 'FAILED' && 'border-destructive/40 text-destructive',
-            effectiveStatus === 'PENDING' &&
-              'border-amber-300 dark:border-amber-800 bg-amber-100/80 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200'
+            effectiveStatus === 'FAILED' && 'border-destructive/40 text-destructive'
           )}
         >
           {effectiveStatus === 'APPLIED'
@@ -263,18 +285,42 @@ export const CarePlanProposalCard: React.FC<CarePlanProposalCardProps> = ({
               ? 'Đã bỏ qua'
               : effectiveStatus === 'EXPIRED'
                 ? 'Hết hạn'
-                : effectiveStatus === 'FAILED'
-                  ? 'Không hợp lệ'
-                  : 'Chờ xác nhận'}
-        </Badge>
+                : 'Không hợp lệ'}
+        </Badge>}
       </div>
 
       {/* Chi tiết các thay đổi (diff) */}
-      {operations && operations.length > 0 && (
+      {newPlan ? (
+        <div className="space-y-2">
+          {newPlan.facts.length > 0 && (
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+              {newPlan.facts.map((f) => (
+                <React.Fragment key={f.label}>
+                  <dt className="text-muted-foreground">{f.label}</dt>
+                  <dd className="break-words font-medium text-foreground">{f.value}</dd>
+                </React.Fragment>
+              ))}
+            </dl>
+          )}
+          {newPlan.steps.length > 0 && (
+            <div className="rounded-lg border border-border/70 bg-background/80 px-3 py-1.5">
+              <ProposalSteps steps={shownSteps} />
+              {moreSteps.length > 0 && (
+                <details className="border-t border-border/60">
+                  <summary className="cursor-pointer rounded py-2 text-sm font-semibold text-primary focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+                    Xem thêm {moreSteps.length} việc
+                  </summary>
+                  <ProposalSteps steps={moreSteps} />
+                </details>
+              )}
+            </div>
+          )}
+        </div>
+      ) : operations && operations.length > 0 && (
         // Khung bên thì gấp lại: các thay đổi đã hiện sẵn trên lịch tuần và trong khung chat
-        <details open={!compact} className="relative rounded-lg bg-background/80 border border-border/70 px-2.5 py-1.5 text-[11px] text-foreground">
+        <details open={!compact} className="relative rounded-lg bg-background/80 border border-border/70 px-2.5 py-1.5 text-sm text-foreground">
           <summary className={cn('cursor-pointer font-medium focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring rounded', !compact && 'sr-only')}>
-            Xem {operations.length} thay đổi
+            Xem chi tiết {operations.length} thay đổi
           </summary>
           <ul className="space-y-1 py-1">
             {operations.map((op, idx) => (
@@ -329,7 +375,7 @@ export const CarePlanProposalCard: React.FC<CarePlanProposalCardProps> = ({
             onClick={handleApplyClick}
             disabled={busyAction !== null}
             aria-label={`Áp dụng đề xuất ${summary}`}
-            className="h-7 px-3 text-[11px] gap-1 bg-primary hover:bg-primary/90 text-primary-foreground"
+            className="h-10 px-4 text-sm gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground"
           >
             {busyAction === 'apply' ? (
               <Loader2 className="w-3 h-3 animate-spin" />
@@ -345,7 +391,7 @@ export const CarePlanProposalCard: React.FC<CarePlanProposalCardProps> = ({
             onClick={handleDismissClick}
             disabled={busyAction !== null}
             aria-label={`Bỏ qua đề xuất ${summary}`}
-            className="h-7 px-2.5 text-[11px] gap-1"
+            className="h-10 px-4 text-sm gap-1.5"
           >
             {busyAction === 'dismiss' ? (
               <Loader2 className="w-3 h-3 animate-spin" />
