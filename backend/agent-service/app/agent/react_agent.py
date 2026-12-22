@@ -1740,6 +1740,7 @@ class ReActAgent:
         while current_iteration < self.max_iterations:
             current_iteration += 1
             call_start = time.perf_counter()
+            model_version: Optional[str] = None
             turn_options: Dict[str, Any] = {}
             if current_iteration == self.max_iterations and tools_called_in_turn:
                 # Vòng cuối: phải trả lời từ những gì đã tra, nếu không người dùng chỉ nhận được danh sách thuốc vô nghĩa
@@ -1838,6 +1839,8 @@ class ReActAgent:
                             **turn_options
                         ):
                             got_chunk = True
+                            if isinstance(getattr(chunk, "model_version", None), str):
+                                model_version = chunk.model_version
                             chunk_usage = _extract_usage_details(chunk)
                             if any(v is not None for v in chunk_usage.values()):
                                 usage = chunk_usage
@@ -1943,6 +1946,7 @@ class ReActAgent:
 
                 call_duration = (time.perf_counter() - call_start) * 1000.0
                 usage = _extract_usage_details(response)
+                model_version = getattr(response, "model_version", None)
 
                 candidates = getattr(response, "candidates", None) or []
                 if not candidates or not candidates[0].content or not getattr(candidates[0].content, "parts", None):
@@ -1989,6 +1993,10 @@ class ReActAgent:
                 "total_tokens": tot_t,
                 "tools": [],
             }
+            # Trace phải ghi đúng model đã viết câu trả lời khi model chính hỏng
+            if isinstance(model_version, str) and gemini_client.is_fallback_version(model_version):
+                turn_record["fallback_model"] = gemini_client.fallback_model
+                context["model_name"] = gemini_client.fallback_model
 
             # Trường hợp 1: Gemini yêu cầu gọi công cụ (Action)
             if function_calls:
