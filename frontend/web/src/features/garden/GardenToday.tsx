@@ -6,7 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { formatDateDdMm, TIME_OF_DAY_LABEL } from '@/features/carePlans/scheduleText';
 import { STEP_TYPE_META } from '@/features/carePlans/stepMeta';
 import type { CarePlan, CarePlanStep } from '@/features/carePlans/types';
-import { RAIN_ICON, RAIN_LABEL, rainLevel, type LocationWeather, type PartOfDayWeather } from '@/features/carePlans/weather';
+import { RAIN_ICON, RAIN_LABEL, rainLevel, weatherKey, weatherOfPlans, type LocationWeather, type PartOfDayWeather } from '@/features/carePlans/weather';
 import { cn } from '@/lib/utils';
 import { stepsOfToday, upcomingSteps } from './gardenNav';
 
@@ -24,9 +24,9 @@ interface Props {
 
 const UPCOMING_LIMIT = 4;
 
-const Part: React.FC<{ label: string; part: PartOfDayWeather | null | undefined }> = ({ label, part }) => (
+const Part: React.FC<{ label: string; part: PartOfDayWeather }> = ({ label, part }) => (
   <span className="whitespace-nowrap">
-    {label}: {part ? `${RAIN_ICON[rainLevel(part)]} ${RAIN_LABEL[rainLevel(part)]}` : 'chưa có dự báo'}
+    {label}: {RAIN_ICON[rainLevel(part)]} {RAIN_LABEL[rainLevel(part)]}
   </span>
 );
 
@@ -76,9 +76,9 @@ export const GardenToday: React.FC<Props> = ({
 }) => {
   const todays = stepsOfToday<CarePlanStep, CarePlan>(plans, today);
   const upcoming = upcomingSteps<CarePlanStep, CarePlan>(plans, today);
-  const forecasts = weather
+  const forecasts = weatherOfPlans(weather, plans)
     .filter((w) => w.available)
-    .map((w) => ({ location: w.location, simulated: w.is_simulated, day: w.days.find((d) => d.date.slice(0, 10) === today) }))
+    .map((w) => ({ location: w.location, gardens: plans.filter((p) => weatherKey(p.location ?? '') === weatherKey(w.location)).map((p) => p.title), simulated: w.is_simulated, day: w.days.find((d) => d.date.slice(0, 10) === today) }))
     .filter((w) => w.day?.morning || w.day?.afternoon);
   const left = todays.filter(({ step }) => step.status !== 'DONE').length;
   const [busyId, setBusyId] = React.useState<string | null>(null);
@@ -184,9 +184,11 @@ export const GardenToday: React.FC<Props> = ({
                         <span className="truncate">{f.location}</span>
                         {f.simulated && <span className="shrink-0 font-normal text-muted-foreground">(dữ liệu mẫu)</span>}
                       </p>
-                      <p className="flex flex-wrap gap-x-4 gap-y-0.5 text-muted-foreground">
-                        <Part label="Sáng" part={f.day?.morning} />
-                        <Part label="Chiều" part={f.day?.afternoon} />
+                      <p className="break-words text-muted-foreground">{f.gardens.join(', ')}</p>
+                      {/* Buổi đã qua không còn dự báo: bỏ hẳn thay vì báo "chưa có" */}
+                      <p className="flex flex-wrap gap-x-4 gap-y-0.5 text-foreground">
+                        {f.day?.morning && <Part label="Sáng" part={f.day.morning} />}
+                        {f.day?.afternoon && <Part label="Chiều" part={f.day.afternoon} />}
                       </p>
                     </div>
                   ))}

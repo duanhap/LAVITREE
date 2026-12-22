@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CalendarCheck2,
@@ -21,6 +21,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/context/AuthContext';
 import { CarePlanAgenda } from './CarePlanAgenda';
 import { CarePlanCalendar } from './CarePlanCalendar';
 import type { CalendarSlot } from './calendar';
@@ -31,6 +32,7 @@ import { CareScheduleDialog } from './CareScheduleDialog';
 import { CarePlanProposalCard } from './CarePlanActionCards';
 import { RainRecheckList } from './RainRecheckList';
 import { isRainRecheck } from './rainRecheck';
+import { useHiddenPlans, usePlansWeather } from './panelHooks';
 import type {
   ApplyCarePlanProposalResponse,
   CarePlan,
@@ -128,9 +130,16 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
       // Trình duyệt chặn lưu trữ: lần sau mở lại ở chế độ lịch
     }
   };
+  // Ẩn / hiện dùng chung với trang Vườn của tôi: vườn đã ẩn không lên lịch, không báo thời tiết, không nhắc việc
+  const { user } = useAuth();
+  const { hidden, toggle: toggleHidden } = useHiddenPlans(user?.id ?? null);
+  const shownPlans = useMemo(() => plans.filter((p) => !hidden.has(p.id)), [plans, hidden]);
+  const hiddenPlans = plans.filter((p) => hidden.has(p.id));
+  const shownProposals = useMemo(() => proposals.filter((p) => !(p.care_plan_id && hidden.has(p.care_plan_id))), [proposals, hidden]);
+  const weatherByLocation = usePlansWeather(shownPlans);
   const [showAllProposals, setShowAllProposals] = useState(false);
   // TASK-69: thẻ dời vì mưa có khung riêng, không lặp lại trong danh sách đề xuất chung
-  const otherProposals = proposals.filter((p) => !isRainRecheck(p));
+  const otherProposals = shownProposals.filter((p) => !isRainRecheck(p));
   // Tải lại khung dời vì mưa khi thẻ đề xuất hoặc ngày các bước phun đổi
   const rainRefreshKey = [
     ...proposals.filter(isRainRecheck).map((p) => p.id),
@@ -163,6 +172,34 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
     );
   }
 
+  const renderCard = (plan: CarePlan) => (
+    <CarePlanCard
+      key={plan.id}
+      plan={plan}
+      isActive={activePlanId === plan.id}
+      isHidden={hidden.has(plan.id)}
+      onToggleHidden={toggleHidden}
+      activeStepId={activePlanId === plan.id ? activeStepId : null}
+      onAskLavi={(p) =>
+        onSelectPlanForChat(activePlanId === p.id ? null : p)
+      }
+      onAskStep={(p, step) => onSelectStepForChat(p, step)}
+      onEdit={(p) => {
+        setEditingPlan(p);
+        setEditorOpen(true);
+      }}
+      onViewHistory={(p) => setHistoryPlan(p)}
+      onSuggestSchedule={(p) => setSchedulePlan(p)}
+      onDelete={async (p) => {
+        await onDeletePlan(p.id);
+        if (activePlanId === p.id) {
+          onSelectPlanForChat(null);
+        }
+      }}
+      onToggleStep={onToggleStep}
+    />
+  );
+
   return (
     <div className="flex flex-col h-full min-h-0">
       {/* Header khung kế hoạch */}
@@ -172,8 +209,8 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
           <h2 className="text-xs font-bold text-foreground whitespace-nowrap">
             Kế hoạch
           </h2>
-          <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 font-semibold shrink-0">
-            {plans.length}
+          <Badge variant="secondary" title={hiddenPlans.length > 0 ? `Đang hiện ${shownPlans.length}, đang ẩn ${hiddenPlans.length}` : undefined} className="text-[10px] px-1.5 py-0 h-4 font-semibold shrink-0">
+            {hiddenPlans.length > 0 ? `${shownPlans.length}/${plans.length}` : plans.length}
           </Badge>
         </div>
         <div className="flex items-center gap-1 shrink-0">
@@ -221,7 +258,7 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
       {/* Nội dung cuộn: Đề xuất chờ duyệt + Danh sách kế hoạch */}
       <div className="flex-1 overflow-y-auto p-3 space-y-3">
         {isAuthenticated && (
-          <RainRecheckList refreshKey={rainRefreshKey} onChanged={onRefresh} />
+          <RainRecheckList refreshKey={rainRefreshKey} onChanged={onRefresh} hiddenPlanIds={hidden} />
         )}
 
         {/* Các đề xuất thay đổi đang chờ nông dân xác nhận (bền vững qua tải lại trang) */}
@@ -281,10 +318,20 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
           </div>
         )}
 
-        {view === 'calendar' && (plans.length > 0 || proposals.length > 0) && (
+        {view === 'calendar' && plans.length > 0 && shownPlans.length === 0 && (
+          <p className="rounded-xl border border-dashed border-border px-3 py-4 text-center text-[11px] text-muted-foreground">
+            Bạn đang ẩn mọi kế hoạch.{' '}
+            <button type="button" className="font-semibold text-primary hover:underline" onClick={() => changeView('cards')}>
+              Chọn kế hoạch để hiện
+            </button>
+          </p>
+        )}
+
+        {view === 'calendar' && (shownPlans.length > 0 || shownProposals.length > 0) && (
           <CarePlanAgenda
-            plans={plans}
-            proposals={proposals}
+            plans={shownPlans}
+            proposals={shownProposals}
+            weatherByLocation={weatherByLocation}
             loaded={loaded}
             activePlanId={activePlanId}
             activeStepId={activeStepId}
@@ -333,33 +380,26 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
             </Button>
           </div>
         ) : (
-          view === 'cards' && <div className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-2.5 items-stretch">
-          {plans.map((plan) => (
-            <CarePlanCard
-              key={plan.id}
-              plan={plan}
-              isActive={activePlanId === plan.id}
-              activeStepId={activePlanId === plan.id ? activeStepId : null}
-              onAskLavi={(p) =>
-                onSelectPlanForChat(activePlanId === p.id ? null : p)
-              }
-              onAskStep={(p, step) => onSelectStepForChat(p, step)}
-              onEdit={(p) => {
-                setEditingPlan(p);
-                setEditorOpen(true);
-              }}
-              onViewHistory={(p) => setHistoryPlan(p)}
-              onSuggestSchedule={(p) => setSchedulePlan(p)}
-              onDelete={async (p) => {
-                await onDeletePlan(p.id);
-                if (activePlanId === p.id) {
-                  onSelectPlanForChat(null);
-                }
-              }}
-              onToggleStep={onToggleStep}
-            />
-          ))}
-          </div>
+          view === 'cards' && (
+            <div className="space-y-4">
+              {[
+                { key: 'shown', title: 'Đang hiện trên lịch', list: shownPlans },
+                { key: 'hidden', title: 'Đang ẩn', list: hiddenPlans },
+              ].map(({ key, title, list }) =>
+                list.length === 0 ? null : (
+                  <section key={key} aria-label={title} className="space-y-2">
+                    <h3 className="px-0.5 text-[11px] font-semibold text-foreground">
+                      {title} ({list.length})
+                      {key === 'hidden' && (
+                        <span className="block font-normal text-muted-foreground">Không báo lịch, thời tiết và nhắc việc. Bấm hình con mắt để hiện lại.</span>
+                      )}
+                    </h3>
+                    <div className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-2.5 items-stretch">{list.map(renderCard)}</div>
+                  </section>
+                )
+              )}
+            </div>
+          )
         )}
       </div>
 
@@ -403,8 +443,9 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
             </DialogDescription>
           </DialogHeader>
           <CarePlanCalendar
-            plans={plans}
-            proposals={proposals}
+            plans={shownPlans}
+            proposals={shownProposals}
+            weatherByLocation={weatherByLocation}
             loaded={loaded}
             onAskStep={(plan, step) => {
               setFullCalendarOpen(false);

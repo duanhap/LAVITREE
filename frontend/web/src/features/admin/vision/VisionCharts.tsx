@@ -8,7 +8,6 @@ import {
   Cell,
   ComposedChart,
   Line,
-  LineChart,
   ReferenceArea,
   ReferenceLine,
   ResponsiveContainer,
@@ -190,15 +189,15 @@ export const OutcomeChart: React.FC<RowChartProps> = ({ rows, loading, error, on
 export const VisionLatencyChart: React.FC<RowChartProps> = ({ rows, data, loading, error, onRetry }) => {
   const slo = data?.slo_latency_ms ?? 5000;
   const series = [
-    { key: 'total_p95_ms', label: 'P95 tổng thời gian', color: chartColors.series[0] },
-    { key: 'inference_p95_ms', label: 'P95 model', color: chartColors.series[1] },
+    { key: 'total_p95_ms', label: 'Nông dân chờ', color: chartColors.series[0] },
+    { key: 'inference_p95_ms', label: 'Riêng model nhìn ảnh', color: chartColors.series[1] },
   ] as const;
   return (
     <ChartCard
-      title="Độ trễ"
-      subtitle={`P95 thời gian nông dân chờ và P95 riêng model · SLO ${formatMs(slo)}`}
-      info={`${GLOSSARY.visionP95} Tổng thời gian đo ở Core, từ lúc nhận request đến lúc trả kết quả (gồm upload, gọi ai-service, lưu DB). Thời gian model do ai-service tự báo. Đường nét đứt là ngưỡng SLO.`}
-      ariaLabel="Biểu đồ đường P95 tổng thời gian và P95 model theo thời gian, có đường ngưỡng SLO"
+      title="Thời gian chờ kết quả"
+      subtitle={`Cột càng cao càng chậm, mục tiêu dưới ${formatMs(slo)}. Khung không có cột là không ai gửi ảnh.`}
+      info={`${GLOSSARY.visionP95} Tổng thời gian đo ở Core, từ lúc nhận request đến lúc trả kết quả (gồm upload, gọi ai-service, lưu DB). Thời gian model do ai-service tự báo. Mỗi cột là P95 của khung giờ đó; khung chỉ có vài lượt thì gần như là lượt chậm nhất. Đường nét đứt là mục tiêu.`}
+      ariaLabel="Biểu đồ cột thời gian nông dân chờ và thời gian riêng model theo khung giờ, có đường mục tiêu"
       loading={loading}
       error={error}
       onRetry={onRetry}
@@ -210,8 +209,8 @@ export const VisionLatencyChart: React.FC<RowChartProps> = ({ rows, data, loadin
           rows={rows}
           columns={[
             ['Lượt', (r) => r.requests],
-            ['P95 tổng', (r) => formatMs(r.total_p95_ms)],
-            ['P95 model', (r) => formatMs(r.inference_p95_ms)],
+            ['Nông dân chờ (P95)', (r) => formatMs(r.total_p95_ms)],
+            ['Riêng model (P95)', (r) => formatMs(r.inference_p95_ms)],
           ]}
         />
       }
@@ -220,18 +219,18 @@ export const VisionLatencyChart: React.FC<RowChartProps> = ({ rows, data, loadin
         <ChartLegend
           items={[
             ...series.map((s) => ({ label: s.label, color: s.color })),
-            { label: `SLO ${formatMs(slo)}`, color: chartColors.danger, dashed: true },
+            { label: `Mục tiêu ${formatMs(slo)}`, color: chartColors.danger, dashed: true },
           ]}
         />
       </div>
       <ResponsiveContainer width="100%" height={CHART_HEIGHT}>
-        <LineChart data={rows} margin={{ top: 4, right: 8, left: -6, bottom: 0 }}>
+        <BarChart data={rows} margin={{ top: 4, right: 8, left: -6, bottom: 0 }} barGap={1}>
           <CartesianGrid {...gridProps} />
           {xAxis}
           <YAxis {...axisProps} width={48} tickFormatter={formatMsAxis} />
           <ReferenceLine y={slo} stroke={chartColors.danger} strokeDasharray="6 4" strokeWidth={1.5} ifOverflow="extendDomain" />
           <Tooltip
-            cursor={{ stroke: chartColors.axis, strokeDasharray: '3 3' }}
+            cursor={{ fill: chartColors.cursor }}
             content={(args: TooltipArgs<VisionRow>) => {
               const r = rowOf(args);
               if (!r) return null;
@@ -242,24 +241,15 @@ export const VisionLatencyChart: React.FC<RowChartProps> = ({ rows, data, loadin
                     { label: 'Lượt', value: String(r.requests) },
                     ...series.map((s) => ({ label: s.label, value: formatMs(r[s.key]), color: s.color })),
                   ]}
-                  note={`SLO ${formatMs(slo)}`}
+                  note={`Mục tiêu ${formatMs(slo)}`}
                 />
               );
             }}
           />
           {series.map((s) => (
-            <Line
-              key={s.key}
-              type="monotone"
-              dataKey={s.key}
-              stroke={s.color}
-              strokeWidth={2}
-              dot={false}
-              connectNulls={false}
-              isAnimationActive={false}
-            />
+            <Bar key={s.key} dataKey={s.key} fill={s.color} radius={[2, 2, 0, 0]} maxBarSize={18} isAnimationActive={false} />
           ))}
-        </LineChart>
+        </BarChart>
       </ResponsiveContainer>
     </ChartCard>
   );
@@ -286,7 +276,7 @@ export const ConfidenceHistogram: React.FC<ChartBaseProps> = ({ data, loading, e
   const uncertain = data?.kpis.outcomes.uncertain ?? bins.filter((b) => b.below).reduce((s, b) => s + b.count, 0);
   return (
     <ChartCard
-      title="Phân bố confidence"
+      title="Model tự tin tới đâu"
       subtitle={total > 0 ? `${uncertain.toLocaleString('vi-VN')} / ${recognized.toLocaleString('vi-VN')} kết quả nhận diện (${formatRate(data?.kpis.uncertain_of_recognized_pct)}) dưới ngưỡng ${formatConfidence(threshold)}` : 'Chỉ tính kết quả nhận diện được'}
       info="Histogram 10 ngăn 0–0,1 … 0,9–1,0 của confidence top-1, chỉ tính kết quả nhận diện được (chắc chắn + chưa chắc chắn; không tính OOD, ảnh lỗi, lỗi hệ thống). Phần dưới ngưỡng đúng bằng số ở thẻ Chưa chắc chắn. Vạch dọc là ngưỡng 0,90: bên trái, nông dân nhận cảnh báo &quot;chưa chắc chắn&quot;."
       ariaLabel="Histogram độ tin cậy của model, có vạch ngưỡng 0,90"
@@ -378,7 +368,7 @@ export const MedianConfidenceChart: React.FC<RowChartProps> = ({ rows, data, loa
   const yMin = Number.isFinite(lo) ? Math.max(0, Math.floor((lo - 0.05) * 10) / 10) : 0;
   return (
     <ChartCard
-      title="Confidence trung vị theo thời gian"
+      title="Độ tự tin theo thời gian"
       subtitle={<span className={cn(view.tone === 'bad' && 'font-medium text-destructive')}>{view.headline}</span>}
       info="Trung vị confidence của các kết quả nhận diện được (chắc chắn + chưa chắc chắn) trong từng khung. Vùng tô là dải trung vị theo tuần của 4 tuần trước (thấp nhất – cao nhất), đường nét đứt là trung bình 4 tuần đó. Rơi khỏi dải là dấu hiệu drift (đổi mùa vụ, cây mới, ảnh khác kiểu)."
       ariaLabel="Biểu đồ đường confidence trung vị theo thời gian, kèm vùng baseline 4 tuần"
@@ -436,11 +426,11 @@ export const MedianConfidenceChart: React.FC<RowChartProps> = ({ rows, data, loa
             }}
           />
           <Line
-            type="monotone"
+            type="linear"
             dataKey="median_confidence"
             stroke={chartColors.series[0]}
             strokeWidth={2}
-            dot={false}
+            dot={{ r: 3, fill: chartColors.series[0], strokeWidth: 0 }}
             connectNulls
             isAnimationActive={false}
           />

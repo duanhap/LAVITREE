@@ -6,6 +6,8 @@ import {
   CheckCircle2,
   ChevronUp,
   Circle,
+  Eye,
+  EyeOff,
   GripVertical,
   History,
   MapPin,
@@ -38,6 +40,9 @@ import { STEP_TYPE_META } from './stepMeta';
 interface CarePlanCardProps {
   plan: CarePlan;
   isActive: boolean;
+  /** Đang ẩn khỏi lịch, thời tiết và nhắc việc */
+  isHidden: boolean;
+  onToggleHidden: (planId: string) => void;
   activeStepId?: string | null;
   onAskLavi: (plan: CarePlan) => void;
   onAskStep: (plan: CarePlan, step: CarePlanStep) => void;
@@ -74,6 +79,8 @@ function writeDragPayload(e: React.DragEvent, payload: CarePlanDragPayload) {
 export const CarePlanCard: React.FC<CarePlanCardProps> = ({
   plan,
   isActive,
+  isHidden,
+  onToggleHidden,
   activeStepId,
   onAskLavi,
   onAskStep,
@@ -146,11 +153,25 @@ export const CarePlanCard: React.FC<CarePlanCardProps> = ({
         isActive
           ? 'border-primary ring-2 ring-primary/20 shadow-sm'
           : 'border-border/90 hover:border-primary/40 shadow-2xs hover:shadow-xs',
+        isHidden && 'border-dashed bg-muted/30',
         isDraggingPlan && 'opacity-55 scale-[0.99]'
       )}
     >
       {/* Thanh nhấn đầu thẻ khi đang được gắn hỏi Lavi */}
       {isActive && <div className="h-1 w-full bg-primary" />}
+
+      <Button
+        type="button"
+        size="icon"
+        variant="ghost"
+        aria-pressed={!isHidden}
+        aria-label={`Hiện trên lịch: ${plan.title}`}
+        title={isHidden ? 'Đang ẩn, bấm để hiện lại trên lịch' : 'Đang hiện trên lịch, bấm để ẩn'}
+        onClick={() => onToggleHidden(plan.id)}
+        className={cn('absolute right-8.5 top-1.5 z-10 h-7 w-7 rounded-lg', isHidden ? 'text-muted-foreground' : 'text-primary')}
+      >
+        {isHidden ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+      </Button>
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -199,7 +220,7 @@ export const CarePlanCard: React.FC<CarePlanCardProps> = ({
             onClick={() => setIsExpanded(true)}
             className="flex flex-1 flex-col items-center gap-1 rounded-xl text-center focus:outline-hidden focus:ring-2 focus:ring-ring"
           >
-            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-muted text-3xl" aria-hidden="true">
+            <span className={cn('flex h-14 w-14 items-center justify-center rounded-2xl bg-muted text-3xl', isHidden && 'opacity-60 grayscale')} aria-hidden="true">
               {plantEmoji(plan.plant_name)}
             </span>
             <span className="mt-1 line-clamp-2 text-[13px] font-bold leading-snug text-foreground break-words">{plan.title}</span>
@@ -211,7 +232,13 @@ export const CarePlanCard: React.FC<CarePlanCardProps> = ({
               </span>
             )}
             <span className="mt-auto flex items-center gap-1.5 pt-1.5 text-[10px] text-muted-foreground">
-              {totalSteps > 0 ? `Xong ${doneSteps}/${totalSteps} bước` : 'Chưa có bước nào'}
+              {totalSteps === 0 ? (
+                'Chưa có bước nào'
+              ) : doneSteps === totalSteps ? (
+                <span className="font-semibold text-emerald-700 dark:text-emerald-300">Đã xong hết {totalSteps} bước</span>
+              ) : (
+                `Xong ${doneSteps}/${totalSteps} bước`
+              )}
               {warningCount > 0 && (
                 <span className="inline-flex items-center gap-0.5 font-semibold text-destructive">
                   <ShieldAlert className="w-3 h-3" />
@@ -227,7 +254,7 @@ export const CarePlanCard: React.FC<CarePlanCardProps> = ({
       {isExpanded && (
       <div className="p-3.5 space-y-3">
         {isExpanded && (
-          <div className="flex items-start gap-2 pr-7">
+          <div className="flex items-start gap-2 pr-14">
             <span className="text-2xl leading-none" aria-hidden="true">{plantEmoji(plan.plant_name)}</span>
             <div className="min-w-0 flex-1">
               <h3 className="font-bold text-[13px] text-foreground leading-snug break-words">{plan.title}</h3>
