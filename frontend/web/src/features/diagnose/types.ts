@@ -8,6 +8,12 @@ export interface Top3Item {
   confidence: number;
 }
 
+/** Mức giống của ảnh với một cây; plant là phần trước "___" của mã lớp. */
+export interface PlantScore {
+  plant: string;
+  confidence: number;
+}
+
 export interface DiagnoseResultData {
   plant_name: string;
   disease_name: string;
@@ -86,6 +92,8 @@ export interface DiagnoseResponse {
   plant_hint?: string | null;
   /** Cây máy tự nhận, chỉ khi khác cây người dùng chọn. */
   auto_plant_name?: string | null;
+  /** Máy phân vân giữa các cây nào, chỉ khi khác cây người dùng chọn. */
+  plant_scores?: PlantScore[] | null;
   result?: DiagnoseResultData | null;
   visual_evidence?: VisualEvidence | null;
   treatment_guidelines: TreatmentStep[];

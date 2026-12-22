@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { CalendarDays, ImageIcon, MessageSquareText, Sprout } from 'lucide-react';
 import { formatDate, formatPercent } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { isPlantDoubt } from '@/features/diagnose/confidence';
 import { plainText } from './plainText';
 import type { ExpertContext, ExpertContextImageCase, ExpertContextTurn } from './types';
 
@@ -49,7 +50,7 @@ export const ImageCaseCard: React.FC<{ image: ExpertContextImageCase }> = ({ ima
         </p>
         {image.is_uncertain && (
           <p className="w-fit rounded-full border border-amber-300 bg-amber-50 px-2 py-px text-[11px] font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-            Chưa chắc chắn
+            {isPlantDoubt(image.confidence, true) ? 'Chưa chắc: ảnh giống lá cây khác với cây người dùng chọn' : 'Chưa chắc chắn'}
           </p>
         )}
         {others.length > 0 && (

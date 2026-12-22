@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { CalendarClock, ClipboardList } from 'lucide-react';
+import { CalendarClock, CalendarDays, ClipboardList } from 'lucide-react';
 import { fetchCarePlans } from '@/features/carePlans/carePlanApi';
 import type { CarePlan } from '@/features/carePlans/types';
 import { todayIso } from '@/features/carePlans/scheduleText';
+import { MonthCalendar } from './MonthCalendar';
 import { HARVEST_BUCKETS, daysUntilIso, samePlant } from '../harvestRule';
 import { cn } from '@/lib/utils';
 
@@ -85,12 +86,14 @@ export const HarvestQuestion: React.FC<HarvestQuestionProps> = ({
 }) => {
   const [plans, setPlans] = useState<CarePlan[]>([]);
   const [editing, setEditing] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const today = todayIso();
 
   const choose = (next: HarvestChoice | null) => {
     saveHarvestChoice(storageKey, next);
     onChange(next);
     setEditing(false);
+    setCalendarOpen(false);
   };
 
   // Kế hoạch đang theo dõi cùng loại cây: 1 kế hoạch thì tự lấy ngày hái, nhiều kế hoạch thì cho chọn
@@ -185,6 +188,28 @@ export const HarvestQuestion: React.FC<HarvestQuestionProps> = ({
             </div>
           )}
 
+          {/* Biết ngày thì chọn ngày là đủ; không nhớ rõ mới cần chọn khoảng */}
+          <div className="space-y-2">
+            <p className="text-xs font-semibold text-foreground">Biết ngày hái thì chọn ngày:</p>
+            <button
+              type="button"
+              aria-expanded={calendarOpen}
+              onClick={() => setCalendarOpen(open => !open)}
+              className="inline-flex h-11 items-center gap-2 rounded-md border border-border bg-card px-3 text-sm text-foreground hover:border-primary/50"
+            >
+              <CalendarDays className="h-4 w-4 text-primary" aria-hidden="true" />
+              {value?.source === 'date' && value.date ? `Ngày ${formatDmy(value.date)}` : 'Bấm để chọn ngày trên lịch'}
+            </button>
+            {calendarOpen && (
+              <MonthCalendar
+                min={today}
+                value={value?.source === 'date' ? value.date : undefined}
+                onPick={date => choose({ source: 'date', date, days: daysUntilIso(date, today), label: formatDm(date) })}
+              />
+            )}
+          </div>
+
+          <p className="text-xs font-semibold text-foreground">Không nhớ rõ ngày thì chọn khoảng:</p>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Bao lâu nữa bạn hái">
             {HARVEST_BUCKETS.map(b => {
               const active = value?.source === 'bucket' && value.bucketKey === b.key;
@@ -205,41 +230,6 @@ export const HarvestQuestion: React.FC<HarvestQuestionProps> = ({
                 </button>
               );
             })}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <label htmlFor="harvest-exact-date" className="text-xs font-medium text-muted-foreground">
-              Hoặc chọn ngày hái:
-            </label>
-            {/* UAT2-22: ô ngày của trình duyệt tiếng Anh hiện "mm/dd/yyyy"; phủ ô ngày trong suốt lên một nút ghi ngày kiểu Việt */}
-            <div className="relative">
-              <span
-                aria-hidden="true"
-                className="flex h-9 items-center rounded-md border border-border bg-card px-3 text-sm text-foreground"
-              >
-                {value?.source === 'date' && value.date ? `Ngày ${formatDmy(value.date)}` : 'Bấm để chọn ngày trên lịch'}
-              </span>
-              <input
-                id="harvest-exact-date"
-                type="date"
-                lang="vi"
-                min={today}
-                defaultValue={value?.source === 'date' ? value.date : undefined}
-                onClick={e => {
-                  try {
-                    e.currentTarget.showPicker?.();
-                  } catch {
-                    // trình duyệt cũ: vẫn gõ được vào ô
-                  }
-                }}
-                onChange={e => {
-                  const date = e.target.value;
-                  const days = date ? daysUntilIso(date, today) : null;
-                  if (date && days !== null) choose({ source: 'date', date, days, label: formatDm(date) });
-                }}
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-              />
-            </div>
           </div>
         </div>
       )}

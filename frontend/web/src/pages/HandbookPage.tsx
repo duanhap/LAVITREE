@@ -68,12 +68,15 @@ export const HandbookPage: React.FC = () => {
 
       if (imagesRes.status === 'fulfilled' && Array.isArray(imagesRes.value.data)) {
         const map: Record<string, string> = {};
+        const hasLeaf = new Set<string>();
         for (const item of imagesRes.value.data) {
           if (item.model_class && item.image_url) {
-            // Ưu tiên ảnh bộ phận Lá (LEAF) hoặc ảnh đầu tiên
-            if (!map[item.model_class] || item.plant_part === 'LEAF') {
+            // Ảnh lá (LEAF) đầu tiên trong danh sách; không có ảnh lá thì lấy ảnh đầu tiên
+            const isLeaf = item.plant_part === 'LEAF';
+            if (!map[item.model_class] || (isLeaf && !hasLeaf.has(item.model_class))) {
               map[item.model_class] = item.image_url;
             }
+            if (isLeaf) hasLeaf.add(item.model_class);
           }
         }
         setImageMap(map);

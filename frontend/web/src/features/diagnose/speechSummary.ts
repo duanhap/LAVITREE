@@ -4,6 +4,7 @@
  * File thuần (chỉ import kiểu) để chạy được bằng node --test.
  */
 import type { DiagnoseResponse } from './types';
+import { isPlantDoubt } from './confidence.ts';
 
 /** UAT 21/12: bệnh chưa có bài Sổ tay (hoặc bài chưa có mục xử lý) thì nói thật, không đọc việc chung không có nguồn. */
 export const NO_GUIDE_SPEECH = 'Sổ tay chưa có cách xử lý cho bệnh này. Bà con nên nhờ chuyên gia xem trước khi dùng thuốc.';
@@ -85,7 +86,9 @@ export function buildDiagnosisSpeech(data: DiagnoseResponse | null | undefined, 
   const disease = stripEnglishAside(r.disease_name ?? '') || 'một bệnh chưa rõ tên';
   lines.push(plant ? `Cây ${plant}: Lavi đoán là ${disease}.` : `Lavi đoán là ${disease}.`);
   const conf = spokenConfidence(r.confidence);
-  if (data.is_uncertain) {
+  if (isPlantDoubt(r.confidence, data.is_uncertain)) {
+    lines.push('Nhưng ảnh trông giống lá của cây khác hơn, nên Lavi chưa chắc. Bà con xem lại đã chọn đúng cây chưa, so với ảnh mẫu, hoặc chụp lại gần một chiếc lá.');
+  } else if (data.is_uncertain) {
     lines.push(`Máy chưa chắc chắn${conf ? `, chỉ ${conf}` : ''}. Bà con nên chụp lại gần một chiếc lá, đủ sáng, hoặc nhờ chuyên gia xem.`);
   } else if (conf) {
     lines.push(`Máy chắc ${conf}, nhưng máy vẫn có thể nhầm.`);

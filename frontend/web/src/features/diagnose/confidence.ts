@@ -14,6 +14,17 @@ export function formatConfidence(value: number | null | undefined): string {
   return truncated.toLocaleString('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
 }
 
+/** Ngưỡng "chưa chắc" của ai-service (ood_filter.UNCERTAINTY_THRESHOLD). */
+const UNCERTAINTY_THRESHOLD = 0.9;
+
+/**
+ * % cao mà vẫn "chưa chắc" chỉ xảy ra khi máy thấy ảnh giống cây khác với cây người dùng chọn (Core hạ xuống).
+ * % đó chỉ so các bệnh trong một cây nên không nói lên máy chắc hay không: không được khoe ra.
+ */
+export function isPlantDoubt(value: number | null | undefined, uncertain: boolean | null | undefined): boolean {
+  return !!uncertain && value != null && (value <= 1 ? value : value / 100) >= UNCERTAINTY_THRESHOLD;
+}
+
 /** UAT 21/12 (rà UX): máy chưa chắc thì không ghi tên bệnh to như kết luận. */
 export function resultTitle(name: string | null | undefined, uncertain: boolean): string {
   const n = (name ?? '').trim();
