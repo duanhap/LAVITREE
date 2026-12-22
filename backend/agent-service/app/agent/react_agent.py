@@ -33,6 +33,7 @@ from app.agent.plan_intent import (
     PLAN_TOOLS,
     answered_plan_request,
     missing_plan_info,
+    plan_question_form,
     plan_question_text,
     plan_quick_replies,
     wants_new_plan,
@@ -391,6 +392,7 @@ class AgentResponse:
     reference_images: List[Dict[str, Any]] = field(default_factory=list)
     suggested_products: List[Dict[str, Any]] = field(default_factory=list)
     follow_up_questions: List[str] = field(default_factory=list)
+    plan_questions: List[Dict[str, Any]] = field(default_factory=list)
     plan_updates: List[Dict[str, Any]] = field(default_factory=list)
     plan_proposals: List[Dict[str, Any]] = field(default_factory=list)
     is_offline_fallback: bool = False
@@ -414,6 +416,7 @@ class AgentResponse:
             "reference_images": self.reference_images,
             "suggested_products": self.suggested_products,
             "follow_up_questions": self.follow_up_questions,
+            "plan_questions": self.plan_questions,
             "plan_updates": self.plan_updates,
             "plan_proposals": self.plan_proposals,
             "guardrail_triggered": self.guardrail_triggered,
@@ -742,6 +745,7 @@ class ReActAgent:
             "reference_images": response.reference_images,
             "suggested_products": response.suggested_products,
             "follow_up_questions": response.follow_up_questions,
+            "plan_questions": response.plan_questions,
             "plan_updates": response.plan_updates,
             "plan_proposals": response.plan_proposals,
             "total_latency_ms": int(response.latency_ms)
@@ -1035,7 +1039,9 @@ class ReActAgent:
         )
 
         if wants_plan and auth_user_id and not plan_request and not plan_id and image_context is None:
-            missing = missing_plan_info(message, effective_harvest_days, bool(effective_disease), has_crop=bool(effective_disease))
+            missing = missing_plan_info(
+                message, effective_harvest_days, bool(effective_disease) and not str(effective_disease).endswith("healthy"), has_crop=bool(effective_disease),
+            )
             if missing:
                 return (yield from self._plan_question_events(context, missing))
 
@@ -1117,6 +1123,7 @@ class ReActAgent:
             trace_id=context["trace_id"],
         )
         response.follow_up_questions = plan_quick_replies(missing)
+        response.plan_questions = plan_question_form(missing)
         self._log_trace(
             context, response, blocked_medicines=[], allowed_medicines=[],
             total_tokens=0, input_tokens=0, output_tokens=0, ttft_ms=elapsed_ms,

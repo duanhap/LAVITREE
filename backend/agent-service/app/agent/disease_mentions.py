@@ -129,12 +129,22 @@ def _plant_prefix(text: str) -> Optional[str]:
     return next(iter(prefixes)) if len(prefixes) == 1 else None
 
 
+def _plain_sentences(text: Optional[str]) -> str:
+    """Các câu gõ không dấu nằm trong một đoạn lẫn câu có dấu; rỗng khi cả đoạn cùng một kiểu."""
+    t = _norm(text)
+    return "" if t.isascii() else ". ".join(s for s in re.split(r"[.!?\n]\s*", t) if s.strip() and s.isascii())
+
+
 def disease_from_text(text: Optional[str], current_code: Optional[str] = None) -> Optional[str]:
     """
     Mã bệnh người dùng nêu rõ trong câu, hoặc None khi không nêu / mơ hồ.
     Cây lấy từ câu; câu không nói cây thì lấy cây của bệnh đang theo dõi (current_code).
     """
     suffixes = mentioned_suffixes(text)
+    plain = _plain_sentences(text)
+    if not suffixes and plain:
+        # Câu nhờ gõ không dấu ghép với câu trả lời có dấu từ hộp chọn: đọc riêng phần không dấu
+        return disease_from_text(plain, current_code)
     if len(suffixes) != 1:
         return None
     candidates = _CODES_BY_SUFFIX.get(suffixes[0], [])
@@ -242,5 +252,5 @@ def describes_symptoms(text: Optional[str]) -> bool:
 
 def bi_means_affected(text: Optional[str]) -> bool:
     """"ca chua bi moc suong" gõ không dấu: "bi" là "bị", không phải giống cà chua bi (UAT 23/12)."""
-    t = _norm(text)
+    t = _plain_sentences(text) or _norm(text)
     return t.isascii() and re.search(r"(?<!\w)bi\s+(?:benh\s+)?(?:moc|dom|vang|heo|thoi|xoan|chay|ri|gi|nhen|sau|ray|nam|kham|phan)(?!\w)", t) is not None

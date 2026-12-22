@@ -102,6 +102,15 @@ export interface ChatContextAttachment {
   harvest_days_left?: number | null;
 }
 
+export interface PlanQuestion {
+  key: string;
+  header: string;
+  question: string;
+  /** Ô tự nhập kèm theo: chữ, ngày, hoặc không có */
+  other: 'text' | 'date' | null;
+  options: { label: string; value: string; note: string }[];
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -116,6 +125,8 @@ export interface ChatMessage {
   suggested_products?: SuggestedProduct[];
   /** 4 câu hỏi gợi ý dưới câu trả lời; tin cũ không có trường này thì không hiện gì */
   follow_up_questions?: string[];
+  /** Lavi hỏi trước khi soạn kế hoạch: web hỏi lần lượt từng câu; tin cũ không có trường này */
+  plan_questions?: PlanQuestion[];
   plan_updates?: PlanUpdateEvent[];
   plan_proposals?: PlanProposalEvent[];
   image_status?: 'uploading' | 'done' | 'not_stored' | 'error';

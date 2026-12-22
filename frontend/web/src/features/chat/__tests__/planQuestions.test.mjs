@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { harvestDateAnswer, nextStep, openPlanQuestions, planReply } from '../planQuestions.ts';
+import { applySseEvent, createInitialSseStreamState } from '../sseReducer.ts';
+
+const option = (label, value) => ({ label, value, note: '' });
+const QUESTIONS = [
+  { key: 'harvest', header: 'Ngày hái', question: 'Bao lâu nữa hái?', other: 'date', options: [option('1 tháng', '1 tháng nữa hái')] },
+  { key: 'medicine', header: 'Phun thuốc', question: 'Có phun không?', other: null, options: [option('Không', 'không phun thuốc')] },
+];
+const message = { role: 'assistant', isStreaming: false, receivedFinal: true, plan_questions: QUESTIONS };
+
+test('chỉ hiện hộp hỏi ở câu mới nhất đã trả lời xong', () => {
+  assert.equal(openPlanQuestions(message, true).length, 2);
+  assert.equal(openPlanQuestions(message, false).length, 0);
+  assert.equal(openPlanQuestions({ ...message, isStreaming: true }, true).length, 0);
+});
+
+test('tin cũ hoặc dữ liệu lạ thì không hiện và không lỗi', () => {
+  for (const value of [undefined, null, 'x', [null], [{ key: 'a' }], [{ key: 'a', question: 'b', options: [] }]]) {
+    assert.deepEqual(openPlanQuestions({ ...message, plan_questions: value }, true), []);
+  }
+});
+
+test('đi lần lượt từng câu, sửa một câu xong thì về màn xem lại', () => {
+  assert.equal(nextStep(QUESTIONS, {}), 0);
+  assert.equal(nextStep(QUESTIONS, { harvest: QUESTIONS[0].options[0] }), 1);
+  assert.equal(nextStep(QUESTIONS, { medicine: QUESTIONS[1].options[0] }), 0);
+  assert.equal(nextStep(QUESTIONS, { harvest: QUESTIONS[0].options[0], medicine: QUESTIONS[1].options[0] }), 2);
+});
+
+test('tin gửi đi theo thứ tự câu hỏi, viết hoa đầu câu', () => {
+  const answers = { medicine: QUESTIONS[1].options[0], harvest: harvestDateAnswer('2027-01-20', '2026-12-23') };
+  assert.equal(planReply(QUESTIONS, answers), 'Hái ngày 20/01/2027, không phun thuốc');
+});
+
+test('không nhận ngày đã qua', () => {
+  assert.equal(harvestDateAnswer('2026-12-01', '2026-12-23'), null);
+  assert.equal(harvestDateAnswer('', '2026-12-23'), null);
+});
+
+test('final_answer mang câu hỏi; máy chủ cũ không gửi thì rỗng', () => {
+  const start = createInitialSseStreamState();
+  assert.equal(applySseEvent(start, 'final_answer', { answer: 'x', plan_questions: QUESTIONS }).planQuestions.length, 2);
+  assert.deepEqual(applySseEvent(start, 'final_answer', { answer: 'x' }).planQuestions, []);
+});
