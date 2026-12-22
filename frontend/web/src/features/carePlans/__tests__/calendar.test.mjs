@@ -36,11 +36,11 @@ test('đề xuất thay thuốc giữ nguyên ngày vẫn hiện trước trên 
   ]);
 });
 
-test('kế hoạch mới chưa lưu cũng hiện các bước', () => {
+test('kế hoạch mới chưa bấm Áp dụng thì không nằm trên lịch', () => {
   const items = buildCalendarItems([], [{ id: 'x', care_plan_id: null, operations: [
     { op: 'create_plan', title: 'Lô B', plant_name: 'Nho', steps: [{ step_type: 'CULTURAL', title: 'Tỉa', scheduled_date: '2026-12-14' }] },
   ] }]);
-  assert.deepEqual([items[0].planTitle, items[0].slot, items[0].pending], ['Lô B', 'ALL_DAY', 'add']);
+  assert.deepEqual(items, []);
 });
 
 test('đánh dấu ngày thu hoạch và hạn cuối phun', () => {

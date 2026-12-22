@@ -604,8 +604,8 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     if (planParam === null) return;
     if (planParam) {
       pendingUrlPlanRef.current = planParam;
-      if (window.innerWidth < 1024) setIsMobilePlanSheetOpen(true);
-      else setIsCarePlanPanelOpen(true);
+      // UAT 23/12: trên điện thoại khung kế hoạch mở ra che mất câu trả lời; tên kế hoạch đã hiện sẵn ở ô nhập
+      if (window.innerWidth >= 1024) setIsCarePlanPanelOpen(true);
     }
     setSearchParams(
       prev => {

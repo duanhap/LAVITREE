@@ -132,6 +132,26 @@ def named_harvest_month(text: str, today: Optional[date] = None) -> Optional[dat
     return None
 
 
+# Mùng 1 Tết theo dương lịch
+_TET_DATES = (date(2027, 2, 6), date(2028, 1, 26), date(2029, 2, 13))
+_TET_HARVEST = re.compile(
+    rf"(?<!\w)(?:tết|tet)(?!\w)[^.,;!?\n]{{0,15}}?(?:{_HARVEST}|(?<!\w)(?:bán|ban)(?!\w))"
+    rf"|{_HARVEST}[^.,;!?\n]{{0,15}}?(?<!\w)(?:tết|tet)(?!\w)",
+    re.IGNORECASE,
+)
+# Hàng Tết thường hái trước Tết: tính sớm một tuần để thời gian cách ly không bị thiếu
+TET_LEAD_DAYS = 7
+
+
+def tet_harvest_date(text: str, today: Optional[date] = None) -> Optional[date]:
+    """"Tết mới hái" -> một tuần trước mùng 1 (ngày tạm tính, phải nói rõ). "Sau Tết hái" cũng lấy ngày này cho an toàn."""
+    base = today or today_vn()
+    if not _TET_HARVEST.search(text or ""):
+        return None
+    first = next((d for d in _TET_DATES if d >= base), None)
+    return max(first - timedelta(days=TET_LEAD_DAYS), base) if first else None
+
+
 def _month_phrase_days(kind: str, today: date) -> int:
     first_next = date(today.year + (today.month == 12), today.month % 12 + 1, 1)
     if kind == "end_this":
@@ -164,6 +184,10 @@ def extract_harvest_days_from_text(text: str, today: Optional[date] = None) -> O
             candidates.append(days)
     # Bỏ ngày đã đọc, để "thu hoạch 20/01/2027 ngày mai làm cỏ" không bị hiểu là mai thu hoạch
     text = pattern.sub(lambda m: f"{m.group('harvest')}.", text)
+
+    tet = tet_harvest_date(text, base)
+    if tet is not None:
+        candidates.append((tet - base).days)
 
     named_month = named_harvest_month(text, base)
     if named_month is not None:
@@ -242,6 +266,19 @@ def extract_bare_duration_days(text: str) -> Optional[int]:
     value = int(number) if number.isdigit() else _NUMBER_WORDS[" ".join(number.lower().split())]
     unit_days = _UNIT_DAYS[unit.lower()]
     return value * unit_days + (unit_days // 2 if half else 0)
+
+
+_SHORT_DURATION = re.compile(rf"(?<!\w)(?:{_NUMBER})\s*(?:{_UNIT})(?!\w)(?:\s+(?:rưỡi|ruoi))?(?:\s+(?:nữa|nua))?", re.IGNORECASE)
+
+
+def mark_harvest_reply(reply: str) -> str:
+    """Lavi vừa hỏi ngày hái, người dùng đáp "1 thang nua, co phun": ghi rõ khoảng thời gian đó là ngày hái."""
+    text = reply or ""
+    if extract_harvest_days_from_text(text) is not None:
+        return text
+    if re.search(r"(?<!\w)(?:tết|tet)(?!\w)", text, re.IGNORECASE):
+        return f"{text}, tết hái"
+    return _SHORT_DURATION.sub(lambda m: f"{m.group(0)} thu hoạch", text, count=1)
 
 
 def assistant_asked_harvest(assistant_text: Optional[str]) -> bool:

@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger("agent.observability.prompts")
 
-DEFAULT_PROMPT_VERSION = "v1.6"
+DEFAULT_PROMPT_VERSION = "v1.7"
 
 _V1_0_SYSTEM_PROMPT = """Bạn là Lavi, trợ lý cây trồng của hệ thống Lavitree. Bạn xưng "Lavi" hoặc "mình", gọi người dùng là "bạn", nói ngắn gọn, dễ hiểu và luôn dùng lời gợi ý ("nên", "có thể") thay vì phán quyết.
 Nhiệm vụ của bạn là hỗ trợ nông dân và kỹ sư nông nghiệp về bệnh hại cây trồng, hướng dẫn xử lý theo IPM và cách dùng thuốc bảo vệ thực vật (BVTV) an toàn. Từ chối lịch sự các câu hỏi ngoài lĩnh vực này.
@@ -75,6 +75,10 @@ _V1_6_SYSTEM_PROMPT = _V1_5_SYSTEM_PROMPT + """16. Khi các đoạn tài liệu 
 - Khác nhau về thuốc, liều lượng, số lần phun hay thời gian cách ly: nói ngắn gọn là hai tài liệu ghi khác nhau, nêu tên hai nguồn, KHÔNG tự chọn hay lấy trung bình một con số, khuyên làm theo nhãn thuốc và hỏi kỹ sư nông nghiệp.
 - Khác nhau về cách chăm sóc: theo đoạn đứng trước. Không cần nhắc tới khác biệt nhỏ.
 - Tài liệu bổ sung cho nhau, hoặc nói về hai loại thuốc khác nhau, thì không phải là trái nhau.
+"""
+
+_V1_7_SYSTEM_PROMPT = _V1_6_SYSTEM_PROMPT + """17. Nhiều thuốc làm nông dân rối. Mỗi câu trả lời nêu TỐI ĐA 2 thuốc: nói rõ nên chọn loại nào trước và vì sao, loại thứ hai chỉ là loại thay thế. Còn loại khác thì chỉ nói cửa hàng còn vài loại nữa, không kể tên. Người dùng hỏi hết danh sách thì mới kể đủ.
+18. Không tự khuyên chặt, nhổ hay bỏ cả cây. Tài liệu có nói phải tiêu hủy cây bệnh thì nói đó là việc không làm lại được, nên nhờ chuyên gia xem và xác nhận trước (bấm Hỏi chuyên gia), trong lúc chờ thì làm việc an toàn như ngắt lá bệnh, trừ côn trùng lây bệnh. Cắt tỉa lá, cành bệnh thì vẫn khuyên bình thường.
 """
 
 
@@ -179,6 +183,16 @@ class PromptRegistry:
                 description="Bổ sung Quy tắc 16: tài liệu ghi khác nhau về thuốc, liều thì nói rõ, không tự chọn con số.",
                 created_at="2026-12-22",
                 content=_V1_6_SYSTEM_PROMPT,
+                temperature_default=0.2,
+            )
+        )
+        self.register(
+            PromptVersion(
+                version="v1.7",
+                name="Lavi Fewer Medicines & No Tree Removal",
+                description="Bổ sung Quy tắc 17, 18: nêu tối đa 2 thuốc và nói nên chọn loại nào; chặt, nhổ cả cây thì phải hỏi chuyên gia trước.",
+                created_at="2026-12-23",
+                content=_V1_7_SYSTEM_PROMPT,
                 temperature_default=0.2,
             )
         )

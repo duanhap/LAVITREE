@@ -70,7 +70,7 @@ export const CalendarLegend: React.FC = () => (
       <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2 font-medium text-foreground [&::-webkit-details-marker]:hidden">
         <Info className="h-3.5 w-3.5 text-primary" />
         Cách đọc lịch
-        <span className="font-normal text-muted-foreground">· bấm vào việc để xem, kéo sang ngày khác để dời</span>
+        <span className="font-normal text-muted-foreground">· bấm vào việc để đánh dấu xong, dời ngày hoặc hỏi Lavi</span>
         <ChevronDown className="ml-auto h-4 w-4 transition-transform group-open:rotate-180" />
       </summary>
       <ul className="grid gap-x-6 gap-y-3 border-t border-border px-3 py-3 sm:grid-cols-2">

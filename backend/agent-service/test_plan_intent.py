@@ -64,7 +64,7 @@ def test_generic_answer_is_not_accepted_until_plan_tool_is_called():
 
 def test_reminds_only_once_so_lavi_can_ask_back():
     ask_back = gemini_reply(MockPart(text="Bạn trồng cây gì?"))
-    resp, sent, calls = _run([ask_back], message="Tạo kế hoạch giúp mình")
+    resp, sent, calls = _run([ask_back], message="Tạo kế hoạch giúp mình, ngày mai cắt tỉa lá")
     assert calls == 0 and len(sent) == 2
     assert "Bạn trồng cây gì?" in resp.final_answer and PLAN_NOT_CREATED_NOTE not in resp.final_answer
 

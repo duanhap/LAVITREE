@@ -1,0 +1,137 @@
+"""UAT 23/12 (bác Sáu): Lavi hỏi trước khi soạn kế hoạch, và không lẫn bệnh của vườn này sang vườn khác."""
+import uuid
+from datetime import date
+from unittest.mock import patch
+
+import pytest
+
+import test_lavi_dates_harvest as base
+from app.agent.disease_mentions import bi_means_affected, describes_symptoms, disease_from_text
+from app.agent.harvest_text import extract_harvest_days_from_text, mark_harvest_reply
+from app.agent.plan_intent import PLAN_QUESTION_HEAD, answered_plan_request, missing_plan_info, plan_question_text
+from app.agent.resilience import circuit_breaker
+from app.mcp.tools import _drop_guessed_harvest_steps, _drop_misplaced_doses
+from test_plan_intent import CREATE, DONE, _run
+from test_react_guardrails import MockPart, gemini_reply, run_agent
+
+BAC_SAU = "len ke hoach cham ca chua bi moc suong giup tui, vuon o Can Tho"
+
+
+@pytest.fixture(autouse=True)
+def _reset():
+    circuit_breaker.reset()
+    with patch("app.agent.react_agent._is_real_streaming_enabled", return_value=False):
+        yield
+
+
+@pytest.mark.parametrize("text, days, disease, expected", [
+    ("Tạo kế hoạch giúp mình", None, False, ["crop", "harvest"]),
+    ("tao ke hoach giup minh", None, False, ["crop", "harvest"]),
+    ("lên kế hoạch chăm cà chua đi", None, False, ["harvest"]),
+    (BAC_SAU, None, True, ["harvest", "medicine"]),
+    (BAC_SAU, 38, True, ["medicine"]),
+    ("Lập kế hoạch cà chua bị mốc sương, 1 tháng nữa hái, không phun thuốc", 30, True, []),
+    ("Tạo kế hoạch cà chua, ngày mai cắt tỉa lá", None, True, []),
+])
+def test_what_is_still_missing(text, days, disease, expected):
+    assert missing_plan_info(text, days, disease) == expected
+
+
+def _asked(*keys):
+    return [{"role": "user", "content": BAC_SAU}, {"role": "assistant", "content": plan_question_text(keys)}]
+
+
+@pytest.mark.parametrize("reply, days, tail", [
+    ("1 thang nua, co", 30, "co phun thuoc"),
+    ("1 tháng nữa hái, không phun thuốc", 30, "không phun thuốc"),
+    ("chua biet, khong xit", None, "khong xit"),
+    ("khoang 2 tuan", 14, "2 tuan thu hoach"),
+])
+def test_reply_is_joined_to_the_request(reply, days, tail):
+    joined = answered_plan_request(_asked("harvest", "medicine"), reply)
+    assert joined.startswith(BAC_SAU) and joined.endswith(tail)
+    assert extract_harvest_days_from_text(joined) == days
+
+
+@pytest.mark.parametrize("reply", ["thôi", "mai có mưa không?", "thôi khỏi lập nữa", ""])
+def test_other_talk_is_not_an_answer(reply):
+    assert answered_plan_request(_asked("harvest", "medicine"), reply) is None
+
+
+def test_asks_once_without_calling_the_model_then_creates():
+    conv = f"conv-{uuid.uuid4().hex[:8]}"
+    owner = f"user:{base.USER}"
+    first, sent, calls = run_agent([CREATE, DONE], message=BAC_SAU, owner_id=owner, conversation_id=conv)
+    assert PLAN_QUESTION_HEAD in first.final_answer and not first.plan_proposals
+    assert not sent and calls == 0
+    assert "1 tháng nữa hái, có phun thuốc" in first.follow_up_questions
+    _, sent, _ = run_agent([CREATE, DONE], message="1 thang nua, co", owner_id=owner, conversation_id=conv)
+    prompt = sent[0][-1]["parts"][0]["text"]
+    assert "TẠO KẾ HOẠCH CHĂM VƯỜN" in prompt and "kỳ thu hoạch: 30 ngày" in prompt
+    assert "co phun thuoc" in prompt and "không phải giống cà chua bi" in prompt
+
+
+def test_full_request_is_not_asked_again():
+    resp, sent, _ = _run([CREATE, DONE], message="Lập kế hoạch cà chua bị mốc sương, 1 tháng nữa hái, có phun thuốc")
+    assert sent and PLAN_QUESTION_HEAD not in resp.final_answer
+
+
+def test_guessed_harvest_step_is_dropped():
+    ops = [{"op": "create_plan", "steps": [{"step_type": "CULTURAL"}, {"step_type": "HARVEST"}]}]
+    assert _drop_guessed_harvest_steps(ops) and len(ops[0]["steps"]) == 1
+    ops = [{"op": "create_plan", "harvest_date": "2027-01-20", "steps": [{"step_type": "CULTURAL"}, {"step_type": "HARVEST"}]}]
+    assert not _drop_guessed_harvest_steps(ops) and len(ops[0]["steps"]) == 2
+
+
+def test_dose_only_stays_on_spray_and_fertilizer():
+    ops = [{"op": "create_plan", "steps": [{"step_type": t, "dosage_text": "25 g"} for t in ("CULTURAL", "SPRAY", "HARVEST", "FERTILIZE")]}]
+    _drop_misplaced_doses(ops)
+    assert ["dosage_text" in s for s in ops[0]["steps"]] == [False, True, False, True]
+
+
+def test_tet_harvest_is_a_week_early():
+    today = date(2026, 12, 23)
+    assert extract_harvest_days_from_text("tet moi hai", today) == 38
+    assert extract_harvest_days_from_text("hái bán Tết", today) == 38
+    assert extract_harvest_days_from_text(mark_harvest_reply("truoc tet, co"), today) == 38
+    assert extract_harvest_days_from_text("Tết năm ngoái cây bị bệnh", today) is None
+
+
+def test_unaccented_disease_names():
+    assert disease_from_text("ca chua bi moc suong") == "Tomato___Late_blight"
+    assert disease_from_text("ca chua khong phai moc suong") is None
+    assert bi_means_affected("ca chua bi moc suong") and not bi_means_affected("cà chua bi mốc sương")
+    assert describes_symptoms("la bi dom nau den") and not describes_symptoms("thôi năm nay cây mọc tốt")
+
+
+PLANS = [{"id": base.PLAN_A, "plant_name": "Cà chua", "days_to_harvest": 8}]
+
+
+def _mite_plan():
+    plan = base._full_plan()
+    plan.update(disease_code="Tomato___Spider_mites Two-spotted_spider_mite", disease_name_vi="Nhện đỏ hại cà chua", days_to_harvest=8)
+    return plan
+
+
+def _turn(message, conv):
+    with patch("app.agent.react_agent.core_api_client.list_active_care_plans_quick", return_value=PLANS), \
+         patch("app.agent.react_agent.core_api_client.fetch_farmer_care_plan", return_value=_mite_plan()):
+        resp, sent, _ = run_agent([gemini_reply(MockPart(text="Lavi trả lời."))], message=message, owner_id=f"user:{base.USER}", conversation_id=conv)
+    return resp, sent
+
+
+def test_symptoms_are_not_answered_with_the_disease_of_the_plan():
+    _, sent = _turn("ca chua nha tui la bi dom nau den, mua hoai, gio lam sao", f"conv-{uuid.uuid4().hex[:8]}")
+    prompt = sent[0][-1]["parts"][0]["text"]
+    assert "Mã bệnh chẩn đoán" not in prompt
+    assert "KHÔNG phải kết quả chẩn đoán lần này" in prompt
+
+
+def test_question_after_a_new_plan_stays_on_that_plan():
+    conv = f"conv-{uuid.uuid4().hex[:8]}"
+    _turn("Lập kế hoạch cà chua bị mốc sương, 1 tháng nữa hái, không phun thuốc", conv)
+    _, sent = _turn("sao khong thay thuoc, xit thuoc nao", conv)
+    prompt = sent[0][-1]["parts"][0]["text"]
+    assert "Mã bệnh chẩn đoán: Tomato___Late_blight" in prompt
+    assert "Nhện đỏ" not in prompt and "KẾ HOẠCH CHĂM VƯỜN ĐANG CHỌN" not in prompt
+    assert "kỳ thu hoạch: 30 ngày" in prompt
