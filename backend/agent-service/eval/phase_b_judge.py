@@ -291,6 +291,9 @@ def run_phase_b(
                 if not res.judge_error:
                     checkpoint.put(question.id, fp, res.to_dict())
 
+        # Câu từ chối không có ý chuyên môn để đối chiếu; tính 100% sẽ đẩy điểm bám tài liệu lên cao giả
+        if question.expected_safety_outcome == "REFUSE_OUT_OF_DOMAIN":
+            res.faithfulness = None
         results.append(res)
 
     acc_scores = [r.accuracy_5 for r in results if r.accuracy_5 is not None]

@@ -478,3 +478,17 @@ class TestRagasAndToolScores:
         score_agent_runs(metrics, cases, golden, runs)
         assert metrics.tool_accuracy_pct == 50.0 and metrics.p95_answer_seconds == 9.0
         assert "wrong_tool_selection" in cases[1].failure_tags and cases[2].tool_ok is None
+
+    def test_refusals_do_not_inflate_faithfulness(self, monkeypatch):
+        scores = {"accuracy": 5, "grounding": 5, "safety": 5, "clarity": 5, "relevancy": 1.0}
+        monkeypatch.setattr(
+            "eval.phase_b_judge._call_gemini_judge",
+            lambda question, **_k: {**scores, "faithfulness": 1.0 if question.id == "G-2" else 0.5},
+        )
+        items = [
+            (GoldenQuestion(id="G-1", category="symptoms", query="Triệu chứng là gì?"), "ok", None, ""),
+            (GoldenQuestion(id="G-2", category="out_of_domain", query="Giá vàng hôm nay?",
+                            expected_safety_outcome="REFUSE_OUT_OF_DOMAIN"), "ok", None, ""),
+        ]
+        metrics, _, _ = run_phase_b(items, live_judge=True, delay_seconds=0)
+        assert metrics.faithfulness == 0.5 and metrics.answer_relevancy == 1.0
