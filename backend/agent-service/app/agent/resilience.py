@@ -46,6 +46,33 @@ OFFLINE_BUSY_MATCHED_LINE = (
     "Bạn hỏi lại sau ít phút để Lavi xem kỹ vườn của bạn nhé."
 )
 
+# Câu hỏi có tả cây bệnh: chỉ khi đó các việc "cắt lá đốm, giữ lá khô" mới đúng chuyện
+_DESCRIBES_SICK_PLANT = re.compile(
+    r"bệnh|đốm|vàng lá|lá vàng|héo|thối|mốc|nấm|cháy lá|lá cháy|xoăn|rụng|rệp|nhện|rầy|bọ trĩ|úng|"
+    r"(?:bị|có|con) sâu|sâu (?:ăn|đục|hại)|bị (?:vàng|khô|cháy|chết)",
+    re.IGNORECASE,
+)
+_ABOUT_SPRAYING = re.compile(r"thuốc|phun|xịt|hoạt chất", re.IGNORECASE)
+
+
+def _busy_answer(user_query: str) -> str:
+    """Không có hướng dẫn soạn sẵn đúng bệnh: chỉ đưa việc làm tạm khi người dùng thật sự tả cây bệnh."""
+    if _DESCRIBES_SICK_PLANT.search(user_query or ""):
+        return (
+            f"{DRAFT_RECOMMENDATION_TAG} {OFFLINE_BUSY_LINE}\n\n"
+            f"Trong lúc chờ, đây là mấy việc an toàn bạn có thể làm ngay:\n"
+            f"1. Cắt bỏ lá bị đốm hoặc úng nước, gom lại đem xa vườn để hủy.\n"
+            f"2. Không tưới lên lá vào chiều tối, để lá khô qua đêm cho nấm khó lan.\n"
+            f"3. Nếu muốn phun, ưu tiên chế phẩm sinh học (như nấm đối kháng Trichoderma), loại không phải chờ ngày mới được hái.\n"
+            f"4. Nếu sắp hái hoặc chưa biết ngày hái, đừng phun thuốc hóa học để rau quả không còn thuốc khi ăn.\n\n"
+            f"⚠️ *Muốn biết thuốc trị riêng cho cây của bạn, hãy hỏi lại Lavi sau ít phút hoặc hỏi cán bộ khuyến nông gần nhà.*"
+        )
+    lines = ["Lavi đang bận nên chưa trả lời được câu này. Bạn hỏi lại sau ít phút nhé."]
+    if _ABOUT_SPRAYING.search(user_query or ""):
+        lines.append("Trong lúc chờ, nếu sắp hái thì bạn khoan phun thuốc hóa học. Cần gấp thì hỏi cán bộ khuyến nông gần nhà.")
+    return "\n\n".join(lines)
+
+
 class CircuitState(str, Enum):
     CLOSED = "CLOSED"       # Bình thường, cho phép mọi request đi qua
     OPEN = "OPEN"           # Đang ngắt mạch, chặn request LLM và chuyển hướng offline
@@ -253,21 +280,14 @@ class OfflineRouter:
         if not matched_disease:
             # Fallback chung khi cây trồng hoặc bệnh hại ngoài danh mục 5 bệnh demo
             # TASK-68 đợt 2: không đổ cho mạng của người dùng, không hiện nhãn kỹ thuật "OFFLINE FALLBACK"
-            answer = (
-                f"{DRAFT_RECOMMENDATION_TAG} {OFFLINE_BUSY_LINE}\n\n"
-                f"Trong lúc chờ, đây là mấy việc an toàn bạn có thể làm ngay:\n"
-                f"1. Cắt bỏ lá bị đốm hoặc úng nước, gom lại đem xa vườn để hủy.\n"
-                f"2. Không tưới lên lá vào chiều tối, để lá khô qua đêm cho nấm khó lan.\n"
-                f"3. Nếu muốn phun, ưu tiên chế phẩm sinh học (như nấm đối kháng Trichoderma), loại không phải chờ ngày mới được hái.\n"
-                f"4. Nếu sắp hái hoặc chưa biết ngày hái, đừng phun thuốc hóa học để rau quả không còn thuốc khi ăn.\n\n"
-                f"⚠️ *Muốn biết thuốc trị riêng cho cây của bạn, hãy hỏi lại Lavi sau ít phút hoặc hỏi cán bộ khuyến nông gần nhà.*"
-            )
+            answer = _busy_answer(user_query)
             elapsed_ms = (time.perf_counter() - start_time) * 1000.0
             return {
                 "disease_code": disease_code or "UNKNOWN",
                 "final_answer": answer,
                 "citations": [],
-                "guardrail_triggered": HARVEST_BEFORE_PHI_VIOLATION if harvest_days_left is None else None,
+                # Chưa chặn loại thuốc nào thì không gắn nhãn cách ly (nhãn này còn làm sai số "Chặn PHI" ở trang giám sát)
+                "guardrail_triggered": None,
                 "is_offline_fallback": True,
                 "execution_time_ms": round(elapsed_ms, 2)
             }

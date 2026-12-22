@@ -7,7 +7,8 @@
 2. Bấm bucket bắt đầu tăng offline → danh sách trace đã lọc khung giờ, chọn bộ lọc **Offline**.
 3. Waterfall: pha `Guardrail_circuit_breaker_resilience` (status `DIVERTED_TO_OFFLINE_CACHE`). Mã lỗi của trace cho biết lý do:
    - `CIRCUIT_OPEN_OR_UNAVAILABLE`: circuit đang mở sau nhiều lỗi liên tiếp, hoặc thiếu khoá Gemini.
-   - `GEMINI_UPSTREAM_ERROR`: Gemini trả lỗi (thường 429 / 503).
+   - `GEMINI_HTTP_429`: hết lượt gọi. `GEMINI_HTTP_503`: Gemini quá tải. `GEMINI_TIMEOUT`: chờ quá lâu.
+   - `GEMINI_UPSTREAM_ERROR`: lỗi không có mã (mất kết nối), hoặc trace cũ trước 22/12/2026.
    - `MCP_<TOOL>_FAILED`: tool lỗi nên agent hạ cấp.
 
 ## 2. Nguyên nhân hay gặp trong dự án này

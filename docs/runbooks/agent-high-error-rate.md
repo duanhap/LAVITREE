@@ -6,7 +6,7 @@
 
 ## 1. Kiểm tra
 1. Tab **Giám sát**: bảng **Lỗi theo mã** cho biết mã nào chiếm nhiều nhất trong khoảng đang chọn.
-   - `GEMINI_UPSTREAM_ERROR` → Gemini lỗi / 429 / 5xx.
+   - `GEMINI_HTTP_<mã>` / `GEMINI_TIMEOUT` / `GEMINI_UPSTREAM_ERROR` → Gemini lỗi (429 hết lượt, 503 quá tải, chờ quá lâu, mất kết nối).
    - `CIRCUIT_OPEN_OR_UNAVAILABLE` → circuit breaker đang mở hoặc thiếu `GEMINI_API_KEY`.
    - `MCP_<TOOL>_FAILED` → tool đó lỗi (Core API, OpenWeather...). Đối chiếu cột "lỗi" ở biểu đồ **Độ trễ theo tool**.
    - `UNEXPECTED_ERROR` / `INTERNAL` → lỗi code, xem log agent-service.
