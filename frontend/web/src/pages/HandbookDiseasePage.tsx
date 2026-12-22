@@ -60,7 +60,7 @@ import { DiseaseHeader } from '@/features/handbook/components/DiseaseHeader';
 import { KnowledgeSection } from '@/features/handbook/components/KnowledgeSection';
 import { TreatmentSection } from '@/features/handbook/components/TreatmentSection';
 import { ProductMention } from '@/features/handbook/components/ProductMention';
-import { glossaryFor, isTreatmentHeading, stripFaqSection } from '@/features/handbook/articleText';
+import { glossaryFor, isTreatmentHeading, mergeArticleSources, splitSourceSection, stripFaqSection } from '@/features/handbook/articleText';
 import { FaqSection } from '@/features/handbook/components/FaqSection';
 import { ReferenceList } from '@/features/handbook/components/ReferenceList';
 import { DiseaseToc, type TocItem } from '@/features/handbook/components/DiseaseToc';
@@ -178,11 +178,11 @@ export const HandbookDiseasePage: React.FC = () => {
     return classCode ? decodeURIComponent(classCode) : '';
   }, [classCode]);
 
-  const curatedContentMarkdown = useMemo(() => {
-    if (!curatedArticle?.content_markdown) return '';
+  const { body: curatedContentMarkdown, sources: curatedSources } = useMemo(() => {
+    if (!curatedArticle?.content_markdown) return { body: '', sources: [] };
     const md = normalizeHandbookMarkdown(curatedArticle.content_markdown, decodedClassCode);
     // Câu hỏi thường gặp đã có khung riêng ở dưới: không in lại trong thân bài
-    return (curatedArticle.faq_json ?? '').includes('"question"') ? stripFaqSection(md) : md;
+    return splitSourceSection((curatedArticle.faq_json ?? '').includes('"question"') ? stripFaqSection(md) : md);
   }, [curatedArticle?.content_markdown, curatedArticle?.faq_json, decodedClassCode]);
   const hasTreatmentHeading = useMemo(
     () => curatedContentMarkdown.split('\n').some((l) => /^##\s+(?!#)/.test(l.trim()) && isTreatmentHeading(l)),
@@ -338,6 +338,12 @@ export const HandbookDiseasePage: React.FC = () => {
     return buildDiseaseArticle(sources, { isHealthy });
   }, [sources, isHealthy]);
 
+  // Một danh sách nguồn duy nhất ở cuối trang: nguồn của các đoạn trích, rồi nguồn admin ghi trong bài
+  const references = useMemo(
+    () => mergeArticleSources(article.references, curatedSources),
+    [article.references, curatedSources]
+  );
+
   // Tách riêng mục TREATMENT (Xử lý) để kết hợp cùng TreatmentPlans
   const treatmentSection = useMemo(() => {
     return article.sections.find((s) => s.unitType === 'TREATMENT');
@@ -411,12 +417,12 @@ export const HandbookDiseasePage: React.FC = () => {
       list.push({ id: 'benh-tham-khao', label: 'Bệnh tham khảo khác' });
     }
 
-    if (article.references.length > 0) {
+    if (references.length > 0) {
       list.push({ id: 'nguon-tham-khao', label: 'Nguồn tài liệu tham khảo' });
     }
 
     return list;
-  }, [curatedArticle, curatedFaqs.length, regularSections, treatmentSection, disease, relatedDiseases.length, article.references.length, isHealthy, hasFaq]);
+  }, [curatedArticle, curatedFaqs.length, regularSections, treatmentSection, disease, relatedDiseases.length, references.length, isHealthy, hasFaq]);
 
   // Nhảy tới mục nguồn [n] và nháy sáng
   const handleRefClick = (refIndex: number) => {
@@ -1013,7 +1019,7 @@ export const HandbookDiseasePage: React.FC = () => {
 
           {/* MỤC NGUỒN TÀI LIỆU THAM KHẢO ĐÁNH SỐ */}
           <ReferenceList
-            references={article.references}
+            references={references}
             activeRefIndex={activeRefIndex}
           />
         </div>
