@@ -41,10 +41,10 @@ test('bài đọc không nói "chỉ trên 99 phần trăm" khi ảnh giống c�
   assert.doesNotMatch(text, /phần trăm/);
 });
 
-test('ảnh mẫu: 3 ảnh ngoài vườn trước, rồi ảnh lá đơn theo thứ tự nhẹ tới nặng', () => {
+test('ảnh mẫu: 5 ảnh ngoài vườn trước, rồi ảnh lá đơn theo thứ tự nhẹ tới nặng', () => {
   const lab = [106, 105, 104, 103, 102, 101].map((id) => ({ id, credit: 'PlantVillage (CC BY-SA 3.0)' }));
-  const field = [4, 3, 2, 1].map((id) => ({ id, credit: 'Khuyến nông' }));
-  assert.deepEqual(pickCompareImages([...lab, ...field]).map((i) => i.id), [1, 2, 3, 101, 102, 103, 104, 105]);
-  assert.deepEqual(pickCompareImages([...lab, field[3]]).map((i) => i.id), [1, 101, 102, 103, 104, 105, 106]);
+  const field = [6, 5, 4, 3, 2, 1].map((id) => ({ id, credit: 'Khuyến nông' }));
+  assert.deepEqual(pickCompareImages([...lab, ...field]).map((i) => i.id), [1, 2, 3, 4, 5, 101, 102, 103, 104]);
+  assert.deepEqual(pickCompareImages([...lab, field[5]]).map((i) => i.id), [1, 101, 102, 103, 104, 105, 106]);
   assert.deepEqual(pickCompareImages([]), []);
 });

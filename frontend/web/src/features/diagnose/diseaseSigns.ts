@@ -46,12 +46,12 @@ export function openByDefault(index: number, confidence: number, unsure: boolean
 }
 
 /**
- * Chọn ảnh mẫu để đối chiếu: tối đa 3 ảnh chụp ngoài vườn trước (có cả quả, thân), rồi tới ảnh lá đơn từ nhẹ tới nặng,
+ * Chọn ảnh mẫu để đối chiếu: tối đa 5 ảnh chụp ngoài vườn trước (có cả quả, thân), rồi tới ảnh lá đơn từ nhẹ tới nặng,
  * còn chỗ thì thêm ảnh ngoài vườn. API trả ảnh mới nhất trước nên ảnh cùng bộ phải xếp lại theo id.
  */
-export function pickCompareImages<T extends { id: number; credit?: string | null }>(images: readonly T[], max = 8): T[] {
+export function pickCompareImages<T extends { id: number; credit?: string | null }>(images: readonly T[], max = 9): T[] {
   const byId = [...images].sort((a, b) => a.id - b.id);
   const isLab = (img: T) => (img.credit ?? '').startsWith('PlantVillage');
   const field = byId.filter((img) => !isLab(img));
-  return [...field.slice(0, 3), ...byId.filter(isLab), ...field.slice(3)].slice(0, max);
+  return [...field.slice(0, 5), ...byId.filter(isLab), ...field.slice(5)].slice(0, max);
 }
