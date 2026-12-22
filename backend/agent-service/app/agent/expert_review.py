@@ -111,6 +111,7 @@ def assess_expert_review(
     image_context: Optional[Dict[str, Any]] = None,
     harvest_days_left: Optional[int] = None,
     had_phi_violation: bool = False,
+    unanswered: bool = False,
 ) -> Dict[str, Any]:
     """
     Trả {"eligible", "kinds", "suggested", "reasons": [{"code", "text"}]}.
@@ -148,6 +149,8 @@ def assess_expert_review(
     if (
         list(plan_proposals or ())
         or searched_without_source
+        # Lavi bận nên chưa trả lời: hỏi việc chăm, chữa cây thì vẫn gửi được cho chuyên gia
+        or (unanswered and asks_treatment and not definition_only)
         or (
             not definition_only
             and not weather_only

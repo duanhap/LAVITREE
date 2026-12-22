@@ -107,7 +107,10 @@ export const ToolLatencyChart: React.FC<BreakdownProps<ToolLatencyStat>> = ({ it
 };
 
 const ERROR_HINT: Record<string, string> = {
-  GEMINI_UPSTREAM_ERROR: 'Gemini lỗi / 429 / 5xx',
+  GEMINI_HTTP_429: 'Hết lượt gọi Gemini (429)',
+  GEMINI_HTTP_503: 'Gemini quá tải (503)',
+  GEMINI_TIMEOUT: 'Gemini trả lời quá lâu',
+  GEMINI_UPSTREAM_ERROR: 'Gemini lỗi, không rõ mã',
   CIRCUIT_OPEN_OR_UNAVAILABLE: 'Circuit mở hoặc thiếu khoá Gemini',
   UNEXPECTED_ERROR: 'Lỗi ngoài dự kiến trong vòng ReAct',
   INTERNAL: 'Lỗi nội bộ',
@@ -115,6 +118,8 @@ const ERROR_HINT: Record<string, string> = {
 
 function errorHint(code: string): string {
   if (ERROR_HINT[code]) return ERROR_HINT[code];
+  const http = /^GEMINI_HTTP_(\d+)$/.exec(code);
+  if (http) return `Gemini trả lỗi ${http[1]}`;
   const m = /^MCP_(.+)_FAILED$/.exec(code);
   if (m) return `Tool ${m[1].toLowerCase()} lỗi`;
   return '';

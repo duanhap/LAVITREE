@@ -1755,6 +1755,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
                       isLatest={msgIdx === messages.length - 1}
                       isChatBusy={isStreaming || isAnalyzingImage}
                       onAskFollowUp={handleQuickQuestion}
+                      askedQuestion={messages[msgIdx - 1]?.role === 'user' ? messages[msgIdx - 1].content : undefined}
                     />
                   </div>
                 );

@@ -80,13 +80,13 @@ from app.agent.guardrails import (
     humanize_disease_codes,
     _contains_term,
 )
-from app.agent.resilience import OFFLINE_BUSY_MATCHED_LINE, circuit_breaker, offline_router
+from app.agent.resilience import OFFLINE_BUSY_LINE, OFFLINE_BUSY_MATCHED_LINE, circuit_breaker, offline_router
 from app.agent.response_cache import (
     build_phi_safe_cache_key,
     is_eligible_for_cache,
     response_cache,
 )
-from app.agent.gemini_client import can_retry_midstream, gemini_client
+from app.agent.gemini_client import can_retry_midstream, gemini_client, upstream_error_code
 from app.agent.trace_logger import trace_logger, clean_payload_for_client
 from app.agent.trace_explain import build_thought, clean_model_thought, describe_action, summarize_observation
 from app.agent.expert_review import assess_expert_review, image_case_metadata
@@ -1155,12 +1155,13 @@ class ReActAgent:
     ) -> Generator[AgentEvent, None, AgentResponse]:
         # Chi tiết lỗi chỉ ghi log, không đưa vào reason vì steps được trả về client.
         # TASK-68 đợt 2: bước hiện cho nông dân là câu thường; lý do kỹ thuật chỉ nằm ở bước guardrail (trang quản trị).
-        yield ("thought", {"step": len(steps) + 1, "thought": OFFLINE_BUSY_MATCHED_LINE})
         offline_result = offline_router.get_offline_solution(
             disease_code=context["disease_code"],
             harvest_days_left=context["harvest_days"],
             user_query=context["message"]
         )
+        matched = OFFLINE_BUSY_MATCHED_LINE in offline_result["final_answer"]
+        yield ("thought", {"step": len(steps) + 1, "thought": OFFLINE_BUSY_MATCHED_LINE if matched else OFFLINE_BUSY_LINE})
         # loi-code 13.6: hỏi về chất cấm lúc Gemini hỏng thì vẫn trả lời đúng câu hỏi: nói rõ chất đó bị cấm trước
         asked_banned = find_banned_substances(context["message"] or "")
         if asked_banned:
@@ -1182,6 +1183,7 @@ class ReActAgent:
             image_context=context.get("image_context"),
             harvest_days_left=context["harvest_days"],
             had_phi_violation=offline_result.get("guardrail_triggered") is not None,
+            unanswered=True,
         )
         stm_memory.record_turn(
             context["conv_id"],
@@ -1888,7 +1890,7 @@ class ReActAgent:
                         circuit_breaker.record_failure(e)
                         return (yield from self._offline_events(
                             context, steps, "Lỗi kết nối AI upstream. Tự động hạ cấp phác đồ IPM cục bộ.",
-                            error_code="GEMINI_UPSTREAM_ERROR"
+                            error_code=upstream_error_code(e)
                         ))
                     break
 
@@ -1936,7 +1938,7 @@ class ReActAgent:
                     # Tự động hạ cấp sang Offline IPM Cache ngay lập tức
                     return (yield from self._offline_events(
                         context, steps, "Lỗi kết nối AI upstream. Tự động hạ cấp phác đồ IPM cục bộ.",
-                        error_code="GEMINI_UPSTREAM_ERROR"
+                        error_code=upstream_error_code(e)
                     ))
 
                 call_duration = (time.perf_counter() - call_start) * 1000.0

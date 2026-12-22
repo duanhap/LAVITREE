@@ -23,6 +23,7 @@ import {
   ShieldAlert,
   Volume2,
   Square,
+  RotateCcw,
 } from 'lucide-react';
 import { DRAFT_TAG, stripDraftTag } from './draftTag';
 import {
@@ -76,6 +77,8 @@ interface ChatMessageItemProps {
   /** Đang trả lời hoặc đang phân tích ảnh: khóa câu hỏi gợi ý */
   isChatBusy?: boolean;
   onAskFollowUp?: (question: string) => void;
+  /** Câu hỏi ngay trước câu trả lời này, để hỏi lại khi Lavi bận. */
+  askedQuestion?: string;
 }
 
 // Bộ nhớ đệm âm thanh MP3 Neural TTS đã tạo (tránh gọi lại API khi nghe lại)
@@ -164,6 +167,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   isLatest = false,
   isChatBusy = false,
   onAskFollowUp,
+  askedQuestion,
 }) => {
   const isUser = message.role === 'user';
   const [isStepsOpen, setIsStepsOpen] = useState(false);
@@ -347,7 +351,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
             </span>
             {message.is_offline_fallback && (
               <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-300 text-[10px]">
-                Đang dùng hướng dẫn lưu sẵn
+                {message.citations?.length ? 'Đang dùng hướng dẫn lưu sẵn' : 'Lavi đang bận'}
               </Badge>
             )}
             {message.isStreaming && (
@@ -879,7 +883,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
         )}
 
         {/* Nút Xem bệnh này trong Sổ tay (TASK-20) */}
-        {!isUser && !message.isStreaming && message.receivedFinal && effectiveDiseaseCode && (
+        {!isUser && !message.isStreaming && message.receivedFinal && effectiveDiseaseCode && !(message.is_offline_fallback && !message.citations?.length) && (
           <div className="mt-3 pt-2.5 border-t border-border/60 flex items-center justify-end">
             <Button
               asChild
@@ -893,6 +897,14 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               </Link>
             </Button>
           </div>
+        )}
+
+        {/* Lavi bận: hỏi lại đúng câu cũ bằng một lần bấm */}
+        {message.is_offline_fallback && message.receivedFinal && isLatest && askedQuestion && onAskFollowUp && (
+          <Button size="sm" className="min-h-11" disabled={isChatBusy} onClick={() => onAskFollowUp(askedQuestion)}>
+            <RotateCcw className="mr-1.5 h-4 w-4" aria-hidden="true" />
+            Hỏi lại câu này
+          </Button>
         )}
 
         {onAskFollowUp && (

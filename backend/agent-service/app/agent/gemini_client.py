@@ -113,6 +113,18 @@ def is_transient_gemini_error(exc: Exception) -> bool:
     return any(phrase in msg for phrase in _TRANSIENT_PHRASES)
 
 
+def upstream_error_code(exc: Exception) -> str:
+    """Mã lỗi ghi vào trace để biết Gemini hỏng vì gì (429 hết lượt, 503 quá tải, chờ quá lâu). Không ghi nội dung lỗi."""
+    code = getattr(exc, "code", None)
+    if not isinstance(code, int):
+        code = getattr(exc, "status_code", None)
+    if isinstance(code, int) and 400 <= code <= 599:
+        return f"GEMINI_HTTP_{code}"
+    if isinstance(exc, TimeoutError) or "timeout" in type(exc).__name__.lower() or _TIMEOUT_RE.search(str(exc)):
+        return "GEMINI_TIMEOUT"
+    return "GEMINI_UPSTREAM_ERROR"
+
+
 def compute_backoff_seconds(attempt: int, base: float, max_delay: float) -> float:
     """Exponential backoff + jitter (0..25% base) tránh thundering herd."""
     exp_delay = min(max_delay, base * (2 ** attempt))
