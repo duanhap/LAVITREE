@@ -1070,8 +1070,8 @@ export const DiagnosePage: React.FC = () => {
                     {diagnoseData.result && (
                       <ResultHeader
                         plantName={diagnoseData.result.plant_name}
-                        severity={severityLabel(diagnoseData.result.severity_level, diagnoseData.is_ood, diagnoseData.is_uncertain, healthyBanner)}
-                        title={resultTitle(diagnoseData.result.disease_name, diagnoseData.is_uncertain)}
+                        severity={limitedPlant ? null : severityLabel(diagnoseData.result.severity_level, diagnoseData.is_ood, diagnoseData.is_uncertain, healthyBanner)}
+                        title={resultTitle(diagnoseData.result.disease_name, diagnoseData.is_uncertain, diagnoseData.result.class_code)}
                         status={
                           <ResultConfidence
                             isOod={diagnoseData.is_ood}

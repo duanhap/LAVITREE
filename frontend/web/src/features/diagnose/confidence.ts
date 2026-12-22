@@ -1,3 +1,5 @@
+import { singleClassOf } from './plants.ts';
+
 /**
  * "Độ tin cậy" là xác suất softmax cao nhất của mô hình (chưa hiệu chỉnh nhiệt độ).
  * UAT 22/12: mô hình tự tin quá mức (ảnh ngoài vườn: báo trung bình 90,8% mà đúng 75,2% trên tập val),
@@ -26,7 +28,9 @@ export function isPlantDoubt(value: number | null | undefined, uncertain: boolea
 }
 
 /** UAT 21/12 (rà UX): máy chưa chắc thì không ghi tên bệnh to như kết luận. */
-export function resultTitle(name: string | null | undefined, uncertain: boolean): string {
+export function resultTitle(name: string | null | undefined, uncertain: boolean, classCode?: string | null): string {
+  // Máy chưa học bệnh nào của cây này thì không kết luận "khỏe mạnh"
+  if (singleClassOf(classCode) === 'healthy') return 'Chưa rõ lá có bệnh hay không';
   const n = (name ?? '').trim();
   if (!uncertain) return n;
   return n ? `Chưa chắc: có thể là ${n.charAt(0).toLowerCase()}${n.slice(1)}` : 'Chưa chắc là bệnh gì';
