@@ -36,6 +36,26 @@ export function harvestDateAnswer(iso: string, todayIso: string): PlanAnswer | n
   return { label: text, value: `hái ngày ${text}` };
 }
 
+export interface MedicineHabit {
+  bioFirst: boolean;
+  question: string;
+}
+
+/**
+ * Lựa chọn thuốc vừa rồi khác hồ sơ vườn thì hỏi có giữ cho lần sau không. Chỉ xét đúng câu do hộp chọn gửi đi,
+ * và không tự đổi: người dùng bấm mới lưu.
+ */
+export function medicineHabitOffer(asked: string | undefined, bioFirst: boolean): MedicineHabit | null {
+  const text = (asked || '').toLowerCase();
+  if (bioFirst && text.includes('có phun thuốc hóa học')) {
+    return { bioFirst: false, question: 'Lần sau khi cần, Lavi chọn luôn thuốc hóa học cho bạn nhé?' };
+  }
+  if (!bioFirst && text.includes('chỉ dùng thuốc sinh học')) {
+    return { bioFirst: true, question: 'Lần sau Lavi cũng chọn thuốc sinh học trước cho bạn nhé?' };
+  }
+  return null;
+}
+
 /** Tin nhắn gửi đi: đúng thứ tự câu hỏi, đọc như lời người dùng. */
 export function planReply(questions: PlanQuestion[], answers: PlanAnswers): string {
   const text = questions.map(q => answers[q.key]?.value).filter(Boolean).join(', ');

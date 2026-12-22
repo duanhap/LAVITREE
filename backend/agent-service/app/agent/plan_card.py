@@ -1,0 +1,114 @@
+"""
+Thẻ kế hoạch Lavi vừa soạn mà người dùng chưa bấm Áp dụng (UAT 23/12).
+
+Bác Sáu nhắn "đổi sang ridomil trong kế hoạch", Lavi đáp "đã cập nhật kế hoạch" nhưng thẻ vẫn như cũ. Ở đây nhớ nội dung
+thẻ của cuộc trò chuyện để soạn lại đúng thẻ đó, và chặn câu nói đã đổi khi lượt này không tạo hay sửa gì.
+"""
+import json
+import re
+import threading
+from collections import OrderedDict
+from datetime import date
+from typing import Any, Dict, Optional, Tuple
+
+from app.agent.harvest_text import extract_harvest_days_from_text
+from app.agent.plan_autoattach import fold_text
+
+_MAX_CARDS = 500
+_lock = threading.Lock()
+_cards: "OrderedDict[Tuple[str, str], Dict[str, Any]]" = OrderedDict()
+
+_CHANGE = re.compile(
+    r"(?<!\w)(?:"
+    r"(?:doi|thay)(?: het| lai| giup| cho| toi| tui| minh)* (?:sang|qua|thanh|bang|thuoc|loai|ngay|buoc|viec|lich)"
+    r"|chuyen (?:sang|qua)"
+    r"|(?:bo|xoa|them)(?: bot| di| giup| mot| 1| cho| toi| tui| minh)* (?:buoc|viec|phun|thuoc|lan|ngay)"
+    r"|(?:khong|khoi|thoi) (?:phun|xit)(?: thuoc)? nua"
+    r"|sua(?: lai)? (?:the|ke hoach|ngay|buoc|viec|lich)"
+    r"|(?:lui|doi) (?:ngay|lich|viec)"
+    r")(?!\w)"
+)
+# Hỏi ý kiến chứ chưa nhờ đổi
+_ONLY_ASKING = re.compile(r"(?<!\w)(?:co nen|vi sao|tai sao|sao phai|khi nao|bao lau|the nao|cach nao|bao gio)(?!\w)")
+_CLAIMS_CHANGE = re.compile(
+    r"(?<!\w)(?:đã|vừa)\s+(?:cập nhật|đổi|chuyển|thay|sửa|điều chỉnh|thêm|bỏ|dời)(?!\w)[^.!?\n]{0,120}?(?<!\w)(?:kế hoạch|thẻ|lịch)(?!\w)"
+    r"|(?<!\w)(?:kế hoạch|thẻ|lịch)(?!\w)[^.!?\n]{0,40}?(?<!\w)đã được\s+(?:cập nhật|đổi|chuyển|thay|sửa|điều chỉnh)(?!\w)",
+    re.IGNORECASE,
+)
+CARD_NOT_CHANGED_NOTE = (
+    "**Thẻ kế hoạch chưa đổi.** Bạn nhắn rõ điều muốn đổi, ví dụ \"đổi sang thuốc ...\" hoặc \"đổi ngày hái\", Lavi soạn lại thẻ cho bạn xem."
+)
+
+
+def remember_card(conversation_id: str, owner_id: Optional[str], operations: Any) -> None:
+    """Nhớ thẻ tạo kế hoạch mới nhất của cuộc trò chuyện (chỉ trong bộ nhớ, mất khi khởi động lại)."""
+    card = next((op for op in operations or [] if isinstance(op, dict) and op.get("op") == "create_plan" and op.get("title")), None)
+    if card is None or not conversation_id:
+        return
+    with _lock:
+        key = (conversation_id, owner_id or "")
+        _cards.pop(key, None)
+        _cards[key] = card
+        while len(_cards) > _MAX_CARDS:
+            _cards.popitem(last=False)
+
+
+def last_card(conversation_id: Optional[str], owner_id: Optional[str]) -> Optional[Dict[str, Any]]:
+    with _lock:
+        return _cards.get((conversation_id or "", owner_id or ""))
+
+
+def asks_card_change(message: str) -> bool:
+    text = fold_text(message)
+    return bool(_CHANGE.search(text)) and not _ONLY_ASKING.search(text)
+
+
+def card_request(card: Dict[str, Any], message: str) -> str:
+    """Câu nhờ đủ ý để cả lượt đọc đúng cây, bệnh, nơi trồng, ngày hái của thẻ, không lẫn sang vườn khác."""
+    parts = [f"Lập lại kế hoạch chăm {card.get('plant_name') or 'cây'}"]
+    disease = re.sub(r"\s*\(.*?\)", "", str(card.get("disease_name_vi") or "")).strip()
+    if disease:
+        parts.append(f"bị {disease[:1].lower()}{disease[1:]}")
+    if card.get("location"):
+        parts.append(f"ở {card['location']}")
+    text = " ".join(parts)
+    if card.get("harvest_date") and extract_harvest_days_from_text(message) is None:
+        try:
+            text += f", thu hoạch ngày {date.fromisoformat(str(card['harvest_date'])[:10]):%d/%m/%Y}"
+        except ValueError:
+            pass
+    return f"{text}. {message.strip()}"
+
+
+def card_context(card: Dict[str, Any], message: str) -> str:
+    steps = [
+        {k: s.get(k) for k in ("scheduled_date", "time_of_day", "step_type", "title", "product_id", "dosage_text", "notes") if s.get(k) is not None}
+        for s in card.get("steps") or []
+    ]
+    return (
+        f"- Người dùng muốn SỬA THẺ KẾ HOẠCH Lavi vừa soạn (chưa lưu), lời họ: \"{message.strip()}\".\n"
+        f"  Thẻ hiện tại: tên \"{card.get('title')}\", ngày hái {card.get('harvest_date') or 'chưa biết'}, các việc: {json.dumps(steps, ensure_ascii=False)}\n"
+        "  Gọi propose_care_plan_change với create_plan để soạn lại CẢ thẻ: giữ y nguyên các việc họ không nhắc, chỉ đổi đúng điều họ nói. "
+        "Đổi thuốc thì gọi query_pesticide_store trước, thay thuốc mới vào mọi việc phun của thuốc cũ, ghi liều của thuốc mới và sửa tên việc cho khớp. "
+        "Thuốc họ chọn không kịp ngày hái hoặc kho không có thì nói thẳng lý do và giữ thẻ cũ. Trả lời ngắn: đã đổi gì, rồi nhắc xem thẻ mới và bấm Áp dụng."
+    )
+
+
+def keep_card_title(fn_args: Dict[str, Any], card: Dict[str, Any], message: str) -> Dict[str, Any]:
+    """Core bỏ thẻ cũ khi thẻ mới cùng tên trong một cuộc: giữ tên để người dùng không thấy hai thẻ na ná."""
+    creates = [op for op in fn_args.get("operations") or [] if isinstance(op, dict) and op.get("op") == "create_plan"]
+    if len(creates) != 1 or "doi ten" in fold_text(message):
+        return fn_args
+    return {**fn_args, "operations": [{**op, "title": card["title"]} if op is creates[0] else op for op in fn_args["operations"]]}
+
+
+def correct_false_change(answer: str) -> str:
+    """Lượt này không tạo hay sửa thẻ nào mà câu trả lời nói đã đổi: bỏ câu đó và nói thật."""
+    if not _CLAIMS_CHANGE.search(answer):
+        return answer
+    lines = []
+    for line in answer.splitlines():
+        kept = [s for s in re.split(r"(?<=[.!?])\s+", line) if not _CLAIMS_CHANGE.search(s)]
+        lines.append(" ".join(kept) if len(kept) else "")
+    rest = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+    return f"{CARD_NOT_CHANGED_NOTE}\n\n{rest}".strip()

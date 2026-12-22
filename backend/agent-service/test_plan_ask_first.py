@@ -9,7 +9,7 @@ import pytest
 import test_lavi_dates_harvest as base
 from app.agent.disease_mentions import bi_means_affected, describes_symptoms, disease_from_text
 from app.agent.harvest_text import extract_harvest_days_from_text, mark_harvest_reply
-from app.agent.plan_intent import (
+from app.agent.plan_intent import (chooses_chemical, 
     PLAN_QUESTION_HEAD,
     answered_plan_request,
     made_plan_card,
@@ -202,3 +202,42 @@ def test_compose_runs_the_default_prompt():
     if not compose.exists():
         pytest.skip("Không có docker-compose.yml (chạy trong container)")
     assert f"ACTIVE_PROMPT_VERSION:-{DEFAULT_PROMPT_VERSION}}}" in compose.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("Nhiều lá bị, 1 tháng nữa hái, có phun thuốc hóa học", True),
+    ("phun thuốc hóa học giúp tui", True),
+    ("có phun thuốc nhưng chỉ dùng thuốc sinh học", False),
+    ("không dùng thuốc hóa học", False),
+    ("hạn chế phun thuốc hóa học", False),
+    ("có phun thuốc", False),
+])
+def test_chemical_only_when_the_farmer_says_so(text, expected):
+    assert chooses_chemical(text) is expected
+
+
+def test_question_says_why_biological_comes_first():
+    plain, bio = (plan_question_form(["medicine"], bio_first=b)[0]["options"] for b in (False, True))
+    assert "sinh học trước" in bio[0]["note"] and "sinh học trước" not in plain[0]["note"]
+    assert [o["value"] for o in plain] == [o["value"] for o in bio]
+
+
+@pytest.mark.parametrize("choice, bio_first, warns", [
+    ("có phun thuốc hóa học", False, False),
+    ("có phun thuốc nhưng chỉ dùng thuốc sinh học", True, True),
+    ("có phun thuốc", True, True),
+])
+def test_choice_beats_the_garden_setting_for_this_plan(choice, bio_first, warns):
+    conv, owner = f"conv-{uuid.uuid4().hex[:8]}", f"user:{base.USER}"
+    run_agent([CREATE, DONE], message=BAC_SAU, owner_id=owner, conversation_id=conv, is_organic=True)
+    _, sent, _ = run_agent([CREATE, DONE], message=f"Nhiều lá bị, 1 tháng nữa hái, {choice}", owner_id=owner, conversation_id=conv, is_organic=True)
+    prompt = sent[0][-1]["parts"][0]["text"]
+    assert ("Vườn ưu tiên sinh học" in prompt) is bio_first
+    assert ("thuốc sinh học có thể không đủ" in prompt) is warns
+    assert ("medicine_type là Sinh học" in prompt) is bio_first
+
+
+@pytest.mark.parametrize("bio_first", [True, False])
+def test_copper_rule_is_always_sent(bio_first):
+    _, sent, _ = run_agent([DONE], message="Nano Đồng có phải thuốc sinh học không", is_organic=bio_first)
+    assert "là thuốc VÔ CƠ" in sent[0][-1]["parts"][0]["text"]

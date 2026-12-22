@@ -31,8 +31,8 @@ const PREFERENCES: Array<{ key: 'is_vietgap' | 'is_organic'; label: string; hint
   },
   {
     key: 'is_organic',
-    label: 'Ưu tiên cách sinh học, hạn chế thuốc hóa học',
-    hint: 'Lavi sẽ gợi ý chế phẩm sinh học và biện pháp canh tác trước.',
+    label: 'Xem thuốc sinh học trước thuốc hóa học',
+    hint: 'Thuốc sinh học thường làm từ nấm, vi khuẩn có lợi, hợp khi bệnh mới chớm. Bệnh lan nhiều thì có thể không đủ.',
   },
 ];
 

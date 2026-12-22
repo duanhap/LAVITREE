@@ -131,8 +131,10 @@ export const PlanQuestionForm: React.FC<PlanQuestionFormProps> = ({ questions, d
                   onClick={() => goTo(i)}
                   className="flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left text-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                 >
-                  <span className="w-24 shrink-0 text-muted-foreground">{q.header}</span>
-                  <span className="min-w-0 flex-1 font-medium break-words">{answers[q.key]?.label}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-xs text-muted-foreground">{q.header}</span>
+                    <span className="block font-medium break-words">{answers[q.key]?.label}</span>
+                  </span>
                   <span className="flex shrink-0 items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400"><Pencil className="h-3.5 w-3.5" /> Sửa</span>
                 </button>
               </li>

@@ -612,6 +612,14 @@ def _drop_guessed_harvest_steps(operations: List[Dict[str, Any]]) -> bool:
     return dropped
 
 
+def _align_harvest_step(operations: List[Dict[str, Any]]) -> None:
+    """Thẻ ghi "Ngày hái 21/02" mà việc Thu hoạch lại ngày 23/02 thì người dùng không biết theo ngày nào. Thu nhiều đợt thì giữ nguyên."""
+    for op in operations:
+        harvests = [s for s in op.get("steps") or [] if s.get("step_type") == "HARVEST"]
+        if op.get("op") == "create_plan" and op.get("harvest_date") and len(harvests) == 1:
+            harvests[0]["scheduled_date"] = op["harvest_date"]
+
+
 # Bà con tự nói tới nhiều thuốc hoặc nhiều lần phun thì giữ nguyên theo lời họ
 _WANTS_MORE_SPRAYS = re.compile(r"luân phiên|luan phien|(?:hai|ba|2|3)\s*(?:loại|loai|thuốc|thuoc|lần|lan)|đợt|dot|xen kẽ|xen ke", re.IGNORECASE)
 
@@ -861,6 +869,7 @@ def propose_care_plan_change(
     _fill_missing_harvest_date(serialized_ops, turn.get("message_harvest_days"))
     guessed_month = _use_first_day_of_named_month(serialized_ops, str(turn.get("message") or ""))
     no_harvest_date = _drop_guessed_harvest_steps(serialized_ops)
+    _align_harvest_step(serialized_ops)
     _drop_misplaced_doses(serialized_ops)
     one_medicine = _keep_one_medicine(serialized_ops, str(turn.get("message") or ""))
     client = CoreApiClient()
