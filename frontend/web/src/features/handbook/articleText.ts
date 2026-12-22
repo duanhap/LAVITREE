@@ -48,7 +48,9 @@ export function splitSourceSection(markdown: string): { body: string; sources: A
     const url = /https?:\/\/\S+$/.exec(item)?.[0];
     if (!url || !/^[-*]\s/.test(item)) return { body: markdown, sources: [] };
     const text = item.slice(1, item.length - url.length).trim().replace(/\.$/, '');
-    const comma = text.indexOf(', ');
+    // Tên cơ quan có thể chứa dấu phẩy: ưu tiên cắt ngay trước tên bài trong ngoặc kép
+    const quoted = text.indexOf(', "');
+    const comma = quoted > 0 ? quoted : text.indexOf(', ');
     sources.push({
       organization: comma > 0 ? text.slice(0, comma) : text,
       sourceTitle: comma > 0 ? text.slice(comma + 2).replace(/"/g, '') : text,

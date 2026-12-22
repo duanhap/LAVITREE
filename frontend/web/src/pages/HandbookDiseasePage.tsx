@@ -596,6 +596,7 @@ export const HandbookDiseasePage: React.FC = () => {
         severityLevel={disease.severityLevel}
         totalApprovedParagraphs={article.totalApprovedParagraphs}
         totalUniqueSources={article.totalUniqueSources}
+        referenceCount={references.length}
         latestUpdatedAt={article.latestUpdatedAt}
         isHealthy={isHealthy}
       />

@@ -38,6 +38,14 @@ test('tách mục nguồn trong bài ra khỏi thân bài', () => {
   ]);
 });
 
+test('tên cơ quan có dấu phẩy, hoặc văn bản không có ngoặc kép', () => {
+  const { sources } = splitSourceSection('## Nguồn tham khảo\n- Đại học A (Tạp chí B, C), "Bài D", 2017. https://a.edu/d\n- Bộ X, Thông tư 75, Phụ lục I. https://x.vn/1');
+  assert.deepEqual(sources.map((s) => [s.organization, s.sourceTitle]), [
+    ['Đại học A (Tạp chí B, C)', 'Bài D, 2017'],
+    ['Bộ X', 'Thông tư 75, Phụ lục I'],
+  ]);
+});
+
 test('nguồn không có link hoặc bài không có mục nguồn: giữ nguyên bài', () => {
   const md = '## Nguồn tham khảo\n- Sách giáo khoa Bảo vệ thực vật';
   assert.deepEqual(splitSourceSection(md), { body: md, sources: [] });
