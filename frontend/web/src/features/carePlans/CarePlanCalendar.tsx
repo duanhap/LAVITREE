@@ -303,7 +303,7 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
         className="flex w-full items-center justify-center gap-0.5 rounded text-[9px] leading-none text-sky-900 dark:text-sky-200 hover:bg-sky-200/40 focus:outline-hidden focus:ring-2 focus:ring-ring"
       >
         <span aria-hidden="true">{RAIN_ICON[rainLevel(w)]}</span>
-        <span className="tabular-nums">{Math.round(w.rain_probability_percent)}%</span>
+        <span className="tabular-nums">{rainLevel(w) === 'dry' ? 'Khô' : `${Math.round(w.rain_probability_percent)}%`}</span>
       </button>
     );
   };
@@ -484,7 +484,7 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
             <span>Thêm địa điểm cho kế hoạch để xem dự báo mưa theo buổi.</span>
           ) : perChipRain ? (
             <>
-              <span>Chọn một địa điểm để xem dự báo mưa theo buổi. Lúc này 🌦️ / 🌧️ trên việc phun là dự báo tại chính vườn đó.</span>
+              <span>🌦️ / 🌧️ trên việc phun là dự báo mưa tại chính vườn đó.</span>
               {Object.values(weatherByLocation ?? {}).some((w) => needsOpenMeteoCredit(w)) && (
                 <a href={OPEN_METEO_URL} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-foreground">
                   Weather data by Open-Meteo.com

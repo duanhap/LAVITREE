@@ -1,10 +1,10 @@
 import React, { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { Inbox } from 'lucide-react';
+import { ChevronDown, Inbox } from 'lucide-react';
 import { getErrorMessage } from '@/lib/api-client';
 import AlertBanner from '@/features/admin/monitoring/AlertBanner';
 import { useVisionAlerts, useVisionStats } from './hooks';
-import { VisionKpis, VisionServiceStatus } from './VisionKpis';
+import { VisionKpis, VisionTechnicalKpis, VisionServiceStatus } from './VisionKpis';
 import {
   ClassAccuracyChart,
   ClassDistributionChart,
@@ -18,7 +18,7 @@ import {
 
 /**
  * Tab "Nhận diện ảnh" của trang Quan sát AI (TASK-44): dải cảnh báo → trạng thái dịch vụ → KPI →
- * kết quả & độ trễ → confidence (histogram, trung vị/drift) → phân bố lớp → độ chính xác & bảng nhầm lẫn.
+ * kết quả, thời gian chờ, độ tự tin, phân bố lớp → độ chính xác & bảng nhầm lẫn → chỉ số kỹ thuật (đóng sẵn).
  */
 export const VisionTab: React.FC<{ hours: number }> = ({ hours }) => {
   const stats = useVisionStats(hours);
@@ -62,15 +62,27 @@ export const VisionTab: React.FC<{ hours: number }> = ({ hours }) => {
         <OutcomeChart {...base} rows={rows} />
         <VisionLatencyChart {...base} rows={rows} />
         <ConfidenceHistogram {...base} />
-        <MedianConfidenceChart {...base} rows={rows} />
+        <ClassDistributionChart {...base} />
       </div>
-
-      <ClassDistributionChart {...base} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <ClassAccuracyChart {...base} />
         <ConfusionTable {...base} />
       </div>
+
+      <details className="group rounded-xl border border-border bg-card">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2.5 text-sm font-medium text-foreground [&::-webkit-details-marker]:hidden">
+          <span>
+            Chỉ số kỹ thuật
+            <span className="ml-2 text-xs font-normal text-muted-foreground">tốc độ model, độ tự tin theo thời gian, tỷ lệ khách</span>
+          </span>
+          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
+        </summary>
+        <div className="space-y-4 border-t border-border p-4">
+          <VisionTechnicalKpis data={data} />
+          <MedianConfidenceChart {...base} rows={rows} />
+        </div>
+      </details>
 
       <p className="text-[11px] text-muted-foreground">
         Độ chính xác dựa trên kết luận Đúng/Sai của chuyên gia trong mục{' '}

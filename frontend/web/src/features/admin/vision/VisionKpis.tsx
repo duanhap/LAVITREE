@@ -47,7 +47,7 @@ export const VisionServiceStatus: React.FC<{ health: VisionHealth | undefined; l
   );
 };
 
-/** Hàng KPI tab Nhận diện ảnh (10 thẻ, 5 cột trên desktop). */
+/** 5 số cần nhìn mỗi ngày. Số chỉ dùng khi tìm nguyên nhân nằm ở `VisionTechnicalKpis`. */
 export const VisionKpis: React.FC<{ data: VisionStats | undefined }> = ({ data }) => {
   const k = data?.kpis;
   const acc = accuracyView(data?.expert_accuracy);
@@ -56,7 +56,7 @@ export const VisionKpis: React.FC<{ data: VisionStats | undefined }> = ({ data }
   const outcomes = k?.outcomes;
   const sysErrors = outcomes ? outcomes.ai_unavailable + outcomes.storage_error + outcomes.internal_error : 0;
   return (
-    <div role="group" aria-label="Chỉ số chính nhận diện ảnh" className="grid grid-cols-2 gap-3 md:grid-cols-5">
+    <div role="group" aria-label="Chỉ số chính nhận diện ảnh" className="grid grid-cols-2 gap-3 lg:grid-cols-5 [&>*:last-child]:col-span-2 lg:[&>*:last-child]:col-span-1">
       <KpiTile
         label="Lượt chẩn đoán"
         icon={Activity}
@@ -74,23 +74,15 @@ export const VisionKpis: React.FC<{ data: VisionStats | undefined }> = ({ data }
         label="Chắc chắn"
         icon={ShieldCheck}
         value={formatRate(k?.confident_rate_pct)}
-        sub={`${outcomes?.confident ?? 0} lượt · confidence ≥ ${formatConfidence(data?.uncertainty_threshold ?? 0.9)}`}
+        sub={`Chưa chắc ${formatRate(k?.uncertain_rate_pct)} · không phải lá ${formatRate(k?.ood_rate_pct)}`}
+        title={`Chắc chắn: model tự tin từ ${formatConfidence(data?.uncertainty_threshold ?? 0.9)} trở lên. Phần còn lại là chưa chắc, không phải lá, ảnh hỏng hoặc lỗi.`}
       />
       <KpiTile
-        label="Chưa chắc chắn"
-        icon={HelpCircle}
-        value={formatRate(k?.uncertain_rate_pct)}
-        tone={(k?.uncertain_rate_pct ?? 0) > 30 ? 'bad' : 'default'}
-        sub={`${outcomes?.uncertain ?? 0} lượt · ${formatRate(k?.uncertain_of_recognized_pct)} kết quả nhận diện`}
-        title="Tỷ lệ trên mọi lượt chẩn đoán. Số sau là tỷ lệ trên các kết quả nhận diện được (chắc chắn + chưa chắc chắn), cũng là phần dưới ngưỡng của biểu đồ Phân bố confidence."
-      />
-      <KpiTile
-        label="Không phải lá (OOD)"
-        icon={ImageOff}
-        value={formatRate(k?.ood_rate_pct)}
-        tone={(k?.ood_rate_pct ?? 0) > 30 ? 'bad' : 'default'}
-        sub={`Ảnh ít lá ${formatRate(k?.low_vegetation_rate_pct)}`}
-        title={`Ảnh ít lá: tỷ lệ thực vật < ${formatConfidence(data?.low_vegetation_threshold ?? 0.05)}, trên các ảnh ai-service có đo`}
+        label="Nông dân chờ (P95)"
+        icon={Clock}
+        value={<span className={(k?.total_p95_ms ?? 0) > slo ? 'text-destructive' : undefined}>{formatMs(k?.total_p95_ms)}</span>}
+        sub={`Một nửa chờ dưới ${formatMs(k?.total_p50_ms)} · mục tiêu ${formatMs(slo)}`}
+        title={`Đo ở Core, từ lúc nhận ảnh đến lúc trả kết quả. SLO ${formatMs(slo)}.`}
       />
       <KpiTile
         label="Lỗi hệ thống"
@@ -100,26 +92,6 @@ export const VisionKpis: React.FC<{ data: VisionStats | undefined }> = ({ data }
         sub={`${sysErrors} lượt · ảnh không hợp lệ ${formatRate(k?.invalid_image_rate_pct)}`}
         title="Lỗi hệ thống = ai-service không trả lời + lỗi lưu ảnh + lỗi nội bộ. Ảnh không hợp lệ (400/422) không tính là lỗi hệ thống."
       />
-      <KpiTile
-        label="P95 tổng thời gian"
-        icon={Clock}
-        value={<span className={(k?.total_p95_ms ?? 0) > slo ? 'text-destructive' : undefined}>{formatMs(k?.total_p95_ms)}</span>}
-        sub={`P50 ${formatMs(k?.total_p50_ms)} · P99 ${formatMs(k?.total_p99_ms)}`}
-        title={`Đo ở Core, từ lúc nhận ảnh đến lúc trả kết quả. SLO ${formatMs(slo)}.`}
-      />
-      <KpiTile
-        label="P95 model"
-        icon={Cpu}
-        value={formatMs(k?.inference_p95_ms)}
-        sub={`P50 ${formatMs(k?.inference_p50_ms)} · do ai-service báo`}
-      />
-      <KpiTile
-        label="Confidence trung vị"
-        icon={Gauge}
-        value={formatConfidence(k?.median_confidence)}
-        sub="trên kết quả nhận diện được"
-      />
-      <KpiTile label="Khách chưa đăng nhập" icon={UserRound} value={formatRate(k?.guest_share_pct)} sub="tỷ lệ lượt của khách" />
       <KpiTile
         label={`Đúng theo chuyên gia (${expertWindowLabel(data?.expert_accuracy)})`}
         icon={CheckCircle2}
@@ -136,6 +108,45 @@ export const VisionKpis: React.FC<{ data: VisionStats | undefined }> = ({ data }
         }
         title={acc.note ?? `Đúng / (đúng + sai), trên các ca chuyên gia kết luận trong ${expertWindowLabel(data?.expert_accuracy)} qua (tối thiểu 30 ngày vì số ca ít). Cùng số với biểu đồ Độ chính xác theo lớp.`}
       />
+    </div>
+  );
+};
+
+/** Số kỹ thuật, chỉ cần khi đang tìm nguyên nhân. */
+export const VisionTechnicalKpis: React.FC<{ data: VisionStats | undefined }> = ({ data }) => {
+  const k = data?.kpis;
+  const outcomes = k?.outcomes;
+  return (
+    <div role="group" aria-label="Chỉ số kỹ thuật nhận diện ảnh" className="grid grid-cols-2 gap-3 lg:grid-cols-5 [&>*:last-child]:col-span-2 lg:[&>*:last-child]:col-span-1">
+      <KpiTile
+        label="Chưa chắc chắn"
+        icon={HelpCircle}
+        value={formatRate(k?.uncertain_rate_pct)}
+        tone={(k?.uncertain_rate_pct ?? 0) > 30 ? 'bad' : 'default'}
+        sub={`${outcomes?.uncertain ?? 0} lượt · ${formatRate(k?.uncertain_of_recognized_pct)} kết quả nhận diện`}
+        title="Tỷ lệ trên mọi lượt chẩn đoán. Số sau là tỷ lệ trên các kết quả nhận diện được (chắc chắn + chưa chắc chắn), cũng là phần dưới ngưỡng của biểu đồ Model tự tin tới đâu."
+      />
+      <KpiTile
+        label="Không phải lá (OOD)"
+        icon={ImageOff}
+        value={formatRate(k?.ood_rate_pct)}
+        tone={(k?.ood_rate_pct ?? 0) > 30 ? 'bad' : 'default'}
+        sub={`Ảnh ít lá ${formatRate(k?.low_vegetation_rate_pct)}`}
+        title={`Ảnh ít lá: tỷ lệ thực vật < ${formatConfidence(data?.low_vegetation_threshold ?? 0.05)}, trên các ảnh ai-service có đo`}
+      />
+      <KpiTile
+        label="Riêng model (P95)"
+        icon={Cpu}
+        value={formatMs(k?.inference_p95_ms)}
+        sub={`P50 ${formatMs(k?.inference_p50_ms)} · do ai-service báo`}
+      />
+      <KpiTile
+        label="Độ tự tin trung vị"
+        icon={Gauge}
+        value={formatConfidence(k?.median_confidence)}
+        sub="trên kết quả nhận diện được"
+      />
+      <KpiTile label="Khách chưa đăng nhập" icon={UserRound} value={formatRate(k?.guest_share_pct)} sub="tỷ lệ lượt của khách" />
     </div>
   );
 };

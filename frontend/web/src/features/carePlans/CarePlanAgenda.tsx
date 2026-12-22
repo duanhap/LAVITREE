@@ -22,18 +22,17 @@ import {
   weekStart,
   type CalendarItem,
 } from './calendar';
-import { fetchPlanWeather } from './carePlanApi';
 import { plantEmoji } from './plantEmoji';
 import { TIME_OF_DAY_LABEL, formatDateDdMm, todayIso } from './scheduleText';
 import { STEP_TYPE_META } from './stepMeta';
 import {
   OPEN_METEO_URL,
   RAIN_ICON,
-  RAIN_LABEL,
-  describeWeather,
+  dayRain,
+  lookupWeather,
   needsOpenMeteoCredit,
   rainLevel,
-  weatherFor,
+  rainText,
   weatherLocations,
   type PlanWeatherSlots,
 } from './weather';
@@ -48,6 +47,8 @@ import {
 interface CarePlanAgendaProps {
   plans: CarePlan[];
   proposals: CarePlanProposal[];
+  /** Dự báo theo địa điểm, khóa như `weatherKey` */
+  weatherByLocation: Record<string, PlanWeatherSlots>;
   loaded: boolean;
   activePlanId?: string | null;
   activeStepId?: string | null;
@@ -70,6 +71,7 @@ function dayHeaderLabel(iso: string, today: string): string {
 export const CarePlanAgenda: React.FC<CarePlanAgendaProps> = ({
   plans,
   proposals,
+  weatherByLocation,
   loaded,
   activeStepId,
   onAskStep,
@@ -78,7 +80,9 @@ export const CarePlanAgenda: React.FC<CarePlanAgendaProps> = ({
 }) => {
   const today = todayIso();
   const [monday, setMonday] = useState(() => weekStart(today));
-  const [planFilter, setPlanFilter] = useState<string>('ALL');
+  const [chosenPlan, setPlanFilter] = useState<string>('ALL');
+  // Vườn đang lọc vừa bị ẩn hoặc xóa thì về "Tất cả"
+  const planFilter = plans.some((p) => p.id === chosenPlan) ? chosenPlan : 'ALL';
   const [showDone, setShowDone] = useState(false);
   const [weatherNote, setWeatherNote] = useState<string | null>(null);
 
@@ -110,30 +114,8 @@ export const CarePlanAgenda: React.FC<CarePlanAgendaProps> = ({
     knownDates.current = calendarSignatures(items);
   }, [items, loaded]);
 
-  // Dự báo thời tiết theo địa điểm (gom 1 dòng tóm tắt cho đầu mỗi ngày)
+  // Mỗi việc, mỗi vườn tự hiện dự báo của chính nơi đó, không phải chọn địa điểm
   const locations = useMemo(() => weatherLocations(visiblePlans), [visiblePlans]);
-  const [weatherLocation, setWeatherLocation] = useState<string | null>(null);
-  const activeLocation = locations.find((l) => l.location === weatherLocation) || locations[0] || null;
-  const [weather, setWeather] = useState<PlanWeatherSlots | null>(null);
-
-  useEffect(() => {
-    setWeatherNote(null);
-    if (!activeLocation) {
-      setWeather(null);
-      return;
-    }
-    let cancelled = false;
-    fetchPlanWeather(activeLocation.planId)
-      .then((data) => {
-        if (!cancelled) setWeather(data);
-      })
-      .catch(() => {
-        if (!cancelled) setWeather(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [activeLocation?.planId]);
 
   const filteredItems = useMemo(
     () => (showDone ? items : items.filter((item) => !(item.done || item.skipped))),
@@ -168,30 +150,30 @@ export const CarePlanAgenda: React.FC<CarePlanAgendaProps> = ({
     [filteredItems, days]
   );
 
-  const dayWeatherSummary = (date: string) => {
-    const morning = weatherFor(weather, date, 'SANG_SOM');
-    const afternoon = weatherFor(weather, date, 'CHIEU_MAT');
-    if (!morning && !afternoon) return null;
-    const worse =
-      morning && afternoon
-        ? (afternoon.rain_probability_percent ?? 0) >= (morning.rain_probability_percent ?? 0)
-          ? { slot: afternoon, label: 'Chiều' }
-          : { slot: morning, label: 'Sáng' }
-        : morning
-          ? { slot: morning, label: 'Sáng' }
-          : { slot: afternoon!, label: 'Chiều' };
-    const level = rainLevel(worse.slot);
-    const detailParts = [
-      morning ? describeWeather(date, 'Sáng', morning) : null,
-      afternoon ? describeWeather(date, 'Chiều', afternoon) : null,
-    ].filter(Boolean);
-    return {
-      icon: RAIN_ICON[level],
-      label: RAIN_LABEL[level],
-      rainPct: Math.round(worse.slot.rain_probability_percent),
-      level,
-      tooltip: detailParts.join(' · '),
-    };
+  /** Dự báo của một nơi trong ngày: bấm để đọc đủ hai buổi. `prefix` là tên nơi, chỉ cần khi không đứng cạnh tên vườn. */
+  const renderRain = (location: string | null | undefined, date: string | null, slot?: string | null, prefix?: string) => {
+    const w = date ? dayRain(lookupWeather(weatherByLocation, location), date, slot) : null;
+    if (!w) return null;
+    const level = rainLevel(w.part);
+    const note = `${location}. ${w.detail}`;
+    return (
+      <button
+        key={`w-${location}`}
+        type="button"
+        onClick={() => setWeatherNote((prev) => (prev === note ? null : note))}
+        title={note}
+        className={cn(
+          'inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] transition-colors focus:outline-hidden focus:ring-2 focus:ring-ring',
+          level === 'rain'
+            ? 'border-sky-300 bg-sky-100/80 font-medium text-sky-950 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-100'
+            : 'border-border/80 bg-background text-muted-foreground hover:text-foreground'
+        )}
+      >
+        {prefix && <span className="truncate font-medium text-foreground">{prefix}</span>}
+        <span aria-hidden="true">{RAIN_ICON[level]}</span>
+        <span className="whitespace-nowrap tabular-nums">{rainText(w.part)}</span>
+      </button>
+    );
   };
 
   const renderTaskRow = (item: CalendarItem) => {
@@ -270,6 +252,8 @@ export const CarePlanAgenda: React.FC<CarePlanAgendaProps> = ({
                 {item.productName}
               </span>
             )}
+
+            {plan && !item.done && !item.skipped && renderRain(plan.location, item.date, item.slot)}
           </div>
 
           {(item.pending || item.rainMove) && (
@@ -402,41 +386,6 @@ export const CarePlanAgenda: React.FC<CarePlanAgendaProps> = ({
         </Button>
       </div>
 
-      {/* Chọn địa điểm xem thời tiết nếu có nhiều vườn khác vùng */}
-      {locations.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-1 px-0.5 text-[10.5px] text-muted-foreground">
-          <div className="flex items-center gap-1.5">
-            <span>Thời tiết:</span>
-            {locations.length > 1 ? (
-              <select
-                aria-label="Xem dự báo tại"
-                value={activeLocation?.location ?? ''}
-                onChange={(e) => setWeatherLocation(e.target.value)}
-                className="h-6 max-w-[10.5rem] rounded border border-border bg-background px-1.5 text-[10.5px] text-foreground"
-              >
-                {locations.map((l) => (
-                  <option key={l.location} value={l.location}>
-                    {l.location}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <span className="font-medium text-foreground">{activeLocation?.location}</span>
-            )}
-          </div>
-          {needsOpenMeteoCredit(weather) && (
-            <a
-              href={OPEN_METEO_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline underline-offset-2 hover:text-foreground"
-            >
-              Open-Meteo
-            </a>
-          )}
-        </div>
-      )}
-
       {weatherNote && (
         <div className="rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-[11px] text-sky-950 dark:border-sky-900 dark:bg-sky-950/30 dark:text-sky-100">
           {weatherNote}
@@ -460,7 +409,6 @@ export const CarePlanAgenda: React.FC<CarePlanAgendaProps> = ({
       ) : (
         <div className="space-y-3">
           {activeDays.map(({ date, dayItems, mark }) => {
-            const w = dayWeatherSummary(date);
             const isToday = date === today;
             return (
               <section key={date} className="space-y-1.5">
@@ -485,6 +433,10 @@ export const CarePlanAgenda: React.FC<CarePlanAgendaProps> = ({
                         🧺 {plans.length > 1 ? t : 'Thu hoạch'}
                       </span>
                     ))}
+                    {/* Ngày hái cũng cần tránh mưa; hôm nay thì đã có dòng dự báo riêng */}
+                    {!isToday && mark?.harvest.map((t) => (
+                      <React.Fragment key={`hw-${t}`}>{renderRain(visiblePlans.find((p) => p.title === t)?.location, date)}</React.Fragment>
+                    ))}
                     {mark?.lastSpray.map((t) => (
                       <span
                         key={`s-${t}`}
@@ -496,29 +448,19 @@ export const CarePlanAgenda: React.FC<CarePlanAgendaProps> = ({
                     ))}
                   </div>
 
-                  {w && (
-                    <button
-                      type="button"
-                      onClick={() => setWeatherNote((prev) => (prev === w.tooltip ? null : w.tooltip))}
-                      title={w.tooltip}
-                      className={cn(
-                        'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] shrink-0 transition-colors',
-                        w.level === 'rain'
-                          ? 'border-sky-300 bg-sky-100/80 text-sky-950 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-100'
-                          : 'border-border/80 bg-background text-muted-foreground hover:text-foreground'
-                      )}
-                    >
-                      <span aria-hidden="true">{w.icon}</span>
-                      <span className="tabular-nums font-medium">{w.rainPct}%</span>
-                    </button>
-                  )}
                 </div>
+
+                {isToday && locations.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 px-0.5" aria-label="Dự báo mưa hôm nay theo nơi">
+                    {locations.map((l) => renderRain(l.location, date, null, l.location))}
+                  </div>
+                )}
 
                 {dayItems.length > 0 ? (
                   <div className="space-y-1.5">{dayItems.map(renderTaskRow)}</div>
                 ) : (
                   <p className="rounded-xl border border-dashed border-border/70 px-2.5 py-2 text-[11px] text-muted-foreground">
-                    Không có việc cần làm hôm nay.
+                    {isToday ? 'Không có việc cần làm hôm nay.' : 'Không có việc trong ngày này.'}
                     {nextDate && isToday && (
                       <>
                         {' '}
@@ -537,6 +479,12 @@ export const CarePlanAgenda: React.FC<CarePlanAgendaProps> = ({
             );
           })}
         </div>
+      )}
+
+      {Object.values(weatherByLocation).some((w) => needsOpenMeteoCredit(w)) && (
+        <a href={OPEN_METEO_URL} target="_blank" rel="noopener noreferrer" className="block px-0.5 text-[10px] text-muted-foreground underline underline-offset-2 hover:text-foreground">
+          Dự báo: Open-Meteo.com
+        </a>
       )}
 
       {undated.length > 0 && (

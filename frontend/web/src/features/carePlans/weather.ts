@@ -37,13 +37,13 @@ export interface LocationWeather {
   days: DayWeather[];
 }
 
-const locationKey = (location: string) => location.trim().toLowerCase();
+export const weatherKey = (location: string) => location.trim().toLowerCase();
 
 /** Đổi danh sách dự báo theo địa điểm thành bảng tra (khóa không phân biệt hoa thường) cho lịch tuần. */
 export function weatherByLocation(list: LocationWeather[] | null | undefined): Record<string, PlanWeatherSlots> {
   const map: Record<string, PlanWeatherSlots> = {};
   for (const w of list ?? []) {
-    map[locationKey(w.location)] = {
+    map[weatherKey(w.location)] = {
       plan_id: w.plan_ids[0] ?? '',
       location: w.location,
       missing_location: false,
@@ -58,7 +58,7 @@ export function weatherByLocation(list: LocationWeather[] | null | undefined): R
 }
 
 export function lookupWeather(map: Record<string, PlanWeatherSlots>, location: string | null | undefined): PlanWeatherSlots | null {
-  return location ? map[locationKey(location)] ?? null : null;
+  return location ? map[weatherKey(location)] ?? null : null;
 }
 
 export const OPEN_METEO_URL = 'https://open-meteo.com/';
@@ -87,6 +87,38 @@ export function rainLevel(w: PartOfDayWeather): RainLevel {
 
 export const RAIN_ICON: Record<RainLevel, string> = { dry: '☀️', maybe: '🌦️', rain: '🌧️' };
 export const RAIN_LABEL: Record<RainLevel, string> = { dry: 'Khô ráo', maybe: 'Có thể mưa', rain: 'Mưa' };
+
+/** Chữ ngắn cạnh biểu tượng. Khô thì không ghi %: "☀️ 0%" dễ hiểu nhầm là 0% nắng. */
+export function rainText(w: PartOfDayWeather): string {
+  const level = rainLevel(w);
+  return level === 'dry' ? RAIN_LABEL.dry : `${RAIN_LABEL[level]} ${Math.round(Number(w.rain_probability_percent) || 0)}%`;
+}
+
+const RAIN_ORDER: Record<RainLevel, number> = { dry: 0, maybe: 1, rain: 2 };
+
+/** Dự báo của một ngày: đúng buổi đã hẹn, hoặc buổi dễ mưa hơn khi không hẹn buổi. Kèm câu đầy đủ cho cả ngày. */
+export function dayRain(
+  data: PlanWeatherSlots | null | undefined,
+  date: string,
+  slot?: string | null
+): { part: PartOfDayWeather; detail: string } | null {
+  const morning = weatherFor(data, date, 'SANG_SOM');
+  const afternoon = weatherFor(data, date, 'CHIEU_MAT');
+  if (slot === 'SANG_SOM') return morning && { part: morning, detail: describeWeather(date, 'Sáng', morning) };
+  if (slot === 'CHIEU_MAT') return afternoon && { part: afternoon, detail: describeWeather(date, 'Chiều', afternoon) };
+  const worse = [morning, afternoon]
+    .filter((w): w is PartOfDayWeather => Boolean(w))
+    .sort((a, b) => RAIN_ORDER[rainLevel(b)] - RAIN_ORDER[rainLevel(a)] || b.rain_probability_percent - a.rain_probability_percent)[0];
+  if (!worse) return null;
+  const detail = [morning && describeWeather(date, 'Sáng', morning), afternoon && describeWeather(date, 'Chiều', afternoon)].filter(Boolean).join(' ');
+  return { part: worse, detail };
+}
+
+/** Chỉ giữ dự báo của nơi còn kế hoạch đang hiện: ẩn hết vườn ở một nơi thì thôi báo thời tiết nơi đó. */
+export function weatherOfPlans<W extends { location: string }>(weather: W[], plans: Array<{ location: string | null }>): W[] {
+  const keys = new Set(plans.map((p) => weatherKey(p.location ?? '')));
+  return weather.filter((w) => keys.has(weatherKey(w.location)));
+}
 
 /** Câu giải thích cho một buổi, ví dụ "Sáng 15/12: Mưa, khả năng 70%, khoảng 3,5 mm." */
 export function describeWeather(date: string, partLabel: string, w: PartOfDayWeather): string {
