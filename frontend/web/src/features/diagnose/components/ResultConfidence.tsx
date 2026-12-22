@@ -1,5 +1,5 @@
 import ResultStatusBadge from './ResultStatusBadge';
-import { formatConfidence } from '../confidence';
+import { formatConfidence, isPlantDoubt } from '../confidence';
 
 /** Một dòng gọn dưới tên bệnh: nhãn trạng thái + "Máy chắc 82,01%" (UAT 22/12). Dùng chung trang Khám lá và Lịch sử. */
 export function ResultConfidence({
@@ -19,7 +19,9 @@ export function ResultConfidence({
   return (
     <div className="flex flex-wrap items-center gap-2 pt-0.5">
       <ResultStatusBadge isOod={isOod} isUncertain={isUncertain} confusionGroup={confusionGroup} size="sm" />
-      {confidence != null && (
+      {isPlantDoubt(confidence, isUncertain) ? (
+        <span className="text-sm text-muted-foreground">Ảnh giống lá của cây khác hơn</span>
+      ) : confidence != null && (
         <span className="text-sm text-muted-foreground">
           {plantScope ? `Giống nhất trong các bệnh của ${plantScope.toLowerCase()}` : 'Độ tin cậy của mô hình'} <span className="ml-0.5 text-lg font-bold leading-none tabular-nums text-primary">{formatConfidence(confidence)}</span>
         </span>

@@ -15,13 +15,14 @@ import RecommendedProducts from '@/features/diagnose/components/RecommendedProdu
 import HarvestQuestion, { readSavedHarvestChoice, type HarvestChoice } from '@/features/diagnose/components/HarvestQuestion';
 import ExpertRequestDialog from '@/features/diagnose/components/ExpertRequestDialog';
 import VerifiedSourcesList from '@/features/diagnose/components/VerifiedSourcesList';
-import Top3List from '@/features/diagnose/components/Top3List';
+import DiseaseCompare from '@/features/diagnose/components/DiseaseCompare';
+import PlantDoubtCard from '@/features/diagnose/components/PlantDoubtCard';
 import PlantRecheck from '@/features/diagnose/components/PlantRecheck';
 import { PLANTS, plantNameOf } from '@/features/diagnose/plants';
 import LeafCropper, { autoCropFile } from '@/features/diagnose/components/LeafCropper';
 import { HomeGardenSummary } from '@/features/diagnose/components/HomeGardenSummary';
 import { RecoveryLinkCard } from '@/features/diagnose/components/RecoveryLinkCard';
-import { formatConfidence, resultTitle } from '@/features/diagnose/confidence';
+import { formatConfidence, isPlantDoubt, resultTitle } from '@/features/diagnose/confidence';
 import { buildDiagnosisSpeech } from '@/features/diagnose/speechSummary';
 import { ResultConfidence } from '@/features/diagnose/components/ResultConfidence';
 import { NoTreatmentGuide } from '@/features/diagnose/components/NoTreatmentGuide';
@@ -1100,15 +1101,28 @@ export const DiagnosePage: React.FC = () => {
                               altText={diagnoseData.result.disease_name}
                               healthy={healthyBanner !== null}
                             />
-                            {diagnoseData.warning && healthyBanner !== 'maybe_healthy' && (
+                            {diagnoseData.plant_hint && diagnoseData.plant_scores && diagnoseData.plant_scores.length > 0 ? (
+                              <PlantDoubtCard
+                                chosen={diagnoseData.plant_hint}
+                                scores={diagnoseData.plant_scores}
+                                disabled={isLoading || !selectedFile}
+                                onRecheck={(key) => void handleDiagnose(key)}
+                              />
+                            ) : diagnoseData.warning && healthyBanner !== 'maybe_healthy' && (
                               <p className="mt-3 rounded-xl border border-status-confusion/30 bg-status-confusion-bg/30 p-3 text-xs text-foreground">
                                 {/* UAT2-5: kết quả đã đủ chắc thì đây chỉ là mẹo cho lần sau, không phải bảo chụp lại */}
                                 {status === 'reference' ? `Mẹo cho lần chụp sau: ${diagnoseData.warning}` : diagnoseData.warning}
                               </p>
                             )}
-                            <Top3List
+                            <DiseaseCompare
+                              key={`${diagnoseData.diagnosis_id ?? ''}-${diagnoseData.result.class_code}`}
                               top3={diagnoseData.result.top3}
-                              defaultOpen={status === 'confusion' || status === 'uncertain'}
+                              userImageUrl={displayOriginalImage}
+                              unsure={status === 'confusion' || status === 'uncertain'}
+                              hidePercent={isPlantDoubt(diagnoseData.result.confidence, diagnoseData.is_uncertain)}
+                              onRetake={handleReset}
+                              onAskExpert={isAuthenticated && diagnoseData.diagnosis_id ? handleExpertReview : undefined}
+                              expertSent={expertSent}
                             />
 
                             {/* Mẹo chụp ảnh nếu có */}

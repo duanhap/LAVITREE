@@ -453,6 +453,7 @@ public sealed class DiagnosisService : IDiagnosisService
             PlantHint = plant,
             // Người dùng chọn cây mà máy tự nhận cây khác: trang kết quả nói rõ để họ xem lại
             AutoPlantName = plantMismatch ? aiResult.AutoPlantName : null,
+            PlantScores = plantMismatch ? aiResult.PlantScores : null,
             Result = new DiagnoseResultDataDto
             {
                 PlantName = plantName,

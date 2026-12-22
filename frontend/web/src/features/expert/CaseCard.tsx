@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronDown, ChevronsDownUp, ChevronsUpDown, ExternalLink, ImageIcon, MessageSquareText, Reply } from 'lucide-react';
 import { formatDate } from '@/lib/format';
-import { formatConfidence } from '@/features/diagnose/confidence';
+import { formatConfidence, isPlantDoubt } from '@/features/diagnose/confidence';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { ClampedText, ExpertContextView } from './ExpertContextView';
@@ -102,7 +102,9 @@ export const CaseCard: React.FC<Props> = ({ item, myRole, farmerName, active, on
                     <p className="text-xs text-muted-foreground">
                       Lavi đoán từ ảnh, độ tin cậy{' '}
                       <strong className="text-foreground">{formatConfidence(item.confidence)}</strong>
-                      {item.is_uncertain ? ' (chưa chắc)' : ''}
+                      {isPlantDoubt(item.confidence, item.is_uncertain)
+                        ? ' (chỉ so trong cây người dùng chọn, ảnh giống cây khác hơn)'
+                        : item.is_uncertain ? ' (chưa chắc)' : ''}
                     </p>
                   )}
                 </>

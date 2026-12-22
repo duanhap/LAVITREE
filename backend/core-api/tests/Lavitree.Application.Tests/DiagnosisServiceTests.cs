@@ -56,6 +56,7 @@ public class DiagnosisServiceTests
     {
         _ai.Response.AutoClassCode = "Potato___Early_blight";
         _ai.Response.AutoPlantName = "Khoai tây";
+        _ai.Response.PlantScores = [new() { Plant = "Potato", Confidence = 0.7f }, new() { Plant = "Tomato", Confidence = 0.25f }];
 
         var result = await CreateService().DiagnoseAsync(Image(), null, null, null, null, CancellationToken.None, " Tomato ");
 
@@ -63,6 +64,7 @@ public class DiagnosisServiceTests
         Assert.Equal("Tomato", _ai.LastPlant);
         Assert.Equal("Tomato", result.Value!.PlantHint);
         Assert.Equal("Khoai tây", result.Value.AutoPlantName);
+        Assert.Equal(["Potato", "Tomato"], result.Value.PlantScores!.Select(p => p.Plant));
         // Máy bị ép chọn trong bệnh cà chua: dù % cao vẫn là "chưa chắc chắn"
         Assert.True(result.Value.IsUncertain);
         Assert.True(result.Value.Result!.IsUncertain);
@@ -75,8 +77,10 @@ public class DiagnosisServiceTests
     {
         _ai.Response.AutoClassCode = "Tomato___Late_blight";
         _ai.Response.AutoPlantName = "Cà chua";
+        _ai.Response.PlantScores = [new() { Plant = "Tomato", Confidence = 0.9f }];
         var ok = await CreateService().DiagnoseAsync(Image(), null, null, null, null, CancellationToken.None, "Tomato");
         Assert.Null(ok.Value!.AutoPlantName);
+        Assert.Null(ok.Value.PlantScores);
         Assert.False(ok.Value.IsUncertain);
 
         var bad = await CreateService().DiagnoseAsync(Image(), null, null, null, null, CancellationToken.None, "Banana");

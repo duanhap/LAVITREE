@@ -5,7 +5,7 @@ import { expertWaitBannerText } from '@/features/expert/thread';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
 import { useAuth } from '@/context/AuthContext';
 import { formatDate } from '@/lib/format';
-import { formatConfidence, resultTitle } from '@/features/diagnose/confidence';
+import { formatConfidence, isPlantDoubt, resultTitle } from '@/features/diagnose/confidence';
 import type { DiagnoseResponse } from '@/features/diagnose/types';
 import ImageCompare from '@/features/diagnose/components/ImageCompare';
 import TreatmentSteps from '@/features/diagnose/components/TreatmentSteps';
@@ -284,7 +284,11 @@ export const HistoryPage: React.FC = () => {
                               : 'bg-primary text-white border-0'
                         }`}
                       >
-                        {item.is_uncertain && !item.expert_disease_name ? 'Chưa chắc · ' : ''}{formatConfidence(item.confidence)}
+                        {item.is_uncertain && !item.expert_disease_name
+                          ? isPlantDoubt(item.confidence, true)
+                            ? 'Chưa chắc đúng cây'
+                            : `Chưa chắc · ${formatConfidence(item.confidence)}`
+                          : formatConfidence(item.confidence)}
                       </Badge>
                     </div>
                   </div>

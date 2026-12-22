@@ -205,6 +205,7 @@ class PlantPredictor:
 
             # Cây máy tự nhận (không che), để trang kết quả báo khi khác cây người dùng chọn
             auto_class_code = self.idx_to_class.get(str(int(torch.argmax(outputs[0]).item())), "Unknown")
+            plant_scores = self._plant_scores(outputs) if plant_mask is not None else []
             k = min(3, int(plant_mask.sum().item()) if plant_mask is not None else self.num_classes)
             top_prob, top_idx = torch.topk(probabilities, k=k)
             predicted_idx = top_idx[0].item()
@@ -281,8 +282,22 @@ class PlantPredictor:
             "plant_hint": plant,
             "auto_class_code": auto_class_code,
             "auto_plant_name": (class_mapping_service.get_class_info(auto_class_code) or {}).get("plant_name", ""),
+            "plant_scores": plant_scores,
             **self._monitoring_fields(ood_eval),
         }
+
+    def _plant_scores(self, outputs: torch.Tensor) -> List[Dict[str, Any]]:
+        """
+        Ba cây máy thấy giống nhất khi KHÔNG bị giới hạn theo cây người dùng chọn: cộng xác suất các lớp cùng cây.
+        Dùng để nói "máy phân vân giữa cây nào", vì % trong một cây luôn cộng lại thành 100 dù ảnh là cây khác.
+        """
+        probs = self._probabilities(outputs, None).detach().tolist()
+        totals: Dict[str, float] = {}
+        for i, p in enumerate(probs):
+            key = self.idx_to_class.get(str(i), "Unknown").split("___")[0]
+            totals[key] = totals.get(key, 0.0) + p
+        top = sorted(totals.items(), key=lambda kv: kv[1], reverse=True)[:3]
+        return [{"plant": key, "confidence": round(value, 6)} for key, value in top]
 
     @staticmethod
     def _probabilities(outputs: torch.Tensor, plant_mask: Optional[torch.Tensor]) -> torch.Tensor:

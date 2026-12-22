@@ -55,6 +55,20 @@ public class AiPredictionResponse
 
     [JsonPropertyName("auto_plant_name")]
     public string? AutoPlantName { get; set; }
+
+    /// <summary>Ba cây máy thấy giống nhất khi không bị giới hạn theo cây người dùng chọn (chỉ có khi có chọn cây).</summary>
+    [JsonPropertyName("plant_scores")]
+    public List<PlantScoreDto>? PlantScores { get; set; }
+}
+
+/// <summary>Mức giống của ảnh với một cây; Plant là phần trước "___" của mã lớp.</summary>
+public class PlantScoreDto
+{
+    [JsonPropertyName("plant")]
+    public string Plant { get; set; } = string.Empty;
+
+    [JsonPropertyName("confidence")]
+    public float Confidence { get; set; }
 }
 
 /// <summary>UAT 22/12: 14 cây model nhận biết, theo phần trước "___" của mã lớp.</summary>
@@ -135,6 +149,10 @@ public class DiagnoseResponseDto
     /// <summary>Cây máy tự nhận, chỉ khi khác cây người dùng chọn.</summary>
     [JsonPropertyName("auto_plant_name")]
     public string? AutoPlantName { get; set; }
+
+    /// <summary>Máy phân vân giữa các cây nào, chỉ khi máy tự nhận cây khác cây người dùng chọn.</summary>
+    [JsonPropertyName("plant_scores")]
+    public List<PlantScoreDto>? PlantScores { get; set; }
 
     [JsonPropertyName("diagnosis_id")]
     public Guid? DiagnosisId { get; set; }
