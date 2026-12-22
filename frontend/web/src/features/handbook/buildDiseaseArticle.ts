@@ -241,6 +241,23 @@ export function buildDiseaseArticle(
   const refKeyToIndex = new Map<string, number>();
   // UAT2-10: đếm mọi nguồn có đoạn hiện trong bài (cả mục Tổng quan không đánh số), tránh ghi "0 nguồn"
   const allSourceKeys = new Set<string>();
+  // Nguồn chỉ dùng cho mục Tổng quan: không đánh số trong bài nhưng vẫn liệt kê ở cuối danh sách
+  const summarySources = new Map<string, PublicKnowledgeSource>();
+
+  const addReference = (key: string, src: PublicKnowledgeSource): number => {
+    const index = references.length + 1;
+    refKeyToIndex.set(key, index);
+    references.push({
+      index,
+      key,
+      organization: src.organization?.trim() || 'Nguồn kiểm duyệt',
+      sourceTitle: src.sourceTitle?.trim() || 'Tài liệu khuyến nông',
+      sourceUrl: (src.sourceUrl || '').trim(),
+      year: extractYear(src.publishedDate),
+      sourceScope: src.sourceScope || 'Việt Nam',
+    });
+    return index;
+  };
 
   const sections: HandbookSection[] = [];
   let totalApprovedParagraphs = 0;
@@ -300,34 +317,16 @@ export function buildDiseaseArticle(
 
       let refIndex = 0;
       const trimmedUrl = (src.sourceUrl || '').trim();
-      allSourceKeys.add(
-        trimmedUrl.length > 0
-          ? trimmedUrl.toLowerCase()
-          : `${src.sourceTitle || ''}:::${src.organization || ''}`.trim().toLowerCase()
-      );
+      const refKey = trimmedUrl.length > 0
+        ? trimmedUrl.toLowerCase()
+        : `${src.sourceTitle || ''}:::${src.organization || ''}`.trim().toLowerCase();
+      allSourceKeys.add(refKey);
 
       // Chỉ đánh số trích dẫn nguồn cho các mục ngoài Tổng quan (theo yêu cầu người dùng)
-      if (!isSummary) {
-        const refKey = trimmedUrl.length > 0
-          ? trimmedUrl.toLowerCase()
-          : `${src.sourceTitle || ''}:::${src.organization || ''}`.trim().toLowerCase();
-
-        const existing = refKeyToIndex.get(refKey);
-        if (existing !== undefined) {
-          refIndex = existing;
-        } else {
-          refIndex = references.length + 1;
-          refKeyToIndex.set(refKey, refIndex);
-          references.push({
-            index: refIndex,
-            key: refKey,
-            organization: src.organization?.trim() || 'Nguồn kiểm duyệt',
-            sourceTitle: src.sourceTitle?.trim() || 'Tài liệu khuyến nông',
-            sourceUrl: trimmedUrl,
-            year: extractYear(src.publishedDate),
-            sourceScope: src.sourceScope || 'Việt Nam',
-          });
-        }
+      if (isSummary) {
+        if (!summarySources.has(refKey)) summarySources.set(refKey, src);
+      } else {
+        refIndex = refKeyToIndex.get(refKey) ?? addReference(refKey, src);
       }
 
       paragraphs.push({
@@ -346,6 +345,10 @@ export function buildDiseaseArticle(
       iconName: def.iconName,
       paragraphs,
     });
+  }
+
+  for (const [key, src] of summarySources) {
+    if (!refKeyToIndex.has(key)) addReference(key, src);
   }
 
   return {
