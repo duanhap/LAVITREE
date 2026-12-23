@@ -35,7 +35,7 @@ export const ResultHeader: React.FC<Props> = ({ plantName, severity, title, Titl
       <p className="text-xs text-muted-foreground">{DIAGNOSIS_DISCLAIMER}</p>
       {children}
     </div>
-    {actions && <div className="shrink-0">{actions}</div>}
+    {actions && <div className="min-w-0 sm:shrink-0">{actions}</div>}
   </div>
 );
 

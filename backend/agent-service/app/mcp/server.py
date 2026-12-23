@@ -19,10 +19,11 @@ logger = logging.getLogger("mcp.server")
 
 class MCPServer:
     """
-    Model Context Protocol (MCP) Server cho Agent Service.
-    Quản lý danh mục 4 công cụ nông nghiệp theo chuẩn MCP / JSON Schema,
+    Danh mục công cụ của Agent Service, khai báo theo kiểu MCP (tên, mô tả, JSON Schema) và gọi trong cùng tiến trình.
+    Không phải MCP đầy đủ: không có phiên JSON-RPC, không nối với MCP client bên ngoài,
     đồng thời xuất định dạng tương thích với Gemini Function Calling cho ReAct Loop (TASK-07).
-    Tuân thủ nguyên tắc Read-Only 100%: Tuyệt đối không đăng ký tool ghi dữ liệu.
+    Đa số công cụ chỉ đọc. edit_care_plan ghi các thay đổi ít rủi ro; propose_care_plan_change chỉ tạo thẻ chờ người dùng
+    bấm Áp dụng. Ranh giới do Core API quyết định, Agent không ghi thẳng vào database.
     """
     def __init__(self):
         self._tools: Dict[str, MCPToolDefinition] = {}
@@ -49,7 +50,7 @@ class MCPServer:
         )
         self._tools[name] = tool_def
         self._handlers[name] = handler
-        logger.info(f"Registered MCP Tool: {name} (Read-Only)")
+        logger.info(f"Registered MCP Tool: {name}")
 
     def list_tools(self) -> List[MCPToolDefinition]:
         return list(self._tools.values())
@@ -156,7 +157,7 @@ class MCPServer:
         return declarations
 
     def _register_default_tools(self) -> None:
-        """Đăng ký 4 công cụ chuẩn Read-Only của Lavitree Agent Service."""
+        """Đăng ký các công cụ của Lavitree Agent Service."""
         # Tool 1: lookup_disease_knowledge
         self.register_tool(
             name="lookup_disease_knowledge",
@@ -467,7 +468,7 @@ mcp_router = APIRouter(prefix="/api/v1/mcp", tags=["Model Context Protocol (MCP)
 
 @mcp_router.get("/tools")
 def list_mcp_tools():
-    """Liệt kê danh sách 4 công cụ MCP cùng JSON Schema tương ứng."""
+    """Liệt kê các công cụ kèm JSON Schema tương ứng."""
     return {"tools": [t.model_dump() for t in mcp_server.list_tools()]}
 
 

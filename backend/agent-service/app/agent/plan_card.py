@@ -94,6 +94,25 @@ def card_context(card: Dict[str, Any], message: str) -> str:
     )
 
 
+def talk_about_card(card: Dict[str, Any], saved: bool) -> str:
+    """
+    Thẻ thật sự đang có gì. Web thật 23/12: thẻ đã bỏ hết lần phun và đã lưu, hỏi "xịt ridomil được không" thì Lavi
+    lại bảo bấm Áp dụng để thêm thuốc đó vào lịch.
+    """
+    if saved:
+        return (
+            f"- Kế hoạch \"{card.get('title')}\" Lavi soạn trong cuộc này ĐÃ ĐƯỢC LƯU: không bảo bấm Áp dụng nữa, không nói tới thẻ đề xuất cũ. "
+            "Hỏi về một thuốc thì trả lời về thuốc đó; muốn đưa vào lịch thì bảo họ nhắn \"thêm lần phun thuốc ... vào kế hoạch\"."
+        )
+    sprays = [str(s.get("title") or "") for s in card.get("steps") or [] if s.get("step_type") == "SPRAY"]
+    if sprays:
+        return f"- Các lần phun đang có trong thẻ: {'; '.join(sprays)}. Thuốc khác thì CHƯA có trong thẻ, bấm Áp dụng không thêm thuốc đó."
+    return (
+        "- Thẻ hiện KHÔNG có lần phun nào: không nói thuốc nào đã chọn hay đã có trong thẻ, bấm Áp dụng không thêm thuốc. "
+        "Muốn có thuốc thì bảo họ nhắn \"thêm lần phun thuốc ...\"."
+    )
+
+
 def keep_card_title(fn_args: Dict[str, Any], card: Dict[str, Any], message: str) -> Dict[str, Any]:
     """Core bỏ thẻ cũ khi thẻ mới cùng tên trong một cuộc: giữ tên để người dùng không thấy hai thẻ na ná."""
     creates = [op for op in fn_args.get("operations") or [] if isinstance(op, dict) and op.get("op") == "create_plan"]

@@ -24,3 +24,11 @@ test('nhãn mục, tên lạ hay quá ngắn thì không khớp', () => {
   assert.deepEqual(matchProducts('Aliette 80WG', products), []);
   assert.deepEqual(matchProducts('Cu', products), []);
 });
+
+test('cụm ghép nhiều tên thì dò từng tên, tên thương mại đứng trước', () => {
+  assert.deepEqual(matchProducts('Metalaxyl + Mancozeb (ví dụ: Ridomil Gold 68WG)', products).map((p) => p.id), [1]);
+  assert.deepEqual(matchProducts('Mancozeb / Chlorothalonil', products).map((p) => p.id), [1, 7]);
+  assert.deepEqual(matchProducts('Chlorothalonil, ví dụ: Ortiva 600SC', products).map((p) => p.id), [10, 7]);
+  assert.deepEqual(matchProducts('Hoạt chất Mancozeb:', products), []);
+  assert.deepEqual(matchProducts('Có nên phun Mancozeb, Daconil 75WP không?', products), []);
+});
