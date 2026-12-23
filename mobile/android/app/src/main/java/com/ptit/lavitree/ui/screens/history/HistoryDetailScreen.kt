@@ -51,6 +51,7 @@ import com.ptit.lavitree.ui.components.CardListSkeleton
 import com.ptit.lavitree.ui.components.ErrorStateView
 import com.ptit.lavitree.ui.components.FormatUtils
 import com.ptit.lavitree.ui.components.ImageCompareSlider
+import com.ptit.lavitree.ui.components.MarkdownText
 import com.ptit.lavitree.ui.components.ResultStatusBadge
 import com.ptit.lavitree.ui.theme.LocalLavitreeStatusColors
 import com.ptit.lavitree.viewmodel.HistoryViewModel
@@ -263,7 +264,7 @@ fun HistoryDetailScreen(
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                         color = MaterialTheme.colorScheme.primary
                                     )
-                                    Text(text = step.instructions.orEmpty(), style = MaterialTheme.typography.bodyLarge)
+                                    MarkdownText(markdown = FormatUtils.cleanDatasetCodes(step.instructions, classCode))
                                 }
                             }
                         }

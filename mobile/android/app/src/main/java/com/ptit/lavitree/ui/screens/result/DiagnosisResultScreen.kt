@@ -64,6 +64,7 @@ import com.ptit.lavitree.data.model.DiagnosisStatus
 import com.ptit.lavitree.ui.components.EmptyStateView
 import com.ptit.lavitree.ui.components.FormatUtils
 import com.ptit.lavitree.ui.components.ImageCompareSlider
+import com.ptit.lavitree.ui.components.MarkdownText
 import com.ptit.lavitree.ui.components.ResultStatusBadge
 import com.ptit.lavitree.ui.components.rememberStatusVisual
 import com.ptit.lavitree.ui.theme.LocalLavitreeStatusColors
@@ -396,11 +397,7 @@ fun DiagnosisResultScreen(
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                         color = MaterialTheme.colorScheme.primary
                                     )
-                                    Text(
-                                        text = FormatUtils.cleanDatasetCodes(step.instructions, classCode),
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
+                                    MarkdownText(markdown = FormatUtils.cleanDatasetCodes(step.instructions, classCode))
                                     if (!step.isolationDays.isNullOrBlank()) {
                                         Surface(
                                             color = statusColors.statusConfusionBg,
