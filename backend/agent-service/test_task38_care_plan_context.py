@@ -145,7 +145,7 @@ class TestTask38CarePlanContext:
             resp = agent.run(
                 message="Tuần sau phun được không?",
                 conversation_id="conv-plan-1",
-                disease_code="Potato___Early_blight",  # Must be overridden by plan's disease_code
+                disease_code=None,                      # Lấy bệnh của kế hoạch (gắn kèm bệnh khác: xem test_o_do_24_12)
                 location="Hà Nội",                      # Must be overridden by plan's location
                 harvest_days_left=25,                   # Must be overridden by plan's days_to_harvest=6
                 owner_id=f"user:{VALID_USER_UUID}",

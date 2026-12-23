@@ -69,6 +69,7 @@ def test_disease_from_the_plan_or_the_question_is_not_called_a_photo_result():
     assert "do người dùng tự nêu trong câu hỏi. Lượt này KHÔNG có ảnh" in from_text
 
 
-def test_photo_result_keeps_its_wording():
-    # Web gửi mã bệnh kèm câu hỏi khi người dùng hỏi tiếp về lần khám bằng ảnh
-    assert "KHÔNG có ảnh" not in _prompt("cà chua của tôi nên xử lý thế nào", "origin-photo", disease_code=MITES)
+def test_attached_disease_is_not_called_a_photo_result_of_this_turn():
+    # Mã bệnh gắn kèm có thể từ Sổ tay (web thật 24/12) hoặc lần khám trước: nói trung tính, không bảo lượt này có ảnh
+    prompt = _prompt("cà chua của tôi nên xử lý thế nào", "origin-photo", disease_code=MITES)
+    assert "từ Sổ tay hoặc từ lần khám trước. Lượt này KHÔNG có ảnh" in prompt

@@ -6,6 +6,7 @@ from functools import lru_cache
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from app.agent.banned_registry import FALLBACK_TERMS, get_banned_entries, get_banned_terms, legal_basis
+from app.agent.plan_autoattach import fold_text
 
 logger = logging.getLogger("agent.guardrails")
 
@@ -188,6 +189,28 @@ def humanize_disease_codes(text: str, names: Optional[Dict[str, str]] = None) ->
         return "cây khỏe mạnh" if code.lower().endswith("healthy") else "bệnh đang được tư vấn"
 
     return _DISEASE_CODE_PATTERN.sub(replace, text)
+
+
+# Đang hỏi thuốc, cách chữa hoặc chuyện hái: lúc này cảnh báo thuốc không kịp cách ly mới có ích
+_ASKS_CURE = re.compile(
+    r"(?<!\w)(?:thuoc|phun|xit|lieu|pha|chua (?:tri|benh|the nao|sao|kieu|cach|duoc|cho)|cach chua|tri|xu ly|xu li|khac phuc|phong tru|phong benh"
+    r"|lam (?:sao|the nao|gi|j)|dung (?:gi|j|loai)|cuu|cach ly|thu hoach|ke hoach)(?!\w)"
+)
+
+
+def asks_cure(user_query: Optional[str]) -> bool:
+    query = user_query or ""
+    if _ASKS_CURE.search(fold_text(query)) or re.search(r"(?<!\w)(?:chữa|hái)(?!\w)", query, re.IGNORECASE):
+        return True
+    return any(_contains_term(query, term) for term in list(CHEMICAL_PESTICIDES_PHI) + UNVERIFIED_CHEMICALS + get_banned_terms())
+
+
+_PHOTO_CLAIM = re.compile(r"(?:Dựa )?theo kết quả (?:nhận diện|khám|phân tích)(?: qua| từ)? ?ảnh[^,.\n]{0,40},\s*(\w)", re.IGNORECASE)
+
+
+def drop_false_photo_claim(text: str) -> str:
+    """Lượt không có ảnh mà câu trả lời vẫn mở đầu "Theo kết quả nhận diện ảnh, ..." thì bỏ phần đó."""
+    return _PHOTO_CLAIM.sub(lambda m: m.group(1).upper() if m.group(0)[0].isupper() else m.group(1), text or "")
 
 
 def _asks_biological_only(user_query: Optional[str]) -> bool:
@@ -872,6 +895,7 @@ def post_filter_response(
     allowed_medicines: Optional[List[Dict[str, Any]]] = None,
     user_query: Optional[str] = None,
     name_excluded: bool = False,
+    warned_before: bool = False,
 ) -> str:
     """
     Chốt chặn hậu kiểm bằng Code (Hard Post-Filter):
@@ -942,7 +966,12 @@ def post_filter_response(
     # cảnh báo tồn dư sẽ làm nông dân tưởng chế phẩm sinh học không an toàn
     if system_tail:
         pass  # đã có khối cảnh báo của hệ thống từ lần lọc trước: giữ nguyên, không viết lại
-    elif phi_detected or (had_phi_violation and not _asks_biological_only(user_query)):
+    # Web thật 24/12: hỏi "bệnh này là sao" mà cũng hiện ô đỏ. Câu trả lời không nhắc thuốc vi phạm thì chỉ cảnh báo khi người
+    # dùng đang hỏi thuốc, cách chữa, và chỉ một lần trong cuộc trò chuyện.
+    elif phi_detected or (
+        had_phi_violation and not _asks_biological_only(user_query)
+        and (user_query is None or (asks_cure(user_query) and not warned_before and harvest_days_left is not None))
+    ):
         harvest_label = (
             "Chưa rõ ngày thu hoạch nên hệ thống áp dụng mức an toàn cao nhất."
             if harvest_days_left is None
@@ -955,16 +984,29 @@ def post_filter_response(
         if name_excluded and not blocked_sentences and harvest_days_left is not None:
             blocked_sentences = excluded_product_sentences(blocked_medicines, harvest_days_left)
         blocked_lines = "".join(f"- {sentence}\n" for sentence in blocked_sentences)
-        warning_blocks.append(
-            f"{PHI_WARNING_TITLE} (KHÔNG KỊP THỜI GIAN CÁCH LY TRƯỚC NGÀY HÁI):\n"
-            f"{harvest_label} "
-            f"Hệ thống đã loại các đề xuất thuốc có thời gian cách ly không kịp trước ngày thu hoạch.\n"
-            f"{blocked_lines}"
+        others_fit = harvest_days_left is not None and any(m.get("name") for m in allowed_medicines or [])
+        # Câu trả lời đã dặn cắt lá và chế phẩm sinh học thì không chép lại lần nữa
+        has_advice = re.search(r"tiêu hủy|tiêu huỷ|cắt tỉa|cắt bỏ|thu gom", modified_text, re.IGNORECASE) and _BIOLOGICAL_PATTERN.search(modified_text)
+        advice = "" if has_advice else (
             f"🌿 GIẢI PHÁP AN TOÀN THAY THẾ:\n"
             f"- Cắt tỉa, thu gom và tiêu hủy ngay các lá/cành/quả bị nhiễm bệnh để tránh lây lan.\n"
             f"- Nếu cần phun, chỉ dùng loại ghi \"không cần cách ly\" trên nhãn hoặc thẻ sản phẩm, "
             f"hoặc thu hoạch sớm nếu nông sản đã đạt độ chín thương phẩm."
         )
+        warning_blocks.append((
+            f"{PHI_WARNING_TITLE} (KHÔNG KỊP THỜI GIAN CÁCH LY TRƯỚC NGÀY HÁI):\n"
+            f"{harvest_label} "
+            f"Hệ thống đã loại các đề xuất thuốc có thời gian cách ly không kịp trước ngày thu hoạch.\n"
+            f"{blocked_lines}"
+            + ("Các thuốc khác Lavi tìm được trong cửa hàng vẫn kịp ngày hái.\n" if others_fit else "")
+            + advice
+        ).rstrip())
+
+    elif had_phi_violation and harvest_days_left is None and asks_cure(user_query) and not asked_banned and not re.search(
+        r"thu hoạch|(?<!\w)hái(?!\w)", modified_text, re.IGNORECASE
+    ):
+        # Chưa biết ngày hái thì chưa thể nói "không kịp": hỏi một câu thường, không bật ô đỏ
+        modified_text = f"{modified_text.rstrip()}\n\nBạn cho Lavi biết còn mấy ngày nữa hái để chọn thuốc kịp thời gian cách ly nhé."
 
     if system_tail:
         warning_blocks.append(system_tail)

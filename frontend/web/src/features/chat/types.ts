@@ -98,6 +98,8 @@ export interface ChatContextAttachment {
   kind: ChatAttachmentKind;
   label: string;
   note?: string | null;
+  /** Tên cây của kế hoạch hoặc của bệnh, để báo khi gắn hai thứ khác cây */
+  plant?: string | null;
   plan_id?: string | null;
   step_id?: string | null;
   disease_code?: string | null;

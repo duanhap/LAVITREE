@@ -232,6 +232,8 @@ async def stream_react_chat(
     img_ctx_dict = None
     if request.image_context:
         img_ctx_dict = request.image_context.model_dump()
+        # Ảnh kèm bệnh gắn từ Sổ tay: kết luận theo ảnh, bệnh gắn chỉ để so
+        img_ctx_dict["tagged_disease_code"] = effective_disease if effective_disease != request.image_context.class_code else None
         if not effective_disease or effective_disease != request.image_context.class_code:
             effective_disease = request.image_context.class_code
             logger.info(f"[Chat] Using class_code '{effective_disease}' from image_context.")
@@ -263,6 +265,8 @@ def run_agent_turn(request: ChatRequest):
     img_ctx_dict = None
     if request.image_context:
         img_ctx_dict = request.image_context.model_dump()
+        # Ảnh kèm bệnh gắn từ Sổ tay: kết luận theo ảnh, bệnh gắn chỉ để so
+        img_ctx_dict["tagged_disease_code"] = effective_disease if effective_disease != request.image_context.class_code else None
         if not effective_disease or effective_disease != request.image_context.class_code:
             effective_disease = request.image_context.class_code
 

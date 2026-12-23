@@ -1264,7 +1264,8 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
         sendMessage(
           textToSend,
           {
-            current_disease_code: result.class_code,
+            // Gắn kèm một bệnh thì Lavi so bệnh đó với kết quả ảnh (ảnh vẫn là kết luận chính)
+            current_disease_code: diseaseAtt?.disease_code || result.class_code,
             ...(activePlan && !activePlan.harvest_date ? { harvest_days_left: null } : {}),
           },
           storedImageUrl,

@@ -55,13 +55,18 @@ _ASKS_TREATMENT = re.compile(
 )
 # Hỏi khái niệm chung: "mốc sương là gì", "dấu hiệu nhận biết…", "do nấm gì gây ra"
 _ASKS_DEFINITION = re.compile(
-    r"\blà gì\b|nghĩa là|khái niệm|định nghĩa|khác (?:nhau|gì|với)|phân biệt|dấu hiệu|triệu chứng|nhận biết|"
+    r"\blà (?:gì|sao|j)\b|\bbệnh (?:này|đó) (?:như|thế) nào|nghĩa là|khái niệm|định nghĩa|khác (?:nhau|gì|với)|phân biệt|dấu hiệu|triệu chứng|nhận biết|"
     r"nguyên nhân|do (?:đâu|nấm gì|vi khuẩn gì|con gì)|gây ra bởi",
     re.IGNORECASE,
 )
 _STRONG_TREATMENT_ASK = re.compile(
     r"thuốc|phun|xịt|liều|chữa|trị\b|xử lý|xử lí|khắc phục|phòng trừ|làm (?:sao|thế nào)|cứu|phác đồ", re.IGNORECASE
 )
+
+
+def asks_what_it_is(question: str) -> bool:
+    """Chỉ hỏi bệnh là gì, dấu hiệu, nguyên nhân; không hỏi cách chữa."""
+    return bool(_ASKS_DEFINITION.search(question or "")) and not _STRONG_TREATMENT_ASK.search(question or "")
 
 
 def _medicine_name(med: Dict[str, Any]) -> str:
@@ -126,7 +131,7 @@ def assess_expert_review(
     asks_treatment = bool(_ASKS_TREATMENT.search(question))
     # Chỉ xem thời tiết ("hôm nay phun được không?") mà không nói tới bệnh nào: không phải tư vấn điều trị
     weather_only = tools == {"check_weather_risk"} and not re.search(r"bệnh|\bbị\b|chữa|trị\b", question, re.IGNORECASE)
-    definition_only = bool(_ASKS_DEFINITION.search(question)) and not _STRONG_TREATMENT_ASK.search(question)
+    definition_only = asks_what_it_is(question)
     has_image = bool(image_context)
 
     kinds: List[str] = []
@@ -172,7 +177,7 @@ def assess_expert_review(
                 "code": REASON_NO_SOURCES,
                 "text": "Lavi chưa tìm thấy tài liệu cho vấn đề bạn hỏi.",
             })
-        if harvest_days_left is not None and KIND_MEDICINE in kinds:
+        if harvest_days_left is not None and KIND_MEDICINE in kinds and not definition_only:
             close = any(
                 (phi := _phi_days(m)) is not None and phi > 0 and harvest_days_left - phi <= NEAR_HARVEST_MARGIN_DAYS
                 for m in allowed + blocked if _mentioned(m, answer)

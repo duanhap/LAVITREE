@@ -21,8 +21,29 @@ export function attachmentFromDisease(
     kind: 'disease',
     label: diseaseNameVi,
     note: parts.join(' · ') || null,
+    plant: plantName ?? null,
     disease_code: classCode,
   };
+}
+
+/** "Ớt / Ớt chuông" và "Ớt chuông", "Bí" và "Bí đỏ" là cùng cây; "Bí ngô" không phải "Ngô". Thiếu tên thì coi như cùng. */
+export function isSamePlant(a?: string | null, b?: string | null): boolean {
+  const names = (s?: string | null) =>
+    foldMentionText(s ?? '').split(/[/,()]/).map((n) => n.trim()).filter(Boolean);
+  const mine = names(a);
+  const theirs = names(b);
+  if (mine.length === 0 || theirs.length === 0) return true;
+  return mine.some((x) => theirs.some((y) => x === y || x.startsWith(`${y} `) || y.startsWith(`${x} `)));
+}
+
+/** Dòng chữ nhỏ cạnh các thẻ @: gắn cả vườn lẫn bệnh thì gợi ý nên hỏi gì. */
+export function attachmentHint(attachments: readonly ChatContextAttachment[]): string {
+  const garden = attachments.find((a) => a.kind !== 'disease');
+  const disease = attachments.find((a) => a.kind === 'disease');
+  if (!garden || !disease) return 'Chỉ gắn cho câu này · xóa × để hỏi chủ đề khác';
+  return isSamePlant(garden.plant, disease.plant)
+    ? 'Ví dụ: "Vườn này có phải bị bệnh này không?"'
+    : `Bệnh của cây ${disease.plant}, vườn trồng ${garden.plant}. Ví dụ: "Bệnh này có lây sang vườn không?"`;
 }
 
 /**

@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   attachmentFromDisease,
+  attachmentHint,
   findTrailingMentionQuery,
+  isSamePlant,
   mergeChatAttachment,
 } from '../chatMentions.ts';
 
@@ -64,3 +66,22 @@ test('mergeChatAttachment giữ tối đa 1 kế hoạch/bước và 1 bệnh', 
   assert.deepEqual(s4.map((x) => x.id), ['step:b1', 'disease:Potato___Early_blight']);
 });
 
+
+test('gắn cả vườn lẫn bệnh thì gợi ý câu nên hỏi, khác cây thì báo rõ', () => {
+  const garden = { ...planA, plant: 'Cà chua' };
+  assert.match(attachmentHint([garden]), /Chỉ gắn cho câu này/);
+  assert.match(attachmentHint([garden, disease1]), /có phải bị bệnh này không/);
+  assert.match(attachmentHint([garden, disease2]), /Bệnh của cây Khoai tây, vườn trồng Cà chua.*lây sang vườn/);
+  // Thẻ cũ không có tên cây: không báo nhầm
+  assert.match(attachmentHint([planA, disease2]), /có phải bị bệnh này không/);
+});
+
+test('isSamePlant', () => {
+  for (const [a, b, same] of [
+    ['Ớt / Ớt chuông', 'Ớt chuông', true],
+    ['Bí', 'Bí đỏ', true],
+    ['Bí ngô', 'Ngô', false],
+    ['Cà chua', 'Táo', false],
+    [null, 'Táo', true],
+  ]) assert.equal(isSamePlant(a, b), same, `${a} / ${b}`);
+});
