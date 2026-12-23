@@ -22,6 +22,18 @@ export function openPlanQuestions(message: FormMessage, isLatest: boolean): Plan
   return list.every(q => q && q.key && q.question && Array.isArray(q.options) && q.options.length > 0) ? list : [];
 }
 
+/**
+ * Câu "Bạn trồng cây gì?": nút bấm là cây người dùng đã chọn trong Hồ sơ vườn, chưa chọn cây nào thì giữ nút mặc định.
+ * Chữ gửi đi bỏ phần tên phụ ("Ngô (Bắp)" -> "trồng ngô") để Lavi đọc ra đúng cây.
+ */
+export function withGardenCrops(questions: PlanQuestion[], crops: readonly string[] | undefined): PlanQuestion[] {
+  const options = (crops || []).flatMap(label => {
+    const name = label.split(/[(/]/)[0].trim().toLowerCase();
+    return name ? [{ label, value: `trồng ${name}`, note: '' }] : [];
+  });
+  return options.length === 0 ? questions : questions.map(q => (q.key === 'crop' ? { ...q, options } : q));
+}
+
 /** Bước kế: câu đầu tiên chưa trả lời; đủ rồi thì là số câu (màn xem lại). */
 export function nextStep(questions: PlanQuestion[], answers: PlanAnswers): number {
   const index = questions.findIndex(q => !answers[q.key]);

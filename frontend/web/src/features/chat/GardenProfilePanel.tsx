@@ -1,5 +1,5 @@
-import React from 'react';
-import { Calendar, MapPin, Sprout, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { Calendar, MapPin, RotateCcw, Sprout, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -19,6 +19,8 @@ interface GardenProfilePanelProps {
   plants: CarePlanPlantOption[];
   saving: boolean;
   onSave: () => void;
+  /** Trả true khi đã đặt lại xong */
+  onReset: () => Promise<boolean>;
 }
 
 const MAX_CROPS = 20;
@@ -45,10 +47,17 @@ export const GardenProfilePanel: React.FC<GardenProfilePanelProps> = ({
   plants,
   saving,
   onSave,
+  onReset,
 }) => {
+  const [confirmingReset, setConfirmingReset] = useState(false);
   const crops = profile.primary_crops || [];
   // Cây đã lưu từ trước nhưng không còn trong danh mục vẫn hiện để người dùng bỏ chọn được
   const cropOptions = [...plants.map((p) => p.name), ...crops.filter((c) => !plants.some((p) => p.name === c))];
+
+  const hasSettings =
+    Boolean(contextParams.location.trim()) ||
+    contextParams.harvest_days_left !== null ||
+    (isAuthenticated && (crops.length > 0 || profile.is_vietgap || profile.is_organic));
 
   const toggleCrop = (name: string) =>
     onChangeProfile({
@@ -174,6 +183,43 @@ export const GardenProfilePanel: React.FC<GardenProfilePanelProps> = ({
           <Button size="sm" onClick={onSave} disabled={saving} className="h-8 w-full text-xs">
             {saving ? 'Đang lưu...' : 'Lưu thông tin vườn'}
           </Button>
+        </div>
+      )}
+
+      {hasSettings && !confirmingReset && (
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => setConfirmingReset(true)}
+          disabled={saving}
+          className="min-h-11 w-full gap-1.5 text-xs text-muted-foreground"
+        >
+          <RotateCcw className="w-3.5 h-3.5" /> Đặt lại từ đầu
+        </Button>
+      )}
+      {hasSettings && confirmingReset && (
+        <div role="group" aria-label="Xác nhận đặt lại hồ sơ vườn" className="space-y-2 rounded-xl border border-border bg-muted/35 p-3">
+          <p className="text-sm font-medium text-foreground">Xóa hết các mục đã chọn ở đây?</p>
+          <p className="leading-relaxed text-muted-foreground">
+            {isAuthenticated ? 'Địa điểm, ngày thu hoạch, cây đang trồng, VietGAP và thuốc sinh học' : 'Địa điểm và ngày thu hoạch'} sẽ về trống.
+            Kế hoạch và các cuộc trò chuyện vẫn còn nguyên.
+          </p>
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" autoFocus disabled={saving} onClick={() => setConfirmingReset(false)} className="min-h-11 flex-1">
+              Giữ lại
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={saving}
+              onClick={async () => {
+                if (await onReset()) setConfirmingReset(false);
+              }}
+              className="min-h-11 flex-1"
+            >
+              {saving ? 'Đang đặt lại...' : 'Đặt lại'}
+            </Button>
+          </div>
         </div>
       )}
     </div>

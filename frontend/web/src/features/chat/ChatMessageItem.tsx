@@ -37,7 +37,7 @@ import { splitSafetyBlock } from './safetyBlock';
 import { FollowUpQuestions } from './FollowUpQuestions';
 import { PlanQuestionForm } from './PlanQuestionForm';
 import { MedicineHabitPrompt } from './MedicineHabitPrompt';
-import { medicineHabitOffer, openPlanQuestions } from './planQuestions';
+import { medicineHabitOffer, openPlanQuestions, withGardenCrops } from './planQuestions';
 import { prepareSpeechText, TTS_PLAYBACK_ERROR, ttsFailureMessage, ttsPartialMessage } from './ttsText';
 import { beginSpeech, createClipPlayer, prepareSpeech, replay, speak, type SpeechResult } from './ttsStream';
 import { ChatMessage, Citation, PlanApprovalItem } from './types';
@@ -84,6 +84,8 @@ interface ChatMessageItemProps {
   askedQuestion?: string;
   /** Hồ sơ vườn đang chọn thuốc sinh học trước; không truyền thì không hỏi giữ cho lần sau */
   bioFirst?: boolean;
+  /** Cây đã chọn trong Hồ sơ vườn, làm nút bấm khi Lavi hỏi trồng cây gì */
+  gardenCrops?: string[];
   onSaveMedicineHabit?: (bioFirst: boolean) => Promise<boolean>;
 }
 
@@ -176,6 +178,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   onAskFollowUp,
   askedQuestion,
   bioFirst,
+  gardenCrops,
   onSaveMedicineHabit,
 }) => {
   const isUser = message.role === 'user';
@@ -344,7 +347,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
   const [medicineHabit, setMedicineHabit] = useState(habitOffer);
   if (habitOffer && !medicineHabit) setMedicineHabit(habitOffer);
   const showMedicineHabit = isLatest && medicineHabit !== null;
-  const planQuestions = onAskFollowUp ? openPlanQuestions(message, isLatest) : [];
+  const planQuestions = onAskFollowUp ? withGardenCrops(openPlanQuestions(message, isLatest), gardenCrops) : [];
 
   return (
     <div className="flex gap-2.5 mb-5 items-start">
