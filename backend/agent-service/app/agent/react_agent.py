@@ -1134,6 +1134,13 @@ class ReActAgent:
             describing_symptoms=describing,
             general_care=general_care and care_plan is not None,
             text_disease_code=text_disease,
+            # Lượt này không có ảnh: bệnh do người dùng nêu, hoặc lấy từ kế hoạch
+            disease_origin=(
+                None if image_context is not None or not effective_disease or effective_disease == disease_code
+                else "text" if effective_disease == text_disease
+                else "plan" if care_plan is not None and effective_disease == plan_disease
+                else None
+            ),
             other_lot=other_lot,
             harvest_note=harvest_note,
             today_plans=today_plans,
@@ -1546,6 +1553,16 @@ class ReActAgent:
             context_lines.append("")
         if disease_code:
             context_lines.append(f"- Mã bệnh chẩn đoán: {disease_code}")
+            origin = {
+                "plan": ("lấy từ kế hoạch chăm vườn", "theo kế hoạch của bạn"),
+                "text": ("do người dùng tự nêu trong câu hỏi", "bạn nói cây bị..."),
+            }.get(context.get("disease_origin") or "")
+            if origin:
+                # Web thật 23/12: hỏi bằng chữ mà Lavi mở đầu "Theo kết quả nhận diện ảnh, vườn của bạn..."
+                context_lines.append(
+                    f"  -> Bệnh này {origin[0]}. Lượt này KHÔNG có ảnh: không viết \"theo kết quả nhận diện ảnh\" hay \"theo kết quả chẩn đoán\"; "
+                    f"nếu cần nói lấy từ đâu thì viết \"{origin[1]}\"."
+                )
         if crop_correction:
             right = crop_correction.right_name
             context_lines.append(

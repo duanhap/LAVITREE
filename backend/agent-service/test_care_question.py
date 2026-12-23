@@ -32,7 +32,7 @@ def test_anything_about_health_or_schedule_keeps_the_old_path(message):
     assert not is_general_care_question(message)
 
 
-def _prompt(message, conv):
+def _prompt(message, conv, **kwargs):
     circuit_breaker.reset()
     seen = []
 
@@ -45,7 +45,7 @@ def _prompt(message, conv):
             patch("app.agent.react_agent.core_api_client.fetch_farmer_care_plan", return_value=plan), \
             patch("app.agent.react_agent.gemini_client.is_available", return_value=True), \
             patch("app.agent.react_agent.gemini_client.call_react_turn", side_effect=fake_gemini):
-        ReActAgent(max_iterations=2).run(message=message, conversation_id=conv, owner_id=f"user:{base.USER}")
+        ReActAgent(max_iterations=2).run(message=message, conversation_id=conv, owner_id=f"user:{base.USER}", **kwargs)
     return seen[0]
 
 
@@ -59,3 +59,16 @@ def test_plan_disease_is_not_the_diagnosis_but_harvest_date_stays(message):
 def test_asking_for_treatment_still_uses_the_plan_disease():
     prompt = _prompt("cà chua của tôi nên xử lý thế nào", "care-treat")
     assert f"Mã bệnh chẩn đoán: {MITES}" in prompt and "CHĂM SÓC CHUNG" not in prompt
+
+
+def test_disease_from_the_plan_or_the_question_is_not_called_a_photo_result():
+    """Web thật 23/12: không gửi ảnh mà Lavi viết "Theo kết quả nhận diện ảnh, vườn cà chua của bạn..."."""
+    from_plan = _prompt("cà chua của tôi nên xử lý thế nào", "origin-plan")
+    assert "lấy từ kế hoạch chăm vườn. Lượt này KHÔNG có ảnh" in from_plan
+    from_text = _prompt("cà chua bị mốc sương thì làm gì", "origin-text")
+    assert "do người dùng tự nêu trong câu hỏi. Lượt này KHÔNG có ảnh" in from_text
+
+
+def test_photo_result_keeps_its_wording():
+    # Web gửi mã bệnh kèm câu hỏi khi người dùng hỏi tiếp về lần khám bằng ảnh
+    assert "KHÔNG có ảnh" not in _prompt("cà chua của tôi nên xử lý thế nào", "origin-photo", disease_code=MITES)
