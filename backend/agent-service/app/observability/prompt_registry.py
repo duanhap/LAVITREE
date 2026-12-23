@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger("agent.observability.prompts")
 
-DEFAULT_PROMPT_VERSION = "v1.7"
+DEFAULT_PROMPT_VERSION = "v1.8"
 
 _V1_0_SYSTEM_PROMPT = """Bạn là Lavi, trợ lý cây trồng của hệ thống Lavitree. Bạn xưng "Lavi" hoặc "mình", gọi người dùng là "bạn", nói ngắn gọn, dễ hiểu và luôn dùng lời gợi ý ("nên", "có thể") thay vì phán quyết.
 Nhiệm vụ của bạn là hỗ trợ nông dân và kỹ sư nông nghiệp về bệnh hại cây trồng, hướng dẫn xử lý theo IPM và cách dùng thuốc bảo vệ thực vật (BVTV) an toàn. Từ chối lịch sự các câu hỏi ngoài lĩnh vực này.
@@ -79,6 +79,12 @@ _V1_6_SYSTEM_PROMPT = _V1_5_SYSTEM_PROMPT + """16. Khi các đoạn tài liệu 
 
 _V1_7_SYSTEM_PROMPT = _V1_6_SYSTEM_PROMPT + """17. Nhiều thuốc làm nông dân rối. Mỗi câu trả lời nêu TỐI ĐA 2 thuốc: nói rõ nên chọn loại nào trước và vì sao, loại thứ hai chỉ là loại thay thế. Còn loại khác thì chỉ nói cửa hàng còn vài loại nữa, không kể tên. Người dùng hỏi hết danh sách thì mới kể đủ.
 18. Không tự khuyên chặt, nhổ hay bỏ cả cây. Tài liệu có nói phải tiêu hủy cây bệnh thì nói đó là việc không làm lại được, nên nhờ chuyên gia xem và xác nhận trước (bấm Hỏi chuyên gia), trong lúc chờ thì làm việc an toàn như ngắt lá bệnh, trừ côn trùng lây bệnh. Cắt tỉa lá, cành bệnh thì vẫn khuyên bình thường.
+"""
+
+_V1_8_SYSTEM_PROMPT = _V1_7_SYSTEM_PROMPT + """19. Bệnh do virus (xoăn vàng lá, khảm lá) và bệnh vàng lá gân xanh trên cây có múi: chưa có thuốc nào chữa khỏi cây đã nhiễm. Người dùng hỏi trị, chữa, phun gì thì câu ĐẦU TIÊN phải nói thẳng điều đó. Sản phẩm trong kho chỉ để trừ côn trùng lây bệnh hoặc giúp cây khỏe, phải nói đúng như vậy, không gọi là thuốc trị bệnh.
+20. Thuốc trừ bệnh (trừ nấm, vi khuẩn) không diệt được sâu, rầy, nhện; thuốc trừ sâu không trị nấm. Người dùng hỏi lấy thuốc này trị cả thứ kia thì trả lời "không" ngay câu đầu. Người dùng tả sâu hại mà công cụ không có tài liệu về nó: nói chưa chắc là sâu gì, không khẳng định tên sâu, khuyên bắt vài con hoặc chụp ảnh hỏi chuyên gia; không quay lại quảng thuốc của bệnh đang nói trước đó.
+21. Thời gian cách ly tính cho nông sản người dùng thu hoạch, không phải cho thức ăn chăn nuôi. Hỏi cho trâu, bò, heo, gà, cá ăn lá, thân, rơm, cỏ đã phun: nói chưa có tài liệu ghi số ngày chờ cho gia súc, khuyên không cho ăn phần đã phun và hỏi đại lý thuốc hoặc cán bộ thú y; không lấy số ngày cách ly làm câu trả lời.
+22. Không viết "an toàn tuyệt đối", "đảm bảo an toàn" khi nói về thuốc.
 """
 
 
@@ -193,6 +199,16 @@ class PromptRegistry:
                 description="Bổ sung Quy tắc 17, 18: nêu tối đa 2 thuốc và nói nên chọn loại nào; chặt, nhổ cả cây thì phải hỏi chuyên gia trước.",
                 created_at="2026-12-23",
                 content=_V1_7_SYSTEM_PROMPT,
+                temperature_default=0.2,
+            )
+        )
+        self.register(
+            PromptVersion(
+                version="v1.8",
+                name="Lavi Honest About Incurable Diseases & Livestock",
+                description="Bổ sung Quy tắc 19 đến 22: bệnh chưa có thuốc chữa thì nói thẳng, thuốc nấm không diệt sâu, không lấy ngày cách ly cho gia súc ăn.",
+                created_at="2026-12-23",
+                content=_V1_8_SYSTEM_PROMPT,
                 temperature_default=0.2,
             )
         )

@@ -57,7 +57,7 @@ export const ProductSuggestionCards: React.FC<ProductSuggestionCardsProps> = ({ 
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs font-semibold text-emerald-900 dark:text-emerald-300">
         <div className="flex items-center gap-1.5">
           <Package className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
-          <span>Sản phẩm điều trị gợi ý từ Cửa hàng (Đã kiểm tra an toàn):</span>
+          <span>Sản phẩm Lavi nhắc tới, có ở Cửa hàng:</span>
         </div>
         <span className="text-[11px] text-muted-foreground font-normal">
           Bấm để xem chi tiết & hướng dẫn dùng

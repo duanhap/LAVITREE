@@ -96,6 +96,24 @@ export const findBannedSubstances = (text?: string | null): string[] => {
   return found;
 };
 
+const BANNED_NOTE = ' (thuốc cấm, không dùng)';
+
+/**
+ * Bài Sổ tay tóm tắt cả tài liệu nước ngoài nên có khi nhắc thuốc đã bị cấm ở Việt Nam (UAT 23/12: Captan trong bài táo,
+ * Glyphosate trong bài cam). Giữ đúng nội dung nguồn nhưng ghi rõ ngay sau tên chất. Bỏ qua link và chỗ đã ghi "cấm".
+ */
+export const markBannedSubstances = (text?: string | null): string => {
+  if (!text || findBannedSubstances(text).length === 0) return text ?? '';
+  const terms = bannedTerms
+    .map(([term]) => term)
+    .sort((a, b) => b.length - a.length)
+    .map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const pattern = new RegExp(`https?:\\/\\/[^\\s)]+|(?<![\\p{L}\\p{N}])(?:${terms.join('|')})(?!\\p{L})`, 'giu');
+  return text.replace(pattern, (hit, offset: number) =>
+    /^https?:/i.test(hit) || /^[^.\n]{0,20}cấm/i.test(text.slice(offset + hit.length)) ? hit : hit + BANNED_NOTE
+  );
+};
+
 export const isIngredientBanned = (text?: string | null): boolean => findBannedSubstances(text).length > 0;
 
 // Dọn dẹp ký tự Markdown thô cho đoạn trích hiển thị

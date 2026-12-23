@@ -1294,6 +1294,7 @@ export const DiagnosePage: React.FC = () => {
                             <RecommendedProducts
                               products={diagnoseData.recommended_products}
                               isUncertain={diagnoseData.is_uncertain}
+                              classCode={diagnoseData.result?.class_code}
                               harvestDays={harvestChoice ? harvestChoice.days : undefined}
                             />
                           </Card>
