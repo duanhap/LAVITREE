@@ -109,6 +109,11 @@ def test_each_segment_keeps_its_own_disease():
 @pytest.mark.parametrize("text,named,yes", [
     ("Bệnh mốc sương trông thế nào?", "x", True), ("lá cà chua bị đốm nâu", None, True), ("la bi vang la benh gi", None, True),
     ("Tôi phun Ridomil Gold được không?", None, False), ("Lập kế hoạch chăm vườn cho tôi theo các bước đó nhé", None, False),
+    # 23/12: ảnh kèm cả khi không hỏi về mặt bệnh
+    ("lap ke hoach cham vuon cam sanh o Vinh Long bi vang la gan xanh giup tui", None, False),
+    ("cây héo thì tưới bao nhiêu nước", None, False), ("thuốc này có ảnh hưởng tới ong không", None, False),
+    ("tình hình mưa tuần này sao", None, False), ("có phải phun lại không", None, False), ("lá vàng thì bón phân gì", None, False),
+    ("đốm này có phải là mốc sương không", "x", True), ("cho xem ảnh bệnh đốm vòng", "x", True), ("lá ngô có vết dài màu xám", None, True),
     ("bệnh đốm vòng dùng thuốc gì", "x", False), ("Vườn cà chua bị bệnh mốc sương, tôi nên làm gì trước, có mưa không?", "x", False),
 ])
 def test_reference_images_only_when_they_help(text, named, yes):

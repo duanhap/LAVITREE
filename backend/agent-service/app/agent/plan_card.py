@@ -9,7 +9,7 @@ import re
 import threading
 from collections import OrderedDict
 from datetime import date
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from app.agent.harvest_text import extract_harvest_days_from_text
 from app.agent.plan_autoattach import fold_text
@@ -17,6 +17,7 @@ from app.agent.plan_autoattach import fold_text
 _MAX_CARDS = 500
 _lock = threading.Lock()
 _cards: "OrderedDict[Tuple[str, str], Dict[str, Any]]" = OrderedDict()
+_edits: "OrderedDict[Tuple[str, str], Tuple[str, List[Dict[str, Any]]]]" = OrderedDict()
 
 _CHANGE = re.compile(
     r"(?<!\w)(?:"
@@ -59,6 +60,51 @@ def remember_card(conversation_id: str, owner_id: Optional[str], operations: Any
         _cards[key] = card
         while len(_cards) > _MAX_CARDS:
             _cards.popitem(last=False)
+
+
+def remember_edit(conversation_id: str, owner_id: Optional[str], plan_id: Any, operations: Any) -> None:
+    """Nhớ thẻ sửa kế hoạch đã lưu mà người dùng có thể chưa bấm Áp dụng."""
+    ops = [op for op in operations or [] if isinstance(op, dict) and op.get("op") != "create_plan"]
+    if not ops or not plan_id or not conversation_id:
+        return
+    with _lock:
+        key = (conversation_id, owner_id or "")
+        _edits.pop(key, None)
+        _edits[key] = (str(plan_id), ops)
+        while len(_edits) > _MAX_CARDS:
+            _edits.popitem(last=False)
+
+
+def pending_move_lines(conversation_id: Optional[str], owner_id: Optional[str], plan: Dict[str, Any]) -> List[str]:
+    """
+    Các lần dời ngày đã đề xuất mà kế hoạch thật vẫn ghi ngày cũ. Web thật 23/12: chưa bấm Áp dụng, hỏi "tuần này làm gì"
+    thì Lavi viết "24/12: phun (theo lịch đã dời sang 26/12)". So với kế hoạch vừa đọc nên bấm Áp dụng rồi thì tự hết.
+    """
+    with _lock:
+        plan_id, ops = _edits.get((conversation_id or "", owner_id or ""), ("", []))
+    if not plan_id or plan_id != str(plan.get("id") or ""):
+        return []
+    steps = {str(s.get("id")): s for s in plan.get("steps") or [] if isinstance(s, dict)}
+    lines = []
+    for op in ops:
+        step = steps.get(str(op.get("step_id")))
+        old, new = str((step or {}).get("scheduled_date") or "")[:10], str(op.get("scheduled_date") or "")[:10]
+        if op.get("op") != "update_step" or not step or not new or old == new:
+            continue
+        if str(step.get("status") or "TODO").upper() in ("DONE", "SKIPPED"):
+            continue
+        try:
+            was = f"{date.fromisoformat(old):%d/%m/%Y}" if old else "chưa đặt ngày"
+            lines.append(f"  + \"{step.get('title')}\": lịch thật vẫn là {was}, đề xuất dời sang {date.fromisoformat(new):%d/%m/%Y}.")
+        except ValueError:
+            continue
+    if not lines:
+        return []
+    return [
+        "- ĐỀ XUẤT DỜI NGÀY CHƯA ĐƯỢC LƯU (người dùng chưa bấm Áp dụng):", *lines,
+        "  Kể việc thì ghi ĐÚNG MỘT ngày cho mỗi việc, là ngày của lịch thật; KHÔNG nói đã dời, KHÔNG ghi hai ngày trong cùng một việc. "
+        "Cuối câu trả lời về lịch nhắc một câu riêng: việc này đang có đề xuất dời, bấm Áp dụng trên thẻ thì lịch mới đổi.",
+    ]
 
 
 def last_card(conversation_id: Optional[str], owner_id: Optional[str]) -> Optional[Dict[str, Any]]:

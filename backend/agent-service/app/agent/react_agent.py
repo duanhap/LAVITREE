@@ -33,7 +33,9 @@ from app.agent.plan_card import (
     keep_card_title,
     last_card,
     prune_before_spray,
+    pending_move_lines,
     remember_card,
+    remember_edit,
     talk_about_card,
 )
 from app.agent.plan_intent import (
@@ -1529,6 +1531,9 @@ class ReActAgent:
             )
         if context.get("today_plans"):
             context_lines.extend(today_context_lines(context["today_plans"], message=context.get("message") or ""))
+        seen_plans = {str(p.get("id")): p for p in (*(context.get("today_plans") or []), context.get("care_plan")) if isinstance(p, dict)}
+        for seen_plan in seen_plans.values():
+            context_lines.extend(pending_move_lines(context.get("conv_id"), context.get("owner_id"), seen_plan))
 
         context_lines.extend(context.get("farming_preferences") or [])
 
@@ -2442,6 +2447,7 @@ class ReActAgent:
                                 ]
                             collected_plan_proposals.append(proposal_ev)
                             remember_card(context["conv_id"], context["owner_id"], proposal_ev["operations"])
+                            remember_edit(context["conv_id"], context["owner_id"], proposal_ev["care_plan_id"], proposal_ev["operations"])
                             yield ("plan_proposal", proposal_ev)
 
                     # Thêm function_response vào danh sách parts (giữ đúng thứ tự gốc của function_calls)

@@ -27,6 +27,7 @@ from app.agent.plan_autoattach import fold_text
 from app.agent.trace_explain import _PLANT_BY_PREFIX, disease_label, plant_label
 
 COUNT = 4
+NEAR_HARVEST_DAYS = 14  # "Sắp hái rồi" chỉ đúng khi còn chừng hai tuần
 MAX_CHARS = 60
 
 Question = Tuple[str, str]  # (chủ đề, câu hỏi)
@@ -57,7 +58,7 @@ _TOPIC_PATTERNS: Dict[str, str] = {
     "tools": r"dụng cụ|\bkéo\b",
     "density": r"mật độ|khoảng cách|trồng (?:thưa|dày)",
     "soil": r"đất trồng|luân canh|xử lý đất",
-    "severity": r"nhổ bỏ|bị nặng",
+    "severity": r"nhổ bỏ|chặt|đốn bỏ|bị nặng",
     "recheck": r"bao lâu .*(?:đỡ|khỏi)|theo dõi",
     "banned_check": r"(?:bị|chất|thuốc) cấm",
     "banned_dispose": r"(?:bị|chất|thuốc) cấm",
@@ -202,18 +203,24 @@ def is_general_turn(message: str, answer: str, tools_called: Iterable[str], has_
 def _context_questions(
     *, plant: Optional[str], disease: Optional[str], harvest_days: Optional[int], location_known: bool,
     tools: Set[str], logged_in: bool, has_plan: bool, plan_count: int, plan_card_shown: bool,
-    chemical_ok: bool, rain: bool,
+    chemical_ok: bool, rain: bool, treating: bool = False, incurable: bool = False,
 ) -> List[Question]:
     """Câu gắn với tình huống của lượt này: ngày hái, thời tiết, kế hoạch."""
     out: List[Question] = []
-    if chemical_ok:
+    if chemical_ok and plan_card_shown:
+        pass  # Thẻ vừa soạn đã có thuốc kịp ngày hái
+    elif chemical_ok:
         out.append(("harvest", "Thuốc nào kịp cách ly trước ngày hái?"))
-    elif harvest_days is not None:
-        what = f"trị {disease}" if disease else "trị bệnh"
+    elif harvest_days is not None and harvest_days <= NEAR_HARVEST_DAYS:
+        what = "chăm cây bệnh" if incurable else f"trị {disease}" if disease else "trị bệnh"
         out.append(("harvest", f"Sắp hái rồi thì {what} thế nào cho an toàn?"))
-    else:
+    elif not incurable:
         out.append(("harvest", "Phun thuốc xong bao lâu thì được hái?"))
 
+    if treating and chemical_ok:
+        out.append(("after_rain", "Phun xong gặp mưa thì có cần phun lại không?"))
+        out.append(("timing", "Nên phun thuốc vào lúc nào trong ngày?"))
+        out.append(("safety", "Đi phun thuốc cần mặc đồ bảo hộ gì?"))
     if "check_weather_risk" in tools:
         if rain:
             out.append(("after_rain", "Mưa xong cần làm gì để cây ít bị bệnh?"))
@@ -231,6 +238,27 @@ def _context_questions(
         else:
             out.append(("plan", f"Lập giúp tôi kế hoạch chăm cây {plant}" if plant else "Lập giúp tôi kế hoạch chăm vườn"))
     return out
+
+
+# Việc của vụ sau hoặc ít liên quan lúc đang chữa: chỉ hiện khi hết câu sát việc
+_LATER_TOPICS = {"soil", "prevent", "density", "history", "common"}
+# Vừa hỏi thuốc, liều, kế hoạch thì cần câu về việc làm ngay ở vườn, không cần học lại dấu hiệu, nguyên nhân
+_NOT_WHILE_TREATING = {"recog", "cause", "bio"}
+_LATER_TEXTS = {"Nên đi thăm vườn vào lúc nào trong ngày?", "Chế phẩm sinh học nên phun buổi nào trong ngày?"}
+# Cây đã nhiễm không khỏi được: không hỏi bao giờ đỡ, không hỏi cách trị
+_NOT_FOR_INCURABLE = {"recheck", "bio", "timing"}
+
+
+def is_incurable(code: Optional[str]) -> bool:
+    """Bệnh do virus và vàng lá gân xanh, khớp isIncurableDisease ở frontend/web/src/features/diagnose/recoveryHelpers.ts."""
+    return bool(re.search(r"virus|haunglongbing", code or "", re.IGNORECASE))
+
+
+def _relevance(question: Question, treating: bool, has_disease: bool) -> int:
+    topic, text = question
+    if has_disease and (topic in _LATER_TOPICS or text in _LATER_TEXTS):
+        return 2
+    return 1 if treating and topic in _NOT_WHILE_TREATING else 0
 
 
 def _handbook_questions(plant: Optional[str], disease: Optional[str], ask_history: bool) -> List[Question]:
@@ -353,6 +381,8 @@ def build_follow_ups(
     general = not banned_asked and is_general_turn(message, answer, tools, has_image, plant, disease)
     weather_ok = bool(weather) and not (weather or {}).get("skipped")
     seed = f"{_norm(message)}|{disease_code or ''}"
+    treating = plan_card_shown or bool(tools & {"query_pesticide_store", "propose_care_plan_change", "suggest_care_schedule"})
+    incurable = bool(disease) and is_incurable(disease_from_text(message, current_code=disease_code) or disease_code)
 
     def rotate(questions: Iterable[Question]) -> List[Question]:
         return sorted(questions, key=lambda q: _order(seed, q[1]))
@@ -365,11 +395,15 @@ def build_follow_ups(
             location_known=bool((location or "").strip()) or weather_ok,
             tools=tools if weather_ok else tools - {"check_weather_risk"},
             logged_in=logged_in, has_plan=bool(plan), plan_count=plan_count, plan_card_shown=plan_card_shown,
-            chemical_ok=chemical_ok, rain=weather_ok and bool((weather or {}).get("is_rain")),
+            chemical_ok=chemical_ok and not incurable, rain=weather_ok and bool((weather or {}).get("is_rain")),
+            treating=treating, incurable=incurable,
         ))
         handbook = rotate(_handbook_questions(plant, disease, logged_in and "lookup_farmer_history" not in tools))
+        if incurable:
+            handbook = [q for q in handbook if q[0] not in _NOT_FOR_INCURABLE]
+        handbook.sort(key=lambda q: _relevance(q, treating, bool(disease)))
         # Lượt nói về cây / bệnh cụ thể: câu ví dụ về cà chua chỉ là phương án cuối
-        handbook += [*rotate(_GENERAL[1:]), _GENERAL[0]]
+        handbook += [*(q for q in rotate(_GENERAL[1:]) if not (incurable and q[0] in _NOT_FOR_INCURABLE)), _GENERAL[0]]
     else:
         handbook = rotate(_GENERAL)
     if banned_asked:
