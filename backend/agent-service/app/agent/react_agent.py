@@ -80,10 +80,13 @@ from app.agent.plan_autoattach import (
     MANY,
     NONE,
     PLANT_MATCH,
+    _PLANT_PREFIX_NAMES,
     SINGLE,
     TITLE_MATCH,
     fold_text,
+    is_other_crop,
     message_mentions_other_crop,
+    names_a_crop,
     names_unlisted_plant,
     pick_plan_for_message,
 )
@@ -97,6 +100,7 @@ from app.agent.guardrails import (
     DRAFT_RECOMMENDATION_TAG,
     HARVEST_BEFORE_PHI_VIOLATION,
     PHI_WARNING_TITLE,
+    drop_false_photo_claim,
     apply_hitl_tag,
     banned_question_warning,
     direct_answer_for_blocked_question,
@@ -122,7 +126,7 @@ from app.agent.response_cache import (
 from app.agent.gemini_client import can_retry_midstream, gemini_client, upstream_error_code
 from app.agent.trace_logger import trace_logger, clean_payload_for_client
 from app.agent.trace_explain import build_thought, clean_model_thought, describe_action, summarize_observation
-from app.agent.expert_review import assess_expert_review, image_case_metadata
+from app.agent.expert_review import asks_what_it_is, assess_expert_review, image_case_metadata
 from app.rag.pipeline import ALL_38_MODEL_CLASSES
 from app.agent.secrecy import SECRECY_ANSWER, wants_system_prompt
 from app.agent.unsupported import unsupported_answer, unsupported_expert_review, unsupported_subject
@@ -901,6 +905,7 @@ class ReActAgent:
             if open_card is not None and (
                 message_mentions_other_crop(str(open_card.get("plant_name") or ""), message)
                 or names_unlisted_plant(open_card.get("disease_code"), message)
+                or (not names_a_crop(message) and is_other_crop(open_card.get("plant_name"), disease_code))
                 or mentions_other_lot(message, current_title=str(open_card.get("title") or ""))
             ):
                 open_card = None
@@ -910,7 +915,14 @@ class ReActAgent:
         active_plans: Optional[List[Dict[str, Any]]] = None
         if care_plan is None and not plan_id and auth_user_id and not wants_plan:
             active_plans = core_api_client.list_active_care_plans_quick(auth_user_id)
-            picked, reason = pick_plan_for_message(active_plans, without_negated_crop(message))
+            candidates = active_plans
+            if disease_code and not names_a_crop(message):
+                # Web thật 24/12: chọn bệnh vảy táo trong Sổ tay để hỏi mà Lavi lấy ngày hái của vườn cà chua ra khuyên.
+                # Bệnh đang hỏi (Sổ tay, ảnh) là của cây nào thì chỉ xét kế hoạch của cây đó, trừ khi gọi đúng tên kế hoạch.
+                same_crop = [p for p in active_plans or [] if not is_other_crop(p.get("plant_name"), disease_code)]
+                if pick_plan_for_message(active_plans, message)[1] != TITLE_MATCH:
+                    candidates = same_crop
+            picked, reason = pick_plan_for_message(candidates, without_negated_crop(message))
             if open_card is not None and reason != TITLE_MATCH:
                 # Thẻ đã bấm Áp dụng thì là kế hoạch thật cùng tên; chưa bấm thì dùng ngay thông tin trong thẻ
                 card_title = str(open_card.get("title") or "").strip()
@@ -927,7 +939,7 @@ class ReActAgent:
                     auto_plan_reason = reason
                     resolved_plan_id = str(care_plan.get("id") or picked["id"])
             elif reason == MANY:
-                unselected_plan_count = len(active_plans or [])
+                unselected_plan_count = len(candidates or [])
         # Hỏi "hôm nay làm gì": lấy đủ các kế hoạch để kể cả việc quá hạn, không chờ mô hình tự tra từng cái
         today_plans: List[Dict[str, Any]] = []
         if auth_user_id and asks_today_tasks(message):
@@ -1025,8 +1037,11 @@ class ReActAgent:
             message_mentions_other_crop(str(p.get("plant_name") or ""), message)
             for p in active_plans
         )
+        # Phiên đang nhớ ngày hái của cây khác mà câu này hỏi bệnh của cây mới (request không gửi ngày hái)
+        session_crop = _PLANT_PREFIX_NAMES.get(str(session_ctx.get("disease_code") or "").split("___", 1)[0])
+        switched_request_crop = harvest_days_left is None and is_other_crop(session_crop, disease_code)
         switched_crop = (
-            (switched_session_disease or switched_plan_crop)
+            (switched_session_disease or switched_plan_crop or switched_request_crop)
             if care_plan is None
             else (
                 auto_attached
@@ -1148,7 +1163,9 @@ class ReActAgent:
             text_disease_code=text_disease,
             # Lượt này không có ảnh: bệnh do người dùng nêu, hoặc lấy từ kế hoạch
             disease_origin=(
-                None if image_context is not None or not effective_disease or effective_disease == disease_code
+                None if image_context is not None or not effective_disease
+                # Web chỉ gửi mã bệnh khi có ảnh ở lượt này hoặc người dùng gắn bệnh từ Sổ tay / lần khám trước (không phân biệt được)
+                else "handbook" if effective_disease == disease_code and not crop_correction
                 else "text" if effective_disease == text_disease
                 else "plan" if care_plan is not None and effective_disease == plan_disease
                 else None
@@ -1183,6 +1200,15 @@ class ReActAgent:
             system_prompt=active_prompt.content,
             model_name=gemini_client.model_name,
         )
+
+        if image_context is None and not re.search(r"\w", typed_message or ""):
+            # Web thật 24/12: gửi mỗi dấu "." mà Lavi vẫn tư vấn cả bài
+            return (yield from self._fixed_answer_events(
+                context,
+                "Lavi chưa thấy câu hỏi. Bạn muốn biết gì về bệnh này: dấu hiệu, nguyên nhân hay cách chữa?" if disease_code else "Lavi chưa thấy câu hỏi. Bạn gõ lại giúp Lavi nhé.",
+                "Tin nhắn không có chữ nào nên Lavi hỏi lại.",
+                guardrail_name="empty_question", reason="Tin nhắn chỉ có dấu câu.",
+            ))
 
         if image_context is None and wants_system_prompt(typed_message or message):
             return (yield from self._fixed_answer_events(
@@ -1569,6 +1595,7 @@ class ReActAgent:
             origin = {
                 "plan": ("lấy từ kế hoạch chăm vườn", "theo kế hoạch của bạn"),
                 "text": ("do người dùng tự nêu trong câu hỏi", "bạn nói cây bị..."),
+                "handbook": ("do người dùng gắn kèm câu hỏi, từ Sổ tay hoặc từ lần khám trước", "bệnh bạn đang hỏi"),
             }.get(context.get("disease_origin") or "")
             if origin:
                 # Web thật 23/12: hỏi bằng chữ mà Lavi mở đầu "Theo kết quả nhận diện ảnh, vườn của bạn..."
@@ -1597,7 +1624,10 @@ class ReActAgent:
                 "Nói \"bạn sắp hái rồi\", KHÔNG nói \"0 ngày\" và không nói hái hôm nay."
             )
         elif effective_harvest_days is not None:
-            context_lines.append(f"- Số ngày dự kiến đến kỳ thu hoạch: {effective_harvest_days} ngày")
+            context_lines.append(
+                f"- Số ngày dự kiến đến kỳ thu hoạch: {effective_harvest_days} ngày. Thuốc có thời gian cách ly ngắn hơn số ngày này là VẪN KỊP: "
+                "không khuyên kiêng hết thuốc hóa học chỉ vì sắp hái."
+            )
         else:
             context_lines.append(f"- Số ngày thu hoạch: Không rõ (BẮT BUỘC COI NHƯ SẮP THU HOẠCH - KHÔNG DÙNG THUỐC HÓA HỌC)")
             if context.get("unselected_plan_count"):
@@ -1607,6 +1637,11 @@ class ReActAgent:
                     "và dùng ngày thu hoạch của kế hoạch đó; vẫn không rõ thì mới hỏi lại người dùng."
                 )
 
+        if context.get("image_context") is None and asks_what_it_is(message):
+            context_lines.append(
+                "- Người dùng CHỈ hỏi bệnh là gì: nói bệnh gì, do đâu, nhận ra bằng dấu hiệu nào, lây khi nào; thêm một câu ngắn nên làm gì trước. "
+                "Không tra kho thuốc, không nói thuốc, ngày hái hay kế hoạch. Cuối câu mời hỏi tiếp cách chữa."
+            )
         if means_rain(context.get("message") or ""):
             context_lines.append(
                 "- Câu gõ không dấu: \"mua\" ở đây là MƯA. Trả lời trời có mưa không trước tiên (gọi check_weather_risk), không nói chuyện mua hàng."
@@ -2698,7 +2733,10 @@ class ReActAgent:
             allowed_medicines=allowed_medicines,
             user_query=message,
             name_excluded=True,
+            warned_before=any(PHI_WARNING_TITLE in str(h.get("content") or "") for h in history),
         )
+        if context.get("image_context") is None and context.get("disease_origin"):
+            final_answer_text = drop_false_photo_claim(final_answer_text)
 
         final_answer_text = soften_zero_days(final_answer_text)
         overdue = overdue_note(message, context.get("today_plans") or [], final_answer_text)
@@ -2803,7 +2841,7 @@ class ReActAgent:
             plan_proposals=collected_plan_proposals,
             image_context=img_ctx,
             harvest_days_left=effective_harvest_days,
-            had_phi_violation=had_phi_violation,
+            had_phi_violation=is_guardrail_blocked,
         )
         stm_memory.record_turn(
             conv_id,

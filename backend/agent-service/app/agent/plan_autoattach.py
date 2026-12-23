@@ -205,6 +205,17 @@ def message_mentions_other_crop(plant_name_or_code: Optional[str], message: str)
     )
 
 
+def is_other_crop(plant_name: Optional[str], disease_code: Optional[str]) -> bool:
+    """True nếu mã bệnh là của cây khác hẳn cây trong kế hoạch. Không rõ tên cây thì False."""
+    known = _PLANT_PREFIX_NAMES.get((disease_code or "").split("___", 1)[0])
+    mine = [fold_text(n) for n in re.split(r"[/,()]", plant_name or "") if n.strip()]
+    if not known or not mine:
+        return False
+    theirs = [fold_text(n) for n in known.split("/")]
+    # "Cam sành" vẫn là cam, "Bí đỏ" vẫn là bí; "Bí ngô" thì không phải ngô
+    return not any(a == b or a.startswith(f"{b} ") or b.startswith(f"{a} ") for a in mine for b in theirs)
+
+
 def names_a_crop(message: str) -> bool:
     """True nếu câu chat có nhắc tên một loại cây."""
     return any(_own_plant_in_message(accented, message) for accented, _ in _KNOWN_CROP_PAIRS if message and not message.isascii()) or any(
