@@ -25,6 +25,7 @@ from app.agent.harvest_text import (
 )
 from app.agent.plan_card import (
     asks_card_change,
+    asks_schedule,
     card_context,
     card_harvest_days,
     card_request,
@@ -1532,7 +1533,7 @@ class ReActAgent:
         if context.get("today_plans"):
             context_lines.extend(today_context_lines(context["today_plans"], message=context.get("message") or ""))
         seen_plans = {str(p.get("id")): p for p in (*(context.get("today_plans") or []), context.get("care_plan")) if isinstance(p, dict)}
-        for seen_plan in seen_plans.values():
+        for seen_plan in seen_plans.values() if asks_schedule(context.get("message") or "") else ():
             context_lines.extend(pending_move_lines(context.get("conv_id"), context.get("owner_id"), seen_plan))
 
         context_lines.extend(context.get("farming_preferences") or [])
