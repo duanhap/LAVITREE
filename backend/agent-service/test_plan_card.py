@@ -10,7 +10,7 @@ from app.agent.disease_mentions import disease_from_text
 from app.agent.harvest_text import extract_harvest_days_from_text
 from app.agent.plan_card import (
     CARD_NOT_CHANGED_NOTE, asks_card_change, card_request, correct_false_change, keep_card_steps, keep_card_title, last_card,
-    prune_before_spray, remember_card, talk_about_card,
+    pending_move_lines, prune_before_spray, remember_card, remember_edit, talk_about_card,
 )
 from app.agent.plan_intent import wants_new_plan
 from app.agent.resilience import circuit_breaker
@@ -195,6 +195,30 @@ def test_new_plan_prunes_before_spraying():
     assert order(early, spray) == [("Tỉa lá bệnh", "23"), ("Phun Amistar", "24")]
     drain = _step("CULTURAL", "Khơi rãnh thoát nước", 26)
     assert order(spray, drain) == [("Phun Amistar", "24"), ("Khơi rãnh thoát nước", "26")]
+
+
+def test_unsaved_move_keeps_the_real_date():
+    """Web thật 23/12: chưa bấm Áp dụng mà Lavi kể "24/12: phun (theo lịch đã dời sang 26/12)"."""
+    conv, owner = f"conv-{uuid.uuid4().hex[:8]}", f"user:{base.USER}"
+    plan = base._full_plan()
+    remember_edit(conv, owner, plan["id"], [{"op": "update_step", "step_id": "s2", "scheduled_date": "2026-12-26"}])
+    text = "\n".join(pending_move_lines(conv, owner, plan))
+    assert "Cắt lá già" in text and "vẫn là 20/12/2026" in text and "dời sang 26/12/2026" in text
+    assert pending_move_lines(conv, "user:khac", plan) == [] and pending_move_lines("conv-khac", owner, plan) == []
+    assert pending_move_lines(conv, owner, {**plan, "id": base.PLAN_B}) == []
+    saved = {**plan, "steps": [{**s, "scheduled_date": "2026-12-26"} if s["id"] == "s2" else s for s in plan["steps"]]}
+    assert pending_move_lines(conv, owner, saved) == []
+
+
+def test_unsaved_move_reaches_the_prompt():
+    conv, owner = f"conv-{uuid.uuid4().hex[:8]}", f"user:{base.USER}"
+    plan = base._full_plan()
+    remember_edit(conv, owner, plan["id"], [{"op": "update_step", "step_id": "s2", "scheduled_date": "2026-12-26"}])
+    with patch("app.agent.react_agent.core_api_client.list_active_care_plans_quick", return_value=[plan]), \
+            patch("app.agent.react_agent.core_api_client.fetch_farmer_care_plan", return_value=plan):
+        for message in ("tuần này phải làm gì", "hôm nay tôi cần làm gì"):
+            _, sent, _ = _turn([DONE], message, conv)
+            assert sent[0][-1]["parts"][0]["text"].count("ĐỀ XUẤT DỜI NGÀY CHƯA ĐƯỢC LƯU") == 1
 
 
 def test_change_request_makes_a_new_card():

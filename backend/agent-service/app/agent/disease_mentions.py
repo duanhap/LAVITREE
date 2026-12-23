@@ -200,9 +200,18 @@ def final_disease_code(
 
 # Ảnh mẫu chỉ giúp khi bà con đang nhận mặt bệnh. Câu hỏi thuốc, thời tiết, kế hoạch mà kèm ảnh thì khung chat dài vô ích.
 _ASKS_LOOK = re.compile(
-    r"(?<!\w)(?:triệu chứng|dấu hiệu|nhận biết|nhận dạng|phân biệt|trông|nhìn|xem ảnh|ảnh|hình|giống (?:bệnh|vậy|thế)|"
-    r"bệnh gì|bị gì|bị sao|có phải|phải bệnh|là sao|trieu chung|dau hieu|nhan biet|phan biet|benh gi|bi gi|bi sao|co phai)(?!\w)",
+    r"(?<!\w)(?:triệu chứng|dấu hiệu|nhận biết|nhận dạng|phân biệt|trông (?:như|thế|ra|giống)|nhìn (?:như|thế|ra|giống)|"
+    # "ảnh hưởng", "tình hình", "hình như" không phải xin xem ảnh
+    r"ảnh(?! hưởng)|(?<!tình )hình(?! như| thức| thành)|giống (?:bệnh|vậy|thế)|"
+    r"bệnh gì|bị gì|bị sao|có phải (?:là|bị|bệnh|nấm|do)|phải bệnh|"
+    r"trieu chung|dau hieu|nhan biet|phan biet|benh gi|bi gi|bi sao|co phai (?:la|bi|benh|nam|do))(?!\w)",
     re.IGNORECASE,
+)
+# Đang lo việc phải làm (thuốc, liều, lịch, thời tiết, hái...), so trên câu bỏ dấu
+_ASKS_ACTION = re.compile(
+    r"(?<!\w)(?:ke hoach|lich|thuoc|lieu|pha|phun|xit|tri|chua (?:benh|duoc|khoi|the nao|sao|cach nao)|cach chua|cach ly|mua|troi|thoi tiet|"
+    r"thu hoach|hai|be|bon|tuoi|cat|tia|nho|chat|don|lay|phong|ngua|vi sao|tai sao|nguyen nhan|lam gi|lam sao|xu ly|khac phuc|doi|"
+    r"an duoc|ban duoc|gia)(?!\w)"
 )
 _DESCRIBES_LOOK = re.compile(
     r"(?<!\w)(?:đốm|vết|úa|héo|thối|vàng lá|lá vàng|cháy lá|xoăn|phấn|lông tơ|dom|vet|heo|thoi|vang la|xoan)(?!\w)", re.IGNORECASE
@@ -212,7 +221,9 @@ _DESCRIBES_LOOK = re.compile(
 def wants_reference_images(message: str, named_disease: Optional[str] = None) -> bool:
     """Hỏi cách nhận mặt bệnh, hoặc đang tả vết bệnh mà chưa biết tên: kèm ảnh mẫu để so. Còn lại thì không."""
     text = unicodedata.normalize("NFC", message or "")
-    return bool(_ASKS_LOOK.search(text)) or (not named_disease and bool(_DESCRIBES_LOOK.search(text)))
+    if _ASKS_LOOK.search(text):
+        return True
+    return not named_disease and bool(_DESCRIBES_LOOK.search(text)) and not _ASKS_ACTION.search(_fold(_norm(text)))
 
 
 def pick_reference_images(

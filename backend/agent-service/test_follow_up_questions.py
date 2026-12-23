@@ -273,3 +273,27 @@ class TestAnswerPaths:
             resp, _, _, _ = base._run(ASK, "Tỉa lá bệnh.", plans=[], conv="fu-err")
         assert "Tỉa lá" in resp.final_answer
         _assert_valid(resp.follow_up_questions)
+
+
+CORN, HLB = "Corn_(maize)___Northern_Leaf_Blight", "Orange___Haunglongbing_(Citrus_greening)"
+_SPRAY = [{"name": "Amistar Top 325SC", "active_ingredient": "Azoxystrobin", "medicine_type": "Hóa học", "phi_days": 10, "is_allowed": True}]
+_NAMES = {CORN: "Bệnh cháy lá lớn ngô", HLB: "Bệnh vàng lá gân xanh"}
+
+
+@pytest.mark.parametrize("message", ["lập kế hoạch ngô", "mai tỉa lá, ngày 27 phun", "đổi thuốc giúp tôi", "thêm lần phun nữa"])
+def test_plan_turn_offers_what_to_do_now(message):
+    """23/12: vừa soạn lịch phun, còn 1 tháng mới hái mà gợi ý "Sắp hái rồi", "vụ sau trồng cây khác"."""
+    out = build_follow_ups(
+        message=message, disease_code=CORN, disease_names=_NAMES, harvest_days=30, location="Đắk Lắk", logged_in=True,
+        plan_card_shown=True, tools_called={"query_pesticide_store", "propose_care_plan_change"}, allowed_medicines=_SPRAY)
+    text = " ".join(out)
+    assert len(out) == 4 and "Sắp hái" not in text and "Vụ sau" not in text and "Vụ tới" not in text
+    assert "Trồng thưa" not in text and "sinh học" not in text and "lần khám" not in text
+
+
+def test_incurable_disease_is_not_offered_a_cure():
+    for days in (None, 5, 60):
+        out = " ".join(build_follow_ups(
+            message="cam bị vàng lá gân xanh", disease_code=HLB, disease_names=_NAMES, harvest_days=days, logged_in=True,
+            tools_called={"lookup_disease_knowledge"}))
+        assert "đỡ bệnh" not in out and "trị vàng lá" not in out and "sinh học" not in out
