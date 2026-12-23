@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { medicineHabitOffer, harvestDateAnswer, nextStep, openPlanQuestions, planReply } from '../planQuestions.ts';
+import { medicineHabitOffer, harvestDateAnswer, nextStep, openPlanQuestions, planReply, withGardenCrops } from '../planQuestions.ts';
 import { applySseEvent, createInitialSseStreamState } from '../sseReducer.ts';
 
 const option = (label, value) => ({ label, value, note: '' });
@@ -32,6 +32,18 @@ test('đi lần lượt từng câu, sửa một câu xong thì về màn xem l�
 test('tin gửi đi theo thứ tự câu hỏi, viết hoa đầu câu', () => {
   const answers = { medicine: QUESTIONS[1].options[0], harvest: harvestDateAnswer('2027-01-20', '2026-12-23') };
   assert.equal(planReply(QUESTIONS, answers), 'Hái ngày 20/01/2027, không phun thuốc');
+});
+
+test('hỏi trồng cây gì thì nút là cây trong Hồ sơ vườn, chưa chọn cây thì giữ nút mặc định', () => {
+  const crop = { key: 'crop', header: 'Cây trồng', question: 'Bạn trồng cây gì?', other: 'text', options: [option('Cà chua', 'trồng cà chua')] };
+  const list = [crop, ...QUESTIONS];
+  const mine = withGardenCrops(list, ['Nho', 'Ngô (Bắp)', 'Cam / Cây có múi']);
+  assert.deepEqual(mine[0].options.map(o => [o.label, o.value]), [['Nho', 'trồng nho'], ['Ngô (Bắp)', 'trồng ngô'], ['Cam / Cây có múi', 'trồng cam']]);
+  assert.equal(mine[0].other, 'text');
+  assert.deepEqual(mine.slice(1), QUESTIONS);
+  assert.equal(crop.options.length, 1);
+  assert.equal(withGardenCrops(list, []), list);
+  assert.equal(withGardenCrops(list, undefined), list);
 });
 
 test('không nhận ngày đã qua', () => {

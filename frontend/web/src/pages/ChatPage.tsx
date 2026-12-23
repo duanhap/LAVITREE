@@ -796,6 +796,27 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     }
   }, [contextParams.location, farmerProfile, isAuthenticated, isSavingProfile]);
 
+  // Đưa cài đặt vườn về như lúc chưa điền. Lưu máy chủ xong mới xóa trên màn hình, để lỗi mạng không làm hai bên lệch nhau.
+  const handleResetFarmerProfile = useCallback(async () => {
+    if (isSavingProfile) return false;
+    setIsSavingProfile(true);
+    try {
+      const empty = { default_location: null, primary_crops: [], is_vietgap: false, is_organic: false, farm_notes: null };
+      if (isAuthenticated) {
+        const saved = await updateFarmerProfile(empty);
+        setFarmerProfile(saved);
+      }
+      setContextParams(prev => ({ ...prev, location: '', harvest_days_left: null }));
+      toast.success('Đã đặt lại hồ sơ vườn. Kế hoạch và các cuộc trò chuyện vẫn còn nguyên.');
+      return true;
+    } catch {
+      toast.error('Chưa đặt lại được hồ sơ vườn. Bạn thử lại nhé.');
+      return false;
+    } finally {
+      setIsSavingProfile(false);
+    }
+  }, [isAuthenticated, isSavingProfile, setContextParams]);
+
   // Người dùng bấm "lần sau cũng vậy" dưới thẻ kế hoạch: chỉ đổi đúng mục này, lấy hồ sơ đã lưu làm gốc
   // để không lưu kèm những ô họ đang sửa dở trong khung Vườn.
   const handleSaveMedicineHabit = useCallback(async (bioFirst: boolean) => {
@@ -1790,6 +1811,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
                       isChatBusy={isStreaming || isAnalyzingImage}
                       onAskFollowUp={handleQuickQuestion}
                       bioFirst={isAuthenticated ? farmerProfile.is_organic : undefined}
+                      gardenCrops={isAuthenticated ? farmerProfile.primary_crops : undefined}
                       onSaveMedicineHabit={handleSaveMedicineHabit}
                       askedQuestion={messages[msgIdx - 1]?.role === 'user' ? messages[msgIdx - 1].content : undefined}
                     />
@@ -2153,6 +2175,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
             plants={carePlans.plants}
             saving={isSavingProfile}
             onSave={handleSaveFarmerProfile}
+            onReset={handleResetFarmerProfile}
           />
         </DialogContent>
       </Dialog>
