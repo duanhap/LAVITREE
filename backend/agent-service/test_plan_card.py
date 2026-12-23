@@ -9,11 +9,13 @@ import test_lavi_dates_harvest as base
 from app.agent.disease_mentions import disease_from_text
 from app.agent.harvest_text import extract_harvest_days_from_text
 from app.agent.plan_card import (
-    CARD_NOT_CHANGED_NOTE, asks_card_change, card_request, correct_false_change, keep_card_steps, keep_card_title, last_card, remember_card,
+    CARD_NOT_CHANGED_NOTE, asks_card_change, card_request, correct_false_change, keep_card_steps, keep_card_title, last_card,
+    remember_card, talk_about_card,
 )
 from app.agent.plan_intent import wants_new_plan
 from app.agent.resilience import circuit_breaker
-from app.mcp.tools import _align_harvest_step
+from app.agent.guardrails import strip_unsourced_dosage
+from app.mcp.tools import _align_harvest_step, _drop_misplaced_doses
 from test_plan_intent import CREATE, DONE
 from test_react_guardrails import MockPart, gemini_reply, run_agent
 
@@ -123,6 +125,25 @@ def test_harvest_step_matches_the_harvest_date():
     assert many[0]["steps"][1]["scheduled_date"] == "2027-02-28"
 
 
+def test_advice_follows_what_the_card_really_has():
+    assert "KHÔNG có lần phun nào" in talk_about_card({**CARD, "steps": []}, False)
+    assert "Phun sinh học" in talk_about_card(CARD, False)
+    assert "ĐÃ ĐƯỢC LƯU" in talk_about_card(CARD, True)
+
+
+@pytest.mark.parametrize("saved", [True, False])
+def test_saved_plan_no_longer_asks_to_press_apply(saved):
+    conv, owner = f"conv-{uuid.uuid4().hex[:8]}", f"user:{base.USER}"
+    plans = [{"id": base.PLAN_A, "title": CARD["title"], "plant_name": "Cà chua"}] if saved else []
+    with patch("app.agent.react_agent.core_api_client.list_active_care_plans_quick", return_value=plans), \
+            patch("app.agent.react_agent.core_api_client.fetch_farmer_care_plan", return_value=None):
+        _turn([gemini_reply(MockPart(text="Kế hoạch ở trên, bạn bấm Áp dụng nhé."))], "chào Lavi, cho hỏi kế hoạch", conv)
+        remember_card(conv, owner, [CARD])
+        _, sent, _ = _turn([DONE], "xịt ridomil được không", conv)
+    prompt = sent[0][-1]["parts"][0]["text"]
+    assert ("ĐÃ ĐƯỢC LƯU" in prompt) is saved and ("ĐÃ soạn một thẻ kế hoạch" in prompt) is not saved
+
+
 def _turn(replies, message, conv):
     return run_agent(replies, message=message, owner_id=f"user:{base.USER}", conversation_id=conv)
 
@@ -139,3 +160,21 @@ def test_no_card_and_no_tool_means_no_claim():
     resp, _, _ = _turn([gemini_reply(MockPart(text="Lavi đã cập nhật kế hoạch sang Ridomil. Nhớ mang bảo hộ."))],
                        "doi sang ridomil giup tui", f"conv-{uuid.uuid4().hex[:8]}")
     assert CARD_NOT_CHANGED_NOTE in resp.final_answer and "đã cập nhật" not in resp.final_answer
+
+
+def test_spray_dose_is_not_copied_to_fertilizing():
+    dose = "25 g cho bình 16 lít"
+    ops = [{"op": "create_plan", "steps": [
+        _step("SPRAY", "Phun", 24, product_id=1, dosage_text=dose), _step("FERTILIZE", "Bón", 25, dosage_text=dose),
+        _step("FERTILIZE", "Bón gốc", 26, dosage_text="100–500 g/gốc"), _step("FERTILIZE", "Bón bột", 27, product_id=2, dosage_text=dose)]}]
+    _drop_misplaced_doses(ops)
+    assert [s.get("dosage_text") for s in ops[0]["steps"]] == [dose, None, "100–500 g/gốc", dose]
+
+
+@pytest.mark.parametrize("answer, expected", [
+    ("Đã thêm Ridomil (liều 37 g cho bình 16 lít; cách ly 7 ngày) vào ngày 25/12.", "Đã thêm Ridomil (cách ly 7 ngày) vào ngày 25/12."),
+    ("Đã thêm Ridomil (liều 37 g/bình) vào ngày 25/12.", "Đã thêm Ridomil vào ngày 25/12."),
+])
+def test_dose_filter_keeps_the_rest_of_the_sentence(answer, expected):
+    out = strip_unsourced_dosage(answer, [])
+    assert out.startswith(expected) and "37" not in out and "Đã lược bỏ" in out

@@ -643,6 +643,11 @@ def _keep_one_medicine(operations: List[Dict[str, Any]], message: str) -> bool:
 def _drop_misplaced_doses(operations: List[Dict[str, Any]]) -> None:
     """Mô hình hay chép liều thuốc vào cả việc dọn lá, kiểm tra, thu hoạch: liều chỉ có nghĩa ở việc phun và bón."""
     for op in operations:
+        # Liều pha thuốc trừ bệnh bị chép nguyên sang việc bón phân (thử 23/12)
+        sprays = {str(s.get("dosage_text")).strip() for s in op.get("steps") or [] if s.get("step_type") == "SPRAY" and s.get("dosage_text")}
+        for step in op.get("steps") or []:
+            if step.get("step_type") == "FERTILIZE" and not step.get("product_id") and str(step.get("dosage_text") or "").strip() in sprays:
+                step.pop("dosage_text", None)
         for step in (op, *(op.get("steps") or [])):
             if step.get("step_type") in {"CULTURAL", "RECHECK", "HARVEST", "NOTE"}:
                 step.pop("dosage_text", None)

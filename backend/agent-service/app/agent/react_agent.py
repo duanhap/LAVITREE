@@ -32,6 +32,7 @@ from app.agent.plan_card import (
     keep_card_title,
     last_card,
     remember_card,
+    talk_about_card,
 )
 from app.agent.plan_intent import (
     BIO_FIRST_IN_PLAN,
@@ -1045,6 +1046,7 @@ class ReActAgent:
             prompt_version=active_prompt.version,
             model_name=gemini_client.model_name,
         )
+        talk_card = last_card(conv_id, owner_id) if auth_user_id else None
         context = dict(
             message=message, typed_message=typed_message, conv_id=conv_id, trace_id=trace_id, disease_code=effective_disease,
             describing_symptoms=describing,
@@ -1069,6 +1071,10 @@ class ReActAgent:
             is_organic=is_organic,
             wants_new_plan=wants_plan and bool(auth_user_id),
             changing_card=changing_card,
+            talk_card=talk_card,
+            talk_card_saved=talk_card is not None and any(
+                str(p.get("title") or "").strip() == str(talk_card["title"]).strip() for p in [*(active_plans or []), care_plan or {}]
+            ),
             plan_needs_login=wants_plan and not auth_user_id,
             prompt_version=active_prompt.version,
             system_prompt=active_prompt.content,
@@ -1481,7 +1487,11 @@ class ReActAgent:
         if bi_means_affected(message):
             context_lines.append("- Câu gõ không dấu: \"bi\" ở đây là BỊ (cây bị bệnh), không phải giống cà chua bi.")
         if not context.get("wants_new_plan") and made_plan_card((context.get("session_ctx") or {}).get("history")):
-            context_lines.append(PLAN_CARD_CONTEXT)
+            card, card_saved = context.get("talk_card"), bool(context.get("talk_card_saved"))
+            if not card_saved:
+                context_lines.append(PLAN_CARD_CONTEXT)
+            if card:
+                context_lines.append(talk_about_card(card, card_saved))
         if context.get("wants_new_plan") and disease_spread_wide(message) and not chooses_chemical(message):
             context_lines.append(BIO_MAY_NOT_BE_ENOUGH)
         if context.get("wants_new_plan") and context.get("is_organic"):

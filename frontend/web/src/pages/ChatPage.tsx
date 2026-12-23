@@ -1383,7 +1383,9 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
   const quickQuestions = activeDiseaseLabel
     ? [
       `Bệnh ${diseaseTopic} do nấm hay vi khuẩn gây ra, lây lan thế nào?`,
-      `Xử lý bệnh ${diseaseTopic} thế nào khi còn ít ngày nữa là thu hoạch?`,
+      (contextParams.harvest_days_left ?? 0) >= 30
+        ? `Bệnh ${diseaseTopic} thì cần làm gì trước, làm gì sau?`
+        : `Xử lý bệnh ${diseaseTopic} thế nào khi còn ít ngày nữa là thu hoạch?`,
       `Có chế phẩm sinh học nào dùng được cho bệnh ${diseaseTopic} không?`,
       weatherQuestion,
     ]

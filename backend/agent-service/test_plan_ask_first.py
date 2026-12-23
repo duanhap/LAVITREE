@@ -136,7 +136,7 @@ def test_only_one_medicine_when_lavi_chooses(message, products):
 
 
 def test_dose_only_stays_on_spray_and_fertilizer():
-    ops = [{"op": "create_plan", "steps": [{"step_type": t, "dosage_text": "25 g"} for t in ("CULTURAL", "SPRAY", "HARVEST", "FERTILIZE")]}]
+    ops = [{"op": "create_plan", "steps": [{"step_type": t, "dosage_text": "100 g/gốc" if t == "FERTILIZE" else "25 g"} for t in ("CULTURAL", "SPRAY", "HARVEST", "FERTILIZE")]}]
     _drop_misplaced_doses(ops)
     assert ["dosage_text" in s for s in ops[0]["steps"]] == [False, True, False, True]
 

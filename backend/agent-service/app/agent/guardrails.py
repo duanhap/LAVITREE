@@ -740,6 +740,24 @@ def _extract_doses(text: str) -> Set[Tuple[str, str]]:
     return doses
 
 
+_PARENTHESES = re.compile(r"[ \t]*\(([^()\n]*)\)")
+
+
+def _drop_in_parentheses(text: str, is_unsourced: Callable[[str], bool]) -> str:
+    """
+    "Ridomil (liều 25 g cho bình 16 lít; cách ly 7 ngày) vào ngày 25/12": chỉ bỏ ý nêu liều trong ngoặc. Tách câu ở dấu chấm
+    phẩy trong ngoặc rồi gỡ nửa đầu thì câu trả lời mất tên thuốc, còn trơ "cách ly 7 ngày) vào ngày..." (thử 23/12).
+    """
+    def clean(match: "re.Match[str]") -> str:
+        clauses = re.split(r"[;,]\s+", match.group(1))
+        kept = [c for c in clauses if not is_unsourced(c)]
+        if len(kept) == len(clauses):
+            return match.group(0)
+        return f" ({'; '.join(kept)})" if any(_has_letters(c) for c in kept) else ""
+
+    return _PARENTHESES.sub(clean, text)
+
+
 def strip_unsourced_dosage(
     response_text: str,
     evidence_texts: Iterable[str],
@@ -758,7 +776,7 @@ def strip_unsourced_dosage(
     if not any(is_unsourced(seg) for line in response_text.splitlines() for seg in _split_segments(line)):
         return response_text
 
-    cleaned = _remove_flagged_segments(response_text, is_unsourced)
+    cleaned = _remove_flagged_segments(_drop_in_parentheses(response_text, is_unsourced), is_unsourced)
     return (
         f"{cleaned}\n\n⚠️ Đã lược bỏ liều lượng chưa có nguồn kiểm chứng. "
         "Hãy đọc nhãn thuốc hoặc hỏi Kỹ sư nông nghiệp trước khi pha."
