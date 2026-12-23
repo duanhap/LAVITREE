@@ -495,6 +495,7 @@ class CoreApiClient:
         conversation_id: str,
         idempotency_key: Optional[str] = None,
         auto_arrange: bool = False,
+        extra_busy_dates: Optional[List[str]] = None,
     ) -> Tuple[int, Dict[str, Any]]:
         """
         TASK-39: Gửi đề xuất Nhóm B tới Core API (Core dry-run kiểm tra PHI / thuốc cấm ngay lúc tạo).
@@ -515,6 +516,8 @@ class CoreApiClient:
             payload["idempotency_key"] = idempotency_key
         if auto_arrange:
             payload["auto_arrange"] = True
+            if extra_busy_dates:
+                payload["extra_busy_dates"] = extra_busy_dates
 
         try:
             resp = _shared_client.post(

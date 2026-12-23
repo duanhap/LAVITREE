@@ -4,6 +4,7 @@ import re
 from datetime import date, timedelta
 from typing import Any, Dict, List, Optional
 
+from app.agent.busy_text import busy_days
 from app.agent.harvest_text import _fold_vi, named_harvest_month
 from app.agent.plan_intent import names_task_days
 from app.agent.vn_dates import extract_start_date_from_text, today_vn
@@ -478,6 +479,9 @@ def edit_care_plan(plan_id: str, operations: List[Dict[str, Any]]) -> Dict[str, 
     turn = get_agent_turn_context()
     client = CoreApiClient()
     serialized_ops = [op.model_dump(exclude_none=True) for op in valid_input.operations]
+    busy_conflict = _busy_day_conflict(str(turn.get("message") or ""), serialized_ops)
+    if busy_conflict:
+        return {"status": "VALIDATION_ERROR", "error_code": "BUSY_DAY", "detail": busy_conflict}
     status_code, data = client.apply_agent_care_plan_edits(
         user_id=user_id,
         plan_id=valid_input.plan_id,
@@ -626,17 +630,20 @@ _WANTS_MORE_SPRAYS = re.compile(r"luân phiên|luan phien|(?:hai|ba|2|3)\s*(?:lo
 
 
 def _keep_one_medicine(operations: List[Dict[str, Any]], message: str) -> bool:
-    """UAT 23/12: nhờ Lavi chọn giúp mà thẻ xếp hai thuốc khác nhau thì người dùng không biết mua loại nào. Giữ thuốc phun đầu tiên."""
+    """
+    Nhờ Lavi chọn giúp thì thẻ chỉ có MỘT lần phun, một thuốc (UAT 23/12: hai thuốc thì không biết mua loại nào; web thật 24/12:
+    xếp sẵn hai lần phun khi chưa kiểm tra lại vườn). Giữ lần phun đầu tiên, phun nữa hay không thì xem lá rồi hãy quyết.
+    """
     if _WANTS_MORE_SPRAYS.search(message) or not re.search(r"có phun thuốc|co phun thuoc", message, re.IGNORECASE):
         return False
     dropped = False
     for op in operations:
         steps = op.get("steps") or []
         sprays = sorted((s for s in steps if s.get("step_type") == "SPRAY" and s.get("product_id")), key=lambda s: str(s.get("scheduled_date") or ""))
-        if op.get("op") != "create_plan" or len({s["product_id"] for s in sprays}) < 2:
+        if op.get("op") != "create_plan" or len(sprays) < 2:
             continue
-        first = sprays[0]["product_id"]
-        op["steps"] = [s for s in steps if s.get("step_type") != "SPRAY" or s.get("product_id") in (None, first)]
+        op["steps"] = [s for s in steps if s.get("step_type") != "SPRAY" or s is sprays[0]]
+        sprays[0]["title"] = re.sub(r"\s*\(?lần (?:1|đầu|thứ nhất)\)?(?!\w)", "", str(sprays[0].get("title") or ""), flags=re.IGNORECASE).strip()
         dropped = True
     return dropped
 
@@ -832,6 +839,28 @@ def _wrong_day_question(message: str, operations: List[Dict[str, Any]], plan: Di
             "Nói rõ điều này với người dùng và hỏi họ muốn đổi bước nào; không tự chọn bước khác.")
 
 
+def _busy_day_conflict(message: str, operations: List[Dict[str, Any]]) -> Optional[str]:
+    """
+    "Mai mốt tôi bận, dời lần phun hôm nay giúp" mà Lavi dời đúng sang ngày mai (thử 24/12). Trả về câu báo kèm ngày rảnh
+    gần nhất để Lavi gọi lại; None khi không việc nào rơi vào lúc bận.
+    """
+    busy = busy_days(message)
+    for op in operations:
+        day = _iso_date(op.get("scheduled_date"))
+        if op.get("op") not in {"update_step", "add_step"} or day not in busy:
+            continue
+        part = busy[day]
+        if part and op.get("time_of_day") and op["time_of_day"] != part:
+            continue
+        free = day
+        while free in busy:
+            free += timedelta(days=1)
+        listed = ", ".join(f"{d:%d/%m}" for d in busy)
+        return (f"Người dùng vừa nói bận ngày {listed} mà việc này lại xếp vào {day:%d/%m}. Gọi lại công cụ với "
+                f"scheduled_date {free.isoformat()} (ngày rảnh gần nhất), sửa cả summary theo ngày mới, không cần hỏi lại.")
+    return None
+
+
 def propose_care_plan_change(
     operations: List[Dict[str, Any]],
     summary: str,
@@ -868,6 +897,9 @@ def propose_care_plan_change(
         return {"status": "VALIDATION_ERROR", "error_code": "PLAN_SUBJECT_REQUIRED", "detail": missing_subject}
 
     turn = get_agent_turn_context()
+    busy_conflict = _busy_day_conflict(str(turn.get("message") or ""), serialized_ops)
+    if busy_conflict:
+        return {"status": "VALIDATION_ERROR", "error_code": "BUSY_DAY", "detail": busy_conflict}
     missing_steps = _ask_for_steps_once(serialized_ops, turn)
     if missing_steps:
         return {"status": "VALIDATION_ERROR", "error_code": "PLAN_STEPS_REQUIRED", "detail": missing_steps}
@@ -909,6 +941,7 @@ def propose_care_plan_change(
             conversation_id=str(turn.get("conversation_id") or ""),
             idempotency_key=_build_idempotency_key(key),
             auto_arrange=not names_task_days(message) and any(op.get("op") == "create_plan" for op in ops),
+            extra_busy_dates=[d.isoformat() for d in busy_days(message)],
         )
 
     status_code, data = _send(serialized_ops, "proposal")
@@ -947,12 +980,13 @@ def propose_care_plan_change(
         "superseded_proposal_ids": [str(i) for i in data.get("superseded_proposal_ids") or []],
         **({"dose_note": dose_note} if dose_note else {}),
         **({"schedule_notes": data["schedule_notes"],
-            "schedule_instruction": "Hệ thống đã xếp lại lịch. Nói ngày đúng theo operations, kể ngắn gọn vì sao dời lần phun (nếu có), không nhắc ngày cũ."}
+            "schedule_instruction": "Hệ thống đã xếp lại lịch. Nói ngày đúng theo operations, không nhắc ngày cũ. Câu giải thích vì sao dời do hệ thống tự ghi thêm, KHÔNG viết lại."}
            if data.get("schedule_notes") else {}),
+        **({"schedule_summary": data["schedule_summary"]} if data.get("schedule_summary") else {}),
         **({"harvest_date_is_guess": guessed_month} if guessed_month else {}),
         **({"harvest_note": "Chưa biết ngày hái nên thẻ không có bước thu hoạch. Nhắc người dùng thêm ngày hái khi biết."}
            if no_harvest_date else {}),
-        **({"medicine_note": "Thẻ chỉ giữ một thuốc, đã bỏ thuốc khác. Chỉ nói về thuốc còn trong operations; muốn phun lại thì hỏi Lavi sau khi kiểm tra vườn."}
+        **({"medicine_note": "Thẻ chỉ giữ một lần phun, đã bỏ các lần phun khác. Chỉ nói về lần phun còn trong operations; kiểm tra lại lá rồi mới tính có phun nữa không."}
            if one_medicine else {}),
         **({"note": "Các bước thêm mới không hợp lệ nên đã bỏ khỏi đề xuất; chỉ mô tả các thao tác có trong operations."}
            if skipped_additions else {}),

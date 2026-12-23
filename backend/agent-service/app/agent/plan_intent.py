@@ -2,6 +2,7 @@
 import re
 from typing import Any, Dict, List, Optional, Sequence
 
+from app.agent.busy_text import split_busy
 from app.agent.harvest_text import mark_harvest_reply, says_harvest
 from app.agent.place_text import place_from_text
 from app.agent.plan_autoattach import fold_text, names_a_crop
@@ -217,10 +218,10 @@ _DAY_SAID = re.compile(
 
 def names_task_days(message: str) -> bool:
     """
-    Người dùng có tự nêu ngày cho việc nào không (không tính ngày hái và ngày bắt đầu). Có thì giữ đúng ngày họ nói;
+    Người dùng có tự nêu ngày cho việc nào không (không tính ngày hái, ngày bắt đầu và ngày họ bận). Có thì giữ đúng ngày họ nói;
     không thì ngày là do Lavi chọn, Core được xếp lại theo quy tắc lịch.
     """
-    for clause in re.split(r"[,;\n]|\.(?!\d)", message or ""):
+    for clause in re.split(r"[,;\n]|\.(?!\d)", split_busy(message)[1]):
         days = _DAY_SAID.findall(_START_SAID.sub(" ", fold_text(clause)))
         if len(days) > (1 if says_harvest(clause) else 0):
             return True

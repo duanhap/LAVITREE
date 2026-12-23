@@ -8,6 +8,8 @@ export interface ProposalStepView {
   title: string;
   /** Ngày của việc đã qua so với hôm nay */
   past: boolean;
+  /** "Dời từ 25/12 vì ngày bận", Core ghi ở đầu ghi chú; rỗng khi không dời */
+  moved: string;
 }
 
 export interface NewPlanView {
@@ -19,6 +21,11 @@ export interface NewPlanView {
 const parts = (iso: string | null | undefined) => {
   const p = (iso ?? '').slice(0, 10).split('-');
   return p.length === 3 ? p : null;
+};
+
+const movedText = (notes: string | null | undefined) => {
+  const m = /^\s*(Dời từ \d{2}\/\d{2})\/\d{4} ((?:vì|cho|để) [^.]+)\./.exec(notes ?? '');
+  return m ? `${m[1]} ${m[2]}` : '';
 };
 
 /** Thông tin để vẽ thẻ "kế hoạch mới"; null khi đề xuất không phải tạo kế hoạch. */
@@ -37,7 +44,7 @@ export function newPlanView(operations: readonly CarePlanOperation[] | null | un
     .sort((a, b) => (a.scheduled_date ?? '9999').localeCompare(b.scheduled_date ?? '9999'))
     .map((s) => {
       const d = parts(s.scheduled_date);
-      return { date: d ? `${d[2]}/${d[1]}` : '', title: s.title, past: !!d && d.join('-') < today };
+      return { date: d ? `${d[2]}/${d[1]}` : '', title: s.title, past: !!d && d.join('-') < today, moved: movedText(s.notes) };
     });
   return { title: op.title?.trim() || 'Kế hoạch chưa đặt tên', facts, steps };
 }

@@ -488,6 +488,10 @@ public class CreateCarePlanProposalRequest
     /// </summary>
     [JsonPropertyName("auto_arrange")]
     public bool AutoArrange { get; set; }
+
+    /// <summary>Ngày bận người dùng vừa nói trong chat, chỉ dùng khi xếp kế hoạch mới (auto_arrange); không lưu vào cài đặt.</summary>
+    [JsonPropertyName("extra_busy_dates")]
+    public List<DateOnly>? ExtraBusyDates { get; set; }
 }
 
 public class CarePlanProposalResponse
@@ -532,6 +536,10 @@ public class CarePlanProposalResponse
     /// <summary>Những việc Core đã dời hoặc bỏ khi xếp kế hoạch mới (chỉ có lúc vừa tạo), để Lavi kể đúng.</summary>
     [JsonPropertyName("schedule_notes")]
     public List<string> ScheduleNotes { get; set; } = new();
+
+    /// <summary>Một câu cho người dùng: lần phun (hoặc việc đầu tiên) đã dời sang ngày nào, vì sao, hoặc phải phun ngày dễ mưa. Null khi không có gì cần nói.</summary>
+    [JsonPropertyName("schedule_summary")]
+    public string? ScheduleSummary { get; set; }
 
     [JsonPropertyName("expires_at")]
     public DateTime ExpiresAt { get; set; }

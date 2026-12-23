@@ -15,12 +15,12 @@ public partial class CarePlanService
     private static readonly TimeSpan NewPlanWeatherWait = TimeSpan.FromSeconds(3);
 
     /// <summary>Sửa thẳng ngày trong <paramref name="operations"/>; trả về câu tóm tắt theo ngày mới và những chỗ đã đổi.</summary>
-    private async Task<(string Summary, List<string> Notes)> ArrangeNewPlanAsync(
-        Guid userId, List<CarePlanOperationDto> operations, string summary, CancellationToken ct)
+    private async Task<(string Summary, List<string> Notes, string? Moved)> ArrangeNewPlanAsync(
+        Guid userId, List<CarePlanOperationDto> operations, string summary, List<DateOnly>? extraBusyDates, CancellationToken ct)
     {
         var notes = new List<string>();
         var op = operations.FirstOrDefault(o => string.Equals(o.Op?.Trim(), "create_plan", StringComparison.OrdinalIgnoreCase));
-        if (op?.Steps == null || op.Steps.All(s => !s.ScheduledDate.HasValue)) return (summary, notes);
+        if (op?.Steps == null || op.Steps.All(s => !s.ScheduledDate.HasValue)) return (summary, notes, null);
 
         var productIds = op.Steps.Where(s => s.ProductId.HasValue).Select(s => s.ProductId!.Value).Distinct().ToList();
         var products = await _products.GetActiveByIdsAsync(productIds, ct);
@@ -51,7 +51,7 @@ public partial class CarePlanService
                 Today = CarePlanValidator.TodayVn(),
                 NowHourVn = DateTime.UtcNow.AddHours(7).Hour,
                 HarvestDate = op.HarvestDate,
-                Preferences = await BuildPreferencesInputAsync(userId, null, ct),
+                Preferences = await BuildPreferencesInputAsync(userId, extraBusyDates?.Take(14).ToList(), ct),
                 OtherSteps = otherSteps
                     .Select(s => new ExistingStepInput(false, s.StepType, s.ScheduledDate!.Value, s.ProductId, s.Status))
                     .ToList(),
@@ -70,6 +70,7 @@ public partial class CarePlanService
 
         var arranged = new List<CreateCarePlanStepRequest>();
         var moves = new List<(DateOnly From, DateOnly To)>();
+        string? movedSpray = null, movedTask = null;
         foreach (var d in result.Steps)
         {
             var step = source[d.Index];
@@ -81,6 +82,13 @@ public partial class CarePlanService
             {
                 step.Notes = TrimToNull($"{why} {step.Notes}", 500);
                 notes.Add($"\"{step.Title}\" ngày {CarePlanValidator.FormatDateVi(d.Date!.Value)}: {why}");
+            }
+            // Chỉ kể việc bị dời hoặc phải phun vào ngày dễ mưa; các ghi chú khác không cần nói trong câu trả lời
+            if (why != null && (d.Date != from || d.Reasons.Contains(ScheduleCodes.RainLikely)))
+            {
+                var line = $"\"{step.Title}\" xếp vào ngày {CarePlanValidator.FormatDateVi(d.Date!.Value)}. {why}";
+                if (d.StepType.Equals("SPRAY", StringComparison.OrdinalIgnoreCase)) movedSpray ??= line;
+                else movedTask ??= line;
             }
             if (from.HasValue && d.Date.HasValue) moves.Add((from.Value, d.Date.Value));
             step.ScheduledDate = d.Date;
@@ -104,7 +112,7 @@ public partial class CarePlanService
         {
             foreach (var (from, to) in clear) summary = StepDateText.Shift(summary, from, to)!;
         }
-        return (summary.Length <= 500 ? summary : summary[..500], notes);
+        return (summary.Length <= 500 ? summary : summary[..500], notes, movedSpray ?? movedTask);
     }
 
     private async Task<WeatherInput?> LoadWeatherInTimeAsync(string location, CancellationToken ct)

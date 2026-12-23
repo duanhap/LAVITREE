@@ -579,21 +579,33 @@ public partial class CarePlanService
     /// <summary>Ghi chú tiếng Việt lưu cùng bước sau khi áp dụng (giao diện bản nháp dùng mã lý do).</summary>
     private static string? DescribeReasons(IEnumerable<string> reasons)
     {
+        // Một việc dời vì nhiều lý do thì ghi một câu "Dời từ ..., ..."; ngày gốc là ngày của lý do đầu tiên
+        string? movedFrom = null;
+        var causes = new List<string>();
         var texts = new List<string>();
         foreach (var r in reasons)
         {
             var code = r.Split(':')[0];
             var from = r.Contains(':') ? r[(r.IndexOf(':') + 1)..].Split('→')[0] : null;
-            var fromVi = DateOnly.TryParse(from, out var d) ? CarePlanValidator.FormatDateVi(d) : from;
+            var cause = code switch
+            {
+                ScheduleCodes.MovedRain => "vì dự báo mưa",
+                ScheduleCodes.MovedBusy => "vì ngày bận",
+                ScheduleCodes.MovedConflict => "vì trùng lịch phun khác",
+                ScheduleCodes.MovedInterval => "cho đủ khoảng cách theo nhãn",
+                ScheduleCodes.MovedPhi => "cho kịp thời gian cách ly",
+                ScheduleCodes.BeforeSpray => "để dọn lá bệnh trước khi phun",
+                ScheduleCodes.AfterSpray => "để làm sau khi phun",
+                _ => null,
+            };
+            if (cause != null)
+            {
+                movedFrom ??= DateOnly.TryParse(from, out var d) ? CarePlanValidator.FormatDateVi(d) : from;
+                if (!causes.Contains(cause)) causes.Add(cause);
+                continue;
+            }
             switch (code)
             {
-                case ScheduleCodes.MovedRain: texts.Add($"Dời từ {fromVi} vì dự báo mưa"); break;
-                case ScheduleCodes.MovedBusy: texts.Add($"Dời từ {fromVi} vì ngày bận"); break;
-                case ScheduleCodes.MovedConflict: texts.Add($"Dời từ {fromVi} vì trùng lịch phun khác"); break;
-                case ScheduleCodes.MovedInterval: texts.Add($"Dời từ {fromVi} cho đủ khoảng cách theo nhãn"); break;
-                case ScheduleCodes.MovedPhi: texts.Add($"Dời từ {fromVi} cho kịp thời gian cách ly"); break;
-                case ScheduleCodes.BeforeSpray: texts.Add($"Dời từ {fromVi} để dọn lá bệnh trước khi phun"); break;
-                case ScheduleCodes.AfterSpray: texts.Add($"Dời từ {fromVi} để làm sau khi phun"); break;
                 case ScheduleCodes.RainLikely: texts.Add("Các ngày có thể phun đều dự báo mưa, xem trời trước khi phun"); break;
                 case ScheduleCodes.LateInterval: texts.Add("Trễ hơn khoảng cách khuyến cáo"); break;
                 case ScheduleCodes.NoRotation: texts.Add("Cùng nhóm tác động với lần trước (chưa luân phiên được)"); break;
@@ -601,6 +613,7 @@ public partial class CarePlanService
                 case ScheduleCodes.SimulatedWeather: texts.Add("Thời tiết là dữ liệu mô phỏng, chưa xét mưa"); break;
             }
         }
+        if (causes.Count > 0) texts.Insert(0, $"Dời từ {movedFrom} {string.Join(", ", causes)}");
         return texts.Count == 0 ? null : string.Join(". ", texts) + ".";
     }
 
