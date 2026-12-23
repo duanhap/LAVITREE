@@ -14,10 +14,13 @@ from app.agent.plan_intent import (chooses_chemical,
     answered_plan_request,
     made_plan_card,
     missing_plan_info,
+    names_task_days,
     plan_question_form,
     plan_question_text,
 )
+from app.agent.place_text import place_from_reply
 from app.agent.vn_dates import today_vn
+from app.agent.react_agent import drop_vague_plan_location
 from app.agent.resilience import circuit_breaker
 from app.observability.prompt_registry import DEFAULT_PROMPT_VERSION
 from app.mcp.tools import _drop_guessed_harvest_steps, _drop_misplaced_doses, _fix_last_year_dates, _keep_one_medicine
@@ -48,6 +51,39 @@ def test_what_is_still_missing(text, days, disease, expected):
     assert missing_plan_info(text, days, disease) == expected
 
 
+@pytest.mark.parametrize("text, days, expected", [
+    ("lập kế hoạch cà chua bị mốc sương", None, ["severity", "place", "harvest", "medicine"]),
+    ("lập kế hoạch cà chua bị mốc sương, 1 tháng nữa hái", 30, ["severity", "place", "medicine"]),
+    ("lập kế hoạch cà chua bị mốc sương, không phun thuốc", None, ["severity", "harvest"]),
+    ("lập kế hoạch cà chua bị mốc sương, 1 tháng nữa hái, có phun thuốc", 30, []),
+])
+def test_place_is_asked_only_along_with_other_questions(text, days, expected):
+    assert missing_plan_info(text, days, True, has_crop=True, has_place=False) == expected
+
+
+@pytest.mark.parametrize("reply, place", [
+    ("Mới vài lá bị, ở Kỳ Anh, 1 tháng nữa hái, có phun thuốc", "Kỳ Anh"),
+    ("Mới vài lá bị, chưa nói nơi trồng, 1 tháng nữa hái", None),
+    ("lập kế hoạch cho cây, ở vườn sau nhà, hái tháng sau", None),
+])
+def test_typed_place_is_kept_word_for_word(reply, place):
+    assert place_from_reply(reply) == place
+
+
+@pytest.mark.parametrize("message, named", [
+    ("lập kế hoạch cà chua bị sương mai. Mới vài lá bị, ở Lâm Đồng, hái ngày 20/01/2027, có phun thuốc", False),
+    ("lap ke hoach ca chua suong mai, 1 thang nua hai, co phun thuoc", False),
+    ("Lập kế hoạch cà chua, bắt đầu từ ngày mai", False),
+    ("Tạo kế hoạch cà chua, ngày mai cắt tỉa lá", True),
+    ("cà chua mốc sương, ngày 25 phun Ridomil, ngày 31 phun Aliette", True),
+    ("lập kế hoạch, thứ bảy bón phân", True),
+    ("lập kế hoạch cà chua, cứ 3 ngày một lần tưới", True),
+    ("Lập lại kế hoạch chăm Cà chua, thu hoạch ngày 20/01/2027. ngày 27 phun nha", True),
+])
+def test_days_the_farmer_named_are_not_rearranged(message, named):
+    assert names_task_days(message) is named
+
+
 def _asked(*keys):
     return [{"role": "user", "content": BAC_SAU}, {"role": "assistant", "content": plan_question_text(keys)}]
 
@@ -74,11 +110,11 @@ def test_other_talk_is_not_an_answer(reply):
 @pytest.mark.parametrize("medicine", range(4))
 def test_every_choice_of_the_form_is_understood(severity, harvest, days, medicine):
     """Chữ gửi đi từ hộp chọn phải đọc lại đúng ngày hái, không bị hiểu thành bệnh hay lời từ chối."""
-    keys = ["severity", "harvest", "medicine"]
+    keys = ["severity", "place", "harvest", "medicine"]
     form = {q["key"]: q["options"] for q in plan_question_form(keys)}
     when = f"hái ngày {today_vn() + timedelta(days=28):%d/%m/%Y}" if harvest == "date" else form["harvest"][harvest]["value"]
     med = form["medicine"][medicine]["value"]
-    reply = ", ".join([form["severity"][severity]["value"], when, med])
+    reply = ", ".join([form["severity"][severity]["value"], form["place"][severity]["value"], when, med])
     joined = answered_plan_request(_asked(*keys), reply[0].upper() + reply[1:])
     assert joined and joined.endswith(med)
     assert extract_harvest_days_from_text(joined) == days
@@ -241,3 +277,9 @@ def test_choice_beats_the_garden_setting_for_this_plan(choice, bio_first, warns)
 def test_copper_rule_is_always_sent(bio_first):
     _, sent, _ = run_agent([DONE], message="Nano Đồng có phải thuốc sinh học không", is_organic=bio_first)
     assert "là thuốc VÔ CƠ" in sent[0][-1]["parts"][0]["text"]
+
+
+@pytest.mark.parametrize("place, kept", [("Chưa rõ", False), ("Kỳ Anh", True)])
+def test_unknown_place_is_left_empty_on_the_card(place, kept):
+    args = drop_vague_plan_location({"operations": [{"op": "create_plan", "title": "x", "location": place}]})
+    assert ("location" in args["operations"][0]) is kept

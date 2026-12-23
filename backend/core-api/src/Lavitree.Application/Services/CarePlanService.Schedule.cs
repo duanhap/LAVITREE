@@ -280,21 +280,7 @@ public partial class CarePlanService
 
         var profiles = await ResolveProfilesAsync(products.Values.ToList(), plan.DiseaseCode, plan.PlantId, ct);
 
-        var inputs = ids.Select(id =>
-        {
-            var p = products[id];
-            var rp = profiles[id];
-            return new ScheduleProductInput(
-                p.Id,
-                p.Name,
-                p.MedicineType,
-                p.PhiDays,
-                p.RainResistant,
-                !CarePlanValidator.IsProductDisallowedOrBanned(p),
-                rp.Profile,
-                rp.ActionGroup,
-                rp.DoseText);
-        }).ToList();
+        var inputs = ids.Select(id => ToScheduleInput(products[id], profiles[id])).ToList();
 
         // Bước của mọi kế hoạch ACTIVE của user (R4, R8); bước SKIPPED bỏ qua
         var otherSteps = await _plans.GetActiveScheduledStepsAsync(userId, plan.Id, ct);
@@ -312,26 +298,13 @@ public partial class CarePlanService
         var needsWeather = inputs.Any(i => !i.IsSupply && !i.RainResistant);
         if (needsWeather && !weatherInfo.MissingLocation)
         {
-            try
+            weather = await LoadWeatherAsync(plan.Location!, ct);
+            if (weather != null)
             {
-                var slots = await _weatherService.GetForecastSlotsAsync(plan.Location!, ct);
-                weather = new WeatherInput
-                {
-                    IsSimulated = slots.IsSimulated,
-                    Slots = slots.Slots.Select(s => new WeatherSlot(s.LocalStart, s.RainProbabilityPercent, s.RainMm)).ToList(),
-                };
                 weatherInfo.Available = weather.Slots.Count > 0;
-                weatherInfo.IsSimulated = slots.IsSimulated;
-                weatherInfo.Provider = slots.Provider;
+                weatherInfo.IsSimulated = weather.IsSimulated;
+                weatherInfo.Provider = weather.Provider;
                 weatherInfo.ForecastUntil = weather.Slots.Count > 0 ? weather.Slots.Max(s => s.LocalStart).AddHours(3) : null;
-            }
-            catch (WeatherUnavailableException)
-            {
-                weather = null;
-            }
-            catch (HttpRequestException)
-            {
-                weather = null;
             }
         }
 
@@ -352,6 +325,40 @@ public partial class CarePlanService
 
         return new ScheduleContext { Plan = plan, Request = request, Products = products, Weather = weatherInfo };
     }
+
+    /// <summary>Dự báo cho bộ lập lịch. Không lấy được thì null: lịch vẫn lập, chỉ là chưa xét mưa.</summary>
+    private async Task<WeatherInput?> LoadWeatherAsync(string location, CancellationToken ct)
+    {
+        try
+        {
+            var slots = await _weatherService.GetForecastSlotsAsync(location, ct);
+            return new WeatherInput
+            {
+                IsSimulated = slots.IsSimulated,
+                Provider = slots.Provider,
+                Slots = slots.Slots.Select(s => new WeatherSlot(s.LocalStart, s.RainProbabilityPercent, s.RainMm)).ToList(),
+            };
+        }
+        catch (WeatherUnavailableException)
+        {
+            return null;
+        }
+        catch (HttpRequestException)
+        {
+            return null;
+        }
+    }
+
+    private static ScheduleProductInput ToScheduleInput(Product p, ResolvedProfile rp) => new(
+        p.Id,
+        p.Name,
+        p.MedicineType,
+        p.PhiDays,
+        p.RainResistant,
+        !CarePlanValidator.IsProductDisallowedOrBanned(p),
+        rp.Profile,
+        rp.ActionGroup,
+        rp.DoseText);
 
     /// <summary>
     /// Chọn phiếu liều cho từng sản phẩm theo thiết kế §3.1, chỉ dùng phiếu đã duyệt (IsVerified):
@@ -583,6 +590,11 @@ public partial class CarePlanService
                 case ScheduleCodes.MovedRain: texts.Add($"Dời từ {fromVi} vì dự báo mưa"); break;
                 case ScheduleCodes.MovedBusy: texts.Add($"Dời từ {fromVi} vì ngày bận"); break;
                 case ScheduleCodes.MovedConflict: texts.Add($"Dời từ {fromVi} vì trùng lịch phun khác"); break;
+                case ScheduleCodes.MovedInterval: texts.Add($"Dời từ {fromVi} cho đủ khoảng cách theo nhãn"); break;
+                case ScheduleCodes.MovedPhi: texts.Add($"Dời từ {fromVi} cho kịp thời gian cách ly"); break;
+                case ScheduleCodes.BeforeSpray: texts.Add($"Dời từ {fromVi} để dọn lá bệnh trước khi phun"); break;
+                case ScheduleCodes.AfterSpray: texts.Add($"Dời từ {fromVi} để làm sau khi phun"); break;
+                case ScheduleCodes.RainLikely: texts.Add("Các ngày có thể phun đều dự báo mưa, xem trời trước khi phun"); break;
                 case ScheduleCodes.LateInterval: texts.Add("Trễ hơn khoảng cách khuyến cáo"); break;
                 case ScheduleCodes.NoRotation: texts.Add("Cùng nhóm tác động với lần trước (chưa luân phiên được)"); break;
                 case ScheduleCodes.SameDaySpray: texts.Add("Cùng ngày với một lần phun thuốc"); break;

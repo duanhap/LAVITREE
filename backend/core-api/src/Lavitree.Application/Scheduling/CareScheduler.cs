@@ -27,6 +27,12 @@ public static class ScheduleCodes
     public const string MovedRain = "MOVED_RAIN";
     public const string MovedBusy = "MOVED_BUSY";
     public const string MovedConflict = "MOVED_CONFLICT";
+    // Kế hoạch mới do Lavi soạn (NewPlanArranger)
+    public const string MovedInterval = "MOVED_INTERVAL";
+    public const string MovedPhi = "MOVED_PHI";
+    public const string BeforeSpray = "BEFORE_SPRAY";
+    public const string AfterSpray = "AFTER_SPRAY";
+    public const string RainLikely = "RAIN_LIKELY";
     public const string Truncated = "TRUNCATED";
     public const string SimulatedWeather = "SIMULATED_WEATHER";
     public const string NoLimitCap = "NO_LIMIT_CAP";
@@ -90,6 +96,7 @@ public sealed class WeatherInput
 {
     public List<WeatherSlot> Slots { get; init; } = new();
     public bool IsSimulated { get; init; }
+    public string? Provider { get; init; }
 }
 
 public sealed class SchedulePreferencesInput
@@ -175,7 +182,7 @@ public sealed class RainRecheckRequest
     public WeatherInput? Weather { get; init; }
 }
 
-public static class CareScheduler
+public static partial class CareScheduler
 {
     public const string SupplyType = "Vật tư canh tác";
 
@@ -700,7 +707,11 @@ public static class CareScheduler
 
     private static List<string> FormatReasons(List<string> codes, DateOnly from, DateOnly to)
     {
-        var moved = new HashSet<string> { ScheduleCodes.MovedBusy, ScheduleCodes.MovedConflict, ScheduleCodes.MovedRain };
+        var moved = new HashSet<string>
+        {
+            ScheduleCodes.MovedBusy, ScheduleCodes.MovedConflict, ScheduleCodes.MovedRain, ScheduleCodes.MovedInterval,
+            ScheduleCodes.MovedPhi, ScheduleCodes.BeforeSpray, ScheduleCodes.AfterSpray,
+        };
         return codes
             .Select(c => moved.Contains(c) ? $"{c}:{FormatDate(from)}→{FormatDate(to)}" : c)
             .ToList();

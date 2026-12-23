@@ -481,6 +481,13 @@ public class CreateCarePlanProposalRequest
 
     [JsonPropertyName("idempotency_key")]
     public string? IdempotencyKey { get; set; }
+
+    /// <summary>
+    /// Ngày trong create_plan do Lavi tự chọn (người dùng không nêu ngày cho việc nào): Core xếp lại theo quy tắc lịch.
+    /// False: người dùng đã nói ngày, giữ nguyên lời họ.
+    /// </summary>
+    [JsonPropertyName("auto_arrange")]
+    public bool AutoArrange { get; set; }
 }
 
 public class CarePlanProposalResponse
@@ -521,6 +528,10 @@ public class CarePlanProposalResponse
     /// <summary>Các thẻ cũ đang chờ đã bị thẻ này thay thế (chỉ có lúc vừa tạo).</summary>
     [JsonPropertyName("superseded_proposal_ids")]
     public List<Guid> SupersededProposalIds { get; set; } = new();
+
+    /// <summary>Những việc Core đã dời hoặc bỏ khi xếp kế hoạch mới (chỉ có lúc vừa tạo), để Lavi kể đúng.</summary>
+    [JsonPropertyName("schedule_notes")]
+    public List<string> ScheduleNotes { get; set; } = new();
 
     [JsonPropertyName("expires_at")]
     public DateTime ExpiresAt { get; set; }

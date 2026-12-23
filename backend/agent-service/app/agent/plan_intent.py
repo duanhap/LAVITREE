@@ -2,7 +2,8 @@
 import re
 from typing import Any, Dict, List, Optional, Sequence
 
-from app.agent.harvest_text import mark_harvest_reply
+from app.agent.harvest_text import mark_harvest_reply, says_harvest
+from app.agent.place_text import place_from_text
 from app.agent.plan_autoattach import fold_text, names_a_crop
 
 PLAN_TOOLS = frozenset({"propose_care_plan_change", "suggest_care_schedule", "edit_care_plan"})
@@ -22,7 +23,8 @@ CREATE_PLAN_INSTRUCTION = (
     "Người dùng đang nhờ TẠO KẾ HOẠCH CHĂM VƯỜN. Trong lượt này BẮT BUỘC gọi propose_care_plan_change với create_plan "
     "để hiện thẻ đề xuất. Trường steps phải có ĐỦ việc, mỗi việc có scheduled_date và time_of_day: lấy đúng các việc, ngày, tên kế hoạch "
     "người dùng nêu; người dùng không nêu việc nào thì tra lookup_disease_knowledge (nếu có bệnh) rồi tự xếp 4 đến 8 việc chăm sóc "
-    "trong hai tuần tới (dọn lá bệnh, thoát nước, kiểm tra lại lá, bón phân, bước HARVEST vào ngày hái...). "
+    "trong hai tuần tới, theo thứ tự: dọn lá bệnh và thoát nước trước, rồi phun (nếu có), vài ngày sau kiểm tra lại lá, sau đó mới bón phân, "
+    "cuối cùng là bước HARVEST vào ngày hái. "
     "Người dùng chưa biết ngày hái thì KHÔNG tự đặt ngày hái và KHÔNG thêm bước HARVEST. "
     "Việc phun thuốc chỉ đưa vào khi người dùng nhờ phun hoặc hỏi xịt thuốc gì: khi đó BẮT BUỘC gọi query_pesticide_store, rồi thêm "
     "MỘT lần phun step_type SPRAY kèm product_id của thuốc hợp bệnh nhất trong kết quả, ghi liều đúng theo kho (kho chưa có liều riêng cho "
@@ -68,6 +70,7 @@ PLAN_QUESTION_HEAD = "Lavi hỏi trước rồi mới soạn kế hoạch nhé:"
 _QUESTIONS = {
     "crop": "Bạn trồng cây gì?",
     "severity": "Bệnh lan tới đâu rồi?",
+    "place": "Vườn bạn ở tỉnh nào? Lavi xem dự báo mưa để chọn ngày phun.",
     "harvest": "Khoảng bao lâu nữa bạn hái?",
     "medicine": "Bạn có muốn phun thuốc không? Nếu có, Lavi chọn sẵn một loại hợp bệnh và kịp ngày hái để bạn xem.",
 }
@@ -75,6 +78,7 @@ _MEDICINE_SAID = re.compile(r"(?<!\w)(?:thuoc|phun|xit|sinh hoc|huu co)(?!\w)")
 _SEVERITY_SAID = re.compile(
     r"(?<!\w)(?:(?:vai|may|it|nhieu|nua|moi) (?:la|cay|vuon|so la|bi|cham)|(?:ca|gan het|khap|nua) (?:vuon|ruong|cay)|nang|nhe|lan rong)(?!\w)"
 )
+_NO_SPRAY = re.compile(r"(?<!\w)(?:khong|ko|k|hong|hok|khoi)(?: \w+){0,2} (?:phun|xit|thuoc)(?!\w)")
 _STEPS_SAID = re.compile(r"(?<!\w)(?:cat|tia|don|bon|tuoi|lam co|nho co|kiem tra|ve sinh|thoat nuoc|vun goc)(?!\w)")
 _CROP_SAID = re.compile(r"(?<!\w)(?:cay|vuon|ruong) (?!trong|nay|cua|nha|toi|tui|minh|o|giup|cho|moi|khac|cay)\w+")
 _REPLY = re.compile(
@@ -83,7 +87,9 @@ _REPLY = re.compile(
 _CANCEL = re.compile(r"(?<!\w)(?:thoi|khoi|dung|khong can|ko can)(?!\w)[^.?!]{0,12}(?:ke hoach|lap|len|tao|nua)(?!\w)|^\s*thoi\s*[.!]*$")
 
 
-def missing_plan_info(message: str, harvest_days: Optional[int], has_disease: bool, has_crop: bool = False) -> List[str]:
+def missing_plan_info(
+    message: str, harvest_days: Optional[int], has_disease: bool, has_crop: bool = False, has_place: bool = True,
+) -> List[str]:
     """Những điều cần hỏi trước khi soạn kế hoạch. Người dùng đã tự nêu việc cần làm thì soạn luôn theo lời họ."""
     text = fold_text(message)
     if _STEPS_SAID.search(text):
@@ -98,6 +104,9 @@ def missing_plan_info(message: str, harvest_days: Optional[int], has_disease: bo
     # Bệnh nặng nhẹ chỉ hỏi kèm khi đằng nào cũng phải hỏi, không vì riêng điều này mà bắt người dùng chờ
     if missing and has_disease and not _SEVERITY_SAID.search(text):
         missing.insert(1 if missing[0] == "crop" else 0, "severity")
+    # Nơi trồng cũng vậy, và chỉ cần khi còn khả năng phun: để tránh ngày mưa
+    if missing and not has_place and has_disease and not _NO_SPRAY.search(text):
+        missing.insert(missing.index("harvest") if "harvest" in missing else len(missing) - 1, "place")
     return missing
 
 
@@ -115,6 +124,12 @@ _FORM = {
         ("Nhiều lá, nhiều cây", "nhiều lá bị", "Cần làm sớm và kiểm tra lại sát ngày"),
         ("Gần cả vườn", "lan gần cả vườn", "Nên hỏi thêm chuyên gia"),
         ("Chưa rõ", "chưa rõ mức bệnh", ""),
+    ]),
+    "place": ("Nơi trồng", "text", [
+        ("Lâm Đồng", "ở Lâm Đồng", ""),
+        ("Đồng Tháp", "ở Đồng Tháp", ""),
+        ("Hà Nội", "ở Hà Nội", ""),
+        ("Để sau", "chưa nói nơi trồng", "Lịch phun sẽ chưa xét được mưa"),
     ]),
     "harvest": ("Ngày hái", "date", [
         ("Khoảng 2 tuần nữa", "2 tuần nữa hái", "Ít thuốc kịp hết thời gian cách ly"),
@@ -193,6 +208,25 @@ def plan_quick_replies(missing: Sequence[str]) -> List[str]:
     ]
 
 
+_START_SAID = re.compile(r"(?<!\w)(?:bat dau|tinh)(?: lam)?(?: tu| vao)?(?: ngay| hom)? (?:mai|mot|nay|kia|\d{1,2}/\d{1,2}|\d{1,2})(?!\w)")
+_DAY_SAID = re.compile(
+    r"(?<!\w)(?:\d{1,2}/\d{1,2}(?:/\d{4})?|\d{4}-\d{2}-\d{2}|ngay \d{1,2}|(?:hom|bua) nay|(?<!suong )(?<!hoa )mai|ngay (?:kia|mot)"
+    r"|thu (?:hai|ba|tu|nam|sau|bay|[2-7])|chu nhat|cuoi tuan|(?:moi|cach|sau) \w+ (?:ngay|tuan)|\w+ (?:ngay|tuan) (?:nua|mot lan|1 lan))(?!\w)"
+)
+
+
+def names_task_days(message: str) -> bool:
+    """
+    Người dùng có tự nêu ngày cho việc nào không (không tính ngày hái và ngày bắt đầu). Có thì giữ đúng ngày họ nói;
+    không thì ngày là do Lavi chọn, Core được xếp lại theo quy tắc lịch.
+    """
+    for clause in re.split(r"[,;\n]|\.(?!\d)", message or ""):
+        days = _DAY_SAID.findall(_START_SAID.sub(" ", fold_text(clause)))
+        if len(days) > (1 if says_harvest(clause) else 0):
+            return True
+    return False
+
+
 PLAN_CARD_CONTEXT = (
     "- Trong cuộc trò chuyện này Lavi ĐÃ soạn một thẻ kế hoạch (xem câu trả lời trước). Thuốc trong thẻ là thuốc Lavi đã chọn: "
     "người dùng hỏi xịt gì, chọn loại nào thì nêu đúng thuốc đó trước, nói vì sao, nhiều nhất thêm MỘT loại thay thế. "
@@ -226,7 +260,8 @@ def answered_plan_request(history: Optional[Sequence[Dict[str, Any]]], reply: st
     if not text or "?" in text or _CANCEL.search(text) or wants_new_plan(reply):
         return None
     short_crop = _QUESTIONS["crop"] in asked and len(text.split()) <= 8
-    if not (short_crop or _REPLY.search(text) or _MEDICINE_SAID.search(text)):
+    said_place = _QUESTIONS["place"] in asked and (place_from_text(reply) or re.match(r"(?:o|chua noi noi) \w", text))
+    if not (short_crop or said_place or _REPLY.search(text) or _MEDICINE_SAID.search(text)):
         return None
     typed_plain = reply.isascii()
     reply = reply.strip()

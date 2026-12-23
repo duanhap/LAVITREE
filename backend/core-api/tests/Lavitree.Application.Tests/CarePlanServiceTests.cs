@@ -396,6 +396,30 @@ public class CarePlanServiceTests
         Assert.Equal(1, _unitOfWork.Commits);
     }
 
+    [Theory]
+    [InlineData(true, 4)]
+    [InlineData(false, 2)]
+    public async Task New_plan_is_arranged_only_when_the_farmer_named_no_day(bool autoArrange, int sprayDay)
+    {
+        ExistingPlan(new CarePlanStep { Title = "Phun", StepType = "SPRAY", Status = "TODO", ScheduledDate = Today.AddDays(3) },
+            new CarePlanStep { Title = "Phun", StepType = "SPRAY", Status = "TODO", ScheduledDate = Today.AddDays(2) });
+        var proposal = await CreateService().CreateProposalAsync(
+            _userId,
+            new CreateCarePlanProposalRequest
+            {
+                AutoArrange = autoArrange,
+                Operations = new() { new() { Op = "create_plan", Title = "Vườn 1", PlantName = "ca chua", HarvestDate = Today.AddDays(30), Steps = new() { Spray(2) } } },
+                Summary = $"Phun ngày {Today.AddDays(2):dd/MM}"
+            },
+            CancellationToken.None);
+
+        var step = Assert.Single(proposal!.Operations[0].Steps!);
+        Assert.Equal(Today.AddDays(sprayDay), step.ScheduledDate);
+        Assert.Equal($"Phun ngày {Today.AddDays(sprayDay):dd/MM}", proposal.Summary);
+        Assert.Equal(autoArrange, step.Notes?.Contains("trùng lịch phun khác") ?? false);
+        Assert.Equal(autoArrange ? 1 : 0, proposal.ScheduleNotes.Count);
+    }
+
     private sealed class FakePlans : ICarePlanRepository
     {
         public List<CarePlan> Items { get; } = new();

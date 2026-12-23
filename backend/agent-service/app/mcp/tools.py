@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from typing import Any, Dict, List, Optional
 
 from app.agent.harvest_text import _fold_vi, named_harvest_month
+from app.agent.plan_intent import names_task_days
 from app.agent.vn_dates import extract_start_date_from_text, today_vn
 from app.agent.guardrails import find_banned_substances
 from app.mcp.schema import (
@@ -907,6 +908,7 @@ def propose_care_plan_change(
             trace_id=str(turn.get("trace_id") or ""),
             conversation_id=str(turn.get("conversation_id") or ""),
             idempotency_key=_build_idempotency_key(key),
+            auto_arrange=not names_task_days(message) and any(op.get("op") == "create_plan" for op in ops),
         )
 
     status_code, data = _send(serialized_ops, "proposal")
@@ -944,6 +946,9 @@ def propose_care_plan_change(
         "adjusted_steps": aligned,
         "superseded_proposal_ids": [str(i) for i in data.get("superseded_proposal_ids") or []],
         **({"dose_note": dose_note} if dose_note else {}),
+        **({"schedule_notes": data["schedule_notes"],
+            "schedule_instruction": "Hệ thống đã xếp lại lịch. Nói ngày đúng theo operations, kể ngắn gọn vì sao dời lần phun (nếu có), không nhắc ngày cũ."}
+           if data.get("schedule_notes") else {}),
         **({"harvest_date_is_guess": guessed_month} if guessed_month else {}),
         **({"harvest_note": "Chưa biết ngày hái nên thẻ không có bước thu hoạch. Nhắc người dùng thêm ngày hái khi biết."}
            if no_harvest_date else {}),
