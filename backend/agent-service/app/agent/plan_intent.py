@@ -197,7 +197,8 @@ PLAN_CARD_CONTEXT = (
     "- Trong cuộc trò chuyện này Lavi ĐÃ soạn một thẻ kế hoạch (xem câu trả lời trước). Thuốc trong thẻ là thuốc Lavi đã chọn: "
     "người dùng hỏi xịt gì, chọn loại nào thì nêu đúng thuốc đó trước, nói vì sao, nhiều nhất thêm MỘT loại thay thế. "
     "Liều đã có trong thẻ nên KHÔNG viết con số liều nào; muốn nói liều thì phải gọi query_pesticide_store trong lượt này trước. "
-    "Không mời lập kế hoạch lần nữa; nhắc bấm Áp dụng nếu chưa bấm, muốn đổi thuốc thì nói tên thuốc."
+    "Không mời lập kế hoạch lần nữa. Chỉ khi câu đang hỏi nói về kế hoạch, lịch hay thuốc trong thẻ thì mới nhắc bấm Áp dụng "
+    "(nếu chưa bấm), muốn đổi thuốc thì nói tên thuốc; hỏi chuyện khác thì trả lời xong là dừng, không nhắc thẻ."
 )
 
 

@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 
 from app.observability.prompt_registry import prompt_registry
 from app.mcp.tools import dose_kind
+from app.agent.citation_fit import fit_citations
 from app.agent.harvest_text import (
     assistant_asked_harvest,
     extract_bare_duration_days,
@@ -61,6 +62,7 @@ from app.agent.plan_intent import (
     wants_new_plan,
 )
 from app.agent.crop_correction import (
+    without_negated_crop,
     correction_in_history,
     corrected_code,
     find_crop_correction,
@@ -172,6 +174,18 @@ def _is_knowledge_prefetch_enabled() -> bool:
     return os.getenv("AGENT_PREFETCH_KNOWLEDGE", "false").strip().lower() in ("1", "true", "yes", "on")
 
 
+def _follow_up_disease(context: Dict[str, Any]) -> Optional[str]:
+    """
+    Vừa nói về một bệnh rồi hỏi cụt "thế phun thuốc gì": web không gửi lại mã bệnh, để mô hình tự nhớ thì có lượt nó đổ
+    cho ngày hái mà chưa xem kho (23/12). Câu dài hoặc nêu bệnh khác ("bệnh thối nhũn thì sao") thì không đoán.
+    """
+    message = unicodedata.normalize("NFC", str(context.get("message") or "")).lower()
+    names_other = re.search(r"(?<!\w)bệnh (?!này|đó|đấy|kia|trên|thì|gì)", message)
+    if len(message.split()) > 8 or names_other or not _wants_store_prefetch(message):
+        return None
+    return context.get("session_disease")
+
+
 def _prefetch_disease_code(context: Dict[str, Any]) -> Optional[str]:
     """
     Mã bệnh để tra trước, hoặc None. Chỉ tra khi bệnh đã rõ ở chính lượt này: người dùng nêu tên bệnh, hoặc bệnh đi
@@ -182,7 +196,7 @@ def _prefetch_disease_code(context: Dict[str, Any]) -> Optional[str]:
         return None
     code = context.get("text_disease_code")
     if not code and not context.get("requested_plan_id"):
-        code = context.get("main_disease_code")
+        code = context.get("main_disease_code") or _follow_up_disease(context)
     if not code or str(code).lower().endswith("healthy"):
         return None
     if names_unlisted_plant(str(code), str(context.get("message") or "")):
@@ -195,12 +209,20 @@ def _prefetch_disease_code(context: Dict[str, Any]) -> Optional[str]:
 _ASKS_MEDICINE = re.compile(r"(?<!\w)(?:thuốc|phun|xịt|liều|chữa|điều trị|trị|xử lý|xử lí|khắc phục|phác đồ|chế phẩm)(?!\w)", re.IGNORECASE)
 
 
+EMPTY_STORE_NOTE = (
+    "Kho CHƯA CÓ thuốc nào cho bệnh này. Nói thẳng như vậy; KHÔNG đổ cho ngày hái, KHÔNG hỏi ngày hái để tư vấn thuốc, "
+    "KHÔNG tự nêu tên thuốc khác. Nêu việc làm được ngay không cần thuốc, rồi mời gửi chuyên gia."
+)
+
+
 def _confidence_text(value: Any) -> str:
-    """Cùng cách ghi với web: hai chữ số, cắt chứ không làm tròn, để 99,65% không thành "100%"."""
-    truncated = math.floor(max(0.0, float(value or 0)) * 10000 + 1e-6) / 100
-    if truncated >= 100:
-        return "trên 99,99%"
-    return f"{truncated:.2f}%".replace(".", ",")
+    """Cùng cách ghi với formatConfidence trên web: một số lẻ, cắt chứ không làm tròn; từ 99% ghi "trên 99%"."""
+    truncated = math.floor(max(0.0, float(value or 0)) * 1000 + 1e-6) / 10
+    if truncated >= 99:
+        return "trên 99%"
+    if truncated < 0.1:
+        return "dưới 0,1%"
+    return f"{truncated:.1f}%".replace(".", ",")
 
 
 def _wants_store_prefetch(message: Optional[str]) -> bool:
@@ -813,6 +835,12 @@ class ReActAgent:
             if care_plan is not None:
                 resolved_plan_id = str(care_plan.get("id") or plan_id)
 
+        # 23/12: hỏi "lá dâu tây bị bệnh gì" mà máy nhận ra lá nho, Lavi cứ tư vấn bệnh cháy lá nho
+        if image_context and names_unlisted_plant(image_context.get("class_code"), without_negated_crop(message)):
+            if disease_code == image_context.get("class_code"):
+                disease_code = None
+            image_context = {**image_context, "is_uncertain": True, "crop_conflict": True}
+
         # Lavi vừa hỏi ngày hái / có phun không: ghép câu trả lời với câu nhờ ban đầu. Lịch sử vẫn lưu đúng chữ người dùng gõ.
         typed_message = message
         plan_request = None if plan_id else answered_plan_request(session_ctx.get("history"), message)
@@ -1083,6 +1111,7 @@ class ReActAgent:
             today_plans=today_plans,
             crop_correction=crop_correction,
             main_disease_code=main_disease,
+            session_disease=session_disease if not auto_attached else None,
             location=effective_location, harvest_days=effective_harvest_days, owner_id=owner_id, start_time=start_time,
             auth_user_id=auth_user_id,
             image_context=image_context,
@@ -1683,19 +1712,34 @@ class ReActAgent:
             is_uncertain = img_ctx.get("is_uncertain", False)
             status_text = "KHÔNG CHẮC CHẮN (độ tin cậy thấp hoặc thuộc nhóm dễ nhầm)" if is_uncertain else "CHẮC CHẮN THAM KHẢO"
             conf_group = img_ctx.get("confusion_group")
+            # % cao mà vẫn chưa chắc: máy phân vân về CÂY, con số chỉ so các bệnh trong một cây nên không nói lên gì
+            hide_confidence = bool(is_uncertain) and float(img_ctx.get("confidence") or 0) >= 0.9
             if conf_group:
                 status_text += f"; nhóm dễ nhầm: {conf_group}"
 
             context_lines.append("")
             context_lines.append("[KẾT QUẢ NHẬN DIỆN ẢNH TỪ MÔ HÌNH LAVITREE AI VISION]")
             context_lines.append("Người dùng vừa gửi 1 ảnh chiếc lá. Bạn KHÔNG nhìn thấy ảnh; đây là kết quả của mô hình nhận diện:")
-            context_lines.append(f"- Dự đoán: {img_ctx.get('disease_name', '')} trên {img_ctx.get('plant_name', '')} (mã {img_ctx.get('class_code', '')}), độ tin cậy {_confidence_text(img_ctx.get('confidence'))}.")
+            context_lines.append(f"- Dự đoán: {img_ctx.get('disease_name', '')} trên {img_ctx.get('plant_name', '')} (mã {img_ctx.get('class_code', '')}){'' if hide_confidence else ', độ tin cậy ' + _confidence_text(img_ctx.get('confidence'))}.")
             context_lines.append(f"- Trạng thái: {status_text}")
             top3 = img_ctx.get("top3", [])
             if top3 and (is_uncertain or conf_group):
                 top3_str = ", ".join([f"{t.get('disease_name', t.get('class_code', ''))} ({_confidence_text(t.get('confidence'))})" for t in top3])
                 context_lines.append(f"- Các khả năng khác trong Top 3: {top3_str}")
-            context_lines.append("LƯU Ý: Luôn bắt đầu câu trả lời bằng cách thông báo: 'Theo kết quả nhận diện ảnh (độ tin cậy xx,xx%)...', chép đúng con số trên, không làm tròn. Tuyệt đối không nói 'mình nhìn thấy trong ảnh'.")
+            if hide_confidence:
+                context_lines.append("LƯU Ý: Bắt đầu bằng 'Theo kết quả nhận diện ảnh, máy chưa chắc...', KHÔNG ghi con số phần trăm nào. Tuyệt đối không nói 'mình nhìn thấy trong ảnh'.")
+            else:
+                context_lines.append("LƯU Ý: Luôn bắt đầu câu trả lời bằng cách thông báo: 'Theo kết quả nhận diện ảnh (độ tin cậy ...)', chép đúng độ tin cậy ghi ở trên. Tuyệt đối không nói 'mình nhìn thấy trong ảnh'.")
+            if img_ctx.get("crop_conflict"):
+                context_lines.append(
+                    f"NGƯỜI DÙNG NÓI CÂY KHÁC với cây máy nhận ra ({img_ctx.get('plant_name', '')}). Tin lời người dùng về tên cây: "
+                    f"nói rõ máy nhận ra {img_ctx.get('plant_name', '')} nên kết quả này CHƯA dùng được cho cây của họ, "
+                    "KHÔNG tư vấn theo bệnh máy đoán. Mời chụp lại một lá gần hơn, hoặc tả vết bệnh, hoặc gửi chuyên gia."
+                )
+            else:
+                context_lines.append(
+                    "Muốn nói tới thuốc (kể cả nói chưa gợi ý thuốc) thì phải gọi query_pesticide_store trước, để biết kho có thuốc cho bệnh này không."
+                )
             if is_uncertain:
                 context_lines.append("Vì kết quả KHÔNG CHẮC CHẮN: KHÔNG gọi query_pesticide_store, KHÔNG gợi ý thuốc hóa học. Nêu các khả năng và khuyên chụp lại rõ nét hơn hoặc gửi chuyên gia.")
 
@@ -1860,6 +1904,12 @@ class ReActAgent:
                     + ("chưa biết ngày hái" if effective_harvest_days is None else "không kịp thời gian cách ly trước ngày hái")
                     + ". Phải nói đúng lý do đó; KHÔNG nói kho không có, chưa có hay hết thuốc.",
                 ]))
+            elif not raw_items:
+                # 23/12: bệnh cháy lá nho không có thuốc nào trong kho, Lavi lại nói "vì chưa rõ ngày thu hoạch" rồi hỏi ngày hái
+                tool_data["note"] = " ".join(filter(None, [
+                    str(tool_data.get("note") or "").strip(),
+                    EMPTY_STORE_NOTE,
+                ]))
             store_checked = True
             allowed_medicines.extend(filtered_items)
             blocked_medicines.extend(blocked_items)
@@ -1880,6 +1930,12 @@ class ReActAgent:
                 "fn_name": "lookup_disease_knowledge",
                 "fn_args": {"disease_code": prefetch_code, "query_focus": message[:500]},
             }]
+            store_is_empty = False
+            if not _wants_store_prefetch(message) and context.get("image_context"):
+                # Gửi ảnh mà chưa hỏi thuốc: chỉ xem kho có gì cho bệnh này không. Có thì để mô hình tự gọi như cũ, vì thuốc
+                # bị chặn ở đây sẽ kéo theo khối cảnh báo mà người dùng chưa hỏi tới
+                probe, _ = _execute_single_tool("query_pesticide_store", {"disease_code": prefetch_code}, total_tool_calls_count)
+                store_is_empty = not probe.is_error and isinstance(probe.result, dict) and probe.result.get("items") == []
             if _wants_store_prefetch(message):
                 prefetch_calls.append({"fn_name": "query_pesticide_store", "fn_args": {"disease_code": prefetch_code}})
             # Để mô hình tự nhớ gọi thì có lượt nó chỉ viết "đang kiểm tra thời tiết" mà không tra (gặp 22/12/2026)
@@ -1955,6 +2011,8 @@ class ReActAgent:
                     blocks.append(instruction)
                 if store_data is not None:
                     blocks.append(_prefetched_store_prompt(store_data))
+                elif store_is_empty:
+                    blocks.append(EMPTY_STORE_NOTE)
                 if "check_weather_risk" in ready:
                     blocks.append(_prefetched_weather_prompt(ready["check_weather_risk"]))
                 # Không dựng function_call giả: Gemini đòi thought_signature do chính nó sinh ra
@@ -2626,11 +2684,13 @@ class ReActAgent:
             guardrail_blocked=is_guardrail_blocked
         )
 
+        shown_citations = fit_citations(collected_citations.values(), context.get("typed_message") or message, final_answer_text)
+
         # Lưu lượt hội thoại mới vào bộ nhớ STM + Persistent PostgreSQL (và tự động nén nếu dài)
         guardrail_code = HARVEST_BEFORE_PHI_VIOLATION if PHI_WARNING_TITLE in final_answer_text else None
         client_citations = [
             {key: value for key, value in citation.items() if key != "full_text"}
-            for citation in collected_citations.values()
+            for citation in shown_citations
         ]
         # TASK-71: chỉ câu có thuốc, cách điều trị hoặc kết quả khám ảnh mới được gửi chuyên gia
         expert_review = assess_expert_review(
@@ -2641,7 +2701,8 @@ class ReActAgent:
             allowed_medicines=allowed_medicines,
             blocked_medicines=blocked_medicines,
             suggested_products=suggested_products,
-            citations=client_citations,
+            # Lý do "chưa tìm thấy tài liệu" tính theo nguồn đã tra được, không theo nguồn còn hiện
+            citations=list(collected_citations.values()),
             plan_proposals=collected_plan_proposals,
             image_context=img_ctx,
             harvest_days_left=effective_harvest_days,
@@ -2687,7 +2748,7 @@ class ReActAgent:
             response_cache.put(
                 key=cache_key,
                 final_answer=final_answer_text,
-                citations=list(collected_citations.values()),
+                citations=shown_citations,
                 reference_images=collected_reference_images,
                 suggested_products=suggested_products,
                 guardrail_triggered=guardrail_code,
@@ -2710,7 +2771,7 @@ class ReActAgent:
             conversation_id=conv_id,
             final_answer=final_answer_text,
             steps=steps,
-            citations=list(collected_citations.values()),
+            citations=shown_citations,
             reference_images=collected_reference_images,
             suggested_products=suggested_products,
             plan_updates=collected_plan_updates,

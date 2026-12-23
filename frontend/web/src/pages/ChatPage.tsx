@@ -44,6 +44,7 @@ import {
 } from '@/features/carePlans/types';
 import LeafCropper from '@/features/diagnose/components/LeafCropper';
 import { fileToDataUrl, prepareImageForUpload } from '@/features/diagnose/prepare-image';
+import { plantKeyFromText } from '@/features/diagnose/plants';
 import { getResultStatus } from '@/features/diagnose/status';
 import type { DiagnoseResponse } from '@/features/diagnose/types';
 import { useAgentChat } from '@/features/chat/useAgentChat';
@@ -1133,6 +1134,10 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
           .slice(0, 1000);
         if (notes) {
           formData.append('notes', notes);
+        }
+        const saidPlant = plantKeyFromText(typedText);
+        if (saidPlant) {
+          formData.append('plant', saidPlant);
         }
 
         const diagRes = await apiClient.post<DiagnoseResponse>('/diagnose', formData, {

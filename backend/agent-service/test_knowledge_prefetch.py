@@ -219,8 +219,53 @@ def test_asking_about_another_plant_does_not_load_the_attached_disease():
 
 
 @pytest.mark.parametrize("value,expected", [
-    (0.9965, "99,65%"), (0.99996, "99,99%"), (1.0, "trên 99,99%"), (0.57, "57,00%"), (None, "0,00%"),
+    (0.9965, "trên 99%"), (0.99996, "trên 99%"), (1.0, "trên 99%"), (0.9899, "98,9%"), (0.57, "57,0%"), (None, "dưới 0,1%"),
 ])
 def test_confidence_is_never_rounded_up(value, expected):
     from app.agent.react_agent import _confidence_text
     assert _confidence_text(value) == expected
+
+
+def _photo(**extra):
+    return {"class_code": "Grape___Leaf_blight_(Isariopsis_Leaf_Spot)", "disease_name": "Bệnh cháy lá nho", "plant_name": "Nho",
+            "confidence": 0.99996, "is_uncertain": False, "confusion_group": None, "top3": [], **extra}
+
+
+def test_photo_of_another_crop_is_not_advised_as_that_crop():
+    """Chat thật 23/12: hỏi lá dâu tây, máy nhận ra nho, Lavi tư vấn luôn bệnh cháy lá nho với 99,99%."""
+    photo = _photo()
+    events, prompts, calls = _run([[MockChunk([MockPart(text="Máy chưa chắc, bác chụp lại giúp nhé.")])]], {},
+                                  message="lá dâu tây của tôi bị bệnh gi day a", disease_code=photo["class_code"], image_context=photo)
+    prompt = str(prompts[0])
+    assert "NGƯỜI DÙNG NÓI CÂY KHÁC" in prompt and "KHÔNG CHẮC CHẮN" in prompt
+    assert "99" not in prompt.split("KẾT QUẢ NHẬN DIỆN ẢNH")[1].split("LƯU Ý")[0]
+    assert calls == []
+    assert photo["is_uncertain"] is False  # không sửa dữ liệu đầu vào
+
+
+def test_photo_of_the_named_crop_keeps_its_result():
+    photo = _photo()
+    _, prompts, _ = _run([[MockChunk([MockPart(text="Cháy lá nho.")])]] * 2,
+                         {"lookup_disease_knowledge": _ok("lookup_disease_knowledge", {**LOOKUP, "citations": []}),
+                          "query_pesticide_store": _ok("query_pesticide_store", {"items": [], "total": 0})},
+                         message="lá nho nhà tôi bị gì", disease_code=photo["class_code"], image_context=photo)
+    assert "NGƯỜI DÙNG NÓI CÂY KHÁC" not in str(prompts[0])
+    assert "trên 99%" in str(prompts[0])
+    assert "KHÔNG đổ cho ngày hái" in str(prompts[0])  # kho không có thuốc cho cháy lá nho
+
+
+def test_empty_store_is_not_blamed_on_the_harvest_date():
+    _, prompts, _ = _run([[MockChunk([MockPart(text="Kho chưa có thuốc cho bệnh này.")])]], {
+        "lookup_disease_knowledge": _ok("lookup_disease_knowledge", LOOKUP),
+        "query_pesticide_store": _ok("query_pesticide_store", {"items": [], "total": 0}),
+    }, message="mốc sương cà chua thì phun thuốc gì", disease_code=BLIGHT)
+    assert "KHÔNG đổ cho ngày hái" in str(prompts[0])
+
+
+@pytest.mark.parametrize("message,expected", [
+    ("thế phun thuốc gì", BLIGHT), ("bệnh này chữa sao", BLIGHT), ("ok cảm ơn", None),
+    ("bệnh thối nhũn thì phun gì", None), ("cây bưởi phun thuốc gì", None),
+])
+def test_short_medicine_follow_up_keeps_the_disease(message, expected):
+    context = {"message": message, "session_disease": BLIGHT, "main_disease_code": None}
+    assert _prefetch_disease_code(context) == expected
