@@ -35,7 +35,7 @@ export function overdueNoticeCount(items: ReadonlyArray<{ scheduledDate: string 
   return recent.length + (stale.length > 0 ? 1 : 0);
 }
 
-/** Kế hoạch còn đang chạy nhưng ngày hái đã qua, trễ nhất đứng trước: cần sửa ngày hái hoặc kết thúc vụ. */
+/** Kế hoạch còn đang chạy nhưng ngày hái đã qua, trễ nhất đứng trước: cần sửa ngày hái hoặc cất đi. */
 export function pastHarvestPlans<P extends { harvest_date: string | null }>(plans: ReadonlyArray<P>, today: string): P[] {
   return plans
     .filter((p) => p.harvest_date && p.harvest_date.slice(0, 10) < today)

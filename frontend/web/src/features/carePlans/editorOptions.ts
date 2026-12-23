@@ -22,7 +22,7 @@ export function keepDiseaseForPlant<D extends { classCode: string; plantName: st
 /** Cảnh báo khi ngày thu hoạch (yyyy-MM-dd) đã qua so với hôm nay. Không chặn lưu. */
 export function harvestDateWarning(harvestDate: string | null | undefined, today: string): string | null {
   if (!harvestDate) return null;
-  return harvestDate.slice(0, 10) < today ? 'Ngày thu hoạch này đã qua. Bạn xem lại giúp nhé, nếu đã hái xong thì bấm "Kết thúc vụ" ở trang kế hoạch.' : null;
+  return harvestDate.slice(0, 10) < today ? 'Ngày thu hoạch này đã qua. Bạn xem lại giúp nhé, nếu đã hái xong thì bấm "Cất đi" ở trang kế hoạch.' : null;
 }
 
 /**
@@ -42,11 +42,11 @@ export function pastDateQuestion(
     : `Ngày ${isoDateToVn(d)} đã qua. Bạn đang ghi lại việc đã làm rồi phải không? Bấm OK để lưu, hoặc Hủy để chọn ngày khác.`;
 }
 
-/** Bước phun mà ngày hái đã qua: không bảo "phun trễ nhất là..." (một ngày cũng đã qua) mà mời sửa ngày hái hoặc kết thúc vụ. */
+/** Bước phun mà ngày hái đã qua: không bảo "phun trễ nhất là..." (một ngày cũng đã qua) mà mời sửa ngày hái hoặc cất đi. */
 export function harvestPassedNote(harvestDate: string | null | undefined, today: string): string | null {
   const d = (harvestDate || '').slice(0, 10);
   return d && d < today
-    ? `Ngày hái của kế hoạch (${isoDateToVn(d)}) đã qua nên chưa tính được hạn phun. Hãy sửa ngày hái cho vụ mới, hoặc bấm "Kết thúc vụ" nếu đã hái xong.`
+    ? `Ngày hái của kế hoạch (${isoDateToVn(d)}) đã qua nên chưa tính được hạn phun. Hãy sửa ngày hái cho vụ mới, hoặc bấm "Cất đi" nếu đã hái xong.`
     : null;
 }
 

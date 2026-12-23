@@ -2,8 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   ALL_LOCATIONS, NO_LOCATION, groupLocations, hubFilterKey, loadHubFilter, plansAtLocation,
-  pruneUnticked, rainDisplay, resolveLocation, saveHubFilter, setTicked, visiblePlans,
-  shownCount, sprayDeadlineSoon, toggleHidden,
+  openProposals, rainDisplay, resolveLocation, saveHubFilter, sprayDeadlineSoon,
 } from '../hubFilter.ts';
 import { chipRain } from '../weather.ts';
 
@@ -24,20 +23,16 @@ test('gom địa điểm: không phân biệt hoa thường / khoảng trắng, 
   ]);
 });
 
-test('chọn địa điểm giới hạn cả danh sách và lịch; bỏ tích chỉ ẩn khỏi lịch', () => {
+test('chọn địa điểm giới hạn cả danh sách và lịch', () => {
   assert.deepEqual(plansAtLocation(plans, ALL_LOCATIONS).map((p) => p.id), ['a', 'b', 'c', 'd', 'e']);
   assert.deepEqual(plansAtLocation(plans, 'đà lạt').map((p) => p.id), ['b', 'e']);
   assert.deepEqual(plansAtLocation(plans, NO_LOCATION).map((p) => p.id), ['d']);
-  assert.deepEqual(visiblePlans(plans, 'hà nội', new Set(['c'])).map((p) => p.id), ['a']);
-  // Kế hoạch mới (không nằm trong danh sách bỏ tích) mặc định được tích
-  assert.deepEqual(visiblePlans([...plans, { id: 'moi', location: 'Hà Nội' }], 'hà nội', new Set(['c'])).map((p) => p.id), ['a', 'moi']);
 });
 
-test('Chọn hết / Bỏ hết chỉ đụng kế hoạch đang thấy', () => {
-  const off = setTicked(new Set(['b']), ['a', 'c'], false);
-  assert.deepEqual([...off].sort(), ['a', 'b', 'c']);
-  const on = setTicked(off, ['a', 'c'], true);
-  assert.deepEqual([...on], ['b']);
+test('đề xuất của kế hoạch đã cất không hiện; đề xuất tạo mới vẫn hiện', () => {
+  const props = [{ id: 1, care_plan_id: 'a' }, { id: 2, care_plan_id: 'da-cat' }, { id: 3, care_plan_id: null }];
+  assert.deepEqual(openProposals(props, plans).map((p) => p.id), [1, 3]);
+  assert.deepEqual(openProposals(props, []).map((p) => p.id), [3]);
 });
 
 test('hàng mưa: một địa điểm → row, nhiều → chip, không có → none', () => {
@@ -63,18 +58,20 @@ test('mưa trên việc phun: chỉ phun, chỉ buổi có mưa / có thể mưa
 test('localStorage theo người dùng; địa điểm không còn thì về Tất cả; dữ liệu hỏng thì mặc định', () => {
   const mem = new Map();
   const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
-  saveHubFilter(storage, 'u1', { location: 'đà lạt', unticked: ['b'] });
+  saveHubFilter(storage, 'u1', { location: 'đà lạt' });
   assert.ok(mem.has(hubFilterKey('u1')));
-  assert.deepEqual(loadHubFilter(storage, 'u1'), { location: 'đà lạt', unticked: ['b'] });
-  assert.deepEqual(loadHubFilter(storage, 'u2'), { location: ALL_LOCATIONS, unticked: [] });
+  assert.deepEqual(loadHubFilter(storage, 'u1'), { location: 'đà lạt' });
+  // Bản cũ còn lưu danh sách ẩn (con mắt): bỏ qua, kế hoạch hiện lại
+  mem.set(hubFilterKey('cu'), JSON.stringify({ location: 'đà lạt', unticked: ['b'] }));
+  assert.deepEqual(loadHubFilter(storage, 'cu'), { location: 'đà lạt' });
+  assert.deepEqual(loadHubFilter(storage, 'u2'), { location: ALL_LOCATIONS });
   mem.set(hubFilterKey('u3'), '{hỏng');
-  assert.deepEqual(loadHubFilter(storage, 'u3'), { location: ALL_LOCATIONS, unticked: [] });
-  assert.deepEqual(loadHubFilter(null, 'u1'), { location: ALL_LOCATIONS, unticked: [] });
+  assert.deepEqual(loadHubFilter(storage, 'u3'), { location: ALL_LOCATIONS });
+  assert.deepEqual(loadHubFilter(null, 'u1'), { location: ALL_LOCATIONS });
   const groups = groupLocations(plans);
   assert.equal(resolveLocation('đà lạt', groups), 'đà lạt');
   assert.equal(resolveLocation('nha trang', groups), ALL_LOCATIONS);
   assert.equal(resolveLocation(null, groups), ALL_LOCATIONS);
-  assert.deepEqual(pruneUnticked(['a', 'da-xoa'], ['a', 'b']), ['a']);
 });
 
 test('chỉ địa điểm có kế hoạch mới thành chip; "Chưa có địa điểm" chỉ khi có', () => {
@@ -83,19 +80,6 @@ test('chỉ địa điểm có kế hoạch mới thành chip; "Chưa có địa
   assert.deepEqual(g.map((x) => [x.key, x.planIds.length]), [['huế', 1], [NO_LOCATION, 1]]);
   assert.ok(!groupLocations([{ id: 'a', location: 'Huế' }]).some((x) => x.key === NO_LOCATION));
   assert.ok(groupLocations(plans).every((x) => x.planIds.length > 0));
-});
-
-test('nút "Hiện trên lịch" trên thẻ: bật / tắt, đếm đang hiện', () => {
-  let hidden = new Set();
-  hidden = toggleHidden(hidden, 'a');
-  assert.deepEqual([...hidden], ['a']);
-  assert.equal(shownCount(plansAtLocation(plans, 'hà nội'), hidden), 1);
-  assert.deepEqual(visiblePlans(plans, 'hà nội', hidden).map((p) => p.id), ['c']);
-  hidden = toggleHidden(hidden, 'a');
-  assert.deepEqual([...hidden], []);
-  // Ẩn tất cả ở Hà Nội không đụng Đà Lạt
-  hidden = setTicked(hidden, plansAtLocation(plans, 'hà nội').map((p) => p.id), false);
-  assert.equal(shownCount(plans, hidden), 3);
 });
 
 test('hạn cuối phun tô đỏ khi còn trong 7 ngày (hoặc đã qua)', () => {

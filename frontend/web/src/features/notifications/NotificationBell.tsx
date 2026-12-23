@@ -18,7 +18,8 @@ import { isRainRecheck } from '@/features/carePlans/rainRecheck';
 import { todayIso } from '@/features/carePlans/scheduleText';
 import { getOrderStatusMeta } from '@/features/orders/status';
 import { useUnreadThreads } from '@/features/expert/useUnreadThreads';
-import { HUB_FILTER_EVENT, hiddenPlanIds } from '@/features/carePlans/hubFilter';
+import { CARE_PLANS_CHANGED_EVENT } from '@/features/carePlans/carePlanEvents';
+import { openProposals } from '@/features/carePlans/hubFilter';
 import { buildGroups, gardenNoticeItems, orderChanges, planItems, seenFrom, unseenCount, type NotifyOrder, type SeenOrders } from './notify';
 
 const POLL_MS = 60_000;
@@ -76,23 +77,23 @@ export const NotificationBell: React.FC<{ userId: string; compact?: boolean }> =
     if (ordersQ.data && (seen === null || location.pathname.startsWith('/orders'))) markOrdersSeen();
   }, [ordersQ.data, seen, location.pathname, markOrdersSeen]);
 
-  // Kế hoạch đã bấm ẩn ở Vườn của tôi thì chuông cũng bỏ qua
-  const [hidden, setHidden] = useState(() => hiddenPlanIds(localStorage, userId));
+  // Vừa cất, lấy ra lại hay sửa kế hoạch thì chuông đổi ngay, không đợi lượt tải định kỳ
+  const { refetch: refetchPlans } = plansQ;
+  const { refetch: refetchProposals } = proposalsQ;
   useEffect(() => {
-    const reload = () => setHidden(hiddenPlanIds(localStorage, userId));
-    window.addEventListener(HUB_FILTER_EVENT, reload);
-    window.addEventListener('storage', reload);
-    return () => {
-      window.removeEventListener(HUB_FILTER_EVENT, reload);
-      window.removeEventListener('storage', reload);
+    const reload = () => {
+      void refetchPlans();
+      void refetchProposals();
     };
-  }, [userId]);
+    window.addEventListener(CARE_PLANS_CHANGED_EVENT, reload);
+    return () => window.removeEventListener(CARE_PLANS_CHANGED_EVENT, reload);
+  }, [refetchPlans, refetchProposals]);
   const [seenNotices, setSeenNotices] = useState(() => readSeenNotices(userId));
 
   const label = (s: string) => getOrderStatusMeta(s).label;
   const today = todayIso();
-  const shownPlans = (plansQ.data ?? []).filter((p) => !hidden.has(p.id));
-  const shownProposals = (proposalsQ.data ?? []).filter((x) => !isRainRecheck(x) && !(x.care_plan_id && hidden.has(x.care_plan_id)));
+  const shownPlans = plansQ.data ?? [];
+  const shownProposals = openProposals(proposalsQ.data ?? [], shownPlans).filter((x) => !isRainRecheck(x));
   const planNotices = [...gardenNoticeItems(shownPlans, shownProposals, today), ...planItems(shownPlans, today)];
   const groups = buildGroups(planNotices, expertUnread, orderChanges(orders, seen, label));
   const total = unseenCount(groups, expertUnread, seenNotices);
