@@ -50,3 +50,24 @@ def test_one_disease_is_not_shown_under_two_unrelated_names():
         "Có khả năng là bệnh cháy lá lớn (còn gọi là đốm lá lớn). Bệnh đốm lá lớn do nấm.")
     assert with_app_name("Bệnh cháy lá lớn, hay đốm lá lớn.", code) == "Bệnh cháy lá lớn, hay đốm lá lớn."
     assert with_app_name("Bệnh đốm lá lớn.", "Tomato___Late_blight") == "Bệnh đốm lá lớn."
+
+
+def test_english_source_is_kept_for_a_plant_question():
+    """Chấm lại 23/12: sổ tay tiếng Anh, Lavi trả lời tiếng Việt nên không trùng chữ nào, nguồn bị bỏ hết."""
+    english = {
+        "source_id": "en",
+        "full_text": "## Symptoms and Signs: New infections occur only on succulent young leaves and start as small, white, powdery "
+        "lesions on the lower leaf surface. Lesions expand into larger patches.",
+    }
+    answer = "Bệnh phấn trắng bắt đầu từ lá non, là các đốm nhỏ màu trắng như phấn ở mặt dưới lá."
+    kept = fit_citations([english], "Bệnh phấn trắng trên cây anh đào bắt đầu ở đâu trên lá?", answer)
+    assert [c["source_id"] for c in kept] == ["en"]
+    assert kept[0]["excerpt"].startswith("Symptoms and Signs") and len(kept[0]["excerpt"]) <= 223
+    assert fit_citations([english], "chuẩn VietGAP là gì", "VietGAP là quy trình trồng trọt an toàn.") == []
+
+
+def test_vietnamese_source_not_used_is_still_dropped_next_to_an_english_one():
+    vietnamese = {"source_id": "vi", "full_text": "Bón vôi trước khi trồng khoai tây và lên luống cao để thoát nước tốt."}
+    english = {"source_id": "en", "full_text": "Black rot overwinters on infected fruit clusters. Remove mummified fruit."}
+    kept = fit_citations([vietnamese, english], "Nho bị thối đen thì dọn vườn thế nào?", "Thu gom quả khô còn sót trên giàn nho.")
+    assert [c["source_id"] for c in kept] == ["en"]
