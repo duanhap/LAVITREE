@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 
 from app.observability.prompt_registry import prompt_registry
 from app.mcp.tools import dose_kind
+from app.agent.care_question import is_general_care_question
 from app.agent.citation_fit import fit_citations
 from app.agent.harvest_text import (
     assistant_asked_harvest,
@@ -1040,7 +1041,12 @@ class ReActAgent:
             effective_location = text_place
         session_disease = None if switched_session_disease else session_ctx.get("disease_code")
         describing = auto_attached and auto_plan_reason != TITLE_MATCH and describes_symptoms(message)
-        if describing:
+        general_care = auto_attached and is_general_care_question(message)
+        if general_care:
+            # Web thật 23/12: hỏi cách tưới nhỏ giọt mà Lavi nói về nhện đỏ, vì lấy bệnh của kế hoạch tự gắn làm bệnh đang hỏi.
+            # Ngày hái của kế hoạch vẫn giữ để chặn thuốc.
+            effective_disease = disease_code or session_disease
+        elif describing:
             # UAT 23/12: vườn đang có kế hoạch trị nhện đỏ, bác tả "đốm nâu đen" mà Lavi phán luôn nhện đỏ.
             # Đang tả vết bệnh thì không lấy bệnh của kế hoạch tự gắn làm kết luận.
             effective_disease = disease_code or session_disease
@@ -1126,6 +1132,7 @@ class ReActAgent:
         context = dict(
             message=message, typed_message=typed_message, conv_id=conv_id, trace_id=trace_id, disease_code=effective_disease,
             describing_symptoms=describing,
+            general_care=general_care and care_plan is not None,
             text_disease_code=text_disease,
             other_lot=other_lot,
             harvest_note=harvest_note,
@@ -1631,6 +1638,13 @@ class ReActAgent:
                         "tra sổ tay theo đúng dấu hiệu họ tả, nêu 2 đến 3 khả năng và cách phân biệt, mời chụp một chiếc lá. "
                         "Chưa rõ bệnh thì KHÔNG nêu tên thuốc."
                     )
+            if context.get("general_care"):
+                context_lines.append(
+                    "  -> Người dùng đang hỏi việc CHĂM SÓC CHUNG, không hỏi bệnh. Trả lời thẳng việc họ hỏi trước (cách làm từng bước). "
+                    "KHÔNG tra sổ tay của bệnh trong kế hoạch, KHÔNG biến câu trả lời thành cách trị bệnh đó, không nhắc thuốc. "
+                    "Bệnh hoặc ngày hái của kế hoạch chỉ nhắc tối đa một câu ngắn ở cuối nếu ảnh hưởng trực tiếp tới việc đang hỏi. "
+                    "Không có tài liệu cho việc này thì nói rõ đây là lời khuyên chung."
+                )
             if care_plan.get("location"):
                 context_lines.append(f"- Địa điểm lô/vườn: {care_plan.get('location')}")
                 if text_place and not same_place(text_place, care_plan.get("location")):
