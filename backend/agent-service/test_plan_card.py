@@ -1,5 +1,6 @@
 """UAT 23/12: đổi thuốc trong thẻ vừa soạn thì thẻ phải đổi thật; chưa đổi thì không được nói đã đổi."""
 import uuid
+from datetime import date
 from unittest.mock import patch
 
 import pytest
@@ -8,7 +9,7 @@ import test_lavi_dates_harvest as base
 from app.agent.disease_mentions import disease_from_text
 from app.agent.harvest_text import extract_harvest_days_from_text
 from app.agent.plan_card import (
-    CARD_NOT_CHANGED_NOTE, asks_card_change, card_request, correct_false_change, keep_card_title, last_card, remember_card,
+    CARD_NOT_CHANGED_NOTE, asks_card_change, card_request, correct_false_change, keep_card_steps, keep_card_title, last_card, remember_card,
 )
 from app.agent.plan_intent import wants_new_plan
 from app.agent.resilience import circuit_breaker
@@ -58,6 +59,46 @@ def test_title_is_kept_so_the_old_card_is_replaced():
     args = {"operations": [{"op": "create_plan", "title": "Tên khác"}], "summary": "x"}
     assert keep_card_title(args, CARD, "doi sang ridomil")["operations"][0]["title"] == CARD["title"]
     assert keep_card_title(args, CARD, "đổi tên kế hoạch")["operations"][0]["title"] == "Tên khác"
+
+
+def _step(kind, title, day, **more):
+    return {"step_type": kind, "title": title, "scheduled_date": f"2098-12-{day}", **more}
+
+
+FULL = {**CARD, "steps": [
+    _step("CULTURAL", "Cắt tỉa, dọn lá bệnh nặng", 24), _step("CULTURAL", "Khơi thông rãnh thoát nước", 25),
+    _step("SPRAY", "Phun Trichoderma", 26, product_id=3), _step("RECHECK", "Kiểm tra lại", 29), _step("FERTILIZE", "Bón phân", 30),
+]}
+RIDOMIL = _step("SPRAY", "Phun Ridomil", 26, product_id=1, step_order=1)
+
+
+def _changed(message, steps, **op):
+    args = {"operations": [{"op": "create_plan", "title": "x", "steps": steps, **op}], "summary": "x"}
+    return [s["title"] for s in keep_card_steps(args, FULL, message, date(2098, 12, 23))["operations"][0]["steps"]]
+
+
+@pytest.mark.parametrize("message", ["doi sang ridomil trong ke hoach giup tui", "bỏ thuốc cũ, đổi sang ridomil"])
+def test_changing_the_medicine_keeps_the_other_steps(message):
+    assert _changed(message, [RIDOMIL]) == [
+        "Cắt tỉa, dọn lá bệnh nặng", "Khơi thông rãnh thoát nước", "Phun Ridomil", "Kiểm tra lại", "Bón phân"]
+
+
+def test_dropped_spray_stays_dropped():
+    assert _changed("bỏ bước phun đi", [_step("CULTURAL", "Cắt tỉa, dọn lá bệnh nặng", 24)]) == [
+        "Cắt tỉa, dọn lá bệnh nặng", "Khơi thông rãnh thoát nước", "Kiểm tra lại", "Bón phân"]
+
+
+def test_farmer_may_drop_a_care_step():
+    assert _changed("bỏ bước bón phân", [RIDOMIL]) == ["Phun Ridomil"]
+
+
+def test_renamed_or_moved_step_is_not_added_twice():
+    steps = [_step("CULTURAL", "Dọn lá bệnh", 24), _step("CULTURAL", "Khơi rãnh", 27), RIDOMIL, _step("RECHECK", "Xem lại lá", 30), _step("FERTILIZE", "Bón phân", 31)]
+    assert _changed("doi sang ridomil", steps) == [s["title"] for s in steps]
+
+
+def test_step_after_the_new_harvest_day_is_not_brought_back():
+    assert "Bón phân" not in _changed("đổi ngày hái", [RIDOMIL], harvest_date="2098-12-29")
 
 
 def test_card_belongs_to_one_conversation_and_owner():

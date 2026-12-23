@@ -28,6 +28,7 @@ from app.agent.plan_card import (
     card_context,
     card_request,
     correct_false_change,
+    keep_card_steps,
     keep_card_title,
     last_card,
     remember_card,
@@ -2222,7 +2223,9 @@ class ReActAgent:
                     if fn_name == "propose_care_plan_change" and text_place:
                         fn_args = pin_new_plan_location(fn_args, text_place)
                     if fn_name == "propose_care_plan_change" and context.get("changing_card"):
-                        fn_args = keep_card_title(fn_args, context["changing_card"], context.get("typed_message") or "")
+                        typed = context.get("typed_message") or ""
+                        fn_args = keep_card_title(fn_args, context["changing_card"], typed)
+                        fn_args = keep_card_steps(fn_args, context["changing_card"], typed, today_vn())
 
                     planned_calls.append({
                         "skipped": False,
