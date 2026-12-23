@@ -22,6 +22,8 @@ _ABOUT_PLANT_HEALTH = re.compile(
     re.IGNORECASE,
 )
 _WORD = re.compile(r"[^\W_]+")
+# Chữ chỉ tiếng Việt có. Tiếng Việt thường có trên 10% chữ loại này; tài liệu tiếng Anh gần như không có.
+_VIETNAMESE = re.compile(r"[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉĩịọỏốồổỗộớờởỡợụủũứừửữựỳỵỷỹ]", re.IGNORECASE)
 
 
 def _bigrams(text: str) -> Set[str]:
@@ -48,6 +50,10 @@ def _passages(text: str) -> List[str]:
     return result
 
 
+def _is_foreign(text: str) -> bool:
+    return len(_VIETNAMESE.findall(text)) < 0.01 * len(text)
+
+
 def _shorten(passage: str) -> str:
     if len(passage) <= EXCERPT_CHARS:
         return passage
@@ -63,8 +69,15 @@ def fit_citations(citations: Iterable[Dict[str, Any]], question: str, answer: st
     needed = MIN_FIT if _ABOUT_PLANT_HEALTH.search(unicodedata.normalize("NFC", question or "")) else MIN_FIT_OFF_TOPIC
     kept = []
     for citation in citations:
+        text = _clean(citation.get("full_text") or citation.get("excerpt") or "")
+        if text and _is_foreign(text):
+            # Tài liệu tiếng Anh, câu trả lời tiếng Việt: so chữ luôn ra 0. Hỏi về cây bệnh thì giữ, trích đầu bài như cũ;
+            # thà hiện thừa một nguồn đã tra còn hơn nói theo tài liệu mà không ghi nguồn.
+            if needed == MIN_FIT:
+                kept.append({**citation, "excerpt": _shorten(" ".join(text.split()))})
+            continue
         best, best_score, best_fit = "", -1.0, 0.0
-        for passage in _passages(_clean(citation.get("full_text") or citation.get("excerpt") or "")):
+        for passage in _passages(text):
             shown = _shorten(passage)
             words = _bigrams(shown)
             if not words:
