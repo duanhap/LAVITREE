@@ -689,10 +689,10 @@ class TestGuardrailRegressions(unittest.TestCase):
         self.assertIn("Ridomil Gold (Metalaxyl-M 40g/kg) pha 50g", resp.final_answer)
 
     def test_history_uses_gemini_roles_and_answers_hide_full_text(self):
-        citation = {"source_id": "s1", "source_title": "t", "organization": "o", "source_url": "u", "excerpt": "e", "full_text": "toàn văn", "unit_type": "SUMMARY", "is_verbatim": False}
+        citation = {"source_id": "s1", "source_title": "t", "organization": "o", "source_url": "u", "excerpt": "e", "full_text": "Cắt tỉa lá bệnh rồi tiêu hủy.", "unit_type": "SUMMARY", "is_verbatim": False}
         lookup = lambda t, a: MCPCallResponse(tool=t, result={"disease_code": "X", "disease_name": "Y", "total_found": 2, "citations": [citation, citation]})
         conv_id = f"conv-{uuid.uuid4().hex[:8]}"
-        replies = [gemini_reply(tool_call("lookup_disease_knowledge", disease_code="X")), gemini_reply(MockPart(text="Trả lời."))]
+        replies = [gemini_reply(tool_call("lookup_disease_knowledge", disease_code="X")), gemini_reply(MockPart(text="Bạn cắt tỉa lá bệnh rồi tiêu hủy nhé."))]
         resp, _, _ = run_agent(replies, tool=lookup, conversation_id=conv_id, harvest_days_left=30)
         public = resp.to_dict()["citations"]
         self.assertEqual(len(public), 1, "Trùng nguồn thì chỉ giữ một trích dẫn")

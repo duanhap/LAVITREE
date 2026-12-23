@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PLANTS, limitedPlantText, plantKeyOf, plantNameOf, singleClassOf } from '../plants.ts';
+import { PLANTS, limitedPlantText, plantKeyFromText, plantKeyOf, plantNameOf, singleClassOf } from '../plants.ts';
 
 test('đủ 14 cây, không trùng', () => {
   assert.equal(PLANTS.length, 14);
@@ -24,4 +24,21 @@ test('5 cây máy chỉ biết một loại thì nói thật, cây khác thì kh
   assert.match(limitedPlantText('Squash___Powdery_mildew').title, /mới biết đúng một bệnh/);
   assert.match(limitedPlantText('Soybean___healthy').title, /chưa biết bệnh nào của đậu nành/);
   assert.equal(limitedPlantText('Tomato___Late_blight'), null);
+});
+
+test('nhận ra cây người dùng nói khi gửi ảnh', () => {
+  assert.equal(plantKeyFromText('lá dâu tây của tôi bị bệnh gi day a'), 'Strawberry');
+  assert.equal(plantKeyFromText('Lá nho bị gì vậy'), 'Grape');
+  assert.equal(plantKeyFromText('ruộng bắp nhà tôi cháy lá'), 'Corn_(maize)');
+  assert.equal(plantKeyFromText('cây anh đào này sao vậy'), 'Cherry_(including_sour)');
+});
+
+test('không chắc cây nào thì để máy tự nhận', () => {
+  assert.equal(plantKeyFromText('đốm này nhỏ, bị gì'), null);
+  assert.equal(plantKeyFromText('đào lên thấy rễ thối'), null);
+  assert.equal(plantKeyFromText('lá bắp cải bị sâu'), null);
+  assert.equal(plantKeyFromText('cà chua hay khoai tây đây'), null);
+  assert.equal(plantKeyFromText('không phải cà chua đâu'), null);
+  assert.equal(plantKeyFromText('lá cam bị vàng'), null);
+  assert.equal(plantKeyFromText(''), null);
 });

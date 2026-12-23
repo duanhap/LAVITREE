@@ -44,6 +44,7 @@ import {
 } from '@/features/carePlans/types';
 import LeafCropper from '@/features/diagnose/components/LeafCropper';
 import { fileToDataUrl, prepareImageForUpload } from '@/features/diagnose/prepare-image';
+import { plantKeyFromText } from '@/features/diagnose/plants';
 import { getResultStatus } from '@/features/diagnose/status';
 import type { DiagnoseResponse } from '@/features/diagnose/types';
 import { useAgentChat } from '@/features/chat/useAgentChat';
@@ -1134,6 +1135,10 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
         if (notes) {
           formData.append('notes', notes);
         }
+        const saidPlant = plantKeyFromText(typedText);
+        if (saidPlant) {
+          formData.append('plant', saidPlant);
+        }
 
         const diagRes = await apiClient.post<DiagnoseResponse>('/diagnose', formData, {
           timeout: 90000,
@@ -1199,6 +1204,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
             disease_name: t.disease_name,
             confidence: t.confidence,
           })),
+          auto_plant_name: diagData.auto_plant_name ?? null,
           diagnosis_id: diagData.diagnosis_id ?? null,
         };
 

@@ -265,3 +265,17 @@ def bi_means_affected(text: Optional[str]) -> bool:
     """"ca chua bi moc suong" gõ không dấu: "bi" là "bị", không phải giống cà chua bi (UAT 23/12)."""
     t = _plain_sentences(text) or _norm(text)
     return t.isascii() and re.search(r"(?<!\w)bi\s+(?:benh\s+)?(?:moc|dom|vang|heo|thoi|xoan|chay|ri|gi|nhen|sau|ray|nam|kham|phan)(?!\w)", t) is not None
+
+
+# Tên khác của cùng một bệnh trong tài liệu -> tên ghi trên Sổ tay và ảnh mẫu
+_OTHER_NAMES = {
+    "Corn_(maize)___Northern_Leaf_Blight": ("đốm lá lớn", "cháy lá lớn"),
+}
+
+
+def with_app_name(answer: str, disease_code: Optional[str]) -> str:
+    """23/12: Lavi viết "đốm lá lớn" bên trên ảnh ghi "cháy lá lớn", người dùng tưởng là hai bệnh. Ghi cả hai tên một lần."""
+    other, name = _OTHER_NAMES.get(disease_code or "", ("", ""))
+    if not other or name in unicodedata.normalize("NFC", answer).lower():
+        return answer
+    return re.sub(rf"(?<!\w){other}(?!\w)", f"{name} (còn gọi là {other})", answer, count=1, flags=re.IGNORECASE)

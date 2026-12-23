@@ -25,6 +25,37 @@ export function plantNameOf(key: string | null | undefined): string | null {
   return PLANTS.find((p) => p.key === key)?.name ?? null;
 }
 
+/** Chữ người dùng hay gõ cho từng cây. Tên một chữ (nho, táo, cam...) chỉ tính khi đi sau "lá / cây / vườn...". */
+const PLANT_WORDS: ReadonlyArray<[string, string]> = [
+  ['Tomato', 'cà chua'],
+  ['Potato', 'khoai tây'],
+  ['Corn_(maize)', 'ngô|bắp(?! cải)'],
+  ['Pepper,_bell', 'ớt chuông|ớt'],
+  ['Grape', 'nho'],
+  ['Apple', 'táo'],
+  ['Strawberry', 'dâu tây|dâu(?! tằm)'],
+  ['Peach', 'đào'],
+  ['Cherry_(including_sour)', 'anh đào|cherry'],
+];
+const PLANT_PREFIX = '(?:lá|cây|vườn|ruộng|giàn|quả|trái|gốc|bệnh)';
+
+/**
+ * Cây người dùng nói trong câu gửi kèm ảnh, để máy chỉ xét bệnh của cây đó (23/12: hỏi "lá dâu tây" mà máy trả lời bệnh nho).
+ * Nói từ hai cây, có chữ "không phải", hoặc cây máy chỉ biết một loại (cam, bí...) thì trả null: để máy tự nhận.
+ */
+export function plantKeyFromText(text: string | null | undefined): string | null {
+  const t = (text ?? '').normalize('NFC').toLowerCase();
+  if (!t || /không phải|đâu phải|ko phải/.test(t)) return null;
+  const found = PLANT_WORDS.filter(([key, words]) =>
+    words.split('|').some((w) => {
+      const single = !/^\S+ \S+$/.test(w.replace(/\(.*\)/, '')) && w !== 'cherry';
+      const before = single ? `(?<!\\p{L})${PLANT_PREFIX} ` : '(?<!\\p{L})';
+      return new RegExp(`${before}${w}(?!\\p{L})`, 'u').test(t) && !(key === 'Peach' && t.includes('anh đào'));
+    }),
+  );
+  return found.length === 1 ? found[0][0] : null;
+}
+
 /** Cây mà model chỉ có đúng một lớp. Chọn cây này thì kết quả luôn là lớp đó với 100%, nên % không có nghĩa. */
 const SINGLE_CLASS: Record<string, 'healthy' | 'disease'> = {
   Orange: 'disease',

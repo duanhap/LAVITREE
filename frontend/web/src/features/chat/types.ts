@@ -85,6 +85,8 @@ export interface ImageContext {
   is_uncertain: boolean;
   confusion_group?: string | null;
   top3: ImageContextTop[];
+  /** Cây máy tự nhận ra khi khác cây người dùng nói ("lá dâu tây" mà ảnh giống lá nho). */
+  auto_plant_name?: string | null;
   /** TASK-71: để hồ sơ gửi chuyên gia kèm đúng ca khám ảnh */
   diagnosis_id?: string | null;
 }

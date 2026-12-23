@@ -93,6 +93,8 @@ class ImageContext(BaseModel):
     is_uncertain: bool = False
     confusion_group: Optional[str] = Field(None, max_length=100)
     top3: List[ImageContextTop] = Field(default_factory=list, max_length=3)
+    # Cây máy tự nhận ra khi khác cây người dùng nói trong câu
+    auto_plant_name: Optional[str] = Field(None, max_length=100)
     # TASK-71: mã ca khám ảnh, để Core đính kèm đúng ca khi nông dân gửi câu trả lời cho chuyên gia
     diagnosis_id: Optional[str] = Field(
         None,
