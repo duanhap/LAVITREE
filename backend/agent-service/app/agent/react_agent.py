@@ -1855,6 +1855,7 @@ class ReActAgent:
         collected_reference_images: List[Dict[str, Any]] = []
         collected_plan_updates: List[Dict[str, Any]] = []
         collected_plan_proposals: List[Dict[str, Any]] = []
+        moved_note = ""
         # UAT Gemini P0-1: gom ảnh mẫu theo từng bệnh đã tra, chọn sau vòng lặp theo bệnh của kết luận cuối
         images_by_code: Dict[str, List[Dict[str, Any]]] = {}
         looked_up_codes: List[str] = []
@@ -2587,6 +2588,7 @@ class ReActAgent:
                                 "expires_at": tool_data.get("expires_at"),
                                 "preview_last_safe_spray_date": tool_data.get("preview_last_safe_spray_date"),
                             }
+                            moved_note = str(tool_data.get("schedule_summary") or "")
                             replaced = set(tool_data.get("superseded_proposal_ids") or [])
                             if replaced:
                                 proposal_ev["superseded_proposal_ids"] = sorted(replaced)
@@ -2683,6 +2685,9 @@ class ReActAgent:
             final_answer_text = f"{final_answer_text}\n\n{PLAN_NOT_CREATED_NOTE}"
         elif not wants_plan and not collected_plan_proposals and not collected_plan_updates:
             final_answer_text = correct_false_change(final_answer_text)
+
+        if moved_note and collected_plan_proposals:
+            final_answer_text = f"{final_answer_text.rstrip()}\n\n**Về lịch:** {moved_note}"
 
         # Chốt chặn hậu kiểm: Bóc tách triệt để tên thuốc hóa học nếu vi phạm PHI
         final_answer_text = post_filter_response(

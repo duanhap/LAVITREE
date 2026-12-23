@@ -32,6 +32,17 @@ test('kế hoạch mới: mỗi việc đi kèm ngày, xếp theo ngày, đánh 
   ]);
 });
 
+test('việc bị dời thì thẻ nói lý do, ghi chú thường thì không', () => {
+  const steps = [
+    { title: 'Phun', scheduled_date: '2026-12-27', notes: 'Dời từ 25/12/2026 vì ngày bận, cho đủ khoảng cách theo nhãn. Phun ướt đều lá.' },
+    { title: 'Tỉa lá', scheduled_date: '2026-12-28', notes: 'Thu gom lá bệnh.' },
+    { title: 'Bón', scheduled_date: '2026-12-29' },
+  ];
+  assert.deepEqual(newPlanView([{ ...create, steps }], '2026-12-22').steps.map((s) => s.moved), [
+    'Dời từ 25/12 vì ngày bận, cho đủ khoảng cách theo nhãn', '', '',
+  ]);
+});
+
 test('đề xuất sửa hoặc gồm nhiều thay đổi thì giữ danh sách thay đổi như cũ', () => {
   assert.equal(newPlanView([{ op: 'update_step' }], '2026-12-22'), null);
   assert.equal(newPlanView([create, { op: 'add_step' }], '2026-12-22'), null);

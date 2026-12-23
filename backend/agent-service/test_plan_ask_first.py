@@ -159,7 +159,7 @@ def test_date_written_with_last_year_is_moved_forward():
 
 
 @pytest.mark.parametrize("message, products", [
-    ("Nhiều lá bị, 1 tháng nữa hái, có phun thuốc", [11, 11]),
+    ("Nhiều lá bị, 1 tháng nữa hái, có phun thuốc", [11]),
     ("cà chua mốc sương, có phun thuốc luân phiên hai loại", [11, 12, 11]),
     ("cà chua mốc sương, ngày 25 phun Ridomil, ngày 31 phun Aliette", [11, 12, 11]),
 ])
@@ -169,6 +169,14 @@ def test_only_one_medicine_when_lavi_chooses(message, products):
     _keep_one_medicine(ops, message)
     assert [s["product_id"] for s in ops[0]["steps"] if s["step_type"] == "SPRAY"] == products
     assert ops[0]["steps"][0]["step_type"] == "RECHECK"
+
+
+def test_single_spray_loses_its_number():
+    ops = [{"op": "create_plan", "steps": [
+        {"step_type": "SPRAY", "product_id": 11, "title": f"Phun Ridomil lần {n} (sáng)", "scheduled_date": f"2026-12-2{n}"} for n in (1, 2)
+    ]}]
+    assert _keep_one_medicine(ops, "Nhiều lá bị, có phun thuốc")
+    assert [s["title"] for s in ops[0]["steps"]] == ["Phun Ridomil (sáng)"]
 
 
 def test_dose_only_stays_on_spray_and_fertilizer():

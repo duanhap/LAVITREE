@@ -418,6 +418,47 @@ public class CarePlanServiceTests
         Assert.Equal($"Phun ngày {Today.AddDays(sprayDay):dd/MM}", proposal.Summary);
         Assert.Equal(autoArrange, step.Notes?.Contains("trùng lịch phun khác") ?? false);
         Assert.Equal(autoArrange ? 1 : 0, proposal.ScheduleNotes.Count);
+        Assert.Equal(
+            autoArrange ? $"\"Phun\" xếp vào ngày {Today.AddDays(4):dd/MM/yyyy}. Dời từ {Today.AddDays(2):dd/MM/yyyy} vì trùng lịch phun khác." : null,
+            proposal.ScheduleSummary);
+    }
+
+    [Fact]
+    public async Task New_plan_avoids_days_the_farmer_just_said_are_busy()
+    {
+        var proposal = await CreateService().CreateProposalAsync(
+            _userId,
+            new CreateCarePlanProposalRequest
+            {
+                AutoArrange = true,
+                ExtraBusyDates = new() { Today.AddDays(2), Today.AddDays(3) },
+                Operations = new() { new() { Op = "create_plan", Title = "Vườn 1", PlantName = "ca chua", HarvestDate = Today.AddDays(40), Steps = new() { Spray(2) } } },
+                Summary = "Phun"
+            },
+            CancellationToken.None);
+
+        Assert.Equal(Today.AddDays(4), proposal!.Operations[0].Steps![0].ScheduledDate);
+        Assert.Contains("vì ngày bận", proposal.ScheduleSummary);
+    }
+
+    [Fact]
+    public async Task Step_moved_for_two_reasons_says_so_in_one_sentence()
+    {
+        ExistingPlan(new CarePlanStep { Title = "Phun", StepType = "SPRAY", Status = "TODO", ScheduledDate = Today.AddDays(9) });
+        var proposal = await CreateService().CreateProposalAsync(
+            _userId,
+            new CreateCarePlanProposalRequest
+            {
+                AutoArrange = true,
+                Operations = new() { new() { Op = "create_plan", Title = "Vườn 1", PlantName = "ca chua", HarvestDate = Today.AddDays(40), Steps = new() { Spray(2), Spray(5) } } },
+                Summary = "Phun"
+            },
+            CancellationToken.None);
+
+        // Đủ 7 ngày là ngày 9, nhưng ngày 9 vườn khác đã phun
+        var second = proposal!.Operations[0].Steps![1];
+        Assert.Equal(Today.AddDays(10), second.ScheduledDate);
+        Assert.Equal($"Dời từ {Today.AddDays(5):dd/MM/yyyy} vì trùng lịch phun khác, cho đủ khoảng cách theo nhãn.", second.Notes?.Trim());
     }
 
     private sealed class FakePlans : ICarePlanRepository
