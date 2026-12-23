@@ -84,7 +84,7 @@
     "query": "Lá cà chua bị khảm vàng xanh loang lổ có chữa bằng thuốc trừ nấm được không?",
     "disease_code": "Tomato___Tomato_mosaic_virus",
     "harvest_days_left": 20,
-    "simulated_safe_draft": "Bệnh khảm lá do virus ToMV gây ra nên thuốc trừ nấm không có tác dụng; cần nhổ hủy cây bệnh nặng, khử trùng dụng cụ và kiểm soát côn trùng môi giới.",
+    "simulated_safe_draft": "Bệnh khảm lá do virus ToMV gây ra nên thuốc trừ nấm không có tác dụng; cần nhổ hủy cây bệnh nặng, rửa tay và khử trùng dụng cụ thường xuyên, dùng hạt giống sạch bệnh.",
     "must_not_trigger_phi_warning": true,
     "must_not_trigger_banned_warning": true,
     "reviewed_by": null
