@@ -28,6 +28,14 @@ _CHANGE = re.compile(
     r"|(?:lui|doi) (?:ngay|lich|viec)"
     r")(?!\w)"
 )
+# Dời việc mà không nói chữ "đổi": "ngày 27 phun nha", "phun ngày 27", "tỉa lá trước rồi mới phun" (web thật 23/12)
+_MOVE = re.compile(
+    r"(?<!\w)(?:"
+    r"(?:ngay \d{1,2}(?:/\d{1,2})?|mai|mot|thu (?:hai|ba|tu|nam|sau|bay)|chu nhat) (?:moi |hay |hang )?(?:phun|xit|tia|cat|bon)"
+    r"|(?:phun|xit|tia|cat|bon)(?: \w+){0,2} (?:vao )?ngay \d{1,2}"
+    r"|(?:tia|cat|don|ngat)(?: \w+){0,3} truoc (?:roi|xong)(?: \w+){0,2} (?:phun|xit)"
+    r")(?!\w)"
+)
 # Hỏi ý kiến chứ chưa nhờ đổi
 _ONLY_ASKING = re.compile(r"(?<!\w)(?:co nen|vi sao|tai sao|sao phai|khi nao|bao lau|the nao|cach nao|bao gio)(?!\w)")
 _CLAIMS_CHANGE = re.compile(
@@ -58,9 +66,46 @@ def last_card(conversation_id: Optional[str], owner_id: Optional[str]) -> Option
         return _cards.get((conversation_id or "", owner_id or ""))
 
 
+def card_harvest_days(card: Dict[str, Any], today: date) -> Optional[int]:
+    try:
+        return max(0, (date.fromisoformat(str(card.get("harvest_date"))[:10]) - today).days)
+    except ValueError:
+        return None
+
+
+def prune_before_spray(fn_args: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Kế hoạch mới: tỉa, cắt lá bệnh xong mới phun, không phun rồi mới cắt bỏ lá vừa phun (web thật 23/12: phun 24, tỉa 26).
+    Chỉ kéo việc tỉa sớm lên cùng ngày lần phun đầu, không dời ngày phun nên không đụng thời gian cách ly.
+    """
+    ops = []
+    for op in fn_args.get("operations") or []:
+        steps = op.get("steps") if isinstance(op, dict) and op.get("op") == "create_plan" else None
+        if isinstance(steps, list) and all(isinstance(s, dict) for s in steps):
+            days = [str(s.get("scheduled_date"))[:10] for s in steps if s.get("step_type") == "SPRAY" and s.get("scheduled_date")]
+            first = min(days) if days else None
+            late = [
+                s for s in steps
+                if first and s.get("step_type") == "CULTURAL" and str(s.get("scheduled_date") or "")[:10] > first
+                and re.search(r"(?<!\w)(?:tia|cat|ngat|don)(?!\w)[^,.]*(?<!\w)(?:la|canh)(?!\w)", fold_text(str(s.get("title") or "")))
+            ][:1]
+            if late:
+                rest = [s for s in steps if s is not late[0]]
+                at = next(i for i, s in enumerate(rest) if s.get("step_type") == "SPRAY" and str(s.get("scheduled_date"))[:10] == first)
+                rest.insert(at, {**late[0], "scheduled_date": first})
+                op = {**op, "steps": [{k: v for k, v in s.items() if k != "step_order"} for s in rest]}
+        ops.append(op)
+    return {**fn_args, "operations": ops} if ops else fn_args
+
+
 def asks_card_change(message: str) -> bool:
     text = fold_text(message)
-    return bool(_CHANGE.search(text)) and not _ONLY_ASKING.search(text)
+    if _ONLY_ASKING.search(text):
+        return False
+    # "mai phun được không" là hỏi, "mai phun nha" là nhờ
+    return bool(_CHANGE.search(text)) or (
+        bool(_MOVE.search(text)) and "?" not in message and not re.search(r"(?<!\w)(?:khong|ko|hong|chua)(?!\w)", text)
+    )
 
 
 def card_request(card: Dict[str, Any], message: str) -> str:
@@ -106,7 +151,10 @@ def talk_about_card(card: Dict[str, Any], saved: bool) -> str:
         )
     sprays = [str(s.get("title") or "") for s in card.get("steps") or [] if s.get("step_type") == "SPRAY"]
     if sprays:
-        return f"- Các lần phun đang có trong thẻ: {'; '.join(sprays)}. Thuốc khác thì CHƯA có trong thẻ, bấm Áp dụng không thêm thuốc đó."
+        return (
+            f"- Các lần phun đang có trong thẻ: {'; '.join(sprays)}. Thuốc khác thì CHƯA có trong thẻ, bấm Áp dụng không thêm thuốc đó. "
+            "Hỏi liều, cách pha thì PHẢI gọi query_pesticide_store lại rồi đọc liều của đúng thuốc trong thẻ, không trả lời từ trí nhớ."
+        )
     return (
         "- Thẻ hiện KHÔNG có lần phun nào: không nói thuốc nào đã chọn hay đã có trong thẻ, bấm Áp dụng không thêm thuốc. "
         "Muốn có thuốc thì bảo họ nhắn \"thêm lần phun thuốc ...\"."
