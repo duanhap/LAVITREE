@@ -1204,6 +1204,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
             disease_name: t.disease_name,
             confidence: t.confidence,
           })),
+          auto_plant_name: diagData.auto_plant_name ?? null,
           diagnosis_id: diagData.diagnosis_id ?? null,
         };
 

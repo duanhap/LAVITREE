@@ -237,10 +237,20 @@ def test_photo_of_another_crop_is_not_advised_as_that_crop():
     events, prompts, calls = _run([[MockChunk([MockPart(text="Máy chưa chắc, bác chụp lại giúp nhé.")])]], {},
                                   message="lá dâu tây của tôi bị bệnh gi day a", disease_code=photo["class_code"], image_context=photo)
     prompt = str(prompts[0])
-    assert "NGƯỜI DÙNG NÓI CÂY KHÁC" in prompt and "KHÔNG CHẮC CHẮN" in prompt
+    assert "ẢNH VÀ LỜI NÓI KHÁC CÂY" in prompt and "giống lá nho" in prompt and "KHÔNG CHẮC CHẮN" in prompt
     assert "99" not in prompt.split("KẾT QUẢ NHẬN DIỆN ẢNH")[1].split("LƯU Ý")[0]
     assert calls == []
     assert photo["is_uncertain"] is False  # không sửa dữ liệu đầu vào
+
+
+def test_photo_forced_into_the_named_crop_still_asks_which_crop():
+    """Web gửi kèm "dâu tây" nên máy chỉ xét bệnh dâu, nhưng tự nó thấy lá nho: phải hỏi lại, không tư vấn bệnh dâu."""
+    code = "Strawberry___Leaf_scorch"
+    photo = _photo(class_code=code, disease_name="Bệnh đốm cháy lá dâu tây", plant_name="Dâu tây", is_uncertain=True, auto_plant_name="Nho")
+    _, prompts, calls = _run([[MockChunk([MockPart(text="Ảnh giống lá nho, bác xem lại giúp.")])]], {},
+                             message="lá dâu tây của tôi bị bệnh gì", disease_code=code, image_context=photo)
+    assert "giống lá nho" in str(prompts[0]) and "HỎI lại" in str(prompts[0])
+    assert calls == []
 
 
 def test_photo_of_the_named_crop_keeps_its_result():
@@ -249,7 +259,7 @@ def test_photo_of_the_named_crop_keeps_its_result():
                          {"lookup_disease_knowledge": _ok("lookup_disease_knowledge", {**LOOKUP, "citations": []}),
                           "query_pesticide_store": _ok("query_pesticide_store", {"items": [], "total": 0})},
                          message="lá nho nhà tôi bị gì", disease_code=photo["class_code"], image_context=photo)
-    assert "NGƯỜI DÙNG NÓI CÂY KHÁC" not in str(prompts[0])
+    assert "ẢNH VÀ LỜI NÓI KHÁC CÂY" not in str(prompts[0])
     assert "trên 99%" in str(prompts[0])
     assert "KHÔNG đổ cho ngày hái" in str(prompts[0])  # kho không có thuốc cho cháy lá nho
 
@@ -269,3 +279,15 @@ def test_empty_store_is_not_blamed_on_the_harvest_date():
 def test_short_medicine_follow_up_keeps_the_disease(message, expected):
     context = {"message": message, "session_disease": BLIGHT, "main_disease_code": None}
     assert _prefetch_disease_code(context) == expected
+
+
+def test_naming_the_right_crop_asks_for_the_photo_again():
+    """Đáp "à nhầm, lá nho" mà chưa có kết quả khám lá nho: không được đoán bệnh."""
+    photo, conv, owner = _photo(), "conv-hoilaicay", "guest:hoilaicay"
+    events, _, _ = _run([[MockChunk([MockPart(text="Ảnh giống lá nho hơn, bạn xem lại cây giúp nhé.")])]], {},
+                        message="lá dâu tây bị bệnh gì", disease_code=photo["class_code"], image_context=photo,
+                        conversation_id=conv, owner_id=owner)
+    assert "gửi lại ảnh và ghi kèm tên cây" in str(events[-1])
+    _, prompts, _ = _run([[MockChunk([MockPart(text="Bạn gửi lại ảnh nhé.")])]] * 2, {}, message="à nhầm, lá nho",
+                         conversation_id=conv, owner_id=owner)
+    assert "VỪA HỎI LẠI ảnh là cây gì" in str(prompts[0])

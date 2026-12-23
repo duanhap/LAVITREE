@@ -210,6 +210,16 @@ def _prefetch_disease_code(context: Dict[str, Any]) -> Optional[str]:
 _ASKS_MEDICINE = re.compile(r"(?<!\w)(?:thuốc|phun|xịt|liều|chữa|điều trị|trị|xử lý|xử lí|khắc phục|phác đồ|chế phẩm)(?!\w)", re.IGNORECASE)
 
 
+# Câu Lavi luôn viết khi ảnh và lời nói khác cây; cũng là dấu để lượt sau biết mình vừa hỏi lại cây
+_RESEND_PHOTO = 'Biết đúng cây rồi thì bạn gửi lại ảnh và ghi kèm tên cây'
+
+
+def _just_asked_which_crop(context: Dict[str, Any]) -> bool:
+    history = (context.get("session_ctx") or {}).get("history") or []
+    said = [str(h.get("content") or "") for h in history if h.get("role") == "assistant"]
+    return bool(said) and _RESEND_PHOTO in said[-1] and not context.get("image_context")
+
+
 EMPTY_STORE_NOTE = (
     "Kho CHƯA CÓ thuốc nào cho bệnh này. Nói thẳng như vậy; KHÔNG đổ cho ngày hái, KHÔNG hỏi ngày hái để tư vấn thuốc, "
     "KHÔNG tự nêu tên thuốc khác. Nêu việc làm được ngay không cần thuốc, rồi mời gửi chuyên gia."
@@ -840,7 +850,7 @@ class ReActAgent:
         if image_context and names_unlisted_plant(image_context.get("class_code"), without_negated_crop(message)):
             if disease_code == image_context.get("class_code"):
                 disease_code = None
-            image_context = {**image_context, "is_uncertain": True, "crop_conflict": True}
+            image_context = {**image_context, "is_uncertain": True, "auto_plant_name": image_context.get("plant_name") or "cây khác"}
 
         # Lavi vừa hỏi ngày hái / có phun không: ghép câu trả lời với câu nhờ ban đầu. Lịch sử vẫn lưu đúng chữ người dùng gõ.
         typed_message = message
@@ -1709,6 +1719,11 @@ class ReActAgent:
                     )
 
         img_ctx = context.get("image_context")
+        if _just_asked_which_crop(context) and not context.get("text_disease_code"):
+            context_lines.append(
+                "- Lavi VỪA HỎI LẠI ảnh là cây gì. Người dùng chỉ mới trả lời tên cây thì CHƯA có kết quả khám cho cây đó: "
+                "KHÔNG nêu bệnh, cách chữa hay thuốc. Cảm ơn ngắn rồi mời gửi lại ảnh và ghi kèm tên cây."
+            )
         if img_ctx and isinstance(img_ctx, dict):
             is_uncertain = img_ctx.get("is_uncertain", False)
             status_text = "KHÔNG CHẮC CHẮN (độ tin cậy thấp hoặc thuộc nhóm dễ nhầm)" if is_uncertain else "CHẮC CHẮN THAM KHẢO"
@@ -1731,11 +1746,13 @@ class ReActAgent:
                 context_lines.append("LƯU Ý: Bắt đầu bằng 'Theo kết quả nhận diện ảnh, máy chưa chắc...', KHÔNG ghi con số phần trăm nào. Tuyệt đối không nói 'mình nhìn thấy trong ảnh'.")
             else:
                 context_lines.append("LƯU Ý: Luôn bắt đầu câu trả lời bằng cách thông báo: 'Theo kết quả nhận diện ảnh (độ tin cậy ...)', chép đúng độ tin cậy ghi ở trên. Tuyệt đối không nói 'mình nhìn thấy trong ảnh'.")
-            if img_ctx.get("crop_conflict"):
+            seen_plant = str(img_ctx.get("auto_plant_name") or "").strip().lower()
+            if seen_plant:
                 context_lines.append(
-                    f"NGƯỜI DÙNG NÓI CÂY KHÁC với cây máy nhận ra ({img_ctx.get('plant_name', '')}). Tin lời người dùng về tên cây: "
-                    f"nói rõ máy nhận ra {img_ctx.get('plant_name', '')} nên kết quả này CHƯA dùng được cho cây của họ, "
-                    "KHÔNG tư vấn theo bệnh máy đoán. Mời chụp lại một lá gần hơn, hoặc tả vết bệnh, hoặc gửi chuyên gia."
+                    f"ẢNH VÀ LỜI NÓI KHÁC CÂY: người dùng nói một cây, nhưng ảnh trông giống lá {seen_plant} hơn. Có thể họ gõ nhầm tên "
+                    "cây, có thể máy nhận nhầm: KHÔNG tự chọn bên nào. Trả lời NGẮN: nói ảnh giống lá cây nào, họ nói cây nào, rồi HỎI lại "
+                    "cây nào mới đúng. KHÔNG nêu tên bệnh, nguyên nhân, cách chữa hay thuốc của cây nào khi chưa biết. "
+                    "Mời chụp lại một lá gần hơn nếu họ chắc là đúng cây, còn phân vân thì gửi chuyên gia."
                 )
             else:
                 context_lines.append(
@@ -2645,6 +2662,8 @@ class ReActAgent:
             or disease_code
         )
         final_answer_text = with_app_name(final_answer_text, concluded_disease)
+        if (img_ctx or {}).get("auto_plant_name") and _RESEND_PHOTO not in final_answer_text:
+            final_answer_text = f"{final_answer_text.rstrip()}\n\n{_RESEND_PHOTO} nhé, để Lavi xem đúng bệnh của cây đó."
         if wants_reference_images(context.get("message") or "", context.get("text_disease_code")):
             collected_reference_images = pick_reference_images(images_by_code, concluded_disease)
 
