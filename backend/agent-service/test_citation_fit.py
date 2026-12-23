@@ -1,5 +1,6 @@
 """23/12: nguồn dưới câu trả lời phải khớp câu trả lời, đoạn trích phải là đoạn được dùng."""
 from app.agent.citation_fit import fit_citations
+from app.agent.disease_mentions import with_app_name
 
 SCORCH = {
     "source_id": "s1", "source_title": "Bệnh đốm cháy lá dâu tây",
@@ -41,3 +42,11 @@ def test_long_sentence_is_cut_at_a_word():
     text = "đốm nâu trên lá cà chua " * 20
     shown = fit_citations([{"source_id": "x", "full_text": text}], "lá bị đốm nâu", "đốm nâu trên lá cà chua")[0]["excerpt"]
     assert shown.endswith("...") and len(shown) <= 223
+
+
+def test_one_disease_is_not_shown_under_two_unrelated_names():
+    code = "Corn_(maize)___Northern_Leaf_Blight"
+    assert with_app_name("Có khả năng là bệnh đốm lá lớn. Bệnh đốm lá lớn do nấm.", code) == (
+        "Có khả năng là bệnh cháy lá lớn (còn gọi là đốm lá lớn). Bệnh đốm lá lớn do nấm.")
+    assert with_app_name("Bệnh cháy lá lớn, hay đốm lá lớn.", code) == "Bệnh cháy lá lớn, hay đốm lá lớn."
+    assert with_app_name("Bệnh đốm lá lớn.", "Tomato___Late_blight") == "Bệnh đốm lá lớn."

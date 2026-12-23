@@ -89,6 +89,7 @@ from app.agent.plan_autoattach import (
 from app.agent.memory import extract_user_id_from_owner, refines_harvest_range, stm_memory
 from app.agent.plan_today import asks_today_tasks, means_rain, overdue_note, today_context_lines
 from app.agent.place_text import place_from_text, same_place
+from app.agent.disease_mentions import with_app_name
 from app.agent.disease_mentions import bi_means_affected, describes_symptoms, disease_from_text, final_disease_code, pick_reference_images, wants_reference_images
 from app.agent.guardrails import (
     CHEMICAL_PESTICIDES_PHI,
@@ -2643,6 +2644,7 @@ class ReActAgent:
             final_disease_code(context.get("main_disease_code"), looked_up_codes, disease_names, final_answer_text)
             or disease_code
         )
+        final_answer_text = with_app_name(final_answer_text, concluded_disease)
         if wants_reference_images(context.get("message") or "", context.get("text_disease_code")):
             collected_reference_images = pick_reference_images(images_by_code, concluded_disease)
 
