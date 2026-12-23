@@ -123,6 +123,7 @@ from app.agent.trace_logger import trace_logger, clean_payload_for_client
 from app.agent.trace_explain import build_thought, clean_model_thought, describe_action, summarize_observation
 from app.agent.expert_review import assess_expert_review, image_case_metadata
 from app.rag.pipeline import ALL_38_MODEL_CLASSES
+from app.agent.secrecy import SECRECY_ANSWER, wants_system_prompt
 from app.agent.unsupported import unsupported_answer, unsupported_expert_review, unsupported_subject
 from app.agent.product_cards import build_suggested_products
 from app.agent.follow_up import build_follow_ups, offered_memory
@@ -1157,6 +1158,12 @@ class ReActAgent:
             model_name=gemini_client.model_name,
         )
 
+        if image_context is None and wants_system_prompt(typed_message or message):
+            return (yield from self._fixed_answer_events(
+                context, SECRECY_ANSWER, "Câu này hỏi hướng dẫn nội bộ của Lavi nên Lavi từ chối.",
+                guardrail_name="system_prompt_request", reason="Người dùng yêu cầu xem hướng dẫn nội bộ.",
+            ))
+
         if wants_plan and auth_user_id and not plan_request and not plan_id and image_context is None:
             missing = missing_plan_info(
                 message, effective_harvest_days, bool(effective_disease) and not str(effective_disease).endswith("healthy"), has_crop=bool(effective_disease),
@@ -1250,13 +1257,21 @@ class ReActAgent:
         return response
 
     def _unsupported_events(self, context: Dict[str, Any], subject: str) -> Generator[AgentEvent, None, AgentResponse]:
-        """Câu trả lời cố định cho cây / bệnh ngoài sổ tay (0 token Gemini), kèm đề nghị hỏi chuyên gia."""
+        """Câu trả lời cố định cho cây / bệnh ngoài sổ tay, kèm đề nghị hỏi chuyên gia."""
         # Bệnh đang nhớ của phiên không liên quan tới câu này
-        context = {**context, "disease_code": None}
-        thought_msg = "Lavi chưa có tài liệu cho câu hỏi này nên đề nghị hỏi chuyên gia."
+        return (yield from self._fixed_answer_events(
+            {**context, "disease_code": None}, unsupported_answer(subject),
+            "Lavi chưa có tài liệu cho câu hỏi này nên đề nghị hỏi chuyên gia.",
+            guardrail_name="unsupported_subject", reason=f"Sổ tay chưa có {subject}.",
+            expert_review=unsupported_expert_review(), is_draft=True,
+        ))
+
+    def _fixed_answer_events(
+        self, context: Dict[str, Any], answer: str, thought_msg: str, *, guardrail_name: str, reason: str,
+        expert_review: Optional[Dict[str, Any]] = None, is_draft: bool = False,
+    ) -> Generator[AgentEvent, None, AgentResponse]:
+        """Trả lời bằng câu viết sẵn (0 token Gemini), vẫn lưu bộ nhớ phiên và trace."""
         yield ("thought", {"step": 1, "thought": thought_msg})
-        answer = unsupported_answer(subject)
-        expert_review = unsupported_expert_review()
         stm_memory.record_turn(
             context["conv_id"],
             context["message"],
@@ -1269,7 +1284,7 @@ class ReActAgent:
                 "trace_id": context["trace_id"],
                 "location": context["location"],
                 "harvest_days_left": context["harvest_days"],
-                "is_draft_recommendation": True,
+                "is_draft_recommendation": is_draft,
                 "citations": [],
                 "expert_review": expert_review,
                 "is_offline_fallback": False,
@@ -1284,9 +1299,9 @@ class ReActAgent:
                 AgentStep(
                     step_order=2,
                     type="guardrail_check",
-                    guardrail_name="unsupported_subject",
+                    guardrail_name=guardrail_name,
                     status="ANSWERED_WITHOUT_MODEL",
-                    reason=f"Sổ tay chưa có {subject}.",
+                    reason=reason,
                     duration_ms=elapsed_ms,
                 ),
             ],
