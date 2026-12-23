@@ -75,6 +75,17 @@ def remember_edit(conversation_id: str, owner_id: Optional[str], plan_id: Any, o
             _edits.popitem(last=False)
 
 
+_ABOUT_SCHEDULE = re.compile(
+    r"(?<!\w)(?:lam gi|viec gi|can lam|phai lam|co viec|viec tiep theo|viec nao|lich|ke hoach|ap dung|khi nao|bao gio|luc nao|hom nao|ngay nao|"
+    r"doi|lui|tuan nay|tuan toi|hom nay|ngay mai|da doi|da luu)(?!\w)"
+)
+
+
+def asks_schedule(message: str) -> bool:
+    """Chỉ nhắc đề xuất chưa lưu khi đang nói về lịch. Hỏi bệnh, hỏi thuốc mà cũng nhắc thì Lavi kể lại lịch thay vì trả lời (23/12)."""
+    return bool(_ABOUT_SCHEDULE.search(fold_text(message)))
+
+
 def pending_move_lines(conversation_id: Optional[str], owner_id: Optional[str], plan: Dict[str, Any]) -> List[str]:
     """
     Các lần dời ngày đã đề xuất mà kế hoạch thật vẫn ghi ngày cũ. Web thật 23/12: chưa bấm Áp dụng, hỏi "tuần này làm gì"

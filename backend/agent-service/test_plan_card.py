@@ -219,6 +219,9 @@ def test_unsaved_move_reaches_the_prompt():
         for message in ("tuần này phải làm gì", "hôm nay tôi cần làm gì"):
             _, sent, _ = _turn([DONE], message, conv)
             assert sent[0][-1]["parts"][0]["text"].count("ĐỀ XUẤT DỜI NGÀY CHƯA ĐƯỢC LƯU") == 1
+        for message in ("lá có vết dài màu xám là bệnh gì", "thuốc đó có ảnh hưởng tới ong không", "pha bao nhiêu một bình"):
+            _, sent, _ = _turn([DONE], message, conv)
+            assert "ĐỀ XUẤT DỜI NGÀY" not in sent[0][-1]["parts"][0]["text"]
 
 
 def test_change_request_makes_a_new_card():
