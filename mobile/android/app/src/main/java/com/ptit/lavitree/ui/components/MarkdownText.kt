@@ -97,7 +97,7 @@ internal fun parseInlineMarkdown(input: String): AnnotatedString {
                     val end = input.indexOf("**", i + 2)
                     if (end > i + 2) {
                         withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
-                            append(input.substring(i + 2, end))
+                            append(parseInlineMarkdown(input.substring(i + 2, end)))
                         }
                         i = end + 2
                     } else {

@@ -372,10 +372,7 @@ fun HandbookDetailScreen(
                                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                             color = MaterialTheme.colorScheme.primary
                                         )
-                                        Text(
-                                            text = FormatUtils.cleanDatasetCodes(step.instructions, classCode),
-                                            style = MaterialTheme.typography.bodyLarge
-                                        )
+                                        MarkdownText(markdown = FormatUtils.cleanDatasetCodes(step.instructions, classCode))
                                         if (!step.isolationDays.isNullOrBlank()) {
                                             Text(
                                                 text = "Cách ly: ${step.isolationDays}",
