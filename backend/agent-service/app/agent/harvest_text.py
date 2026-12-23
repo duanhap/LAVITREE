@@ -45,6 +45,7 @@ _HALF = r"(?:\s+(rưỡi|ruoi))?"
 _GAP = r"[^.,;!?\n]{0,20}?"
 _RELATIVE = "|".join(sorted(_RELATIVE_DAYS, key=len, reverse=True))
 _HARVEST = rf"(?<!\w)(?:{HARVEST_WORDS}|{_HAI_UNACCENTED}|{_HAI_SUBJECT})(?!\w)"
+_SAYS_HARVEST = re.compile(_HARVEST, re.IGNORECASE)
 _COUNT_PATTERNS = [
     re.compile(rf"(?<!\w)({_NUMBER})\s*({_UNIT})(?!\w){_HALF}{_GAP}{_HARVEST}", re.IGNORECASE),
     re.compile(rf"{_HARVEST}{_GAP}(?<!\w)({_NUMBER})\s*({_UNIT})(?!\w){_HALF}", re.IGNORECASE),
@@ -284,3 +285,7 @@ def mark_harvest_reply(reply: str) -> str:
 def assistant_asked_harvest(assistant_text: Optional[str]) -> bool:
     """Lượt trước của Lavi có hỏi thời gian thu hoạch không ("Còn bao lâu nữa bạn thu hoạch?")."""
     return bool(_ASKS_HARVEST.search(assistant_text or ""))
+
+
+def says_harvest(text: str) -> bool:
+    return bool(_SAYS_HARVEST.search(text or ""))

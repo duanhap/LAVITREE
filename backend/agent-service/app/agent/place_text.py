@@ -61,3 +61,12 @@ def place_from_text(text: str) -> Optional[str]:
 def same_place(a: Optional[str], b: Optional[str]) -> bool:
     fa, fb = _fold(a or ""), _fold(b or "")
     return bool(fa and fb) and (fa in fb or fb in fa)
+
+
+_PLACE_CLAUSE = re.compile(r"(?:^|[,.])\s*ở\s+(?!(?:vườn|nhà|đây|đó|trên|dưới|ngoài|trong|chỗ|quê|lô)(?!\w))([^,.?!\n]{2,40}?)\s*(?=[,.]|$)", re.IGNORECASE)
+
+
+def place_from_reply(text: str) -> Optional[str]:
+    """Nơi trồng gõ tay trong hộp hỏi ("..., ở Kỳ Anh, 1 tháng nữa hái"): ngoài danh sách vẫn nhận nguyên chữ người dùng."""
+    found = _PLACE_CLAUSE.findall(text or "")
+    return found[0].strip() if len(found) == 1 else None

@@ -89,7 +89,7 @@ from app.agent.plan_autoattach import (
 )
 from app.agent.memory import extract_user_id_from_owner, refines_harvest_range, stm_memory
 from app.agent.plan_today import asks_today_tasks, means_rain, overdue_note, today_context_lines
-from app.agent.place_text import place_from_text, same_place
+from app.agent.place_text import place_from_reply, place_from_text, same_place
 from app.agent.disease_mentions import with_app_name
 from app.agent.disease_mentions import bi_means_affected, describes_symptoms, disease_from_text, final_disease_code, pick_reference_images, wants_reference_images
 from app.agent.guardrails import (
@@ -571,7 +571,7 @@ _TOOL_OUTAGE_NOTES = (
 # Tên cả nước / cả miền: dự báo thời tiết không có nghĩa cho một vườn cụ thể (UAT 14/12: Lavi tra "Việt Nam" rồi lỗi 404)
 _VAGUE_LOCATIONS = {
     "", "viet nam", "vietnam", "vn", "nuoc ta", "ca nuoc", "toan quoc", "trong nuoc",
-    "mien bac", "mien trung", "mien nam", "mien tay", "tay nguyen", "dong bang song cuu long",
+    "chua noi", "chua biet", "chua cung cap", "mien bac", "mien trung", "mien nam", "mien tay", "tay nguyen", "dong bang song cuu long",
     "dong bang song hong", "bac bo", "trung bo", "nam bo", "khong ro", "chua ro", "unknown",
 }
 
@@ -594,6 +594,18 @@ def pin_new_plan_location(fn_args: Dict[str, Any], place: str) -> Dict[str, Any]
             changed = True
         new_ops.append(op)
     return {**fn_args, "operations": new_ops} if changed else fn_args
+
+
+def drop_vague_plan_location(fn_args: Dict[str, Any]) -> Dict[str, Any]:
+    """Chưa biết nơi trồng thì mô hình ghi "Chưa rõ" vào thẻ: để trống, vì Core tra dự báo theo đúng chữ này."""
+    ops = fn_args.get("operations")
+    if not isinstance(ops, list):
+        return fn_args
+    return {**fn_args, "operations": [
+        {k: v for k, v in op.items() if k != "location"}
+        if isinstance(op, dict) and op.get("op") == "create_plan" and op.get("location") and is_vague_location(str(op["location"])) else op
+        for op in ops
+    ]}
 
 
 def resolve_weather_location(requested: Optional[str], known: Optional[str]) -> Optional[str]:
@@ -1181,6 +1193,7 @@ class ReActAgent:
         if wants_plan and auth_user_id and not plan_request and not plan_id and image_context is None:
             missing = missing_plan_info(
                 message, effective_harvest_days, bool(effective_disease) and not str(effective_disease).endswith("healthy"), has_crop=bool(effective_disease),
+                has_place=not is_vague_location(effective_location) or bool(place_from_reply(message)),
             )
             if missing:
                 return (yield from self._plan_question_events(context, missing))
@@ -2391,8 +2404,11 @@ class ReActAgent:
                         logger.info(f"[ReActAgent] Pin store query disease {fn_args.get('disease_code')} -> {pinned_disease}")
                         fn_args = {**fn_args, "disease_code": pinned_disease}
 
-                    if fn_name == "propose_care_plan_change" and text_place:
-                        fn_args = pin_new_plan_location(fn_args, text_place)
+                    plan_place = text_place or (place_from_reply(message) if context.get("wants_new_plan") else None)
+                    if fn_name == "propose_care_plan_change" and plan_place:
+                        fn_args = pin_new_plan_location(fn_args, plan_place)
+                    if fn_name == "propose_care_plan_change":
+                        fn_args = drop_vague_plan_location(fn_args)
                     if fn_name == "propose_care_plan_change" and context.get("changing_card"):
                         typed = context.get("typed_message") or ""
                         fn_args = keep_card_title(fn_args, context["changing_card"], typed)

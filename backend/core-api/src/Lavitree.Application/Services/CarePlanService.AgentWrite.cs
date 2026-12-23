@@ -441,6 +441,8 @@ public partial class CarePlanService
 
         await ResolvePlantAndDiseaseAsync(req.Operations, ct);
         await LinkSprayStepsAsync(req.Operations, ct);
+        var scheduleNotes = new List<string>();
+        if (req.AutoArrange) (summary, scheduleNotes) = await ArrangeNewPlanAsync(userId, req.Operations, summary, ct);
         CarePlanValidator.ValidateAgentDatesNotPast(req.Operations, targetPlan, CarePlanValidator.TodayVn());
 
         // Dry-run kiểm tra toàn bộ quy tắc PHI, thuốc cấm, IsAllowed, giới hạn 30/40 ngay lúc tạo đề xuất
@@ -467,6 +469,7 @@ public partial class CarePlanService
         var resp = await MapProposalAsync(proposal, ct);
         resp.SupersededProposalIds = superseded;
         resp.PreviewLastSafeSprayDate = previewLastSafe;
+        resp.ScheduleNotes = scheduleNotes;
         return resp;
     }
 

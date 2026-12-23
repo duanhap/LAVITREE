@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { medicineHabitOffer, harvestDateAnswer, nextStep, openPlanQuestions, planReply, withGardenCrops } from '../planQuestions.ts';
+import { medicineHabitOffer, harvestDateAnswer, nextStep, openPlanQuestions, planReply, typedAnswer, withGardenCrops } from '../planQuestions.ts';
 import { applySseEvent, createInitialSseStreamState } from '../sseReducer.ts';
 
 const option = (label, value) => ({ label, value, note: '' });
@@ -44,6 +44,13 @@ test('hỏi trồng cây gì thì nút là cây trong Hồ sơ vườn, chưa ch
   assert.equal(crop.options.length, 1);
   assert.equal(withGardenCrops(list, []), list);
   assert.equal(withGardenCrops(list, undefined), list);
+});
+
+test('tự gõ nơi trồng hay cây khác đều thành lời đọc được', () => {
+  assert.equal(typedAnswer('crop', ' dưa leo ').value, 'trồng dưa leo');
+  assert.deepEqual(typedAnswer('place', 'Kỳ Anh, Hà Tĩnh'), { label: 'Kỳ Anh, Hà Tĩnh', value: 'ở Kỳ Anh Hà Tĩnh' });
+  assert.equal(typedAnswer('place', 'ở Bến Tre').value, 'ở Bến Tre');
+  assert.equal(typedAnswer('place', '  '), null);
 });
 
 test('không nhận ngày đã qua', () => {

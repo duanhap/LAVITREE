@@ -3,7 +3,7 @@ import { ArrowLeft, Check, ChevronRight, Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
-import { harvestDateAnswer, nextStep, planReply, type PlanAnswer, type PlanAnswers } from './planQuestions';
+import { harvestDateAnswer, nextStep, planReply, typedAnswer, type PlanAnswer, type PlanAnswers } from './planQuestions';
 import type { PlanQuestion } from './types';
 
 interface PlanQuestionFormProps {
@@ -44,9 +44,7 @@ export const PlanQuestionForm: React.FC<PlanQuestionFormProps> = ({ questions, d
     ? null
     : current.other === 'date'
       ? harvestDateAnswer(other, todayIso())
-      : other.trim()
-        ? { label: other.trim(), value: `trồng ${other.trim()}` }
-        : null;
+      : typedAnswer(current.key, other);
 
   return (
     <section aria-label="Lavi hỏi trước khi soạn kế hoạch" className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-3 space-y-3 dark:border-emerald-800 dark:bg-emerald-950/20">
@@ -104,13 +102,13 @@ export const PlanQuestionForm: React.FC<PlanQuestionFormProps> = ({ questions, d
               }}
             >
               <label className="min-w-0 flex-1 space-y-1 text-sm text-muted-foreground">
-                <span>{current.other === 'date' ? 'Hoặc chọn đúng ngày' : 'Hoặc cây khác'}</span>
+                <span>{current.other === 'date' ? 'Hoặc chọn đúng ngày' : current.key === 'place' ? 'Hoặc nơi khác' : 'Hoặc cây khác'}</span>
                 <Input
                   type={current.other}
                   value={other}
                   maxLength={current.other === 'text' ? 40 : undefined}
                   min={current.other === 'date' ? todayIso() : undefined}
-                  placeholder={current.other === 'text' ? 'Ví dụ: dưa leo' : undefined}
+                  placeholder={current.other !== 'text' ? undefined : current.key === 'place' ? 'Ví dụ: Bến Tre' : 'Ví dụ: dưa leo'}
                   onChange={event => setOther(event.target.value)}
                 />
               </label>

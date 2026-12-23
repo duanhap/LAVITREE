@@ -34,6 +34,15 @@ export function withGardenCrops(questions: PlanQuestion[], crops: readonly strin
   return options.length === 0 ? questions : questions.map(q => (q.key === 'crop' ? { ...q, options } : q));
 }
 
+/** Chữ người dùng tự gõ ở câu "cây khác" / "nơi khác", viết thành lời để Lavi đọc ra đúng ý. */
+export function typedAnswer(key: string, typed: string): PlanAnswer | null {
+  const label = typed.trim();
+  if (!label) return null;
+  // Dấu phẩy, dấu chấm ngắt câu trả lời thành ý khác nên đổi thành khoảng trắng
+  if (key === 'place') return { label, value: `ở ${label.replace(/^ở\s+/i, '').replace(/[,.]+/g, ' ').replace(/\s+/g, ' ').trim()}` };
+  return { label, value: `trồng ${label}` };
+}
+
 /** Bước kế: câu đầu tiên chưa trả lời; đủ rồi thì là số câu (màn xem lại). */
 export function nextStep(questions: PlanQuestion[], answers: PlanAnswers): number {
   const index = questions.findIndex(q => !answers[q.key]);
