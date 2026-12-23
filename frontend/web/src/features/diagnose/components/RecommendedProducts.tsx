@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { looksBiological } from '@/lib/medicineType';
 import type { ProductItem } from '../types';
 import { Package, ChevronRight, AlertCircle, Ban, Clock, FlaskConical, Leaf } from 'lucide-react';
+import { isIncurableDisease } from '../recoveryHelpers';
 import { FARMING_SUPPLY_TYPE, classifyMedicine, effectivePhiDays, phiHeadline, splitByHarvest } from '../harvestRule';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -15,6 +16,8 @@ interface RecommendedProductsProps {
   harvestDays?: number | null;
   /** UAT2 P2: trang Lịch sử không có khung "Bao lâu nữa bạn hái?", nên câu nhắc phải khác */
   context?: 'diagnose' | 'history';
+  /** Bệnh chưa có thuốc chữa thì không gọi các món này là thuốc trị bệnh */
+  classCode?: string | null;
 }
 
 /** Phân bón, bạt, lưới... không phải thuốc: không có thời gian cách ly và không đứng chung với thuốc. */
@@ -80,6 +83,7 @@ export const RecommendedProducts: React.FC<RecommendedProductsProps> = ({
   isUncertain,
   harvestDays,
   context = 'diagnose',
+  classCode,
 }) => {
   const [showPendingChemicals, setShowPendingChemicals] = useState(false);
 
@@ -93,16 +97,18 @@ export const RecommendedProducts: React.FC<RecommendedProductsProps> = ({
   const supplies = split.always.filter(isSupply);
   const medicineCount = products.length - supplies.length;
   const pendingPhis = split.needsDate.map(p => effectivePhiDays(p));
+  // Chế phẩm sinh học cũng có loại phải chờ ngày (Trichoderma 7 ngày): không gọi chung là thuốc hóa học (UAT 23/12)
+  const pendingName = split.needsDate.some(p => looksBiological(p.medicine_type, p.name, p.active_ingredient)) ? 'Thuốc, chế phẩm' : 'Thuốc hóa học';
 
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2 border-b border-border pb-2">
         <Package className="h-5 w-5 text-primary" />
         <h3 className="text-lg font-semibold text-foreground">
-          Thuốc gợi ý cho bệnh này
+          {isIncurableDisease(classCode) ? 'Đồ dùng hỗ trợ, không chữa khỏi bệnh' : 'Thuốc gợi ý cho bệnh này'}
         </h3>
         <span className="ml-auto text-xs text-muted-foreground font-medium">
-          {medicineCount} thuốc{split.blocked.length > 0 ? `, ${usableCards.length} dùng được` : ''}
+          {medicineCount} {isIncurableDisease(classCode) ? 'loại' : 'thuốc'}{split.blocked.length > 0 ? `, ${usableCards.length} dùng được` : ''}
         </span>
       </div>
 
@@ -141,7 +147,7 @@ export const RecommendedProducts: React.FC<RecommendedProductsProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-sm font-semibold text-foreground flex items-center gap-1.5">
                   <Clock className="h-4 w-4 text-status-confusion shrink-0" />
-                  {phiHeadline(pendingPhis, 'Thuốc hóa học', 'dùng')}
+                  {phiHeadline(pendingPhis, pendingName, 'dùng')}
                 </p>
                 <button
                   type="button"
@@ -154,8 +160,8 @@ export const RecommendedProducts: React.FC<RecommendedProductsProps> = ({
               </div>
               <p className="text-xs text-muted-foreground">
                 {context === 'history'
-                  ? 'Lần khám này chưa có ngày hái nên Lavi chưa gợi ý dùng thuốc hóa học. Hỏi Lavi kèm số ngày còn tới lúc hái để biết thuốc nào dùng được.'
-                  : 'Chưa biết ngày hái nên Lavi chưa gợi ý dùng thuốc hóa học. Trả lời "Bao lâu nữa bạn hái?" ở trên để biết thuốc nào dùng được.'}
+                  ? `Lần khám này chưa có ngày hái nên Lavi chưa gợi ý dùng ${pendingName.toLowerCase()}. Hỏi Lavi kèm số ngày còn tới lúc hái để biết thuốc nào dùng được.`
+                  : `Chưa biết ngày hái nên Lavi chưa gợi ý dùng ${pendingName.toLowerCase()}. Trả lời "Bao lâu nữa bạn hái?" ở trên để biết thuốc nào dùng được.`}
               </p>
               {showPendingChemicals && (
                 <ul className="grid gap-2 sm:grid-cols-2">

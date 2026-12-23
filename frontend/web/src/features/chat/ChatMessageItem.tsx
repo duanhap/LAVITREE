@@ -118,7 +118,8 @@ function groupCitations(citations?: Citation[]): GroupedCitation[] {
     const url = (c.source_url || '').trim();
     const title = (c.source_title || 'Tài liệu khuyến nông').trim();
     const org = (c.organization || 'Chưa rõ cơ quan').trim();
-    const key = url ? url.toLowerCase() : `${title.toLowerCase()}|${org.toLowerCase()}`;
+    // Một bài có thể được nạp với hai địa chỉ khác nhau: gộp theo tên bài để không hiện hai lần (UAT 23/12)
+    const key = c.source_title ? `${title.toLowerCase()}|${org.toLowerCase()}` : url.toLowerCase();
 
     const cleaned = cleanExcerptText(c.excerpt);
     const existing = map.get(key);

@@ -1573,7 +1573,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
         )}
         {/* Thanh Tiêu đề Trên cùng của Khung Chat */}
         <header className="border-b border-border bg-card/80 backdrop-blur-md px-3 py-1.5 flex items-center justify-between gap-2 shrink-0 z-20">
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
             {/* Nút bật/tắt Sidebar lịch sử */}
             {!isSidebarOpen && (
               <Button
@@ -1632,13 +1632,13 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
                 aria-label="Chuyển đổi trợ lý"
                 className="mt-1 inline-flex items-center rounded-lg border border-border bg-muted/60 p-0.5 text-[11px] whitespace-nowrap"
               >
-                <span className="rounded-md bg-card px-2 py-0.5 font-semibold text-foreground shadow-2xs whitespace-nowrap">
+                <span className="rounded-md bg-card px-1.5 sm:px-2 py-0.5 font-semibold text-foreground shadow-2xs whitespace-nowrap">
                   <span className="sm:hidden">Lavi</span>
                   <span className="hidden sm:inline">Lavi (AI)</span>
                 </span>
                 <Link
                   to="/consultations"
-                  className="rounded-md px-2 py-0.5 font-medium text-muted-foreground hover:text-foreground transition-colors whitespace-nowrap"
+                  className="rounded-md px-1.5 sm:px-2 py-0.5 font-medium text-muted-foreground hover:text-foreground transition-colors whitespace-nowrap"
                 >
                   <span className="sm:hidden">Chuyên gia</span>
                   <span className="hidden sm:inline">Chuyên gia (người thật)</span>
@@ -1681,12 +1681,12 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
               size="sm"
               onClick={() => setIsMobilePlanSheetOpen(true)}
               aria-label="Mở khung Vườn & Kế hoạch"
-              className="lg:hidden text-xs h-8 gap-1.5 border-border bg-card hover:bg-muted text-foreground"
+              className="relative lg:hidden text-xs h-8 gap-1.5 border-border bg-card hover:bg-muted text-foreground"
             >
               <CalendarCheck2 className="w-3.5 h-3.5 text-primary" />
               <span className="hidden sm:inline">Vườn & Kế hoạch</span>
               {isAuthenticated && carePlans.plans.length > 0 && (
-                <Badge variant="secondary" className="text-[10px] px-1 py-0 h-4">
+                <Badge variant="secondary" className="text-[10px] px-1 py-0 h-4 max-sm:absolute max-sm:-top-1.5 max-sm:-right-1.5">
                   {carePlans.plans.length}
                 </Badge>
               )}

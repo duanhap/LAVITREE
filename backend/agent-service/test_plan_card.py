@@ -10,7 +10,7 @@ from app.agent.disease_mentions import disease_from_text
 from app.agent.harvest_text import extract_harvest_days_from_text
 from app.agent.plan_card import (
     CARD_NOT_CHANGED_NOTE, asks_card_change, card_request, correct_false_change, keep_card_steps, keep_card_title, last_card,
-    remember_card, talk_about_card,
+    prune_before_spray, remember_card, talk_about_card,
 )
 from app.agent.plan_intent import wants_new_plan
 from app.agent.resilience import circuit_breaker
@@ -45,6 +45,10 @@ def _reset():
     ("vay chon loai nao", False),
     ("thời tiết thay đổi liên tục", False),
     ("pha bao nhieu mot binh", False),
+    ("Phai tia la truoc roi moi phun chu, mai tôi tia, ngày 27 phun nha", True),
+    ("phun ngày 27 nhé", True),
+    ("mai phun được không", False),
+    ("ngày 27 có mưa không", False),
 ])
 def test_recognises_a_change(text, expected):
     assert asks_card_change(text) is expected
@@ -146,6 +150,51 @@ def test_saved_plan_no_longer_asks_to_press_apply(saved):
 
 def _turn(replies, message, conv):
     return run_agent(replies, message=message, owner_id=f"user:{base.USER}", conversation_id=conv)
+
+
+CORN = {
+    "op": "create_plan", "title": "Ngô Đắk Lắk", "plant_name": "Ngô (Bắp)", "disease_name_vi": "Bệnh cháy lá lớn ngô",
+    "disease_code": "Corn_(maize)___Northern_Leaf_Blight", "location": "Đắk Lắk", "harvest_date": "2099-01-22", "steps": [],
+}
+TOMATO_PLAN = {**base._full_plan(), "title": "Vườn cà chua", "plant_name": "Cà chua", "days_to_harvest": 8, "location": "Đà Nẵng"}
+
+
+@pytest.mark.parametrize("message, own", [
+    ("pha bao nhiêu một bình", True), ("vườn cà chua phun gì được", False), ("hôm nay tôi cần làm gì", False),
+])
+def test_follow_up_stays_with_the_card_not_another_garden(message, own):
+    """Web thật 23/12: thẻ ngô hái 22/01, câu sau Lavi nói "chỉ còn 1 tuần, hái 31/12" vì lấy ngày hái của Vườn cà chua."""
+    conv = f"conv-{uuid.uuid4().hex[:8]}"
+    remember_card(conv, f"user:{base.USER}", [CORN])
+    quick = [{"id": base.PLAN_A, "title": "Vườn cà chua", "plant_name": "Cà chua", "days_to_harvest": 8}]
+    with patch("app.agent.react_agent.core_api_client.list_active_care_plans_quick", return_value=quick), \
+            patch("app.agent.react_agent.core_api_client.fetch_farmer_care_plan", return_value=TOMATO_PLAN):
+        _, sent, _ = _turn([DONE], message, conv)
+    prompt = sent[0][-1]["parts"][0]["text"]
+    assert ("Đà Nẵng" not in prompt and "Đắk Lắk" in prompt) is own
+
+
+def test_applied_card_is_the_plan_of_the_conversation():
+    conv = f"conv-{uuid.uuid4().hex[:8]}"
+    remember_card(conv, f"user:{base.USER}", [CORN])
+    quick = [{"id": base.PLAN_A, "title": "Vườn cà chua", "plant_name": "Cà chua"},
+             {"id": base.PLAN_B, "title": CORN["title"], "plant_name": "Ngô (Bắp)"}]
+    with patch("app.agent.react_agent.core_api_client.list_active_care_plans_quick", return_value=quick), \
+            patch("app.agent.react_agent.core_api_client.fetch_farmer_care_plan", return_value=None) as fetch:
+        _turn([DONE], "pha bao nhiêu một bình", conv)
+    assert fetch.call_args_list[0].args[1] == base.PLAN_B
+
+
+def test_new_plan_prunes_before_spraying():
+    def order(*steps):
+        ops = prune_before_spray({"operations": [{"op": "create_plan", "steps": list(steps)}]})["operations"]
+        return [(s["title"], s["scheduled_date"][-2:]) for s in ops[0]["steps"]]
+    spray, prune = _step("SPRAY", "Phun Amistar", 24), _step("CULTURAL", "Tỉa lá bệnh sát gốc", 26)
+    assert order(spray, prune) == [("Tỉa lá bệnh sát gốc", "24"), ("Phun Amistar", "24")]
+    early = _step("CULTURAL", "Tỉa lá bệnh", 23)
+    assert order(early, spray) == [("Tỉa lá bệnh", "23"), ("Phun Amistar", "24")]
+    drain = _step("CULTURAL", "Khơi rãnh thoát nước", 26)
+    assert order(spray, drain) == [("Phun Amistar", "24"), ("Khơi rãnh thoát nước", "26")]
 
 
 def test_change_request_makes_a_new_card():

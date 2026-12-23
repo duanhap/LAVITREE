@@ -6,6 +6,7 @@ import {
   findOverdueSteps,
   isViralDisease,
   selectHandbookDiseases,
+  isIncurableDisease,
 } from '../recoveryHelpers.ts';
 
 test('73-1 & 73-11: filterRecoveryStatusOptions hides "Đang theo dõi" without plan and hides "Đã khỏi" for viral diseases', () => {
@@ -66,3 +67,9 @@ test('73-6: selectHandbookDiseases does not pad with unrelated plants when owned
   assert.equal(unowned.items.length, 3);
 });
 
+test('bệnh chưa có thuốc chữa: do virus và vàng lá gân xanh', () => {
+  assert.equal(isIncurableDisease('Orange___Haunglongbing_(Citrus_greening)'), true);
+  assert.equal(isIncurableDisease('Tomato___Tomato_mosaic_virus'), true);
+  assert.equal(isIncurableDisease('Tomato___Late_blight'), false);
+  assert.equal(isIncurableDisease(null), false);
+});

@@ -26,11 +26,13 @@ from app.agent.harvest_text import (
 from app.agent.plan_card import (
     asks_card_change,
     card_context,
+    card_harvest_days,
     card_request,
     correct_false_change,
     keep_card_steps,
     keep_card_title,
     last_card,
+    prune_before_spray,
     remember_card,
     talk_about_card,
 )
@@ -70,6 +72,7 @@ from app.agent.vn_dates import (
 )
 from app.agent.plan_autoattach import (
     MANY,
+    NONE,
     PLANT_MATCH,
     SINGLE,
     TITLE_MATCH,
@@ -825,6 +828,17 @@ class ReActAgent:
         wants_plan = wants_new_plan(message)
         if wants_plan and chooses_chemical(message):
             is_organic = False
+        # Đang nói dở về thẻ vừa soạn (web thật 23/12): câu sau không nhắc tên cây thì vẫn là vườn trong thẻ đó, không lấy
+        # ngày hái, nơi trồng của kế hoạch khác. Hỏi việc hôm nay, nhắc cây khác hay lô khác thì theo luồng cũ.
+        open_card: Optional[Dict[str, Any]] = None
+        if auth_user_id and not plan_id and not wants_plan and image_context is None and not asks_today_tasks(message):
+            open_card = last_card(conv_id, owner_id)
+            if open_card is not None and (
+                message_mentions_other_crop(str(open_card.get("plant_name") or ""), message)
+                or names_unlisted_plant(open_card.get("disease_code"), message)
+                or mentions_other_lot(message, current_title=str(open_card.get("title") or ""))
+            ):
+                open_card = None
         # B2: chưa chọn kế hoạch -> tự gắn nếu chỉ có một cách hiểu (1 kế hoạch, hoặc 1 kế hoạch khớp loại cây)
         auto_plan_reason: Optional[str] = None
         unselected_plan_count = 0
@@ -832,6 +846,16 @@ class ReActAgent:
         if care_plan is None and not plan_id and auth_user_id and not wants_plan:
             active_plans = core_api_client.list_active_care_plans_quick(auth_user_id)
             picked, reason = pick_plan_for_message(active_plans, without_negated_crop(message))
+            if open_card is not None and reason != TITLE_MATCH:
+                # Thẻ đã bấm Áp dụng thì là kế hoạch thật cùng tên; chưa bấm thì dùng ngay thông tin trong thẻ
+                card_title = str(open_card.get("title") or "").strip()
+                picked = next((p for p in active_plans or [] if str(p.get("title") or "").strip() == card_title), None)
+                reason = TITLE_MATCH if picked is not None else NONE
+                if picked is None:
+                    disease_code = disease_code or open_card.get("disease_code")
+                    location = open_card.get("location") or location
+                    if extract_harvest_days_from_text(message) is None:
+                        harvest_days_left = card_harvest_days(open_card, today_vn())
             if picked is not None:
                 care_plan = core_api_client.fetch_farmer_care_plan(auth_user_id, str(picked["id"]))
                 if care_plan is not None:
@@ -2236,6 +2260,8 @@ class ReActAgent:
                         typed = context.get("typed_message") or ""
                         fn_args = keep_card_title(fn_args, context["changing_card"], typed)
                         fn_args = keep_card_steps(fn_args, context["changing_card"], typed, today_vn())
+                    elif fn_name == "propose_care_plan_change":
+                        fn_args = prune_before_spray(fn_args)
 
                     planned_calls.append({
                         "skipped": False,

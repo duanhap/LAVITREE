@@ -585,6 +585,7 @@ export const HistoryPage: React.FC = () => {
                       <RecommendedProducts
                         products={detailData.recommended_products}
                         isUncertain={effectiveUncertain(detailData)}
+                        classCode={detailData.result?.class_code}
                         context="history"
                       />
                     </div>

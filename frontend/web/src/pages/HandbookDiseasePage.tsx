@@ -64,6 +64,7 @@ import { glossaryFor, isTreatmentHeading, mergeArticleSources, splitSourceSectio
 import { FaqSection } from '@/features/handbook/components/FaqSection';
 import { ReferenceList } from '@/features/handbook/components/ReferenceList';
 import { DiseaseToc, type TocItem } from '@/features/handbook/components/DiseaseToc';
+import { markBannedSubstances } from '@/features/admin/lib/guardrails';
 import { normalizeHandbookMarkdown } from '@/features/handbook/articleMarkdown';
 
 const PLANT_PART_LABELS: Record<string, { label: string; badgeColor: string }> = {
@@ -180,7 +181,7 @@ export const HandbookDiseasePage: React.FC = () => {
 
   const { body: curatedContentMarkdown, sources: curatedSources } = useMemo(() => {
     if (!curatedArticle?.content_markdown) return { body: '', sources: [] };
-    const md = normalizeHandbookMarkdown(curatedArticle.content_markdown, decodedClassCode);
+    const md = markBannedSubstances(normalizeHandbookMarkdown(curatedArticle.content_markdown, decodedClassCode));
     // Câu hỏi thường gặp đã có khung riêng ở dưới: không in lại trong thân bài
     return splitSourceSection((curatedArticle.faq_json ?? '').includes('"question"') ? stripFaqSection(md) : md);
   }, [curatedArticle?.content_markdown, curatedArticle?.faq_json, decodedClassCode]);
@@ -680,7 +681,7 @@ export const HandbookDiseasePage: React.FC = () => {
                       leafImage ? (
                         <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-stretch pt-1">
                           <div className="md:col-span-8 p-3.5 sm:p-4 rounded-xl bg-primary/5 border border-primary/15 text-xs sm:text-sm text-foreground/90 italic leading-relaxed flex items-center">
-                            {cleanDatasetCodes(curatedArticle.summary, decodedClassCode)}
+                            {markBannedSubstances(cleanDatasetCodes(curatedArticle.summary, decodedClassCode))}
                           </div>
                           <div
                             onClick={() => setZoomedImage(leafImage)}
@@ -706,7 +707,7 @@ export const HandbookDiseasePage: React.FC = () => {
                         </div>
                       ) : (
                         <div className="w-full p-3.5 sm:p-4 rounded-xl bg-primary/5 border border-primary/15 text-xs sm:text-sm text-foreground/90 italic leading-relaxed mt-2">
-                          {cleanDatasetCodes(curatedArticle.summary, decodedClassCode)}
+                          {markBannedSubstances(cleanDatasetCodes(curatedArticle.summary, decodedClassCode))}
                         </div>
                       )
                     )}
@@ -872,7 +873,7 @@ export const HandbookDiseasePage: React.FC = () => {
                           <span>{faq.question}</span>
                         </h4>
                         <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed pl-6">
-                          {faq.answer}
+                          {markBannedSubstances(faq.answer)}
                         </p>
                       </div>
                     ))}

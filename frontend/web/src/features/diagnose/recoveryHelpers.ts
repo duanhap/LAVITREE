@@ -40,6 +40,11 @@ export function isViralDisease(classCode?: string | null): boolean {
   return (classCode ?? '').toLowerCase().includes('virus');
 }
 
+/** Bệnh chưa có thuốc chữa khỏi cây đã nhiễm: do virus, và vàng lá gân xanh trên cam (UAT 23/12). */
+export function isIncurableDisease(classCode?: string | null): boolean {
+  return isViralDisease(classCode) || (classCode ?? '').includes('Haunglongbing');
+}
+
 /**
  * 73-1 & 73-11: Chỉ cho phép chọn "Đang theo dõi" khi ca khám đã gắn với một kế hoạch.
  * Bệnh do virus không cho chọn "Đã khỏi".
