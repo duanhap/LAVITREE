@@ -1,13 +1,12 @@
 import React, { useState } from 'react';
 import {
   AlertTriangle,
+  Archive,
   Calendar,
   CalendarClock,
   CheckCircle2,
   ChevronUp,
   Circle,
-  Eye,
-  EyeOff,
   GripVertical,
   History,
   MapPin,
@@ -40,9 +39,8 @@ import { STEP_TYPE_META } from './stepMeta';
 interface CarePlanCardProps {
   plan: CarePlan;
   isActive: boolean;
-  /** Đang ẩn khỏi lịch, thời tiết và nhắc việc */
-  isHidden: boolean;
-  onToggleHidden: (planId: string) => void;
+  /** Cất đi: rời khỏi lịch, thông báo và Lavi, lấy ra lại được */
+  onArchive: (plan: CarePlan) => void;
   activeStepId?: string | null;
   onAskLavi: (plan: CarePlan) => void;
   onAskStep: (plan: CarePlan, step: CarePlanStep) => void;
@@ -79,8 +77,7 @@ function writeDragPayload(e: React.DragEvent, payload: CarePlanDragPayload) {
 export const CarePlanCard: React.FC<CarePlanCardProps> = ({
   plan,
   isActive,
-  isHidden,
-  onToggleHidden,
+  onArchive,
   activeStepId,
   onAskLavi,
   onAskStep,
@@ -153,7 +150,6 @@ export const CarePlanCard: React.FC<CarePlanCardProps> = ({
         isActive
           ? 'border-primary ring-2 ring-primary/20 shadow-sm'
           : 'border-border/90 hover:border-primary/40 shadow-2xs hover:shadow-xs',
-        isHidden && 'border-dashed bg-muted/30',
         isDraggingPlan && 'opacity-55 scale-[0.99]'
       )}
     >
@@ -164,13 +160,12 @@ export const CarePlanCard: React.FC<CarePlanCardProps> = ({
         type="button"
         size="icon"
         variant="ghost"
-        aria-pressed={!isHidden}
-        aria-label={`Hiện trên lịch: ${plan.title}`}
-        title={isHidden ? 'Đang ẩn, bấm để hiện lại trên lịch' : 'Đang hiện trên lịch, bấm để ẩn'}
-        onClick={() => onToggleHidden(plan.id)}
-        className={cn('absolute right-8.5 top-1.5 z-10 h-7 w-7 rounded-lg', isHidden ? 'text-muted-foreground' : 'text-primary')}
+        aria-label={`Cất đi: ${plan.title}`}
+        title="Cất đi: bỏ khỏi lịch, thông báo và Lavi. Lấy ra lại ở trang Lịch & kế hoạch."
+        onClick={() => onArchive(plan)}
+        className="absolute right-8.5 top-1.5 z-10 h-7 w-7 rounded-lg text-muted-foreground"
       >
-        {isHidden ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+        <Archive className="w-4 h-4" />
       </Button>
 
       <DropdownMenu>
@@ -220,7 +215,7 @@ export const CarePlanCard: React.FC<CarePlanCardProps> = ({
             onClick={() => setIsExpanded(true)}
             className="flex flex-1 flex-col items-center gap-1 rounded-xl text-center focus:outline-hidden focus:ring-2 focus:ring-ring"
           >
-            <span className={cn('flex h-14 w-14 items-center justify-center rounded-2xl bg-muted text-3xl', isHidden && 'opacity-60 grayscale')} aria-hidden="true">
+            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-muted text-3xl" aria-hidden="true">
               {plantEmoji(plan.plant_name)}
             </span>
             <span className="mt-1 line-clamp-2 text-[13px] font-bold leading-snug text-foreground break-words">{plan.title}</span>

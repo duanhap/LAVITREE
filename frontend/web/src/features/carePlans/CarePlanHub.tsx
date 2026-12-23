@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Eye, EyeOff, History, MapPin, MessageSquarePlus, Sprout } from 'lucide-react';
+import { Archive, History, MapPin, MessageSquarePlus, RotateCcw, Sprout } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
+import { archivePlan, restorePlan } from './archivePlan';
 import { askLaviUrl } from './askUrl';
 import { CarePlanCalendar } from './CarePlanCalendar';
 import type { RainMoveResult } from './RainRecheckList';
@@ -35,16 +36,12 @@ import {
   ALL_LOCATIONS,
   groupLocations,
   loadHubFilter,
+  openProposals,
   plansAtLocation,
-  pruneUnticked,
   resolveLocation,
   saveHubFilter,
-  setTicked,
-  visiblePlans,
   NO_LOCATION,
-  shownCount,
   sprayDeadlineSoon,
-  toggleHidden,
 } from './hubFilter';
 import type { CarePlan, CarePlanProposal, CarePlanStep } from './types';
 import { GardenNotices } from '@/features/garden/GardenNotices';
@@ -69,7 +66,7 @@ const safeStorage = (): Storage | null => {
 
 /**
  * TASK-70, TASK-75: phần kế hoạch của "Vườn của tôi", mỗi mục trong menu hiện một phần:
- * "Tổng quan" (thông báo, việc hôm nay và lịch tuần trên một trang) và "Lịch & kế hoạch" (lọc, bật / tắt từng kế hoạch).
+ * "Tổng quan" (thông báo, việc hôm nay và lịch tuần trên một trang) và "Lịch & kế hoạch" (lọc theo nơi, cất từng kế hoạch).
  * Dời hay đánh dấu việc thì sửa ngay dữ liệu trên màn hình rồi mới tải lại ngầm, vì tải cả lịch mất vài giây.
  */
 export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
@@ -99,7 +96,7 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
     enabled: view === 'today',
   });
 
-  // Kế hoạch đã kết thúc hoặc đã cất: không nằm trên lịch nhưng vẫn phải tìm lại được
+  // Kế hoạch đã cất (gồm cả vụ Lavi đánh dấu đã xong): không nằm trên lịch nhưng vẫn phải tìm lại được
   const closedQuery = useQuery({
     queryKey: [...CARE_PLANS_KEY, 'closed'],
     queryFn: async () => (await Promise.all([fetchCarePlans('DONE'), fetchCarePlans('ARCHIVED')])).flat(),
@@ -113,42 +110,39 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
 
   const colors = useMemo(() => planColorMap(plans), [plans]);
 
-  // Bộ lọc 2 cấp: địa điểm → tích từng kế hoạch. Ghi nhớ theo người dùng; lưu danh sách BỎ tích nên kế hoạch mới mặc định hiện.
+  // Lọc theo địa điểm, ghi nhớ theo người dùng
   const [savedFilter] = useState(() => loadHubFilter(safeStorage(), userId));
   const [locationChoice, setLocationChoice] = useState<string>(savedFilter.location);
-  const [unticked, setUnticked] = useState<Set<string>>(() => new Set(savedFilter.unticked));
   const groups = useMemo(() => groupLocations(plans), [plans]);
   const location = calendarQuery.data ? resolveLocation(locationChoice, groups) : locationChoice;
   const locationGroup = groups.find((g) => g.key === location) ?? null;
   const listPlans = plansAtLocation(plans, location);
-  const shownPlans = visiblePlans(plans, location, unticked);
-  // UAT 21/12: kế hoạch đã bấm ẩn (con mắt) cũng ẩn ở Tổng quan, "Cần bạn xem" và chuông, không chỉ ở lịch tuần
-  const unhidden = useMemo(() => plans.filter((p) => !unticked.has(p.id)), [plans, unticked]);
-  const otherProposals = proposals.filter((p) => !isRainRecheck(p) && !(p.care_plan_id && unticked.has(p.care_plan_id)));
-  const overdueItems = findOverdueSteps(unhidden, today);
-  const pastHarvest = pastHarvestPlans(unhidden, today);
-  const shownRain = (planId: string) => !unticked.has(planId);
+  const otherProposals = openProposals(proposals, plans).filter((p) => !isRainRecheck(p));
+  const overdueItems = findOverdueSteps(plans, today);
+  const pastHarvest = pastHarvestPlans(plans, today);
+  const [archivingId, setArchivingId] = useState<string | null>(null);
+  const runArchive = async (plan: CarePlan, action: (plan: CarePlan) => Promise<boolean>) => {
+    if (archivingId) return;
+    setArchivingId(plan.id);
+    await action(plan);
+    setArchivingId(null);
+  };
   const [showAllPlans, setShowAllPlans] = useState(false);
-  // Thẻ bị ẩn nằm sau nút "Xem thêm" vẫn được đếm và báo ra
-  const hiddenBelow = listPlans.slice(PLAN_LIST_PREVIEW).filter((p) => unticked.has(p.id)).length;
   const expertUnread = useUnreadThreads();
   const noticeCount =
     expertUnread +
     overdueNoticeCount(overdueItems, today) +
     pastHarvest.length +
-    pendingRainMoves(rainQuery.data).filter((m) => shownRain(m.plan_id)).length +
-    noSafeDateWarnings(rainQuery.data).filter((w) => shownRain(w.plan_id)).length +
+    pendingRainMoves(rainQuery.data).length +
+    noSafeDateWarnings(rainQuery.data).length +
     otherProposals.length;
   const [focus, setFocus] = useState<{ stepId: string; date: string } | null>(null);
   const [timelinePlan, setTimelinePlan] = useState<{ id: string; title: string } | null>(null);
 
   useEffect(() => {
     if (!calendarQuery.data) return;
-    saveHubFilter(safeStorage(), userId, {
-      location,
-      unticked: pruneUnticked(unticked, plans.map((p) => p.id)),
-    });
-  }, [calendarQuery.data, location, unticked, plans, userId]);
+    saveHubFilter(safeStorage(), userId, { location });
+  }, [calendarQuery.data, location, userId]);
 
   // Chọn một địa điểm: lấy riêng dự báo nơi đó, nên địa điểm thứ 6 trở đi vẫn có (Core dùng chung cache, cùng hạn mức)
   const weatherLocation = locationGroup && locationGroup.key !== NO_LOCATION ? locationGroup.label : null;
@@ -269,8 +263,7 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
       today={today}
       pastHarvest={pastHarvest}
       proposals={otherProposals}
-      plans={unhidden}
-      hiddenPlanIds={unticked}
+      plans={plans}
       onMoveToToday={async (item) => {
         await moveStep(item.planId, item.stepId, today);
         toast.success(`Đã dời "${item.stepTitle}" sang hôm nay.`);
@@ -288,17 +281,16 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
   const closedList = view === 'plans' && closedPlans.length > 0 && (
     <details className="group rounded-xl border border-border bg-card px-3.5 py-2">
       <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 text-sm font-semibold text-foreground [&::-webkit-details-marker]:hidden">
-        <History className="h-4 w-4 text-muted-foreground" aria-hidden="true" /> Kế hoạch đã xong, đã cất ({closedPlans.length})
+        <History className="h-4 w-4 text-muted-foreground" aria-hidden="true" /> Kế hoạch đã cất ({closedPlans.length})
       </summary>
       <ul className="divide-y divide-border">
         {closedPlans.map((p) => (
           <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-            <span className="min-w-0 break-words">
+            <Link to={planUrl(p)} className="min-w-0 break-words hover:text-primary hover:underline">
               {plantEmoji(p.plant_name)} {p.title}
-              <span className="text-xs text-muted-foreground"> · {p.status === 'DONE' ? 'đã xong vụ' : 'đã cất'}</span>
-            </span>
-            <Button asChild size="sm" variant="outline" className="h-8 text-xs">
-              <Link to={planUrl(p)}>Mở xem, lấy ra lại</Link>
+            </Link>
+            <Button type="button" size="sm" variant="outline" className="h-9 text-xs" disabled={archivingId !== null} onClick={() => void runArchive(p, restorePlan)}>
+              <RotateCcw className="mr-1 h-3.5 w-3.5" aria-hidden="true" /> Lấy ra lại
             </Button>
           </li>
         ))}
@@ -378,7 +370,7 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
       weatherByLocation={weatherMap}
       planColors={colors}
       focus={focus}
-      filterKey={view === 'plans' ? `${location}|${[...unticked].sort().join(',')}` : ''}
+      filterKey={view === 'plans' ? location : ''}
     />
   );
 
@@ -386,13 +378,13 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
     <div className="space-y-5">
       {view === 'today' && (
         <GardenToday
-          plans={unhidden}
+          plans={plans}
           today={today}
           weather={calendarQuery.data?.weather ?? []}
           noticeCount={noticeCount}
           expertUnread={expertUnread}
           notices={notices}
-          calendar={calendarOf(unhidden)}
+          calendar={calendarOf(plans)}
           onToggleStep={toggleStep}
           askUrl={askLaviUrl}
         />
@@ -404,56 +396,28 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
           {locationFilter}
           <Card className="border-border">
             <CardContent className="p-2.5 sm:p-3">
-              {shownPlans.length === 0 ? (
-                <p className="py-6 text-center text-sm text-muted-foreground">
-                  Đang ẩn mọi kế hoạch ở đây.{' '}
-                  <button
-                    type="button"
-                    className="min-h-9 font-semibold text-primary hover:underline"
-                    onClick={() => setUnticked((prev) => setTicked(prev, listPlans.map((p) => p.id), true))}
-                  >
-                    Hiện tất cả
-                  </button>
-                </p>
-              ) : (
-                calendarOf(shownPlans)
-              )}
+              {calendarOf(listPlans)}
             </CardContent>
           </Card>
         </section>
       )}
 
-      {/* Kế hoạch đang chạy: nơi duy nhất bật / tắt từng kế hoạch trên lịch */}
+      {/* Kế hoạch đang chạy: không cần nữa thì "Cất đi", lấy lại ở danh sách bên dưới */}
       {view === 'plans' && (
         <section aria-labelledby="hub-plans" className="space-y-3">
-          <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
-            <h2 id="hub-plans" className="flex items-center gap-2 text-base font-bold text-foreground">
-              <Sprout className="h-5 w-5 shrink-0 text-primary" />
-              <span>
-                Kế hoạch đang chạy{' '}
-                <span className="text-sm font-normal text-muted-foreground">
-                  ({listPlans.length} · đang hiện {shownCount(listPlans, unticked)} trên lịch)
-                </span>
-              </span>
-            </h2>
-            <div className="flex items-center gap-1 text-xs">
-              <button type="button" className="min-h-9 rounded px-2 font-medium text-primary hover:bg-muted focus:outline-hidden focus:ring-2 focus:ring-ring" onClick={() => setUnticked((prev) => setTicked(prev, listPlans.map((p) => p.id), true))}>
-                Hiện tất cả
-              </button>
-              <span aria-hidden="true" className="text-border">|</span>
-              <button type="button" className="min-h-9 rounded px-2 font-medium text-primary hover:bg-muted focus:outline-hidden focus:ring-2 focus:ring-ring" onClick={() => setUnticked((prev) => setTicked(prev, listPlans.map((p) => p.id), false))}>
-                Ẩn tất cả
-              </button>
-            </div>
-          </div>
+          <h2 id="hub-plans" className="flex items-center gap-2 text-base font-bold text-foreground">
+            <Sprout className="h-5 w-5 shrink-0 text-primary" />
+            <span>
+              Kế hoạch đang chạy <span className="text-sm font-normal text-muted-foreground">({listPlans.length})</span>
+            </span>
+          </h2>
           <ul className="grid gap-2 md:grid-cols-2">
             {(showAllPlans ? listPlans : listPlans.slice(0, PLAN_LIST_PREVIEW)).map((p) => {
               const next = nextTodoStep(p.steps, today);
-              const shown = !unticked.has(p.id);
               const soon = sprayDeadlineSoon(p.last_safe_spray_date, today);
               return (
                 <li key={p.id}>
-                  <Card className={cn('h-full overflow-hidden border-border transition-opacity', colors[p.id]?.chip, !shown && 'opacity-55')}>
+                  <Card className={cn('h-full overflow-hidden border-border', colors[p.id]?.chip)}>
                     <CardContent className="flex h-full flex-col gap-2 p-3 pr-2">
                       <div className="flex items-start gap-2">
                         <div className="min-w-0 flex-1">
@@ -465,17 +429,13 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
                         </div>
                         <button
                           type="button"
-                          aria-pressed={shown}
-                          aria-label={`Hiện trên lịch: ${p.title}`}
-                          title={shown ? 'Đang hiện trên lịch, bấm để ẩn' : 'Đang ẩn khỏi lịch, bấm để hiện'}
-                          onClick={() => setUnticked((prev) => toggleHidden(prev, p.id))}
-                          className={cn(
-                            '-mr-0.5 -mt-1 inline-flex h-11 shrink-0 items-center justify-center gap-1 rounded-full px-2 text-xs font-medium transition-colors focus:outline-hidden focus:ring-2 focus:ring-ring sm:h-9',
-                            shown ? 'text-primary hover:bg-primary/10' : 'text-muted-foreground hover:bg-muted'
-                          )}
+                          aria-label={`Cất đi: ${p.title}`}
+                          title="Bỏ khỏi lịch, thông báo và Lavi. Lấy ra lại lúc nào cũng được."
+                          disabled={archivingId !== null}
+                          onClick={() => void runArchive(p, archivePlan)}
+                          className="-mr-0.5 -mt-1 inline-flex h-11 shrink-0 items-center justify-center gap-1 rounded-full px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-hidden focus:ring-2 focus:ring-ring disabled:opacity-50"
                         >
-                          {shown ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
-                          {shown ? 'Ẩn' : 'Hiện lại'}
+                          <Archive className="h-4 w-4" aria-hidden="true" /> Cất đi
                         </button>
                       </div>
                       <ul className="flex flex-wrap gap-1.5 text-[11px]" aria-label="Thông tin nhanh">
@@ -521,7 +481,7 @@ export const CarePlanHub: React.FC<{ view: GardenView }> = ({ view }) => {
           </ul>
           {listPlans.length > PLAN_LIST_PREVIEW && (
             <Button type="button" variant="outline" size="sm" className="w-full" aria-expanded={showAllPlans} onClick={() => setShowAllPlans((v) => !v)}>
-              {showAllPlans ? 'Thu gọn' : `Xem thêm (${listPlans.length - PLAN_LIST_PREVIEW}${hiddenBelow > 0 ? `, ${hiddenBelow} đang ẩn` : ''})`}
+              {showAllPlans ? 'Thu gọn' : `Xem thêm (${listPlans.length - PLAN_LIST_PREVIEW})`}
             </Button>
           )}
         </section>

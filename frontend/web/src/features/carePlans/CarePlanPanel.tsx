@@ -21,7 +21,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { useAuth } from '@/context/AuthContext';
 import { CarePlanAgenda } from './CarePlanAgenda';
 import { CarePlanCalendar } from './CarePlanCalendar';
 import type { CalendarSlot } from './calendar';
@@ -32,7 +31,9 @@ import { CareScheduleDialog } from './CareScheduleDialog';
 import { CarePlanProposalCard } from './CarePlanActionCards';
 import { RainRecheckList } from './RainRecheckList';
 import { isRainRecheck } from './rainRecheck';
-import { useHiddenPlans, usePlansWeather } from './panelHooks';
+import { archivePlan } from './archivePlan';
+import { openProposals } from './hubFilter';
+import { usePlansWeather } from './panelHooks';
 import type {
   ApplyCarePlanProposalResponse,
   CarePlan,
@@ -130,13 +131,8 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
       // Trình duyệt chặn lưu trữ: lần sau mở lại ở chế độ lịch
     }
   };
-  // Ẩn / hiện dùng chung với trang Vườn của tôi: vườn đã ẩn không lên lịch, không báo thời tiết, không nhắc việc
-  const { user } = useAuth();
-  const { hidden, toggle: toggleHidden } = useHiddenPlans(user?.id ?? null);
-  const shownPlans = useMemo(() => plans.filter((p) => !hidden.has(p.id)), [plans, hidden]);
-  const hiddenPlans = plans.filter((p) => hidden.has(p.id));
-  const shownProposals = useMemo(() => proposals.filter((p) => !(p.care_plan_id && hidden.has(p.care_plan_id))), [proposals, hidden]);
-  const weatherByLocation = usePlansWeather(shownPlans);
+  const shownProposals = useMemo(() => openProposals(proposals, plans), [proposals, plans]);
+  const weatherByLocation = usePlansWeather(plans);
   const [showAllProposals, setShowAllProposals] = useState(false);
   // TASK-69: thẻ dời vì mưa có khung riêng, không lặp lại trong danh sách đề xuất chung
   const otherProposals = shownProposals.filter((p) => !isRainRecheck(p));
@@ -177,8 +173,9 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
       key={plan.id}
       plan={plan}
       isActive={activePlanId === plan.id}
-      isHidden={hidden.has(plan.id)}
-      onToggleHidden={toggleHidden}
+      onArchive={async (p) => {
+        if ((await archivePlan(p)) && activePlanId === p.id) onSelectPlanForChat(null);
+      }}
       activeStepId={activePlanId === plan.id ? activeStepId : null}
       onAskLavi={(p) =>
         onSelectPlanForChat(activePlanId === p.id ? null : p)
@@ -209,8 +206,8 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
           <h2 className="text-xs font-bold text-foreground whitespace-nowrap">
             Kế hoạch
           </h2>
-          <Badge variant="secondary" title={hiddenPlans.length > 0 ? `Đang hiện ${shownPlans.length}, đang ẩn ${hiddenPlans.length}` : undefined} className="text-[10px] px-1.5 py-0 h-4 font-semibold shrink-0">
-            {hiddenPlans.length > 0 ? `${shownPlans.length}/${plans.length}` : plans.length}
+          <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 font-semibold shrink-0">
+            {plans.length}
           </Badge>
         </div>
         <div className="flex items-center gap-1 shrink-0">
@@ -258,7 +255,7 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
       {/* Nội dung cuộn: Đề xuất chờ duyệt + Danh sách kế hoạch */}
       <div className="flex-1 overflow-y-auto p-3 space-y-3">
         {isAuthenticated && (
-          <RainRecheckList refreshKey={rainRefreshKey} onChanged={onRefresh} hiddenPlanIds={hidden} />
+          <RainRecheckList refreshKey={rainRefreshKey} onChanged={onRefresh} />
         )}
 
         {/* Các đề xuất thay đổi đang chờ nông dân xác nhận (bền vững qua tải lại trang) */}
@@ -318,18 +315,9 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
           </div>
         )}
 
-        {view === 'calendar' && plans.length > 0 && shownPlans.length === 0 && (
-          <p className="rounded-xl border border-dashed border-border px-3 py-4 text-center text-[11px] text-muted-foreground">
-            Bạn đang ẩn mọi kế hoạch.{' '}
-            <button type="button" className="font-semibold text-primary hover:underline" onClick={() => changeView('cards')}>
-              Chọn kế hoạch để hiện
-            </button>
-          </p>
-        )}
-
-        {view === 'calendar' && (shownPlans.length > 0 || shownProposals.length > 0) && (
+        {view === 'calendar' && (plans.length > 0 || shownProposals.length > 0) && (
           <CarePlanAgenda
-            plans={shownPlans}
+            plans={plans}
             proposals={shownProposals}
             weatherByLocation={weatherByLocation}
             loaded={loaded}
@@ -381,24 +369,7 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
           </div>
         ) : (
           view === 'cards' && (
-            <div className="space-y-4">
-              {[
-                { key: 'shown', title: 'Đang hiện trên lịch', list: shownPlans },
-                { key: 'hidden', title: 'Đang ẩn', list: hiddenPlans },
-              ].map(({ key, title, list }) =>
-                list.length === 0 ? null : (
-                  <section key={key} aria-label={title} className="space-y-2">
-                    <h3 className="px-0.5 text-[11px] font-semibold text-foreground">
-                      {title} ({list.length})
-                      {key === 'hidden' && (
-                        <span className="block font-normal text-muted-foreground">Không báo lịch, thời tiết và nhắc việc. Bấm hình con mắt để hiện lại.</span>
-                      )}
-                    </h3>
-                    <div className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-2.5 items-stretch">{list.map(renderCard)}</div>
-                  </section>
-                )
-              )}
-            </div>
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-2.5 items-stretch">{plans.map(renderCard)}</div>
           )
         )}
       </div>
@@ -443,7 +414,7 @@ export const CarePlanPanel: React.FC<CarePlanPanelProps> = ({
             </DialogDescription>
           </DialogHeader>
           <CarePlanCalendar
-            plans={shownPlans}
+            plans={plans}
             proposals={shownProposals}
             weatherByLocation={weatherByLocation}
             loaded={loaded}

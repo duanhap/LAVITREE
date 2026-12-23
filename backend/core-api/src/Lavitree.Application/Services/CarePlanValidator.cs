@@ -336,7 +336,7 @@ public class CarePlanValidator
                 // Phun sau cả ngày hái: thường là ngày hái của vụ cũ, đừng bảo người dùng quay về trước đó mà phun
                 throw new CarePlanValidationException(
                     $"Ngày hái của kế hoạch là {FormatDateVi(harvestDate.Value)}, trước ngày phun {FormatDateVi(scheduledDate.Value)}. " +
-                    "Nếu vụ này đã hái xong, hãy bấm \"Kết thúc vụ\". Nếu đang chăm vụ mới, hãy sửa ngày hái trước rồi thêm việc phun.",
+                    "Nếu vụ này đã hái xong, hãy bấm \"Cất đi\". Nếu đang chăm vụ mới, hãy sửa ngày hái trước rồi thêm việc phun.",
                     statusCode: 422,
                     field: "scheduled_date",
                     lastSafeSprayDate: lastSafeDate);

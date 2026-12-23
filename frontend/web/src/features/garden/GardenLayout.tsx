@@ -51,7 +51,7 @@ export const GardenLayout: React.FC = () => {
   const { pathname } = useLocation();
   const isChat = pathname.startsWith('/consultations');
   const expertUnread = useUnreadThreads();
-  const gardenAlerts = useGardenAlerts(signedIn, user?.id ?? null);
+  const gardenAlerts = useGardenAlerts(signedIn);
 
   const [collapsed, setCollapsed] = useState(readCollapsed);
   // Ở mục Chat, menu thu nhỏ sẵn để khung chat đủ rộng; lựa chọn mở ra không ghi đè lựa chọn của các mục khác

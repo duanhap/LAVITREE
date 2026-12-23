@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { calendarRange } from '@/features/carePlans/calendar';
 import { fetchCareCalendar, fetchCarePlanProposals, fetchRainRecheck } from '@/features/carePlans/carePlanApi';
 import { CARE_PLANS_CHANGED_EVENT } from '@/features/carePlans/carePlanEvents';
-import { HUB_FILTER_EVENT, hiddenPlanIds } from '@/features/carePlans/hubFilter';
+import { openProposals } from '@/features/carePlans/hubFilter';
 import { isRainRecheck, noSafeDateWarnings, pendingRainMoves } from '@/features/carePlans/rainRecheck';
 import { todayIso } from '@/features/carePlans/scheduleText';
 import { findOverdueSteps } from '@/features/diagnose/recoveryHelpers';
@@ -12,21 +12,9 @@ import { overdueNoticeCount, pastHarvestPlans } from './gardenNav';
 /**
  * TASK-75: số việc chờ xem của vườn (quá hạn, dời vì mưa, đề xuất của Lavi), dùng cho số đỏ ở menu.
  * Dùng chung khóa react-query với CarePlanHub nên không tải lịch hai lần.
- * UAT 22/12: bỏ qua kế hoạch đã bấm ẩn (con mắt), giống thẻ "Cần bạn xem"; trước đây menu báo 5 mà thẻ báo 0.
  */
-export function useGardenAlerts(enabled: boolean, userId: string | null): number {
+export function useGardenAlerts(enabled: boolean): number {
   const queryClient = useQueryClient();
-  const [hidden, setHidden] = useState(() => hiddenPlanIds(safeLocalStorage(), userId));
-  useEffect(() => {
-    const reload = () => setHidden(hiddenPlanIds(safeLocalStorage(), userId));
-    reload();
-    window.addEventListener(HUB_FILTER_EVENT, reload);
-    window.addEventListener('storage', reload);
-    return () => {
-      window.removeEventListener(HUB_FILTER_EVENT, reload);
-      window.removeEventListener('storage', reload);
-    };
-  }, [userId]);
   const today = todayIso();
   const range = calendarRange(today);
   const calendar = useQuery({
@@ -56,20 +44,12 @@ export function useGardenAlerts(enabled: boolean, userId: string | null): number
   }, [enabled, queryClient]);
 
   if (!enabled) return 0;
-  const plans = (calendar.data?.plans ?? []).filter((p) => !hidden.has(p.id));
+  const plans = calendar.data?.plans ?? [];
   return (
     overdueNoticeCount(findOverdueSteps(plans, today), today) +
     pastHarvestPlans(plans, today).length +
-    (proposals.data ?? []).filter((p) => !isRainRecheck(p) && !(p.care_plan_id && hidden.has(p.care_plan_id))).length +
-    pendingRainMoves(rain.data).filter((m) => !hidden.has(m.plan_id)).length +
-    noSafeDateWarnings(rain.data).filter((w) => !hidden.has(w.plan_id)).length
+    openProposals(proposals.data ?? [], plans).filter((p) => !isRainRecheck(p)).length +
+    pendingRainMoves(rain.data).length +
+    noSafeDateWarnings(rain.data).length
   );
-}
-
-function safeLocalStorage(): Storage | null {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
 }

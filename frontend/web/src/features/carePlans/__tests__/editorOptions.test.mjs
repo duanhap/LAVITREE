@@ -46,8 +46,8 @@ test('hỏi lại khi lưu ngày đã qua, chỉ khi ngày vừa nhập hoặc v
   assert.equal(pastDateQuestion('step', '', null, today), null);
 });
 
-test('ngày hái đã qua thì mời sửa ngày hái hoặc kết thúc vụ', () => {
-  assert.match(harvestPassedNote('2026-12-01', '2026-12-21'), /Kết thúc vụ/);
+test('ngày hái đã qua thì mời sửa ngày hái hoặc cất đi', () => {
+  assert.match(harvestPassedNote('2026-12-01', '2026-12-21'), /Cất đi/);
   assert.equal(harvestPassedNote('2026-12-30', '2026-12-21'), null);
   assert.equal(harvestPassedNote(null, '2026-12-21'), null);
 });

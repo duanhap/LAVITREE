@@ -6,7 +6,6 @@ import {
   Archive,
   ArrowLeft,
   CalendarClock,
-  CheckCircle2,
   Check,
   ChevronDown,
   History,
@@ -22,6 +21,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { archivePlan, restorePlan } from '@/features/carePlans/archivePlan';
 import { askLaviUrl } from '@/features/carePlans/askUrl';
 import { CarePlanEditor } from '@/features/carePlans/CarePlanEditor';
 import { CarePlanHistoryDialog } from '@/features/carePlans/CarePlanHistoryDialog';
@@ -149,8 +149,14 @@ export const PlanDetail: React.FC = () => {
   const setStatus = (step: CarePlanStep, status: CarePlanStep['status']) =>
     quick(() => updateCarePlanStep(plan.id, step.id, { status, row_version: plan.row_version }));
 
-  const setPlanStatus = (status: CarePlan['status'], done: string) =>
-    quick(() => updateCarePlan(plan.id, { status, row_version: plan.row_version }), done);
+  /** Cất đi / lấy ra lại: dùng chung với trang "Lịch & kế hoạch", có nút Hoàn tác. */
+  const runArchive = async (action: (p: CarePlan) => Promise<boolean>) => {
+    if (busy) return;
+    setBusy(true);
+    await action(plan);
+    changed();
+    setBusy(false);
+  };
 
   const removePlan = async () => {
     setBusy(true);
@@ -318,17 +324,17 @@ export const PlanDetail: React.FC = () => {
 
       {plan.status !== 'ACTIVE' ? (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/40 px-3.5 py-2.5 text-sm">
-          <span>{plan.status === 'DONE' ? 'Vụ này đã kết thúc' : 'Kế hoạch này đã cất'}, nên không hiện trên lịch.</span>
-          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void setPlanStatus('ACTIVE', 'Đã lấy kế hoạch ra lại.')}>
+          <span>Kế hoạch này đã cất, nên không hiện trên lịch.</span>
+          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void runArchive(restorePlan)}>
             <RotateCcw className="mr-1 h-4 w-4" /> Lấy ra lại
           </Button>
         </div>
       ) : (
         plan.steps.length > 0 && todo.length + undated.length === 0 && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/40 bg-primary/5 px-3.5 py-2.5 text-sm">
-            <span>Mọi việc đã xong. Nếu đã hái xong thì kết thúc vụ để kế hoạch gọn lại, xem lại lúc nào cũng được.</span>
-            <Button type="button" size="sm" disabled={busy} onClick={() => void setPlanStatus('DONE', 'Đã kết thúc vụ. Xem lại ở cuối trang "Lịch & kế hoạch".')}>
-              <CheckCircle2 className="mr-1 h-4 w-4" /> Kết thúc vụ
+            <span>Mọi việc đã xong. Nếu đã hái xong thì cất kế hoạch đi cho gọn, lấy ra lại lúc nào cũng được.</span>
+            <Button type="button" size="sm" disabled={busy} onClick={() => void runArchive(archivePlan)}>
+              <Archive className="mr-1 h-4 w-4" /> Cất đi
             </Button>
           </div>
         )
@@ -421,12 +427,7 @@ export const PlanDetail: React.FC = () => {
                 tool(<CalendarClock className="h-4 w-4" />, 'Gợi ý lịch phun, bón', () => setDialog({ kind: 'schedule' }))}
               {tool(<Stethoscope className="h-4 w-4" />, 'Theo dõi bệnh', () => setDialog({ kind: 'timeline' }))}
               {tool(<History className="h-4 w-4" />, 'Lịch sử thay đổi, hoàn tác', () => setDialog({ kind: 'history' }))}
-              {plan.status === 'ACTIVE' && (
-                <>
-                  {tool(<CheckCircle2 className="h-4 w-4" />, 'Kết thúc vụ (đã hái xong)', () => void setPlanStatus('DONE', 'Đã kết thúc vụ. Xem lại ở cuối trang "Lịch & kế hoạch".'))}
-                  {tool(<Archive className="h-4 w-4" />, 'Cất kế hoạch', () => void setPlanStatus('ARCHIVED', 'Đã cất. Lấy ra lại ở cuối trang "Lịch & kế hoạch".'))}
-                </>
-              )}
+              {plan.status === 'ACTIVE' && tool(<Archive className="h-4 w-4" />, 'Cất đi', () => void runArchive(archivePlan))}
               {tool(<Trash2 className="h-4 w-4" />, 'Xóa kế hoạch', () => setDialog({ kind: 'deletePlan' }), 'text-destructive hover:text-destructive')}
             </CardContent>
           </Card>
