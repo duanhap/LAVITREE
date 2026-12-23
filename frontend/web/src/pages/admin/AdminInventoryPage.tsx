@@ -100,6 +100,7 @@ type InventoryTab = 'medicines' | 'suggestions' | 'doses' | 'banned';
 const DESCRIPTION_MAX = 3500;
 import { useDiseaseOptions } from '@/features/admin/hooks';
 import { safeHref } from '@/lib/utils';
+import { LINK_MATCH_LABEL, compareLinkMatch, isSureMatch, linkMatchLevel } from '@/features/admin/lib/linkMatch';
 
 interface EvidenceModalGroup {
   mentionText: string;
@@ -343,9 +344,6 @@ export const AdminInventoryPage: React.FC = () => {
   const rankedLinkMedicines = useMemo(() => {
     if (!linkingSuggestion) return [];
 
-    const mentionRaw = (linkingSuggestion.mention_text || '').trim().toLowerCase();
-    const diseaseRaw = (linkingSuggestion.disease_name || '').trim().toLowerCase();
-    const plantRaw = (linkingSuggestion.plant_name || '').trim().toLowerCase();
     const searchRaw = linkProductSearch.trim().toLowerCase();
 
     // Lọc bỏ hoạt chất bị cấm
@@ -359,36 +357,8 @@ export const AdminInventoryPage: React.FC = () => {
       const dosage = (m.dosage_instruction || '').toLowerCase();
       const type = (m.medicine_type || '').toLowerCase();
 
-      let score = 0;
-      let isKeywordMatch = false;
-
-      if (mentionRaw) {
-        if (ingredient.includes(mentionRaw)) {
-          score += 100;
-          isKeywordMatch = true;
-        } else if (name.includes(mentionRaw)) {
-          score += 80;
-          isKeywordMatch = true;
-        } else {
-          const words = mentionRaw.split(/[\s,+/]+/).filter((w) => w.length >= 3);
-          for (const w of words) {
-            if (ingredient.includes(w)) {
-              score += 35;
-              isKeywordMatch = true;
-            } else if (name.includes(w)) {
-              score += 25;
-              isKeywordMatch = true;
-            }
-          }
-        }
-      }
-
-      if (diseaseRaw && (dosage.includes(diseaseRaw) || (m.target_diseases && m.target_diseases.some((d) => d.toLowerCase().includes(diseaseRaw))))) {
-        score += 20;
-      }
-      if (plantRaw && dosage.includes(plantRaw)) {
-        score += 10;
-      }
+      const level = linkMatchLevel(linkingSuggestion.mention_text, m);
+      const treatsDisease = (m.target_diseases || []).includes(linkingSuggestion.model_class || '');
 
       let matchesSearch = true;
       if (searchRaw) {
@@ -402,23 +372,21 @@ export const AdminInventoryPage: React.FC = () => {
 
       return {
         medicine: m,
-        score,
-        isKeywordMatch,
+        name: m.name || '',
+        level,
+        treatsDisease,
         matchesSearch,
       };
     });
 
     return scored
       .filter((item) => item.matchesSearch)
-      .sort((a, b) => {
-        if (b.score !== a.score) return b.score - a.score;
-        return a.medicine.name.localeCompare(b.medicine.name, 'vi');
-      });
+      .sort(compareLinkMatch);
   }, [linkingSuggestion, medicines, linkProductSearch]);
 
   useEffect(() => {
     if (linkingSuggestion && !selectedLinkMedId) {
-      const topMatch = rankedLinkMedicines.find((item) => item.score >= 70);
+      const topMatch = rankedLinkMedicines.find((item) => isSureMatch(item.level));
       if (topMatch) {
         setSelectedLinkMedId(topMatch.medicine.id);
       }
@@ -2506,9 +2474,8 @@ export const AdminInventoryPage: React.FC = () => {
                         <p>Không tìm thấy sản phẩm phù hợp.</p>
                       </div>
                     ) : (
-                      rankedLinkMedicines.map(({ medicine: m, score }) => {
+                      rankedLinkMedicines.map(({ medicine: m, level, treatsDisease }) => {
                         const isSelected = selectedLinkMedId === m.id;
-                        const treatsDisease = (m.target_diseases || []).includes(linkingSuggestion.model_class || '');
                         const linkedRule = m.usage_profile?.disease_rules?.[linkingSuggestion.model_class || ''];
                         const hasCustomRule = treatsDisease && linkedRule && linkedRule.scope !== 'plant';
                         return (
@@ -2547,9 +2514,15 @@ export const AdminInventoryPage: React.FC = () => {
                                 <h4 className={`text-xs font-bold leading-tight truncate ${isSelected ? 'text-emerald-900 dark:text-emerald-300' : 'text-foreground'}`}>
                                   {m.name}
                                 </h4>
-                                {score >= 70 && (
-                                  <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 text-[9px] py-0 px-1 border-0 shrink-0">
-                                    Khớp {score}%
+                                {level !== 'none' && (
+                                  <Badge
+                                    title="So tên thuốc, hoạt chất nhắc trong bài với sản phẩm trong kho"
+                                    className={`text-[9px] py-0 px-1 border-0 shrink-0 ${isSureMatch(level)
+                                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                                        : 'bg-muted text-muted-foreground'
+                                      }`}
+                                  >
+                                    {LINK_MATCH_LABEL[level]}
                                   </Badge>
                                 )}
                               </div>
