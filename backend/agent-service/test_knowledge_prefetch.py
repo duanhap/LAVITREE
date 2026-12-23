@@ -247,10 +247,12 @@ def test_photo_forced_into_the_named_crop_still_asks_which_crop():
     """Web gửi kèm "dâu tây" nên máy chỉ xét bệnh dâu, nhưng tự nó thấy lá nho: phải hỏi lại, không tư vấn bệnh dâu."""
     code = "Strawberry___Leaf_scorch"
     photo = _photo(class_code=code, disease_name="Bệnh đốm cháy lá dâu tây", plant_name="Dâu tây", is_uncertain=True, auto_plant_name="Nho")
-    _, prompts, calls = _run([[MockChunk([MockPart(text="Ảnh giống lá nho, bác xem lại giúp.")])]], {},
+    events, prompts, calls = _run([[MockChunk([MockPart(text="Ảnh giống lá nho, bác xem lại giúp.")])]], {},
                              message="lá dâu tây của tôi bị bệnh gì", disease_code=code, image_context=photo)
     assert "giống lá nho" in str(prompts[0]) and "HỎI lại" in str(prompts[0])
     assert calls == []
+    assert "Đây là lá nho" in str(events[-1]) and "Tôi chắc là lá dâu tây" in str(events[-1])
+    assert "kế hoạch chăm cây dâu tây" not in str(events[-1])
 
 
 def test_photo_of_the_named_crop_keeps_its_result():
