@@ -970,7 +970,7 @@ def post_filter_response(
     # dùng đang hỏi thuốc, cách chữa, và chỉ một lần trong cuộc trò chuyện.
     elif phi_detected or (
         had_phi_violation and not _asks_biological_only(user_query)
-        and (user_query is None or (asks_cure(user_query) and not warned_before))
+        and (user_query is None or (asks_cure(user_query) and not warned_before and harvest_days_left is not None))
     ):
         harvest_label = (
             "Chưa rõ ngày thu hoạch nên hệ thống áp dụng mức an toàn cao nhất."
@@ -1001,6 +1001,12 @@ def post_filter_response(
             + ("Các thuốc khác Lavi tìm được trong cửa hàng vẫn kịp ngày hái.\n" if others_fit else "")
             + advice
         ).rstrip())
+
+    elif had_phi_violation and harvest_days_left is None and asks_cure(user_query) and not asked_banned and not re.search(
+        r"thu hoạch|(?<!\w)hái(?!\w)", modified_text, re.IGNORECASE
+    ):
+        # Chưa biết ngày hái thì chưa thể nói "không kịp": hỏi một câu thường, không bật ô đỏ
+        modified_text = f"{modified_text.rstrip()}\n\nBạn cho Lavi biết còn mấy ngày nữa hái để chọn thuốc kịp thời gian cách ly nhé."
 
     if system_tail:
         warning_blocks.append(system_tail)

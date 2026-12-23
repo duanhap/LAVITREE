@@ -75,6 +75,15 @@ def test_red_box_only_when_it_helps():
     assert PHI_WARNING_TITLE in _filter("Bạn phun Ridomil Gold 68WG.", "bệnh này là sao", warned_before=True)
 
 
+def test_unknown_harvest_asks_instead_of_saying_too_late():
+    args = dict(had_phi_violation=True, blocked_medicines=[RIDOMIL], user_query="phun thuốc gì", name_excluded=True)
+    asked = post_filter_response("Bạn tỉa lá bệnh.", None, **args)
+    assert PHI_WARNING_TITLE not in asked and "còn mấy ngày nữa hái" in asked
+    assert "mấy ngày nữa hái để" not in post_filter_response("Bạn tỉa lá. Khi nào thu hoạch?", None, **args)
+    # Lỡ nêu thuốc hóa học khi chưa biết ngày hái: vẫn gỡ và cảnh báo
+    assert PHI_WARNING_TITLE in post_filter_response("Bạn phun Ridomil Gold 68WG.", None, **args)
+
+
 def test_red_box_does_not_repeat_the_advice():
     assert "GIẢI PHÁP" in _filter("Bệnh do nấm.", "phun thuốc gì")
     assert "GIẢI PHÁP" not in _filter("Cắt tỉa, tiêu hủy lá bệnh. Tưới chế phẩm sinh học Trichoderma.", "phun thuốc gì")
@@ -98,3 +107,59 @@ def test_definition_question_does_not_push_the_expert():
 def test_drop_false_photo_claim():
     assert drop_false_photo_claim("Theo kết quả nhận diện ảnh, cây bị nấm.") == "Cây bị nấm."
     assert drop_false_photo_claim("Theo kế hoạch, bạn tỉa lá.") == "Theo kế hoạch, bạn tỉa lá."
+
+
+# --- Gắn nhiều thẻ @ trong một câu (24/12): vườn + bệnh, vườn + ảnh, ảnh + bệnh, bệnh + tên bệnh khác ---
+EARLY = "Tomato___Early_blight"
+
+
+def _photo(code, plant, **extra):
+    return {"class_code": code, "disease_name": code, "plant_name": plant, "confidence": 0.95, "is_uncertain": False, "top3": [], **extra}
+
+
+@pytest.mark.parametrize("ask, kwargs, disease, harvest_known, note", [
+    ("bệnh này có lây không", dict(plan_id=base.PLAN_A, disease_code=SCAB), SCAB, False, "THẺ GẮN KHÁC CÂY"),
+    ("vườn tôi có phải bị bệnh này không", dict(plan_id=base.PLAN_A, disease_code=EARLY), EARLY, True, "KHÁC BỆNH TRONG KẾ HOẠCH"),
+    ("chữa sao", dict(plan_id=base.PLAN_A, disease_code=BLIGHT), BLIGHT, True, None),
+    ("lá này bị gì", dict(plan_id=base.PLAN_A, disease_code=SCAB, image_context=_photo(SCAB, "Táo")), SCAB, False, "THẺ GẮN KHÁC CÂY: Ảnh"),
+    ("lá này bị gì", dict(plan_id=base.PLAN_A, disease_code=EARLY, image_context=_photo(EARLY, "Cà chua")), EARLY, True, "ẢNH KHÁC BỆNH"),
+    # Lá khỏe, hoặc máy chưa chắc: vẫn theo bệnh của kế hoạch
+    ("lá này sao", dict(plan_id=base.PLAN_A, disease_code="Tomato___healthy", image_context=_photo("Tomato___healthy", "Cà chua")), BLIGHT, True, None),
+    ("lá này bị gì", dict(disease_code=EARLY, image_context=_photo(EARLY, "Cà chua", tagged_disease_code=BLIGHT)), EARLY, True, "gắn thêm bệnh Tomato___Late_blight (cây Cà chua) để so"),
+    ("bệnh này khác gì mốc sương cà chua", dict(disease_code=EARLY), BLIGHT, True, "nhắc thêm Tomato___Late_blight"),
+    ("cây táo của tôi phun thuốc gì", dict(plan_id=base.PLAN_A), None, False, "nhưng câu hỏi nói về cây khác"),
+    ("cà chua bị bệnh này phun gì", dict(disease_code=SCAB), SCAB, True, "THẺ GẮN KHÁC CÂY"),
+])
+def test_tag_combinations(ask, kwargs, disease, harvest_known, note):
+    prompt = _run(ask, f"od-tag-{abs(hash((ask, str(kwargs))))}", **kwargs)[1]
+    if disease:
+        assert f"Mã bệnh chẩn đoán: {disease}" in prompt
+    else:
+        assert "Mã bệnh chẩn đoán" not in prompt
+    assert ("Số ngày dự kiến đến kỳ thu hoạch" in prompt) is harvest_known
+    if note:
+        assert note in prompt
+    else:
+        assert "THẺ GẮN" not in prompt and "KHÁC BỆNH TRONG" not in prompt
+
+
+@pytest.mark.parametrize("plant, disease, ask, chosen, photo, expected", [
+    ("Cà chua", SCAB, "cà chua bị bệnh này phun gì", False, False, True),
+    ("Cà chua", SCAB, "phun thuốc gì", True, False, True),
+    ("Cà chua", SCAB, "phun gì cho cây táo", True, False, False),
+    ("Cà chua", SCAB, "phun thuốc gì", True, True, False),
+    ("Cà chua", SCAB, "phun thuốc gì", False, False, False),
+    ("Cà chua", EARLY, "phun thuốc gì", True, False, False),
+    ("", SCAB, "vườn cà chua của tôi phun gì", False, False, True),
+    ("Cà chua", None, "phun thuốc gì", True, False, False),
+])
+def test_medicine_is_not_taken_from_another_crop(plant, disease, ask, chosen, photo, expected):
+    from app.agent.tag_context import medicine_crop_mismatch
+    plan = {"plant_name": plant} if plant else None
+    assert medicine_crop_mismatch(plan, disease, ask, plan_chosen=chosen, has_photo=photo) is expected
+
+
+def test_skipped_store_is_not_reported_as_empty():
+    from app.agent.trace_explain import summarize_observation
+    text = summarize_observation("query_pesticide_store", {"disease_code": SCAB}, {"items": [], "skipped": True}, {}, is_error=False)
+    assert "cây khác" in text and "chưa có thuốc" not in text

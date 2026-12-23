@@ -8,6 +8,7 @@ import type { CarePlan, CarePlanDiseaseOption, CarePlanStep } from '@/features/c
 import type { ChatContextAttachment } from './types';
 import {
   attachmentFromDisease,
+  attachmentHint,
   findTrailingMentionQuery,
   foldMentionText as fold,
   mergeChatAttachment,
@@ -30,6 +31,7 @@ export function attachmentFromPlan(plan: CarePlan): ChatContextAttachment {
     kind: 'plan',
     label: plan.title,
     note: parts.join(' · ') || null,
+    plant: plan.plant_name || null,
     plan_id: plan.id,
     disease_code: plan.disease_code || null,
     harvest_days_left: plan.harvest_date ? plan.days_to_harvest ?? null : null,
@@ -46,6 +48,7 @@ export function attachmentFromStep(plan: CarePlan, step: CarePlanStep): ChatCont
     kind: 'step',
     label: `${step.title}`,
     note: parts.join(' · '),
+    plant: plan.plant_name || null,
     plan_id: plan.id,
     step_id: step.id,
     disease_code: plan.disease_code || null,
@@ -98,7 +101,7 @@ export const ChatAttachmentChips: React.FC<ChatAttachmentChipsProps> = ({ attach
         );
       })}
       <span className="text-[10.5px] text-muted-foreground pl-0.5">
-        Chỉ gắn cho câu này · xóa × để hỏi chủ đề khác
+        {attachmentHint(attachments)}
       </span>
     </div>
   );
@@ -202,7 +205,7 @@ export const ChatMentionPopover: React.FC<ChatMentionPopoverProps> = ({
       <div className="flex items-center justify-between px-3 py-1.5 border-b border-border/70 bg-muted/40 text-[11px] text-muted-foreground">
         <span className="flex items-center gap-1.5 font-medium text-foreground">
           <Sprout className="h-3.5 w-3.5 text-primary" />
-          Đính kèm ngữ cảnh cho câu hỏi này
+          Mỗi câu gắn được 1 vườn (hoặc 1 việc) và 1 bệnh
           {query && <span className="text-primary font-mono">@{query}</span>}
         </span>
         <button

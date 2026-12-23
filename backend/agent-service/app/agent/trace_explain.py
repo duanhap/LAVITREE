@@ -303,6 +303,8 @@ def _summarize_store(args: Dict[str, Any], data: Dict[str, Any], ctx: Dict[str, 
     note = str(data.get("note") or "")
     if "KHÔNG CHẮC CHẮN" in note:
         return "Ảnh chưa nhận diện chắc chắn nên Lavi chưa tìm thuốc"
+    if data.get("skipped"):
+        return "Bệnh này là của cây khác nên Lavi chưa tìm thuốc"
     allowed = len(data.get("items") or [])
     blocked = int(ctx.get("store_blocked_count") or 0)
     found = allowed + blocked
