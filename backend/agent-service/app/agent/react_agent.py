@@ -636,6 +636,15 @@ def _explain_context(
 
 def _follow_ups(context: Dict[str, Any], response: "AgentResponse", **facts: Any) -> List[str]:
     """4 câu hỏi gợi ý cho mọi đường trả lời (mô hình, bộ nhớ đệm, ngoại tuyến). Lỗi ở đây không được làm hỏng câu trả lời."""
+    image = context.get("image_context") or {}
+    seen = str(image.get("auto_plant_name") or "").strip().lower()
+    if seen:
+        # Vừa hỏi lại cây: gợi ý câu trả lời, đừng mời lập kế hoạch cho cây chưa chắc (web thật 23/12)
+        said = str(image.get("plant_name") or "").strip().lower()
+        replies = [f"Đây là lá {seen}"] if seen != "cây khác" else []
+        if said and said != seen:
+            replies.append(f"Tôi chắc là lá {said}")
+        return replies + ["Chụp ảnh lá thế nào cho rõ?"]
     try:
         image = context.get("image_context") or {}
         key = f"{context.get('owner_id')}|{context['conv_id']}"
