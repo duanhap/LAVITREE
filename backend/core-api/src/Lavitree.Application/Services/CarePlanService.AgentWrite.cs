@@ -738,12 +738,19 @@ public partial class CarePlanService
 
         if (proposal == null) return null;
 
-        if (!string.Equals(proposal.Status, "PENDING", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(proposal.Status, "APPLIED", StringComparison.OrdinalIgnoreCase))
         {
             throw new CarePlanValidationException(
-                $"Đề xuất đã ở trạng thái {proposal.Status}.",
+                "Đề xuất này đã áp dụng rồi nên không bỏ qua được nữa.",
                 statusCode: 409,
-                field: "status");
+                field: "status",
+                errorCode: "PROPOSAL_NOT_PENDING");
+        }
+
+        // Thẻ đã bỏ, đã hết hạn hoặc bị thẻ mới thay: người dùng muốn thẻ biến mất và nó đã không còn hiệu lực, nên coi là xong
+        if (!string.Equals(proposal.Status, "PENDING", StringComparison.OrdinalIgnoreCase))
+        {
+            return await MapProposalAsync(proposal, ct);
         }
 
         proposal.Status = "DISMISSED";

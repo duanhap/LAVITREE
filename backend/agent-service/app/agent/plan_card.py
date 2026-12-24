@@ -12,6 +12,7 @@ from datetime import date
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.agent.harvest_text import extract_harvest_days_from_text
+from app.agent.place_text import place_from_text, same_place
 from app.agent.plan_autoattach import fold_text
 
 _MAX_CARDS = 500
@@ -165,13 +166,30 @@ def asks_card_change(message: str) -> bool:
     )
 
 
+# "vườn này của tôi ở Thái Bình thì sao", "tôi ở Thái Bình mà": nói nơi trồng, khác với "Thái Bình có mưa không"
+_OWN_PLACE = re.compile(r"(?<!\w)(?:vuon|ruong|ray|nha|dat|trong|day|toi|tui|minh|em|bac|chu|co)(?: (?!(?:hoi|thoi|xem|mua|ban|gia|nghe|di|ve|biet)(?!\w))\w+){0,4}? (?:o|tai|duoi|tren|ngoai|la) (?:tinh |huyen |xa |thanh pho )?")
+
+
+def corrects_card_place(card: Dict[str, Any], message: str) -> bool:
+    """
+    Người dùng nói vườn trong thẻ nằm ở nơi khác nơi thẻ đang ghi. Web thật 24/12: thẻ ghi Lâm Đồng, bác nói "vườn này của tôi ở
+    Thái Bình thì sao", Lavi xem mưa Thái Bình nhưng vẫn bảo bấm Áp dụng thẻ Lâm Đồng.
+    """
+    place = place_from_text(message)
+    text = fold_text(message)
+    if not place or same_place(place, card.get("location")) or _ONLY_ASKING.search(text):
+        return False
+    return any(text[m.end():].startswith(fold_text(place)) for m in _OWN_PLACE.finditer(text))
+
+
 def card_request(card: Dict[str, Any], message: str) -> str:
     """Câu nhờ đủ ý để cả lượt đọc đúng cây, bệnh, nơi trồng, ngày hái của thẻ, không lẫn sang vườn khác."""
     parts = [f"Lập lại kế hoạch chăm {card.get('plant_name') or 'cây'}"]
     disease = re.sub(r"\s*\(.*?\)", "", str(card.get("disease_name_vi") or "")).strip()
     if disease:
         parts.append(f"bị {disease[:1].lower()}{disease[1:]}")
-    if card.get("location"):
+    # Câu nhờ nêu nơi mới thì bỏ nơi cũ của thẻ: có cả hai tên thì không biết lấy nơi nào, Lavi lại xem mưa ở nơi cũ
+    if card.get("location") and not place_from_text(message):
         parts.append(f"ở {card['location']}")
     text = " ".join(parts)
     if card.get("harvest_date") and extract_harvest_days_from_text(message) is None:
@@ -193,6 +211,16 @@ def card_context(card: Dict[str, Any], message: str) -> str:
         "  Gọi propose_care_plan_change với create_plan để soạn lại CẢ thẻ: giữ y nguyên các việc họ không nhắc, chỉ đổi đúng điều họ nói. "
         "Đổi thuốc thì gọi query_pesticide_store trước, thay thuốc mới vào mọi việc phun của thuốc cũ, ghi liều của thuốc mới và sửa tên việc cho khớp. "
         "Thuốc họ chọn không kịp ngày hái hoặc kho không có thì nói thẳng lý do và giữ thẻ cũ. Trả lời ngắn: đã đổi gì, rồi nhắc xem thẻ mới và bấm Áp dụng."
+    )
+
+
+def new_place_line(card: Dict[str, Any], message: str) -> Optional[str]:
+    place = place_from_text(message)
+    if not place or same_place(place, card.get("location")):
+        return None
+    return (
+        f"- Nơi trồng đúng là {place}, không phải {card.get('location') or 'nơi trong thẻ cũ'}: soạn lại thẻ với location \"{place}\", "
+        f"xem thời tiết ở {place} để chọn ngày phun, và nói rõ một câu là đã đổi nơi trồng sang {place}."
     )
 
 

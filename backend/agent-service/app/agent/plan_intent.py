@@ -187,10 +187,14 @@ def plan_question_form(missing: Sequence[str], bio_first: bool = False) -> List[
     return form
 
 
-def plan_question_text(missing: Sequence[str]) -> str:
+OTHER_PLACE_HINT = "Vườn ở nơi khác thì bạn nói tên tỉnh nhé."
+
+
+def plan_question_text(missing: Sequence[str], known_place: Optional[str] = None) -> str:
     asks = [_QUESTIONS[key] for key in missing]
     body = asks[0] if len(asks) == 1 else "\n".join(f"{i}. {ask}" for i, ask in enumerate(asks, 1))
-    return f"{PLAN_QUESTION_HEAD}\n\n{body}\n\nChưa biết thì bạn cứ nói chưa biết. Soạn xong bạn xem lại, bấm **Áp dụng** thì kế hoạch mới được lưu."
+    place = f"Lavi xem mưa ở **{known_place}** để xếp lịch. {OTHER_PLACE_HINT}\n\n" if known_place else ""
+    return f"{PLAN_QUESTION_HEAD}\n\n{body}\n\n{place}Chưa biết thì bạn cứ nói chưa biết. Soạn xong bạn xem lại, bấm **Áp dụng** thì kế hoạch mới được lưu."
 
 
 def plan_quick_replies(missing: Sequence[str]) -> List[str]:
@@ -261,7 +265,8 @@ def answered_plan_request(history: Optional[Sequence[Dict[str, Any]]], reply: st
     if not text or "?" in text or _CANCEL.search(text) or wants_new_plan(reply):
         return None
     short_crop = _QUESTIONS["crop"] in asked and len(text.split()) <= 8
-    said_place = _QUESTIONS["place"] in asked and (place_from_text(reply) or re.match(r"(?:o|chua noi noi) \w", text))
+    said_place = (_QUESTIONS["place"] in asked or OTHER_PLACE_HINT in asked) and (
+        place_from_text(reply) or re.match(r"(?:o|chua noi noi) \w", text))
     if not (short_crop or said_place or _REPLY.search(text) or _MEDICINE_SAID.search(text)):
         return None
     typed_plain = reply.isascii()

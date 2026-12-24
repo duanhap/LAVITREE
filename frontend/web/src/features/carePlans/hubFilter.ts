@@ -50,6 +50,13 @@ export function plansAtLocation<P extends HubPlanLike>(plans: P[], location: str
   return location === ALL_LOCATIONS ? plans : plans.filter((p) => locationKey(p.location) === location);
 }
 
+/** Lavi soạn thẻ mới thay thẻ cũ: thêm thẻ mới, bỏ các thẻ cũ máy chủ đã bỏ (24/12: thẻ cũ nằm lại, bấm nút nào cũng báo lỗi). */
+export function withNewProposal<Q extends { id: string }>(proposals: Q[], item: Q, supersededIds: readonly string[] = []): Q[] {
+  const gone = new Set(supersededIds);
+  const rest = proposals.filter((p) => !gone.has(p.id));
+  return rest.some((p) => p.id === item.id) ? rest : [item, ...rest];
+}
+
 /** Đề xuất của kế hoạch đã cất thì không hiện; đề xuất tạo kế hoạch mới (chưa gắn kế hoạch nào) luôn hiện. */
 export function openProposals<Q extends { care_plan_id: string | null }>(proposals: Q[], activePlans: Array<{ id: string }>): Q[] {
   const active = new Set(activePlans.map((p) => p.id));
