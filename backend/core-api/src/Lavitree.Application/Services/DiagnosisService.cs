@@ -349,13 +349,16 @@ public sealed class DiagnosisService : IDiagnosisService
         var top3Dict = await _diseases.GetNamesByClassCodesAsync(top3Codes, cancellationToken);
 
         // Trích xuất phác đồ xử lý chuẩn IPM
-        var treatmentGuidelines = MapTreatmentSteps(disease, harvestDaysLeft);
+        var guideDisease = GuideDisease(disease, aiResult.IsUncertain);
+        var treatmentGuidelines = MapTreatmentSteps(guideDisease, harvestDaysLeft);
 
         // Trích xuất danh mục thuốc BVTV đặc trị (BUG-02: Bắt buộc lọc IsAllowed và !IsDeleted)
-        var recommendedProducts = MapAllowedProducts(disease, harvestDaysLeft);
+        var recommendedProducts = MapAllowedProducts(guideDisease, harvestDaysLeft);
 
         // Trích xuất 1-3 tài liệu khuyến nông đối chứng từ KnowledgeSources (BUG-25)
-        var verifiedSources = await _knowledgeSources.GetApprovedSourcesAsync(predictedClass, MaxVerifiedSources, cancellationToken);
+        var verifiedSources = aiResult.IsUncertain
+            ? new List<VerifiedSourceDto>()
+            : await _knowledgeSources.GetApprovedSourcesAsync(predictedClass, MaxVerifiedSources, cancellationToken);
 
         // 4.4. Lưu vết ca chẩn đoán vào DiagnosisRecords trong PostgreSQL (Chỉ lưu khi đã đăng nhập)
         CarePlan? attachedPlan = linkedPlan;
@@ -589,13 +592,16 @@ public sealed class DiagnosisService : IDiagnosisService
         var classCode = disease?.ClassCode ?? predictedClass;
 
         // Trích xuất phác đồ xử lý IPM
-        var treatmentGuidelines = MapTreatmentSteps(disease, harvestDaysLeft);
+        var guideDisease = GuideDisease(disease, isUncertain);
+        var treatmentGuidelines = MapTreatmentSteps(guideDisease, harvestDaysLeft);
 
         // Trích xuất danh mục thuốc gợi ý
-        var recommendedProducts = MapAllowedProducts(disease, harvestDaysLeft);
+        var recommendedProducts = MapAllowedProducts(guideDisease, harvestDaysLeft);
 
         // Trích xuất tài liệu khuyến nông đối chứng
-        var verifiedSources = await _knowledgeSources.GetApprovedSourcesAsync(classCode, MaxVerifiedSources, cancellationToken);
+        var verifiedSources = isUncertain
+            ? new List<VerifiedSourceDto>()
+            : await _knowledgeSources.GetApprovedSourcesAsync(classCode, MaxVerifiedSources, cancellationToken);
 
         var severityLevel = SeverityText(
             classCode.EndsWith("___healthy", StringComparison.OrdinalIgnoreCase),
@@ -962,6 +968,13 @@ public sealed class DiagnosisService : IDiagnosisService
             ? VisionOutcomes.Ood
             : (ai.IsUncertain ? VisionOutcomes.Uncertain : VisionOutcomes.Confident);
     }
+
+    /// <summary>
+    /// Phản biện 24/12: ảnh nho bị đoán là khoai tây, máy báo chưa chắc mà vẫn đưa cách chữa.
+    /// Chưa chắc bệnh thì không trả cách xử lý, thuốc hay nguồn của bệnh đang đoán, để web lẫn app đều không hiện được.
+    /// Chuyên gia kết luận xong thì hồ sơ có lại đủ các phần này.
+    /// </summary>
+    private static Disease? GuideDisease(Disease? disease, bool isUncertain) => isUncertain ? null : disease;
 
     // UAT 21/12: các bước xử lý lấy từ mục 4 bài Sổ tay đã xuất bản (bảng phác đồ cũ chỉ có dữ liệu thử)
     private static List<TreatmentStepDto> MapTreatmentSteps(Disease? disease, int? harvestDaysLeft) =>

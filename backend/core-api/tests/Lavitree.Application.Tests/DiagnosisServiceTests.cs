@@ -130,6 +130,29 @@ public class DiagnosisServiceTests
         Assert.Equal(1, Assert.Single(result.Value!.RecommendedProducts).Id);
     }
 
+    [Fact]
+    public async Task Uncertain_result_gives_no_treatment_products_or_sources()
+    {
+        const string handbook = "## 4. Cách xử lý\n\n### Cắt bỏ lá bệnh\n\nNgắt lá bị đốm.\n";
+        _diseases.Disease.HandbookArticle = new() { Status = "PUBLISHED", ContentMarkdown = handbook };
+        _diseases.Disease.DiseaseProducts = new List<DiseaseProduct>
+        {
+            new() { Product = new Product { Id = 1, Name = "Được phép", IsAllowed = true } }
+        };
+        var sure = (await Diagnose(Image(), userId: null)).Value!;
+        Assert.NotEmpty(sure.TreatmentGuidelines);
+        Assert.Single(sure.RecommendedProducts);
+
+        _ai.Response.IsUncertain = true;
+        var unsure = (await Diagnose(Image(), userId: null)).Value!;
+
+        Assert.True(unsure.IsUncertain);
+        Assert.Equal(LateBlight, unsure.Result!.ClassCode); // vẫn cho biết máy đang nghĩ tới bệnh gì
+        Assert.Empty(unsure.TreatmentGuidelines);
+        Assert.Empty(unsure.RecommendedProducts);
+        Assert.Empty(unsure.VerifiedSources);
+    }
+
     [Theory]
     [InlineData("leaf.txt", "UNSUPPORTED_FILE")]
     [InlineData(null, "MISSING_IMAGE")]

@@ -281,7 +281,7 @@ export const DiagnosePage: React.FC = () => {
       }
       if (res.data.is_ood) {
         toast.warning('Ảnh này không giống lá cây Lavi nhận ra được. Bạn chụp lại giúp nhé.');
-      } else {
+      } else if (!res.data.is_uncertain) {
         toast.success('Chẩn đoán thành công!');
       }
     } catch (err: unknown) {
@@ -1285,7 +1285,7 @@ export const DiagnosePage: React.FC = () => {
 
                         {/* 5b. Bệnh chưa có bài Sổ tay: nói thật, không hiện việc chung không nguồn (UAT 21/12) */}
                         {(diagnoseData.treatment_guidelines ?? []).length === 0 && !diagnoseData.is_ood && !healthyBanner && (
-                          <NoTreatmentGuide />
+                          <NoTreatmentGuide uncertain={diagnoseData.is_uncertain} />
                         )}
 
                         {/* 6. VẬT TƯ & THUỐC BVTV GỢI Ý (không có thuốc thì không để khung trắng rỗng) */}
@@ -1293,7 +1293,6 @@ export const DiagnosePage: React.FC = () => {
                           <Card className="border-border bg-card shadow-xs p-5 md:p-6">
                             <RecommendedProducts
                               products={diagnoseData.recommended_products}
-                              isUncertain={diagnoseData.is_uncertain}
                               classCode={diagnoseData.result?.class_code}
                               harvestDays={harvestChoice ? harvestChoice.days : undefined}
                             />
@@ -1342,14 +1341,17 @@ export const DiagnosePage: React.FC = () => {
                           </Button>
                         )}
 
-                        <Button
-                          type="button"
-                          onClick={() => navigate(laviChatPath())}
-                          className="bg-primary hover:bg-primary-hover text-white text-xs font-semibold h-10 px-5 shadow-xs"
-                        >
-                          <MessageSquare className="h-3.5 w-3.5 mr-1.5" />
-                          Hỏi Trợ lý Lavi về ca bệnh này
-                        </Button>
+                        {/* Chưa chắc bệnh thì không mở Lavi với bệnh đang đoán, kẻo Lavi trả lời cách chữa của bệnh sai */}
+                        {!diagnoseData.is_uncertain && (
+                          <Button
+                            type="button"
+                            onClick={() => navigate(laviChatPath())}
+                            className="bg-primary hover:bg-primary-hover text-white text-xs font-semibold h-10 px-5 shadow-xs"
+                          >
+                            <MessageSquare className="h-3.5 w-3.5 mr-1.5" />
+                            Hỏi Trợ lý Lavi về ca bệnh này
+                          </Button>
+                        )}
                       </div>
                     </div>
                   </div>

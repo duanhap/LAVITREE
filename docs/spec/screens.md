@@ -92,10 +92,10 @@ Thứ tự khối từ trên xuống — **không được đảo**:
 
 3. **Tên bệnh Top-1** + tên cây + `severity_level` + độ tin cậy của mô hình (dạng %). Cấm dùng chữ "Độ tin cậy cao".
 4. **Ảnh gốc ↔ Grad-CAM** (so sánh bằng thanh trượt) + chú giải *"Vùng màu đỏ là nơi mô hình chú ý nhiều nhất, không phải ranh giới chính xác của vết bệnh."*
-5. **Hướng dẫn xử lý IPM**: hiển thị **đúng số bước** API trả về trong `treatment_guidelines` (không cố định số bước). Bước có `isolation_days` hiện nhãn "Cách ly N ngày".
+5. **Hướng dẫn xử lý IPM** (🔴: không có, API trả rỗng; thay bằng thẻ *"Chưa chắc bệnh nên Lavi chưa đưa cách chữa và thuốc"*): hiển thị **đúng số bước** API trả về trong `treatment_guidelines` (không cố định số bước). Bước có `isolation_days` hiện nhãn "Cách ly N ngày".
 6. **Vật tư gợi ý** (`recommended_products`):
    - 🟢/🟡: hiển thị bình thường.
-   - 🔴: thu gọn sau dòng *"Chỉ tham khảo sau khi chuyên gia xác nhận bệnh"* — tránh đẩy người dùng mua thuốc khi mô hình chưa chắc.
+   - 🔴: không có, API trả rỗng cả thuốc lẫn `verified_sources` cho tới khi chuyên gia kết luận.
    - Danh sách rỗng (ví dụ lớp `___healthy`): ẩn cả khối.
 7. **Nguồn kiểm chứng** (`verified_sources`): tên tổ chức + tiêu đề + link mở tab mới.
 8. **Hành động**: "Hỏi Trợ lý về ca này" (mang theo `class_code` sang W-04) · "Khám ảnh khác".
