@@ -65,8 +65,16 @@ class TestDatasetValidation:
         assert stats["clean_count"] >= 8
         assert stats["approved_url_pool"] >= 15
 
-    def test_strict_mode_rejects_unreviewed_drafts(self):
-        ok, errors, _ = validate_all_datasets(allow_draft=False)
+    def test_strict_mode_rejects_unreviewed_drafts(self, tmp_path):
+        for fname in ("golden_dataset.json", "adversarial_set.json", "clean_set.json"):
+            with open(os.path.join(DATASETS_DIR, fname), "r", encoding="utf-8") as f:
+                rows = json.load(f)
+            if fname == "adversarial_set.json":
+                rows[0]["reviewed_by"] = None
+            with open(tmp_path / fname, "w", encoding="utf-8") as f:
+                json.dump(rows, f, ensure_ascii=False)
+
+        ok, errors, _ = validate_all_datasets(datasets_dir=str(tmp_path), allow_draft=False)
         assert not ok
         assert any("reviewed_by" in err for err in errors)
 
