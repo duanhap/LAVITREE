@@ -73,6 +73,8 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.ptit.lavitree.R
 import com.ptit.lavitree.data.model.SuggestedProductDto
+import com.ptit.lavitree.ui.components.PlantPicker
+import com.ptit.lavitree.ui.components.UnsupportedPlantDialog
 import com.ptit.lavitree.ui.theme.LocalLavitreeStatusColors
 import com.ptit.lavitree.viewmodel.ChatViewModel
 
@@ -451,6 +453,12 @@ fun ChatScreen(
                             }
                         }
 
+                        PlantPicker(
+                            choice = state.plantChoice,
+                            onChoice = { chatViewModel.onPlantChosen(it) },
+                            enabled = !state.isStreaming && !state.isAnalyzingAttachment
+                        )
+
                         val q = state.attachedQualityReport
                         if (q != null && q.hasWarning) {
                             Surface(
@@ -559,6 +567,21 @@ fun ChatScreen(
                 }
             }
         }
+    }
+
+    if (state.showUnsupportedPlant) {
+        UnsupportedPlantDialog(
+            isAuthenticated = isAuthenticated,
+            isSending = state.isSendingToExpert,
+            errorMessage = state.unsupportedPlantError,
+            initialNotes = state.inputText,
+            onSend = { name, notes -> chatViewModel.sendOtherPlantToExpert(name, notes) },
+            onLogin = {
+                chatViewModel.dismissUnsupportedPlant()
+                onNavigateToLogin()
+            },
+            onDismiss = { chatViewModel.dismissUnsupportedPlant() }
+        )
     }
 
     if (showSessionsSheet && isAuthenticated) {

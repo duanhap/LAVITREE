@@ -23,7 +23,8 @@ class DiagnosisRepository(
 ) {
     suspend fun diagnoseLeaf(
         preparedImageFile: File,
-        notes: String? = null
+        notes: String? = null,
+        plant: String? = null
     ): AppResult<DiagnosisResponse> = withContext(Dispatchers.IO) {
         try {
             val imageBody = preparedImageFile.asRequestBody("image/jpeg".toMediaTypeOrNull())
@@ -31,7 +32,9 @@ class DiagnosisRepository(
             val notesBody = notes?.trim()?.takeIf { it.isNotEmpty() }
                 ?.toRequestBody("text/plain; charset=utf-8".toMediaTypeOrNull())
 
-            val response = apiService.scanLeaf(image = imagePart, notes = notesBody)
+            val plantBody = plant?.toRequestBody("text/plain; charset=utf-8".toMediaTypeOrNull())
+
+            val response = apiService.scanLeaf(image = imagePart, notes = notesBody, plant = plantBody)
             val body = response.body()
             if (response.isSuccessful && body != null) {
                 AppResult.Success(body)
@@ -40,6 +43,48 @@ class DiagnosisRepository(
                 AppResult.Error(
                     message = ApiErrorParser.parseHttpError(response.code(), errText),
                     httpCode = response.code()
+                )
+            }
+        } catch (t: Throwable) {
+            AppResult.Error(ApiErrorParser.parseException(t))
+        }
+    }
+
+    /**
+     * Gửi ảnh cây Lavi chưa học cho chuyên gia, không qua máy nhận diện.
+     * [clientId] giữ nguyên khi bấm gửi lại để máy chủ không tạo hai tin.
+     */
+    suspend fun askExpertAboutPhoto(
+        preparedImageFile: File,
+        message: String,
+        clientId: String
+    ): AppResult<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val text = "text/plain; charset=utf-8".toMediaTypeOrNull()
+            val opened = apiService.openGeneralExpertThread()
+            val threadId = opened.body()?.id
+            if (!opened.isSuccessful || threadId.isNullOrBlank()) {
+                return@withContext AppResult.Error(
+                    message = ApiErrorParser.parseHttpError(opened.code(), opened.errorBody()?.string()),
+                    httpCode = opened.code()
+                )
+            }
+            val sent = apiService.sendExpertImage(
+                threadId = threadId,
+                image = MultipartBody.Part.createFormData(
+                    "image",
+                    preparedImageFile.name,
+                    preparedImageFile.asRequestBody("image/jpeg".toMediaTypeOrNull())
+                ),
+                body = message.toRequestBody(text),
+                clientId = clientId.toRequestBody(text)
+            )
+            if (sent.isSuccessful) {
+                AppResult.Success(Unit)
+            } else {
+                AppResult.Error(
+                    message = ApiErrorParser.parseHttpError(sent.code(), sent.errorBody()?.string()),
+                    httpCode = sent.code()
                 )
             }
         } catch (t: Throwable) {

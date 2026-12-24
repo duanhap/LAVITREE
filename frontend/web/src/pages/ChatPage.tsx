@@ -44,7 +44,9 @@ import {
 } from '@/features/carePlans/types';
 import LeafCropper from '@/features/diagnose/components/LeafCropper';
 import { fileToDataUrl, prepareImageForUpload } from '@/features/diagnose/prepare-image';
-import { plantKeyFromText } from '@/features/diagnose/plants';
+import { OTHER_PLANT, plantKeyFromText, plantParam } from '@/features/diagnose/plants';
+import PlantPicker from '@/features/diagnose/components/PlantPicker';
+import UnsupportedPlantDialog from '@/features/diagnose/components/UnsupportedPlantDialog';
 import { getResultStatus } from '@/features/diagnose/status';
 import type { DiagnoseResponse } from '@/features/diagnose/types';
 import { useAgentChat } from '@/features/chat/useAgentChat';
@@ -960,6 +962,10 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
 
   // Đính kèm ảnh lá cây / cây trồng & Modal cắt ảnh LeafCropper
   const [attachedImage, setAttachedImage] = useState<{ file: File; previewUrl: string } | null>(null);
+  // Cây trong ảnh đính kèm; '' = chưa chọn (câu gõ có nêu cây thì tự lấy)
+  const [imagePlant, setImagePlant] = useState('');
+  const [plantMissing, setPlantMissing] = useState(false);
+  const [unsupportedOpen, setUnsupportedOpen] = useState(false);
   const [cropSourceFile, setCropSourceFile] = useState<File | null>(null);
   const [isCropping, setIsCropping] = useState(false);
   const [isAnalyzingImage, setIsAnalyzingImage] = useState(false);
@@ -1093,6 +1099,9 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
       URL.revokeObjectURL(attachedImage.previewUrl);
     }
     const previewUrl = URL.createObjectURL(cropped);
+    // Cắt lại cùng ảnh thì giữ cây đã chọn, ảnh mới thì hỏi lại
+    if (cropSourceFile !== attachedImage?.file) setImagePlant('');
+    setPlantMissing(false);
     setAttachedImage({
       file: cropped,
       previewUrl,
@@ -1107,6 +1116,8 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
       URL.revokeObjectURL(attachedImage.previewUrl);
     }
     setAttachedImage(null);
+    setImagePlant('');
+    setPlantMissing(false);
   };
 
   const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
@@ -1140,9 +1151,19 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
 
     // TRƯỜNG HỢP CÓ ẢNH ĐÍNH KÈM: GỌI /diagnose TRƯỚC RỒI MỚI CHAT (TASK-25 mục 5.3)
     if (attachedImage) {
+      const typedText = inputMessage.trim();
+      const chosenPlant = imagePlant || plantKeyFromText(typedText);
+      if (!chosenPlant) {
+        setPlantMissing(true);
+        document.getElementById('chat-plant-picker')?.focus();
+        return;
+      }
+      if (chosenPlant === OTHER_PLANT) {
+        setUnsupportedOpen(true);
+        return;
+      }
       setIsAnalyzingImage(true);
       const currentAttached = attachedImage;
-      const typedText = inputMessage.trim();
 
       try {
         const processedFile = await prepareImageForUpload(currentAttached.file);
@@ -1156,9 +1177,9 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
         if (notes) {
           formData.append('notes', notes);
         }
-        const saidPlant = plantKeyFromText(typedText);
-        if (saidPlant) {
-          formData.append('plant', saidPlant);
+        const plantKey = plantParam(chosenPlant);
+        if (plantKey) {
+          formData.append('plant', plantKey);
         }
 
         const diagRes = await apiClient.post<DiagnoseResponse>('/diagnose', formData, {
@@ -1206,6 +1227,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
           };
           setMessages(prev => [...prev, userMsg, assistantMsg]);
           setAttachedImage(null);
+          setImagePlant('');
           setInputMessage('');
           setIsAnalyzingImage(false);
           focusInput();
@@ -1256,6 +1278,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
         const turnStepId = activeStep?.id || planAtt?.step_id || null;
 
         setAttachedImage(null);
+        setImagePlant('');
         setInputMessage('');
         setPendingAttachments([]);
         setDiseaseNameVi(null);
@@ -1844,7 +1867,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
 
             {/* Ảnh đính kèm xem trước nếu người dùng vừa chọn ảnh */}
             {attachedImage && (
-              <div className="mb-2 flex items-center gap-2.5 p-2 bg-card border border-emerald-300 dark:border-emerald-800 rounded-xl shadow-xs w-fit max-w-full animate-in fade-in zoom-in-95">
+              <div className="mb-2 flex flex-wrap items-center gap-2.5 p-2 bg-card border border-emerald-300 dark:border-emerald-800 rounded-xl shadow-xs w-fit max-w-full animate-in fade-in zoom-in-95">
                 <div className="relative w-12 h-12 rounded-lg overflow-hidden border border-border shrink-0 bg-muted">
                   <img
                     src={attachedImage.previewUrl}
@@ -1883,6 +1906,17 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
                     <X className="w-4 h-4" />
                   </Button>
                 </div>
+                <PlantPicker
+                  id="chat-plant-picker"
+                  value={imagePlant || plantKeyFromText(inputMessage) || ''}
+                  onChange={(v) => {
+                    setImagePlant(v);
+                    setPlantMissing(false);
+                  }}
+                  disabled={isAnalyzingImage}
+                  missing={plantMissing && !imagePlant && !plantKeyFromText(inputMessage)}
+                  className="w-full sm:w-60"
+                />
               </div>
             )}
 
@@ -2213,6 +2247,19 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
           </div>
         </DialogContent>
       </Dialog>
+
+      <UnsupportedPlantDialog
+        open={unsupportedOpen}
+        onOpenChange={setUnsupportedOpen}
+        image={attachedImage?.file ?? null}
+        previewUrl={attachedImage?.previewUrl ?? null}
+        isAuthenticated={isAuthenticated}
+        initialNotes={inputMessage.trim()}
+        onSent={() => {
+          handleRemoveImage();
+          setInputMessage('');
+        }}
+      />
 
       <ExpertPreviewDialog
         target={expertTarget}

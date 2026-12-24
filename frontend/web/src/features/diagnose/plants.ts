@@ -16,6 +16,21 @@ export const PLANTS: ReadonlyArray<{ key: string; name: string }> = [
   { key: 'Raspberry', name: 'Mâm xôi' },
 ];
 
+/** Hai lựa chọn không phải tên cây. '' là chưa chọn. */
+export const OTHER_PLANT = 'other';
+export const UNKNOWN_PLANT = 'unknown';
+
+/** Mã cây gửi kèm ảnh; "Không biết", "Cây khác" hoặc chưa chọn thì null. */
+export function plantParam(choice: string | null | undefined): string | null {
+  return PLANTS.some((p) => p.key === choice) ? (choice as string) : null;
+}
+
+/** Tin gửi chuyên gia kèm ảnh cây Lavi chưa học. */
+export function unsupportedPlantMessage(plantName: string, notes: string): string {
+  const name = plantName.trim();
+  return [`Nhờ chuyên gia xem ảnh lá: ${name || 'cây chưa rõ tên'} (Lavi chưa học cây này).`, notes.trim()].filter(Boolean).join('\n');
+}
+
 export function plantKeyOf(classCode: string | null | undefined): string | null {
   const i = (classCode ?? '').indexOf('___');
   return i > 0 ? (classCode as string).slice(0, i) : null;

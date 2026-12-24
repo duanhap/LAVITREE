@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PLANTS, limitedPlantText, plantKeyFromText, plantKeyOf, plantNameOf, singleClassOf } from '../plants.ts';
+import { OTHER_PLANT, PLANTS, UNKNOWN_PLANT, limitedPlantText, plantKeyFromText, plantKeyOf, plantNameOf, plantParam, singleClassOf, unsupportedPlantMessage } from '../plants.ts';
 
 test('đủ 14 cây, không trùng', () => {
   assert.equal(PLANTS.length, 14);
@@ -41,4 +41,14 @@ test('không chắc cây nào thì để máy tự nhận', () => {
   assert.equal(plantKeyFromText('không phải cà chua đâu'), null);
   assert.equal(plantKeyFromText('lá cam bị vàng'), null);
   assert.equal(plantKeyFromText(''), null);
+});
+
+test('chỉ gửi mã cây có thật, không gửi "Cây khác" hay "Không biết"', () => {
+  assert.equal(plantParam('Grape'), 'Grape');
+  for (const v of [OTHER_PLANT, UNKNOWN_PLANT, '', null, 'Banana']) assert.equal(plantParam(v), null);
+});
+
+test('tin gửi chuyên gia khi cây ngoài danh sách', () => {
+  assert.equal(unsupportedPlantMessage(' cà chua thân gỗ ', ' lá vàng '), 'Nhờ chuyên gia xem ảnh lá: cà chua thân gỗ (Lavi chưa học cây này).\nlá vàng');
+  assert.equal(unsupportedPlantMessage('', ''), 'Nhờ chuyên gia xem ảnh lá: cây chưa rõ tên (Lavi chưa học cây này).');
 });
