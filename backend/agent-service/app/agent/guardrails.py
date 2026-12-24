@@ -250,19 +250,44 @@ def banned_question_warning(substances: List[str]) -> str:
     )
 
 
+# Từ Latinh trong tên hàng nhưng trùng chữ tiếng Việt hoặc chất thường gặp trong lời khuyên bón phân
+_SHARED_LATIN_WORDS = {"rong", "nano", "axit", "acid", "sulfate", "sunfat", "extra", "super", "plus"}
+_LATIN_WORD = re.compile(r"[a-z][a-z0-9-]{3,}")
+# "đồng" đứng một mình còn là đồng ruộng, đồng thời, triệu đồng: chỉ nhận khi đi kèm chữ cho biết là hoạt chất
+_COPPER_TERMS = {
+    "gốc đồng", "nano đồng", "chứa đồng", "đồng đỏ", "đồng hữu cơ", "thuốc đồng", "hoạt chất đồng", "đồng nguyên chất",
+    "đồng hydroxit", "đồng hydroxide", "đồng oxyclorua", "đồng sunfat", "đồng sulfate",
+}
+_NAME_LEAD_WORDS = _GENERIC_NAME_WORDS | {"trừ", "phòng", "trị", "sâu", "nhện", "vi", "khuẩn", "rầy", "rệp", "gốc", "dịch", "bột"}
+
+
 def _medicine_terms(medicine: Dict[str, Any]) -> Set[str]:
-    """Các cách gọi của một thuốc: tên đầy đủ, từ đặc trưng trong tên và từng hoạt chất."""
+    """
+    Các cách gọi của một thuốc: tên đầy đủ, tên hiệu và từng hoạt chất.
+
+    Web thật 24/12: tên "Tẩy rong rêu, rửa vườn Nano Đồng" làm chữ "vườn", "đồng" thành tên thuốc, nên mọi lời khuyên có
+    "vườn", "đồng ruộng", "đồng thời" bị gỡ và ô đỏ hiện liên tục. Từ có dấu tiếng Việt không bao giờ đứng một mình làm tên thuốc.
+    """
     name = str(medicine.get("name") or medicine.get("product_name") or "").strip().lower()
+    ingredients = str(medicine.get("active_ingredient") or "").lower()
     terms = {name} if name else set()
     terms.update(
         word for word in re.findall(r"[^\W\d_][\w-]*", name)
-        if len(word) >= 4 and word not in _GENERIC_NAME_WORDS
+        if _LATIN_WORD.fullmatch(word) and word not in _GENERIC_NAME_WORDS and word not in _SHARED_LATIN_WORDS
     )
-    for ingredient in str(medicine.get("active_ingredient", "")).split("+"):
-        words = ingredient.strip().lower().split()
-        if words and len(words[0]) >= 4:
+    # Tên hiệu tiếng Việt: "Chế phẩm Giáp Đồng – Sát khuẩn..." vẫn nhận ra khi viết "Giáp Đồng"
+    brand = re.split(r"\s[–-]\s|[(,]", name, maxsplit=1)[0].split()
+    while brand and brand[0] in _NAME_LEAD_WORDS:
+        brand.pop(0)
+    if len(brand) >= 2:
+        terms.add(" ".join(brand))
+    for ingredient in ingredients.split("+"):
+        words = ingredient.split()
+        if words and _LATIN_WORD.fullmatch(words[0]) and words[0] not in _SHARED_LATIN_WORDS:
             terms.add(words[0])
             terms.add(words[0].split("-")[0])
+    if _contains_term(f"{name} {ingredients}", "đồng"):
+        terms |= _COPPER_TERMS
     return terms
 
 
@@ -592,7 +617,9 @@ def _blocked_product_sentence(name: str, phi_days: Optional[int], harvest_days_l
         return f"Không dùng: {name} chưa có dữ liệu thời gian cách ly, không phun khi sắp hái."
     if harvest_days_left is None:
         return f"Chưa dùng được: {name} cần cách ly {phi_days} ngày mà bạn chưa cho biết ngày hái."
-    return f"Không kịp: {name} cần cách ly {phi_days} ngày, {harvest_in(harvest_days_left)}."
+    # "cách ly 7 ngày, còn 7 ngày nữa hái" đọc như là vừa kịp: nói rõ phải còn hơn
+    more = f" (phải còn hơn {phi_days} ngày)" if phi_days == harvest_days_left and phi_days > 0 else ""
+    return f"Không kịp: {name} cần cách ly {phi_days} ngày, {harvest_in(harvest_days_left)}{more}."
 
 
 def blocked_product_sentences(
@@ -887,6 +914,40 @@ def pre_filter_medicines(
     return filtered, had_phi_violation, blocked_reasons
 
 
+REPEATED_PHI_NOTE = "Như Lavi đã báo ở trên, thuốc cần cách ly từ {days} ngày trở lên vẫn chưa kịp ngày hái, bạn đừng phun nhé."
+
+
+def _harvest_label(harvest_days_left: Optional[int]) -> str:
+    if harvest_days_left is None:
+        return "Chưa rõ ngày thu hoạch nên hệ thống áp dụng mức an toàn cao nhất."
+    if harvest_days_left <= 0:
+        return "Bạn sắp hái rồi."
+    return f"Nông sản dự kiến thu hoạch trong {harvest_days_left} ngày tới."
+
+
+def already_warned(history: List[Dict[str, Any]], harvest_days_left: Optional[int]) -> bool:
+    """Ô đỏ đã hiện trong cuộc trò chuyện này với đúng ngày hái này. Đổi ngày hái, đổi vườn thì báo lại."""
+    label = _harvest_label(harvest_days_left)
+    return any(
+        PHI_WARNING_TITLE in str(h.get("content") or "") and label in str(h.get("content") or "").split(PHI_WARNING_TITLE, 1)[1]
+        for h in history or []
+    )
+
+
+def _close_dangling_intro(text: str, original: str) -> str:
+    """Câu dẫn "...trong lúc này:" mà các mục bên dưới vừa bị gỡ hết thì bỏ luôn. Tiêu đề có đoạn văn theo sau thì giữ."""
+    def intros(body: str) -> Set[str]:
+        lines = [item for item in body.split("\n") if item.strip()]
+        return {
+            line.strip() for line, following in zip(lines, [*lines[1:], ""])
+            if line.rstrip().rstrip("*").endswith(":") and _LIST_ITEM_START.match(following)
+        }
+
+    lost = intros(original) - intros(text)
+    kept = "\n".join(line for line in text.split("\n") if line.strip() not in lost)
+    return re.sub(r"\n{3,}", "\n\n", kept).strip()
+
+
 def post_filter_response(
     response_text: str,
     harvest_days_left: Optional[int],
@@ -941,6 +1002,11 @@ def post_filter_response(
             and not any(_contains_term(seg, term) for term in allowed_terms)
         )
 
+    # Gỡ hết các mục bên dưới thì câu dẫn "...trong lúc này:" thành câu cụt
+    if modified_text != response_text:
+        modified_text = _close_dangling_intro(modified_text, response_text)
+        modified_text = modified_text[:1].upper() + modified_text[1:]
+
     # UAT2 P1-3: hỏi đích danh thuốc bị chặn -> mở đầu bằng câu trả lời thẳng do hệ thống viết
     direct_lines = [
         line for line in direct_answer_for_blocked_question(
@@ -968,17 +1034,14 @@ def post_filter_response(
         pass  # đã có khối cảnh báo của hệ thống từ lần lọc trước: giữ nguyên, không viết lại
     # Web thật 24/12: hỏi "bệnh này là sao" mà cũng hiện ô đỏ. Câu trả lời không nhắc thuốc vi phạm thì chỉ cảnh báo khi người
     # dùng đang hỏi thuốc, cách chữa, và chỉ một lần trong cuộc trò chuyện.
+    elif phi_detected and warned_before and _has_letters(modified_text) and harvest_days_left is not None and not direct_lines and not asked_banned:
+        # Đã báo đủ trong cuộc trò chuyện với đúng ngày hái này: nhắc một câu, không lặp lại cả khung đỏ
+        modified_text = f"{modified_text.rstrip()}\n\n{REPEATED_PHI_NOTE.format(days=max(effective_harvest_days, 0))}".strip()
     elif phi_detected or (
         had_phi_violation and not _asks_biological_only(user_query)
         and (user_query is None or (asks_cure(user_query) and not warned_before and harvest_days_left is not None))
     ):
-        harvest_label = (
-            "Chưa rõ ngày thu hoạch nên hệ thống áp dụng mức an toàn cao nhất."
-            if harvest_days_left is None
-            else "Bạn sắp hái rồi."
-            if effective_harvest_days <= 0
-            else f"Nông sản dự kiến thu hoạch trong {effective_harvest_days} ngày tới."
-        )
+        harvest_label = _harvest_label(harvest_days_left)
         # Chưa biết ngày hái thì mọi thuốc đều bị loại: không liệt kê tên, chỉ nhắc chung như cũ.
         # Câu trả lời soạn sẵn (offline) cũng không bật, vì ở đó không ai hỏi tới thuốc nào.
         if name_excluded and not blocked_sentences and harvest_days_left is not None:

@@ -100,6 +100,7 @@ from app.agent.guardrails import (
     DRAFT_RECOMMENDATION_TAG,
     HARVEST_BEFORE_PHI_VIOLATION,
     PHI_WARNING_TITLE,
+    already_warned,
     drop_false_photo_claim,
     apply_hitl_tag,
     banned_question_warning,
@@ -2773,7 +2774,7 @@ class ReActAgent:
             allowed_medicines=allowed_medicines,
             user_query=message,
             name_excluded=True,
-            warned_before=any(PHI_WARNING_TITLE in str(h.get("content") or "") for h in history),
+            warned_before=already_warned(history, effective_harvest_days),
         )
         if context.get("image_context") is None and context.get("disease_origin"):
             final_answer_text = drop_false_photo_claim(final_answer_text)
