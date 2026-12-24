@@ -86,6 +86,12 @@ export interface DiagnoseResponse {
   /** loi-code 13.3: bệnh đúng chuyên gia chọn khi kết luận Lavi đoán sai */
   expert_disease_name?: string | null;
   expert_class_code?: string | null;
+  /** Bệnh Lavi đoán lúc đầu; result là bệnh đang áp dụng (theo chuyên gia nếu đã sửa) */
+  predicted_disease_name?: string | null;
+  /** Lavi tự báo chưa chắc; is_uncertain về false khi chuyên gia đã kết luận */
+  predicted_uncertain?: boolean;
+  /** Kế hoạch đang gắn được lập cho bệnh Lavi đoán sai */
+  care_plan_outdated?: boolean;
   /** CORRECT | INCORRECT | INCONCLUSIVE, có sau khi chuyên gia kết luận */
   expert_verdict?: string | null;
   /** UAT 22/12: cây người dùng chọn trước khi khám (chỉ có ở lượt khám, không lưu vào lịch sử). */

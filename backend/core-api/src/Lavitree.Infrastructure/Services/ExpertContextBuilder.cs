@@ -99,13 +99,15 @@ public class ExpertContextBuilder(LavitreeDbContext db)
 
         var record = await db.DiagnosisRecords.AsNoTracking()
             .Include(r => r.Disease).ThenInclude(d => d.Plant)
+            .Include(r => r.ExpertDisease)
             .FirstOrDefaultAsync(r => r.Id == diagnosisId && r.UserId == userId && !r.IsDeleted, ct);
         if (record == null) return null;
 
         var top3 = ParseTop3(record.Top3Json);
         // Ảnh ở câu trước nhưng nay đã hỏi sang bệnh khác: không đính kèm nhầm ca
         if (ownId == null && !string.IsNullOrWhiteSpace(diseaseCode)
-            && record.Disease.ClassCode != diseaseCode && top3.All(t => t.ClassCode != diseaseCode))
+            && record.Disease.ClassCode != diseaseCode && record.ExpertDisease?.ClassCode != diseaseCode
+            && top3.All(t => t.ClassCode != diseaseCode))
             return null;
 
         return new ExpertContextImageCase

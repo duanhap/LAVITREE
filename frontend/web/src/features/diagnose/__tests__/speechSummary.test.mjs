@@ -112,3 +112,12 @@ test('cây máy chỉ biết một loại: không khen lá khỏe, không đọc
   assert.match(orange, /mới biết đúng một bệnh/);
   assert.doesNotMatch(orange, /phần trăm/);
 });
+
+test('chuyên gia đã sửa bệnh: đọc theo chuyên gia, không đọc % hay câu chụp lại', () => {
+  const text = buildDiagnosisSpeech({ ...base, expert_verdict: 'INCORRECT', expert_disease_name: 'Bệnh mốc sương', expert_notes: 'Cắt lá bệnh.' }, null);
+  assert.match(text, /^Cây Cà chua: chuyên gia kết luận là Bệnh mốc sương\./);
+  assert.doesNotMatch(text, /phần trăm|Lavi đoán|chụp lại/);
+  assert.match(text, /lời dặn của chuyên gia/);
+  assert.match(text, /Cắt bỏ lá bệnh/);
+  assert.match(buildDiagnosisSpeech({ ...base, expert_verdict: 'INCORRECT', expert_disease_name: 'Khỏe' }, 'healthy'), /Chuyên gia kết luận lá Cà chua này khỏe/);
+});

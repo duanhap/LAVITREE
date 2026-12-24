@@ -141,7 +141,9 @@ public class ExpertThreadsController : ControllerBase
                 diagnosis_id = r.Thread.DiagnosisRecordId,
                 approval_id = r.Thread.PlanApprovalId,
                 title = r.Thread.DiagnosisRecord != null
-                    ? r.Thread.DiagnosisRecord.Disease.Plant.Name + " · " + r.Thread.DiagnosisRecord.Disease.CommonNameVi
+                    ? ((r.Thread.DiagnosisRecord.ExpertVerdict == ExpertVerdicts.Incorrect && r.Thread.DiagnosisRecord.ExpertDisease != null && r.Thread.DiagnosisRecord.ExpertDiseaseId != r.Thread.DiagnosisRecord.DiseaseId)
+                        ? r.Thread.DiagnosisRecord.ExpertDisease!.Plant.Name + " · " + r.Thread.DiagnosisRecord.ExpertDisease.CommonNameVi
+                        : r.Thread.DiagnosisRecord.Disease.Plant.Name + " · " + r.Thread.DiagnosisRecord.Disease.CommonNameVi)
                     : r.Thread.PlanApproval != null ? r.Thread.PlanApproval.UserQuestion
                     // Ca "Hỏi chung": hiện tin nông dân nhắn gần nhất thay cho tiêu đề chung chung (UAT 21/12)
                     : r.Thread.Messages.Where(m => m.SenderRole == ExpertThreadRules.Farmer && m.Kind == ExpertThreadRules.Text && m.Body != "")
@@ -270,7 +272,9 @@ public class ExpertThreadsController : ControllerBase
                     assigned_expert_id = t.AssignedExpertId,
                     assigned_expert_name = t.AssignedExpert != null ? t.AssignedExpert.FullName : null,
                     title = t.DiagnosisRecord != null
-                        ? t.DiagnosisRecord.Disease.Plant.Name + " · " + t.DiagnosisRecord.Disease.CommonNameVi
+                        ? ((t.DiagnosisRecord.ExpertVerdict == ExpertVerdicts.Incorrect && t.DiagnosisRecord.ExpertDisease != null && t.DiagnosisRecord.ExpertDiseaseId != t.DiagnosisRecord.DiseaseId)
+                        ? t.DiagnosisRecord.ExpertDisease!.Plant.Name + " · " + t.DiagnosisRecord.ExpertDisease.CommonNameVi
+                        : t.DiagnosisRecord.Disease.Plant.Name + " · " + t.DiagnosisRecord.Disease.CommonNameVi)
                         : t.PlanApproval != null ? t.PlanApproval.UserQuestion
                     // Ca "Hỏi chung": hiện tin nông dân nhắn gần nhất thay cho tiêu đề chung chung (UAT 21/12)
                     : t.Messages.Where(m => m.SenderRole == ExpertThreadRules.Farmer && m.Kind == ExpertThreadRules.Text && m.Body != "")
@@ -300,7 +304,8 @@ public class ExpertThreadsController : ControllerBase
         return scope.Where(t =>
             EF.Functions.ILike(t.User.FullName, like)
             || (t.User.Phone != null && EF.Functions.ILike(t.User.Phone, like))
-            || (t.DiagnosisRecord != null && EF.Functions.ILike(t.DiagnosisRecord.Disease.CommonNameVi, like))
+            || (t.DiagnosisRecord != null && (EF.Functions.ILike(t.DiagnosisRecord.Disease.CommonNameVi, like)
+                || (t.DiagnosisRecord.ExpertDisease != null && EF.Functions.ILike(t.DiagnosisRecord.ExpertDisease.CommonNameVi, like))))
             || (t.PlanApproval != null && EF.Functions.ILike(t.PlanApproval.UserQuestion, like)));
     }
 
@@ -403,8 +408,8 @@ public class ExpertThreadsController : ControllerBase
                 t.DiagnosisRecordId,
                 Diagnosis = t.DiagnosisRecord == null ? null : new
                 {
-                    Plant = t.DiagnosisRecord.Disease.Plant.Name,
-                    Disease = t.DiagnosisRecord.Disease.CommonNameVi,
+                    Plant = (t.DiagnosisRecord.ExpertVerdict == ExpertVerdicts.Incorrect && t.DiagnosisRecord.ExpertDisease != null && t.DiagnosisRecord.ExpertDiseaseId != t.DiagnosisRecord.DiseaseId) ? t.DiagnosisRecord.ExpertDisease!.Plant.Name : t.DiagnosisRecord.Disease.Plant.Name,
+                    Disease = (t.DiagnosisRecord.ExpertVerdict == ExpertVerdicts.Incorrect && t.DiagnosisRecord.ExpertDisease != null && t.DiagnosisRecord.ExpertDiseaseId != t.DiagnosisRecord.DiseaseId) ? t.DiagnosisRecord.ExpertDisease!.CommonNameVi : t.DiagnosisRecord.Disease.CommonNameVi,
                     t.DiagnosisRecord.OriginalImageUrl, t.DiagnosisRecord.Confidence, t.DiagnosisRecord.IsUncertain,
                     t.DiagnosisRecord.Notes, t.DiagnosisRecord.CreatedAt
                 },

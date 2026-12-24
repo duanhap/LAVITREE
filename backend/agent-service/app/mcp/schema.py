@@ -263,6 +263,8 @@ class FarmerDiagnosisItem(BaseModel):
     recovery_status: Optional[str] = None
     notes: Optional[str] = None
     requires_expert: bool = False
+    # True: bệnh ở dòng này do chuyên gia kết luận, confidence chỉ là số của model lúc đầu
+    expert_confirmed: bool = False
 
 
 class FarmerProfileView(BaseModel):

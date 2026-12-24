@@ -6,6 +6,7 @@
 import type { DiagnoseResponse } from './types';
 import { isPlantDoubt } from './confidence.ts';
 import { limitedPlantText } from './plants.ts';
+import { effectiveUncertain, expertConfirmed, expertCorrected } from './expertVerdict.ts';
 
 /** UAT 21/12: bệnh chưa có bài Sổ tay (hoặc bài chưa có mục xử lý) thì nói thật, không đọc việc chung không có nguồn. */
 export const NO_GUIDE_SPEECH = 'Sổ tay chưa có cách xử lý cho bệnh này. Bà con nên nhờ chuyên gia xem trước khi dùng thuốc.';
@@ -72,12 +73,17 @@ export function buildDiagnosisSpeech(data: DiagnoseResponse | null | undefined, 
   if (!r) return '';
   const plant = r.plant_name?.trim();
   const lines: string[] = [];
-  const limited = limitedPlantText(r.class_code);
+  // Chuyên gia đã kết luận thì đọc theo chuyên gia, không đọc % của máy
+  const byExpert = expertCorrected(data) || expertConfirmed(data);
+  const uncertain = effectiveUncertain(data);
+  const limited = byExpert ? null : limitedPlantText(r.class_code);
 
   // Máy chưa học bệnh nào của cây này thì không được khen lá khỏe
   if (banner && limited) return `${limited.title}. ${limited.body}`;
   if (banner === 'healthy') {
-    lines.push(`Lá ${plant || 'cây'} trong ảnh khỏe, Lavi không thấy dấu hiệu bệnh.`);
+    lines.push(byExpert
+      ? `Chuyên gia kết luận lá ${plant || 'cây'} này khỏe.`
+      : `Lá ${plant || 'cây'} trong ảnh khỏe, Lavi không thấy dấu hiệu bệnh.`);
     lines.push('Bà con cứ chăm sóc và tưới như bình thường nhé.');
     return lines.join('\n');
   }
@@ -88,11 +94,14 @@ export function buildDiagnosisSpeech(data: DiagnoseResponse | null | undefined, 
   }
 
   const disease = stripEnglishAside(r.disease_name ?? '') || 'một bệnh chưa rõ tên';
-  lines.push(plant ? `Cây ${plant}: Lavi đoán là ${disease}.` : `Lavi đoán là ${disease}.`);
+  const says = byExpert ? 'chuyên gia kết luận là' : 'Lavi đoán là';
+  lines.push(plant ? `Cây ${plant}: ${says} ${disease}.` : `${says[0].toUpperCase()}${says.slice(1)} ${disease}.`);
   const conf = spokenConfidence(r.confidence);
-  if (isPlantDoubt(r.confidence, data.is_uncertain)) {
+  if (byExpert) {
+    if (data.expert_notes) lines.push('Bà con xem thêm lời dặn của chuyên gia trong hồ sơ này.');
+  } else if (isPlantDoubt(r.confidence, uncertain)) {
     lines.push('Nhưng ảnh trông giống lá của cây khác hơn, nên Lavi chưa chắc. Bà con xem lại đã chọn đúng cây chưa, so với ảnh mẫu, hoặc chụp lại gần một chiếc lá.');
-  } else if (data.is_uncertain) {
+  } else if (uncertain) {
     lines.push(`Máy chưa chắc chắn${conf && !limited ? `, chỉ ${conf}` : ''}. Bà con nên chụp lại gần một chiếc lá, đủ sáng, hoặc nhờ chuyên gia xem.`);
   } else if (limited) {
     lines.push(`${limited.title}. ${limited.body}`);
@@ -112,6 +121,6 @@ export function buildDiagnosisSpeech(data: DiagnoseResponse | null | undefined, 
     }
   }
 
-  if (!data.is_uncertain) lines.push(...isolationLines(data));
+  if (!uncertain) lines.push(...isolationLines(data));
   return lines.join('\n');
 }

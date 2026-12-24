@@ -38,7 +38,7 @@ import AskExpertAgain from '@/features/expert/AskExpertAgain';
 import { fetchMyThreads } from '@/features/expert/threadApi';
 import { THREADS_CHANGED_EVENT } from '@/features/expert/useUnreadThreads';
 import { RecoveryLinkCard } from '@/features/diagnose/components/RecoveryLinkCard';
-import { effectiveUncertain, expertConfirmed } from '@/features/diagnose/expertVerdict';
+import { effectiveUncertain, expertConfirmed, expertCorrected } from '@/features/diagnose/expertVerdict';
 import ResultHeader from '@/features/diagnose/components/ResultHeader';
 import ReadAloudButton from '@/features/diagnose/components/ReadAloudButton';
 import { singleClassOf } from '@/features/diagnose/plants';
@@ -60,6 +60,8 @@ export interface HistoryItem {
   expert_reviewed_at?: string | null;
   expert_disease_name?: string | null;
   expert_class_code?: string | null;
+  /** Bệnh Lavi đoán lúc đầu; các trường còn lại theo bệnh đang áp dụng */
+  predicted_disease_name?: string | null;
   recovery_status?: string | null;
   care_plan_id?: string | null;
   care_plan_title?: string | null;
@@ -286,7 +288,9 @@ export const HistoryPage: React.FC = () => {
                               : 'bg-primary text-white border-0'
                         }`}
                       >
-                        {item.is_uncertain && !item.expert_disease_name
+                        {item.expert_disease_name
+                          ? 'Chuyên gia kết luận'
+                          : item.is_uncertain
                           ? isPlantDoubt(item.confidence, true)
                             ? 'Chưa chắc đúng cây'
                             : `Chưa chắc · ${formatConfidence(item.confidence)}`
@@ -310,7 +314,7 @@ export const HistoryPage: React.FC = () => {
                     )}
                     {item.expert_disease_name && (
                       <p className="text-[11px] text-muted-foreground line-clamp-1">
-                        Chuyên gia đã sửa · Lavi đoán ban đầu: {item.disease_name}
+                        Chuyên gia đã sửa · Lavi đoán ban đầu: {item.predicted_disease_name ?? item.disease_name}
                       </p>
                     )}
                     {item.confusion_group && (
@@ -423,9 +427,9 @@ export const HistoryPage: React.FC = () => {
                 <ResultHeader
                   TitleTag={DialogTitle}
                   plantName={detailData.result?.plant_name}
-                  severity={singleClassOf(detailData.result?.class_code) && !expertConfirmed(detailData) ? null : severityLabel(detailData.result?.severity_level, detailData.is_ood, effectiveUncertain(detailData), getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, effectiveUncertain(detailData)))}
+                  severity={singleClassOf(detailData.result?.class_code) && !expertConfirmed(detailData) && !expertCorrected(detailData) ? null : severityLabel(detailData.result?.severity_level, detailData.is_ood, effectiveUncertain(detailData), getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, effectiveUncertain(detailData)))}
                   title={detailData.expert_disease_name || resultTitle(detailData.result?.disease_name, effectiveUncertain(detailData), expertConfirmed(detailData) ? null : detailData.result?.class_code)}
-                  status={
+                  status={expertCorrected(detailData) ? null :
                     <ResultConfidence
                       isOod={detailData.is_ood}
                       isUncertain={effectiveUncertain(detailData)}
@@ -443,9 +447,8 @@ export const HistoryPage: React.FC = () => {
                 {detailData.expert_disease_name && (
                   <p className="text-xs text-foreground/80 bg-sky-50 border border-sky-200 rounded-md px-2 py-1 dark:bg-sky-950/40 dark:border-sky-800">
                     <UserCheck className="inline h-3.5 w-3.5 mr-1 -mt-0.5" />
-                    Chuyên gia kết luận là <strong>{detailData.expert_disease_name}</strong>. Lavi đoán ban đầu là{' '}
-                    {detailData.result?.disease_name}, nên hướng dẫn bên dưới là của bệnh Lavi đoán; hãy làm theo ghi chú
-                    của chuyên gia.
+                    Chuyên gia kết luận là <strong>{detailData.expert_disease_name}</strong>.
+                    {detailData.treatment_guidelines?.length > 0 && ' Hướng dẫn bên dưới là của bệnh này.'} Lavi đoán ban đầu: {detailData.predicted_disease_name ?? 'bệnh khác'}.
                   </p>
                 )}
                 {/* UAT 22/12: bỏ mã ca (người dùng không cần); giữ mô tả ẩn cho trình đọc màn hình */}
@@ -467,11 +470,11 @@ export const HistoryPage: React.FC = () => {
                     />
                   )}
 
-                  {!detailData.expert_disease_name && !expertConfirmed(detailData) && (
+                  {!expertCorrected(detailData) && !expertConfirmed(detailData) && (
                     <LimitedPlantNote classCode={detailData.result?.class_code} />
                   )}
 
-                  {expertConfirmed(detailData) && detailData.is_uncertain && (
+                  {expertConfirmed(detailData) && (detailData.predicted_uncertain ?? detailData.is_uncertain) && (
                     <p className="rounded-xl border border-status-ok/30 bg-status-ok-bg/40 p-3 text-xs text-foreground">
                       Máy chưa chắc, nhưng chuyên gia đã xác nhận đúng bệnh. Bạn làm theo hướng dẫn và thuốc gợi ý bên dưới.
                     </p>
@@ -487,6 +490,13 @@ export const HistoryPage: React.FC = () => {
                     <p className="rounded-xl bg-secondary/40 p-3 text-xs text-muted-foreground">
                       <span className="font-semibold text-foreground">Ghi chú của bạn: </span>
                       {detailData.notes}
+                    </p>
+                  )}
+
+                  {detailData.care_plan_outdated && (
+                    <p className="rounded-xl border border-status-confusion/30 bg-status-confusion-bg/30 p-3 text-xs text-foreground">
+                      Kế hoạch “{detailData.care_plan_title}” đang lập cho bệnh Lavi đoán lúc đầu. Bạn nên gắn kế hoạch khác
+                      hoặc sửa lại theo bệnh chuyên gia kết luận.
                     </p>
                   )}
 
@@ -577,7 +587,7 @@ export const HistoryPage: React.FC = () => {
                   {(detailData.treatment_guidelines ?? []).length === 0 &&
                     !detailData.is_ood &&
                     !getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, effectiveUncertain(detailData)) && (
-                      <NoTreatmentGuide />
+                      <NoTreatmentGuide expertConcluded={Boolean(detailData.expert_notes)} />
                     )}
 
                   {detailData.recommended_products?.length > 0 && (
