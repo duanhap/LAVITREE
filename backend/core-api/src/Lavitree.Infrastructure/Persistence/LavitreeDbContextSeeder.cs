@@ -382,7 +382,7 @@ public static class LavitreeDbContextSeeder
                         DosageInstruction = "Pha 50g cho bình 16L nước, phun ướt đều mặt lá khi bệnh chớm xuất hiện",
                         StockQuantity = 150,
                         ImageUrl = "", // BUG-37: chưa có ảnh thật; Store hiện icon thay thế
-                        PhiDays = 7,
+                        PhiDays = 14,
                         IsAllowed = true,
                         RainResistant = true,
                         MedicineType = "Hóa học",

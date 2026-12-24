@@ -256,7 +256,7 @@ public class MedicinesController : ControllerBase
                 MedicineType = "Hóa học",
                 Price = 65000m,
                 DosageInstruction = "Pha 50g cho bình 16L nước, phun ướt đều mặt lá khi bệnh chớm xuất hiện",
-                PhiDays = 7,
+                PhiDays = 14,
                 IsAllowed = true,
                 RainResistant = true,
                 StockQuantity = 150,

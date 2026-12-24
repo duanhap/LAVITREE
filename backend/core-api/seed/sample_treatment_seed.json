@@ -7,7 +7,7 @@
       "medicine_type": "Hóa học",
       "price": 65000,
       "dosage_instruction": "Pha 50g cho bình 16L nước, phun ướt đều mặt lá khi bệnh chớm xuất hiện",
-      "phi_days": 7,
+      "phi_days": 14,
       "is_allowed": true,
       "rain_resistant": true,
       "stock_quantity": 150,
