@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { medicineHabitOffer, harvestDateAnswer, nextStep, openPlanQuestions, planReply, typedAnswer, withGardenCrops } from '../planQuestions.ts';
+import { medicineHabitOffer, harvestDateAnswer, nextStep, openPlanQuestions, planQuestionIntro, planReply, typedAnswer, withGardenCrops } from '../planQuestions.ts';
 import { applySseEvent, createInitialSseStreamState } from '../sseReducer.ts';
 
 const option = (label, value) => ({ label, value, note: '' });
@@ -9,6 +9,13 @@ const QUESTIONS = [
   { key: 'medicine', header: 'Phun thuốc', question: 'Có phun không?', other: null, options: [option('Không', 'không phun thuốc')] },
 ];
 const message = { role: 'assistant', isStreaming: false, receivedFinal: true, plan_questions: QUESTIONS };
+
+test('hộp hỏi vẫn nói rõ Lavi đang xem mưa ở tỉnh nào', () => {
+  const place = 'Lavi xem mưa ở **Lâm Đồng** để xếp lịch. Vườn ở nơi khác thì bạn nói tên tỉnh nhé.';
+  assert.ok(planQuestionIntro(`Hỏi trước nhé.\n\n1. Bao lâu nữa hái?\n\n${place}\n\nChưa biết thì nói chưa biết.`).endsWith(place));
+  assert.ok(!planQuestionIntro('1. Vườn ở tỉnh nào?').includes('xem mưa'));
+  assert.ok(!planQuestionIntro(undefined).includes('xem mưa'));
+});
 
 test('chỉ hiện hộp hỏi ở câu mới nhất đã trả lời xong', () => {
   assert.equal(openPlanQuestions(message, true).length, 2);

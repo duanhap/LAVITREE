@@ -37,7 +37,7 @@ import { splitSafetyBlock } from './safetyBlock';
 import { FollowUpQuestions } from './FollowUpQuestions';
 import { PlanQuestionForm } from './PlanQuestionForm';
 import { MedicineHabitPrompt } from './MedicineHabitPrompt';
-import { medicineHabitOffer, openPlanQuestions, withGardenCrops } from './planQuestions';
+import { medicineHabitOffer, openPlanQuestions, planQuestionIntro, withGardenCrops } from './planQuestions';
 import { prepareSpeechText, TTS_PLAYBACK_ERROR, ttsFailureMessage, ttsPartialMessage } from './ttsText';
 import { beginSpeech, createClipPlayer, prepareSpeech, replay, speak, type SpeechResult } from './ttsStream';
 import { ChatMessage, Citation, PlanApprovalItem } from './types';
@@ -724,7 +724,7 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               },
             }}
           >
-            {planQuestions.length > 0 ? 'Lavi hỏi vài câu rồi mới soạn kế hoạch nhé. Bạn chọn bên dưới, hoặc gõ trả lời cũng được.' : answerBody}
+            {planQuestions.length > 0 ? planQuestionIntro(answerBody) : answerBody}
           </ReactMarkdown>
           {message.quota_notice?.needsLogin && (
             <div data-testid="quota-login" className="mt-3 flex flex-wrap gap-2">
