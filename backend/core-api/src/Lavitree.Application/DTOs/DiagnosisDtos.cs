@@ -200,6 +200,18 @@ public class DiagnoseResponseDto
     [JsonPropertyName("expert_class_code")]
     public string? ExpertClassCode { get; set; }
 
+    /// <summary>Bệnh model đoán lúc đầu; disease_name là bệnh đang áp dụng (theo chuyên gia nếu đã sửa).</summary>
+    [JsonPropertyName("predicted_disease_name")]
+    public string? PredictedDiseaseName { get; set; }
+
+    /// <summary>Model tự báo chưa chắc; is_uncertain thì về false khi chuyên gia đã kết luận.</summary>
+    [JsonPropertyName("predicted_uncertain")]
+    public bool PredictedUncertain { get; set; }
+
+    /// <summary>Kế hoạch đang gắn được lập cho bệnh model đoán sai, cần xem lại.</summary>
+    [JsonPropertyName("care_plan_outdated")]
+    public bool CarePlanOutdated { get; set; }
+
     /// <summary>Kết luận của chuyên gia: CORRECT | INCORRECT | INCONCLUSIVE. CORRECT thì trang không còn ẩn thuốc vì "chưa chắc".</summary>
     [JsonPropertyName("expert_verdict")]
     public string? ExpertVerdict { get; set; }
@@ -382,6 +394,10 @@ public class DiagnosisHistoryItemDto
 
     [JsonPropertyName("expert_class_code")]
     public string? ExpertClassCode { get; set; }
+
+    /// <summary>Bệnh model đoán lúc đầu; disease_name là bệnh đang áp dụng (theo chuyên gia nếu đã sửa).</summary>
+    [JsonPropertyName("predicted_disease_name")]
+    public string? PredictedDiseaseName { get; set; }
 
     [JsonPropertyName("recovery_status")]
     public string? RecoveryStatus { get; set; }

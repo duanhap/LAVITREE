@@ -363,6 +363,7 @@ def lookup_farmer_history(
             recovery_status=item.get("recovery_status"),
             notes=item.get("notes"),
             requires_expert=bool(item.get("requires_expert", False)),
+            expert_confirmed=bool(item.get("expert_confirmed", False)),
         )
         for item in raw_records
     ]
