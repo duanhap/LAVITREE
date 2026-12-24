@@ -253,6 +253,7 @@ def banned_question_warning(substances: List[str]) -> str:
 # Từ Latinh trong tên hàng nhưng trùng chữ tiếng Việt hoặc chất thường gặp trong lời khuyên bón phân
 _SHARED_LATIN_WORDS = {"rong", "nano", "axit", "acid", "sulfate", "sunfat", "extra", "super", "plus"}
 _LATIN_WORD = re.compile(r"[a-z][a-z0-9-]{3,}")
+_LATIN_WORD_ANY = re.compile(r"(?<![\w-])[a-z][a-z-]+(?!\w)")
 # "đồng" đứng một mình còn là đồng ruộng, đồng thời, triệu đồng: chỉ nhận khi đi kèm chữ cho biết là hoạt chất
 _COPPER_TERMS = {
     "gốc đồng", "nano đồng", "chứa đồng", "đồng đỏ", "đồng hữu cơ", "thuốc đồng", "hoạt chất đồng", "đồng nguyên chất",
@@ -611,15 +612,90 @@ def soften_zero_days(text: str) -> str:
     return _ZERO_LEFT.sub(_sap, _ZERO_IN_BRACKETS.sub("", text))
 
 
-def _blocked_product_sentence(name: str, phi_days: Optional[int], harvest_days_left: Optional[int]) -> str:
+@dataclass(frozen=True)
+class NamedMedicine:
+    """Một thuốc (hoặc một nhóm thuốc cùng hoạt chất) mà câu chữ đang nhắc tới."""
+    label: str
+    phi_days: Optional[int]
+    phi_text: str
+
+
+def _phi_of(medicine: Dict[str, Any]) -> Optional[int]:
+    raw = medicine.get("phi_days")
+    return None if raw is None or int(raw) >= 999 else int(raw)
+
+
+def _named_medicines(
+    text: str,
+    medicines: Optional[List[Dict[str, Any]]],
+    allowed_terms: Set[str],
+    is_banned: Callable[[Dict[str, Any]], bool],
+) -> Tuple[List[NamedMedicine], Set[str]]:
+    """
+    Câu chữ nhắc tới thuốc nào trong danh sách. Web thật 24/12: hỏi "phun Nano Đồng Eco Copper được không" mà Lavi kể cả 5 thuốc
+    gốc đồng, vì chúng chung hoạt chất. Chữ dùng chung thì chỉ lấy thuốc có tên riêng khớp nhất; không gọi tên thuốc nào
+    ("thuốc gốc đồng dùng được không") thì gộp thành một nhóm.
+    Trả thêm các cách gọi đã xét, để không nhắc lại hoạt chất đó lần nữa.
+    """
+    usable: List[Tuple[Dict[str, Any], str, Set[str]]] = []
+    for med in medicines or []:
+        name = str(med.get("name") or med.get("product_name") or "").strip()
+        terms = _medicine_terms(med) - allowed_terms
+        if name and terms and bool(med.get("is_allowed", False)) and not is_banned(med):
+            usable.append((med, name, terms))
+
+    covered: Set[str] = set()
+    chosen: Set[int] = set()
+    groups: List[Tuple[str, Set[int]]] = []
+    for term in sorted({t for _, _, terms in usable for t in terms if _contains_term(text, t)}, key=lambda t: (-len(t), t)):
+        owners = [index for index, (_, _, terms) in enumerate(usable) if term in terms]
+        for index in owners:
+            covered |= usable[index][2]
+
+        def score(index: int) -> int:
+            title = re.sub(r"\([^)]*\)?", " ", usable[index][1].lower())
+            words = {w for w in _LATIN_WORD_ANY.findall(title) if w not in _GENERIC_NAME_WORDS | _SHARED_LATIN_WORDS}
+            own = sum(1 for word in words if not _contains_term(term, word) and _contains_term(text, word))
+            return own + (10 if " " in term and _contains_term(title, term) else 0)
+
+        scores = {index: score(index) for index in owners}
+        best = max(scores.values())
+        if len(owners) == 1 or best > 0:
+            chosen |= {index for index in owners if len(owners) == 1 or scores[index] == best}
+        else:
+            groups.append((term, set(owners)))
+
+    found = [
+        NamedMedicine(name, _phi_of(med), f"{_phi_of(med)} ngày")
+        for index, (med, name, _) in enumerate(usable) if index in chosen
+    ]
+    grouped: Set[int] = set(chosen)
+    for term, members in groups:
+        if members & grouped:
+            continue  # đã nói tới thuốc trong nhóm này rồi
+        grouped |= members
+        known = sorted(phi for phi in (_phi_of(usable[index][0]) for index in members) if phi is not None)
+        kind = "thuốc gốc đồng" if term in _COPPER_TERMS or term == "copper" else f"thuốc có hoạt chất {term}"
+        days = "" if not known else f"{known[0]} ngày" if known[0] == known[-1] else f"từ {known[0]} đến {known[-1]} ngày"
+        found.append(NamedMedicine(f"{kind} ({len(members)} loại trong kho)", known[0] if known else None, days))
+    return list(dict.fromkeys(found)), covered
+
+
+def _needs_more(phi_days: Optional[int], harvest_days_left: Optional[int]) -> str:
+    # "cách ly 7 ngày, còn 7 ngày nữa hái" đọc như là vừa kịp: nói rõ phải còn hơn
+    return f" (phải còn hơn {phi_days} ngày)" if phi_days and phi_days == harvest_days_left else ""
+
+
+def _blocked_product_sentence(
+    name: str, phi_days: Optional[int], harvest_days_left: Optional[int], phi_text: Optional[str] = None
+) -> str:
     """Câu cấm do hệ thống tự viết (được nêu tên thuốc, không bao giờ có liều)."""
     if phi_days is None or phi_days >= 999:
         return f"Không dùng: {name} chưa có dữ liệu thời gian cách ly, không phun khi sắp hái."
+    wait = phi_text or f"{phi_days} ngày"
     if harvest_days_left is None:
-        return f"Chưa dùng được: {name} cần cách ly {phi_days} ngày mà bạn chưa cho biết ngày hái."
-    # "cách ly 7 ngày, còn 7 ngày nữa hái" đọc như là vừa kịp: nói rõ phải còn hơn
-    more = f" (phải còn hơn {phi_days} ngày)" if phi_days == harvest_days_left and phi_days > 0 else ""
-    return f"Không kịp: {name} cần cách ly {phi_days} ngày, {harvest_in(harvest_days_left)}{more}."
+        return f"Chưa dùng được: {name} cần cách ly {wait} mà bạn chưa cho biết ngày hái."
+    return f"Không kịp: {name} cần cách ly {wait}, {harvest_in(harvest_days_left)}{_needs_more(phi_days, harvest_days_left)}."
 
 
 def blocked_product_sentences(
@@ -634,23 +710,14 @@ def blocked_product_sentences(
     một câu rõ ràng ("Không kịp: Ridomil Gold cần cách ly 7 ngày, còn 2 ngày nữa hái."), thay cho đoạn đã gỡ.
     Thuốc cấm lưu hành không nêu tên ở đây (đã có khối cảnh báo riêng).
     """
-    sentences: List[str] = []
-    covered: Set[str] = set()
     banned = set(get_banned_terms())
-    for med in blocked_medicines or []:
-        name = str(med.get("name") or med.get("product_name") or "").strip()
-        terms = _medicine_terms(med) - allowed_terms
-        if not name or not terms or not bool(med.get("is_allowed", False)):
-            continue
-        if any(_contains_term(name.lower(), b) or _contains_term(str(med.get("active_ingredient", "")).lower(), b) for b in banned):
-            continue
-        if not any(_contains_term(original_text, term) for term in terms):
-            continue
-        covered |= terms | {str(med.get("active_ingredient", "")).strip().lower().split()[0]} if med.get("active_ingredient") else terms
-        raw_phi = med.get("phi_days")
-        sentence = _blocked_product_sentence(name, None if raw_phi is None else int(raw_phi), harvest_days_left)
-        if sentence not in sentences:
-            sentences.append(sentence)
+    named, covered = _named_medicines(
+        original_text, blocked_medicines, allowed_terms,
+        lambda med: any(
+            _contains_term(f"{med.get('name') or med.get('product_name') or ''} {med.get('active_ingredient') or ''}".lower(), b) for b in banned
+        ),
+    )
+    sentences = [_blocked_product_sentence(m.label, m.phi_days, harvest_days_left, m.phi_text) for m in named]
     for term, phi in CHEMICAL_PESTICIDES_PHI.items():
         if term in phi_terms and term not in covered and _contains_term(original_text, term):
             covered.add(term)
@@ -688,14 +755,18 @@ def excluded_product_sentences(blocked_medicines: Optional[List[Dict[str, Any]]]
     return sentences
 
 
-def _direct_phi_answer(name: str, phi_days: Optional[int], harvest_days_left: Optional[int]) -> str:
+def _direct_phi_answer(
+    name: str, phi_days: Optional[int], harvest_days_left: Optional[int], phi_text: Optional[str] = None
+) -> str:
     if phi_days is None or phi_days >= 999:
         return f"Không nên dùng {name} khi sắp hái: thuốc chưa có dữ liệu thời gian cách ly."
+    wait = phi_text or f"{phi_days} ngày"
     if harvest_days_left is None:
-        return f"Chưa nên dùng {name}: thuốc cần cách ly {phi_days} ngày mà bạn chưa cho biết bao lâu nữa hái."
+        return f"Chưa nên dùng {name}: thuốc cần cách ly {wait} mà bạn chưa cho biết bao lâu nữa hái."
     return (
-        f"Không nên dùng {name} lúc này: thuốc cần cách ly {phi_days} ngày, "
-        + ("mà bạn sắp hái rồi." if harvest_days_left <= 0 else f"còn {harvest_days_left} ngày nữa là hái.")
+        f"Không nên dùng {name} lúc này: thuốc cần cách ly {wait}, "
+        + ("mà bạn sắp hái rồi." if harvest_days_left <= 0
+           else f"còn {harvest_days_left} ngày nữa là hái{_needs_more(phi_days, harvest_days_left)}.")
     )
 
 
@@ -719,21 +790,11 @@ def direct_answer_for_blocked_question(
     if asked_banned:
         lines.append(f"Không. {', '.join(asked_banned)} là chất cấm ở Việt Nam, không được dùng.")
     banned = set(get_banned_terms())
-    covered: Set[str] = set()
-    for med in blocked_medicines or []:
-        name = str(med.get("name") or med.get("product_name") or "").strip()
-        terms = _medicine_terms(med) - allowed_terms
-        if not name or not terms or not bool(med.get("is_allowed", False)):
-            continue
-        if any(_contains_term(name.lower(), b) for b in banned):
-            continue
-        if not any(_contains_term(query, term) for term in terms):
-            continue
-        covered |= terms
-        raw_phi = med.get("phi_days")
-        line = _direct_phi_answer(name, None if raw_phi is None else int(raw_phi), harvest_days_left)
-        if line not in lines:
-            lines.append(line)
+    named, covered = _named_medicines(
+        query, blocked_medicines, allowed_terms,
+        lambda med: any(_contains_term(str(med.get("name") or med.get("product_name") or "").lower(), b) for b in banned),
+    )
+    lines.extend(_direct_phi_answer(m.label, m.phi_days, harvest_days_left, m.phi_text) for m in named)
     for term, phi in CHEMICAL_PESTICIDES_PHI.items():
         if term in phi_terms and term not in covered and _contains_term(query, term):
             covered.add(term)

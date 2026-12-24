@@ -64,3 +64,53 @@ def test_intro_without_items_is_dropped_but_headings_stay():
 
 def test_equal_days_says_more_is_needed():
     assert "(phải còn hơn 7 ngày)" in run("Phun Abamectin.", warned=False)
+
+
+# --- Lỗi 84: hỏi một thuốc thì chỉ nói thuốc đó ---
+CHAMPION = med("Thuốc trừ bệnh Champion® 77WP (Copper Hydroxide 77% w/w)", "Copper Hydroxide (Đồng hydroxit) 77% w/w")
+COC = med("Thuốc trừ bệnh COC 85WP (Curenox OC 85WP – Copper Oxychloride 85% w/w)", "Copper Oxychloride (Đồng oxyclorua) 85% w/w")
+BORDEAUX = med("Thuốc trừ bệnh Bordeaux M 25WP (Copper Sulfate + Vôi)", "Bordeaux Mixture (Copper Sulfate + Vôi, chứa Đồng nguyên chất)")
+RIDOMIL = med("Thuốc trừ bệnh Ridomil Gold 68WG", "Metalaxyl-M (Mefenoxam) 40g/kg + Mancozeb 640g/kg", phi=14)
+DITHANE = med("Thuốc trừ bệnh Dithane M-45 80WP", "Mancozeb 800 g/kg")
+STORE = [NANO, GIAP, CHAMPION, COC, BORDEAUX, RIDOMIL, DITHANE]
+
+
+def ask(query, answer="Bạn tỉa lá bệnh.", days=7):
+    return post_filter_response(
+        answer, days, had_phi_violation=True, blocked_medicines=STORE, allowed_medicines=[], user_query=query, name_excluded=True,
+    )
+
+
+@pytest.mark.parametrize("query, wanted", [
+    ("phun Nano Đồng Eco Copper được không", ["Nano Đồng"]),
+    ("phun Nano Đồng được không", ["Nano Đồng"]),
+    ("Eco Copper dùng được không", ["Nano Đồng"]),
+    ("Giáp Đồng dùng được không", ["Giáp Đồng"]),
+    ("Champion gốc đồng phun được không", ["Champion"]),
+    ("Champion 77WP phun cho vườn được không", ["Champion"]),
+    ("Curenox dùng được không", ["COC 85WP"]),
+    ("Ridomil Gold dùng được không", ["Ridomil"]),
+    ("Dithane M-45 mancozeb phun được không", ["Dithane"]),
+    ("Champion với Ridomil thuốc nào dùng được", ["Champion", "Ridomil"]),
+])
+def test_only_the_asked_medicine_is_answered(query, wanted):
+    direct = ask(query).split("Bạn tỉa lá bệnh.")[0]
+    marks = ["Nano Đồng", "Giáp Đồng", "Champion", "COC 85WP", "Bordeaux", "Ridomil", "Dithane"]
+    assert [m for m in marks if m in direct] == wanted
+    assert direct.count("Không nên dùng") == len(wanted)
+
+
+@pytest.mark.parametrize("query, label, days", [
+    ("thuốc gốc đồng phun cho vườn được không", "thuốc gốc đồng (5 loại trong kho)", "cách ly 7 ngày"),
+    ("copper dùng được không", "", "cách ly 7 ngày"),
+    ("mancozeb dùng được không", "thuốc có hoạt chất mancozeb (2 loại trong kho)", "cách ly từ 7 đến 14 ngày"),
+])
+def test_asking_an_ingredient_gives_one_line(query, label, days):
+    direct = ask(query).split("Bạn tỉa lá bệnh.")[0]
+    assert label in direct and days in direct and direct.count("Không nên dùng") == 1
+
+
+def test_box_names_only_the_medicine_in_the_removed_sentence():
+    box = ask("chữa sao", "Tỉa lá bệnh.\nPhun Champion 77WP gốc đồng.").split(PHI_WARNING_TITLE)[1]
+    assert box.count("Không kịp:") == 1 and "Champion" in box
+    assert "Champion" not in ask("chữa sao", "Phun Champion 77WP gốc đồng.").split(PHI_WARNING_TITLE)[0]
