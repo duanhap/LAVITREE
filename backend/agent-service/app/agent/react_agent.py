@@ -95,6 +95,7 @@ from app.agent.plan_autoattach import (
 from app.agent.memory import extract_user_id_from_owner, refines_harvest_range, stm_memory
 from app.agent.plan_today import asks_today_tasks, means_rain, overdue_note, today_context_lines
 from app.agent.place_text import place_from_reply, place_from_text, same_place
+from app.agent import unsure_photo
 from app.agent.disease_mentions import with_app_name
 from app.agent.disease_mentions import bi_means_affected, describes_symptoms, disease_from_text, final_disease_code, pick_reference_images, wants_reference_images
 from app.agent.guardrails import (
@@ -1091,6 +1092,17 @@ class ReActAgent:
             logger.info(f"[ReActAgent] User named place {text_place}; overriding location {effective_location}.")
             effective_location = text_place
         session_disease = None if switched_session_disease else session_ctx.get("disease_code")
+        # Ảnh chưa chắc ở lượt trước: bệnh máy đoán không được thành bệnh đang chữa ở các câu hỏi sau
+        photo_unsure = bool(image_context and image_context.get("is_uncertain"))
+        unsure_before = None
+        if image_context is not None:
+            unsure_photo.remember(conv_id, owner_id, image_context.get("class_code") if photo_unsure else None)
+        elif disease_code:
+            unsure_photo.remember(conv_id, owner_id, None)
+        elif not (care_plan is not None and not auto_attached):
+            unsure_before = unsure_photo.recall(conv_id, owner_id)
+            if unsure_before:
+                session_disease = None
         describing = auto_attached and auto_plan_reason != TITLE_MATCH and describes_symptoms(message)
         general_care = auto_attached and is_general_care_question(message)
         if general_care:
@@ -1118,6 +1130,9 @@ class ReActAgent:
         # Không gán mã, nếu không Lavi sẽ lấy sổ tay và thuốc của ngô / cà chua để trả lời cho lúa / sầu riêng.
         if text_disease and names_unlisted_plant(text_disease, message):
             text_disease = None
+        if text_disease and unsure_before:
+            unsure_photo.remember(conv_id, owner_id, None)
+            unsure_before = None
         if text_disease and text_disease != effective_disease:
             logger.info(f"[ReActAgent] User named disease {text_disease}; overriding tracked {effective_disease}.")
             effective_disease = text_disease
@@ -1196,6 +1211,12 @@ class ReActAgent:
                 plan_chosen=not auto_attached, has_photo=bool(image_context),
             ),
             # Lượt này không có ảnh: bệnh do người dùng nêu, hoặc lấy từ kế hoạch
+            unsure_before=unsure_before,
+            # Bệnh máy đoán ở ảnh chưa chắc thì không lưu làm bệnh của cuộc trò chuyện
+            disease_to_remember=(
+                None if photo_unsure and effective_disease == image_context.get("class_code") and effective_disease != text_disease
+                else effective_disease
+            ),
             disease_origin=(
                 None if image_context is not None or not effective_disease
                 # Web chỉ gửi mã bệnh khi có ảnh ở lượt này hoặc người dùng gắn bệnh từ Sổ tay / lần khám trước (không phân biệt được)
@@ -1248,6 +1269,12 @@ class ReActAgent:
             return (yield from self._fixed_answer_events(
                 context, SECRECY_ANSWER, "Câu này hỏi hướng dẫn nội bộ của Lavi nên Lavi từ chối.",
                 guardrail_name="system_prompt_request", reason="Người dùng yêu cầu xem hướng dẫn nội bộ.",
+            ))
+
+        if unsure_before and not wants_plan and not today_plans and changing_card is None and unsure_photo.asks_cure_only(message):
+            return (yield from self._fixed_answer_events(
+                context, unsure_photo.ANSWER, "Ảnh vừa rồi chưa chắc bệnh nên Lavi chưa chỉ cách chữa.",
+                guardrail_name="unsure_photo", reason="Người dùng hỏi cách chữa khi ảnh trước đó chưa chắc bệnh.",
             ))
 
         if wants_plan and auth_user_id and not plan_request and not plan_id and image_context is None:
@@ -1528,7 +1555,7 @@ class ReActAgent:
             context.get("typed_message") or context["message"],
             offline_result["final_answer"],
             owner_id=context["owner_id"],
-            disease_code=context["disease_code"],
+            disease_code=context.get("disease_to_remember", context["disease_code"]),
             location=context["location"],
             harvest_days_left=context["harvest_days"],
             separate_lot=bool(context.get("other_lot")),
@@ -1871,6 +1898,8 @@ class ReActAgent:
                 "- Lavi VỪA HỎI LẠI ảnh là cây gì. Người dùng chỉ mới trả lời tên cây thì CHƯA có kết quả khám cho cây đó: "
                 "KHÔNG nêu bệnh, cách chữa hay thuốc. Cảm ơn ngắn rồi mời gửi lại ảnh và ghi kèm tên cây."
             )
+        if context.get("unsure_before"):
+            context_lines.append(unsure_photo.NOTE)
         if img_ctx and isinstance(img_ctx, dict):
             is_uncertain = img_ctx.get("is_uncertain", False)
             status_text = "KHÔNG CHẮC CHẮN (độ tin cậy thấp hoặc thuộc nhóm dễ nhầm)" if is_uncertain else "CHẮC CHẮN THAM KHẢO"
@@ -2914,7 +2943,7 @@ class ReActAgent:
             context.get("typed_message") or message,
             final_answer_text,
             owner_id=context["owner_id"],
-            disease_code=concluded_disease,
+            disease_code=concluded_disease if context.get("disease_to_remember") or not (img_ctx or context.get("unsure_before")) else None,
             location=location,
             harvest_days_left=effective_harvest_days,
             separate_lot=bool(context.get("other_lot")),
