@@ -7,11 +7,12 @@ Web thật 24/12: ảnh lá nho bị đoán là đốm vòng khoai tây (chưa c
 import re
 import threading
 from collections import OrderedDict
-from typing import Optional, Tuple
+from typing import Dict, Optional, Tuple
 
 from app.agent.crop_correction import _crops
 from app.agent.disease_mentions import _fold, _norm, describes_symptoms
 from app.agent.guardrails import CHEMICAL_PESTICIDES_PHI
+from app.agent.plan_autoattach import _PLANT_PREFIX_NAMES, _own_plant_in_message
 
 _MAX = 5000
 _lock = threading.Lock()
@@ -51,6 +52,40 @@ def remember(conversation_id: str, owner_id: Optional[str], class_code: Optional
 def recall(conversation_id: str, owner_id: Optional[str]) -> Optional[str]:
     with _lock:
         return _photos.get((conversation_id, owner_id or ""))
+
+
+# Bệnh của các cây disease_from_text chưa biết (chỉ có cà chua, khoai tây, ngô, ớt). Tên theo danh mục web và cách gọi thường gặp
+_OTHER_NAMES: Dict[str, Tuple[str, ...]] = {
+    "Grape___Black_rot": ("thối đen",),
+    "Grape___Esca_(Black_Measles)": ("sởi đen", "esca"),
+    "Grape___Leaf_blight_(Isariopsis_Leaf_Spot)": ("cháy lá", "isariopsis"),
+    "Apple___Apple_scab": ("vảy táo", "ghẻ", "đốm vảy"),
+    "Apple___Black_rot": ("thối đen",),
+    "Apple___Cedar_apple_rust": ("gỉ sắt", "rỉ sắt"),
+    "Peach___Bacterial_spot": ("đốm vi khuẩn",),
+    "Cherry_(including_sour)___Powdery_mildew": ("phấn trắng",),
+    "Squash___Powdery_mildew": ("phấn trắng",),
+    "Strawberry___Leaf_scorch": ("cháy lá",),
+    "Orange___Haunglongbing_(Citrus_greening)": ("vàng lá gân xanh", "greening"),
+}
+
+
+def named_by_user(message: Optional[str]) -> Optional[str]:
+    """
+    Mã bệnh khi người dùng nêu cả tên cây lẫn tên bệnh ("nho bị thối đen"); None khi hỏi "có phải ... không", phủ định
+    hoặc nêu nhiều bệnh. Web thật 25/12: không nhận ra tên này nên câu sau Lavi vẫn nói ảnh chưa chắc bệnh.
+    """
+    raw = _norm(message)
+    text = _fold(raw)
+    found = set()
+    for code, names in _OTHER_NAMES.items():
+        if not _own_plant_in_message(_PLANT_PREFIX_NAMES[code.split("___", 1)[0]], raw):
+            continue
+        for name in names:
+            hit = re.search(rf"(?<!\w){re.escape(_fold(name))}(?!\w)", text)
+            if hit and not re.search(r"(?<!\w)phai(?!\w)|(?:khong|chang) bi\s*$", text[:hit.start()]):
+                found.add(code)
+    return found.pop() if len(found) == 1 else None
 
 
 def asks_cure_only(message: Optional[str]) -> bool:

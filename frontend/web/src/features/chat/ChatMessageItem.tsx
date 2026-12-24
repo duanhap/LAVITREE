@@ -488,7 +488,14 @@ export const ChatMessageItem: React.FC<ChatMessageItemProps> = ({
               <span className="text-muted-foreground">{message.image_diagnosis.plant_name}</span>
               {message.image_diagnosis.status !== 'ood' &&
                 !isPlantDoubt(message.image_diagnosis.confidence, message.image_diagnosis.status === 'uncertain') && (
-                <span className="text-emerald-700 dark:text-emerald-400 font-bold ml-auto">
+                // Chưa chắc thì không tô xanh, kẻo người dùng tưởng máy đã chắc
+                <span
+                  className={`font-bold ml-auto ${
+                    message.image_diagnosis.status === 'uncertain'
+                      ? 'text-amber-700 dark:text-amber-300'
+                      : 'text-emerald-700 dark:text-emerald-400'
+                  }`}
+                >
                   {formatConfidence(message.image_diagnosis.confidence)} độ tin cậy
                 </span>
               )}

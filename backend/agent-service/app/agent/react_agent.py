@@ -114,6 +114,8 @@ from app.agent.guardrails import (
     pre_filter_medicines,
     post_filter_response,
     rewrite_phi_jargon,
+    build_sourced_waits,
+    plain_farmer_words,
     split_stream_ready_segments,
     soften_zero_days,
     strip_unsourced_dosage,
@@ -163,6 +165,12 @@ COPPER_IS_NOT_BIOLOGICAL = (
     "- Thuốc sinh học hay hóa học: theo đúng medicine_type trong kho, không đoán theo tên (tên hãng có thể có chữ Sinh Học). "
     "Thuốc gốc đồng (kể cả nano đồng), lưu huỳnh là thuốc VÔ CƠ, kho xếp vào Hóa học: không gọi là sinh học và không chọn khi người dùng muốn thuốc sinh học. "
     "Lượt này chưa gọi query_pesticide_store thì KHÔNG giới thiệu thêm tên thuốc nào, không nói thuốc đó là sinh học hay cách ly mấy ngày."
+)
+# Web thật 25/12: "thường từ 7 đến 14 ngày" không có nguồn, "chưa gọi danh mục thuốc hóa học"
+PLAIN_WORDS_NOTE = (
+    "- Thời gian cách ly mỗi thuốc một khác: KHÔNG nêu con số chung chung kiểu \"thường mấy ngày đến mấy ngày\"; "
+    "chưa biết thuốc nào thì nói xem trên nhãn và hỏi tên thuốc. "
+    "Không kể việc nội bộ (gọi công cụ, gọi danh mục): nói \"Lavi chưa tra kho thuốc\"."
 )
 
 
@@ -1130,6 +1138,8 @@ class ReActAgent:
         # Không gán mã, nếu không Lavi sẽ lấy sổ tay và thuốc của ngô / cà chua để trả lời cho lúa / sầu riêng.
         if text_disease and names_unlisted_plant(text_disease, message):
             text_disease = None
+        if unsure_before and not text_disease:
+            text_disease = unsure_photo.named_by_user(message)
         if text_disease and unsure_before:
             unsure_photo.remember(conv_id, owner_id, None)
             unsure_before = None
@@ -1714,6 +1724,7 @@ class ReActAgent:
                 "- Câu gõ không dấu: \"mua\" ở đây là MƯA. Trả lời trời có mưa không trước tiên (gọi check_weather_risk), không nói chuyện mua hàng."
             )
         context_lines.append(COPPER_IS_NOT_BIOLOGICAL)
+        context_lines.append(PLAIN_WORDS_NOTE)
         if bi_means_affected(message):
             context_lines.append("- Câu gõ không dấu: \"bi\" ở đây là BỊ (cây bị bệnh), không phải giống cà chua bi.")
         if not context.get("wants_new_plan") and made_plan_card((context.get("session_ctx") or {}).get("history")):
@@ -2855,6 +2866,7 @@ class ReActAgent:
 
         # Liều lượng phải có trong tài liệu đã tra, kho thuốc đã lọc (gồm resolved_usage theo cây/bệnh) hoặc lượt trước
         evidence_texts = _collect_evidence_texts(collected_citations, allowed_medicines, history)
+        final_answer_text = plain_farmer_words(final_answer_text, build_sourced_waits(evidence_texts))
         final_answer_text = strip_unsourced_dosage(
             final_answer_text,
             evidence_texts,
