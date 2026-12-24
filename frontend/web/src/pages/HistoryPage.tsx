@@ -587,14 +587,13 @@ export const HistoryPage: React.FC = () => {
                   {(detailData.treatment_guidelines ?? []).length === 0 &&
                     !detailData.is_ood &&
                     !getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, effectiveUncertain(detailData)) && (
-                      <NoTreatmentGuide expertConcluded={Boolean(detailData.expert_notes)} />
+                      <NoTreatmentGuide expertConcluded={Boolean(detailData.expert_notes)} uncertain={effectiveUncertain(detailData)} />
                     )}
 
                   {detailData.recommended_products?.length > 0 && (
                     <div className="rounded-xl border border-border bg-card p-4">
                       <RecommendedProducts
                         products={detailData.recommended_products}
-                        isUncertain={effectiveUncertain(detailData)}
                         classCode={detailData.result?.class_code}
                         context="history"
                       />
@@ -636,17 +635,20 @@ export const HistoryPage: React.FC = () => {
                     </Button>
                   )}
 
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => {
-                      handleCloseDetail();
-                      navigate(`/chat?class_code=${encodeURIComponent(detailData.result?.class_code || '')}`);
-                    }}
-                    className="bg-primary hover:bg-primary-hover text-white text-xs font-semibold"
-                  >
-                    <MessageSquare className="h-3.5 w-3.5 mr-1.5" /> Hỏi Trợ lý về ca bệnh này
-                  </Button>
+                  {/* Chưa chắc bệnh thì không mở Lavi với bệnh đang đoán, kẻo Lavi trả lời cách chữa của bệnh sai */}
+                  {!effectiveUncertain(detailData) && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => {
+                        handleCloseDetail();
+                        navigate(`/chat?class_code=${encodeURIComponent(detailData.result?.class_code || '')}`);
+                      }}
+                      className="bg-primary hover:bg-primary-hover text-white text-xs font-semibold"
+                    >
+                      <MessageSquare className="h-3.5 w-3.5 mr-1.5" /> Hỏi Trợ lý về ca bệnh này
+                    </Button>
+                  )}
                 </div>
               </div>
             </div>

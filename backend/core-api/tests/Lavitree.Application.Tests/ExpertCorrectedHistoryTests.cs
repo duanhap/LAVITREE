@@ -93,9 +93,13 @@ public class ExpertCorrectedHistoryTests
     public async Task Detail_keeps_the_model_disease_without_a_conclusion(string? verdict)
     {
         var record = Record(verdict, null);
-        var data = (await Service(record, new()).GetHistoryDetailAsync(record.Id, User, false, null, default)).Value!;
+        var sources = new List<string>();
+        var data = (await Service(record, sources).GetHistoryDetailAsync(record.Id, User, false, null, default)).Value!;
         Assert.Equal("Potato___Early_blight", data.Result!.ClassCode);
         Assert.True(data.IsUncertain);
+        Assert.Empty(data.TreatmentGuidelines);
+        Assert.Empty(data.RecommendedProducts);
+        Assert.Empty(sources);
         Assert.NotNull(data.Warning);
         Assert.False(data.CarePlanOutdated);
     }
@@ -107,6 +111,7 @@ public class ExpertCorrectedHistoryTests
         var data = (await Service(record, new()).GetHistoryDetailAsync(record.Id, User, false, null, default)).Value!;
         Assert.Equal("Potato___Early_blight", data.Result!.ClassCode);
         Assert.False(data.IsUncertain);
+        Assert.Equal("Thuốc khoai", Assert.Single(data.RecommendedProducts).Name);
     }
 
     [Fact]

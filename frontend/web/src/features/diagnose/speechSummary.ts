@@ -11,6 +11,8 @@ import { effectiveUncertain, expertConfirmed, expertCorrected } from './expertVe
 /** UAT 21/12: bệnh chưa có bài Sổ tay (hoặc bài chưa có mục xử lý) thì nói thật, không đọc việc chung không có nguồn. */
 export const NO_GUIDE_SPEECH = 'Sổ tay chưa có cách xử lý cho bệnh này. Bà con nên nhờ chuyên gia xem trước khi dùng thuốc.';
 
+export const UNSURE_SPEECH = 'Chưa chắc bệnh nên bà con khoan phun thuốc.';
+
 /** Bỏ ký hiệu markdown để giọng đọc không đọc dấu sao, thăng. */
 function plainMd(text: string): string {
   return text.replace(/^\s*[*+-]\s+/gm, '').replace(/[*_#`>|]/g, '').replace(/\s+/g, ' ').trim();
@@ -110,7 +112,9 @@ export function buildDiagnosisSpeech(data: DiagnoseResponse | null | undefined, 
   }
 
   const step = [...(data.treatment_guidelines ?? [])].sort((a, b) => a.step_order - b.step_order)[0];
-  if (!step) {
+  if (uncertain) {
+    lines.push(UNSURE_SPEECH);
+  } else if (!step) {
     lines.push(NO_GUIDE_SPEECH);
   } else {
     const title = step.action_title?.replace(/^\s*\d+[.)]\s*/, '').replace(/\s*&\s*/g, ' và ').trim();

@@ -1906,7 +1906,7 @@ class ReActAgent:
                     "Muốn nói tới thuốc (kể cả nói chưa gợi ý thuốc) thì phải gọi query_pesticide_store trước, để biết kho có thuốc cho bệnh này không."
                 )
             if is_uncertain:
-                context_lines.append("Vì kết quả KHÔNG CHẮC CHẮN: KHÔNG gọi query_pesticide_store, KHÔNG gợi ý thuốc hóa học. Nêu các khả năng và khuyên chụp lại rõ nét hơn hoặc gửi chuyên gia.")
+                context_lines.append("Vì kết quả KHÔNG CHẮC CHẮN: KHÔNG gọi query_pesticide_store, KHÔNG gợi ý thuốc, KHÔNG nêu cách chữa của bệnh máy đang đoán (chỉ nêu khi người dùng tự hỏi cách chữa một bệnh có tên). Nêu các khả năng, dặn khoan phun thuốc, khuyên chụp lại rõ nét hơn hoặc gửi chuyên gia.")
 
         context_prompt = "\n".join(context_lines)
 

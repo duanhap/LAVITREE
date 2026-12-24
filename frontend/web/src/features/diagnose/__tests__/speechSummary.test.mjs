@@ -47,7 +47,8 @@ test('chưa chắc: khuyên chụp lại, không đọc thuốc', () => {
   const text = buildDiagnosisSpeech({ ...base, is_uncertain: true }, null);
   assert.match(text, /chưa chắc chắn, chỉ khoảng 87 phần trăm/);
   assert.match(text, /chụp lại/);
-  assert.doesNotMatch(text, /Ridomil/);
+  assert.match(text, /khoan phun thuốc/);
+  assert.doesNotMatch(text, /Ridomil|Việc cần làm ngay|Cắt bỏ lá bệnh|Sổ tay chưa có/);
 });
 
 test('ảnh không phải lá và lá khỏe', () => {

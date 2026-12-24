@@ -195,6 +195,8 @@ Core gọi endpoint này (timeout 3 s) để hiện thẻ trạng thái dịch v
   }
   ```
 
+  > **Khi `is_uncertain: true`** (cả ở `GET /diagnose/history/{id}` khi chuyên gia chưa kết luận): `treatment_guidelines`, `recommended_products` và `verified_sources` luôn là `[]`. Chuyên gia kết luận xong thì hồ sơ trả đủ theo bệnh chuyên gia chọn.
+
 - **Response Body (`200 OK` - Trường hợp ảnh ngoại lai `is_ood = true`)**:
   ```json
   {
