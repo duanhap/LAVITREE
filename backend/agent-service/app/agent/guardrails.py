@@ -26,12 +26,12 @@ BANNED_INGREDIENTS = [term for term, _ in FALLBACK_TERMS]
 # - Thời gian cách ly (PHI) ghi trên nhãn đã đăng ký của từng sản phẩm. Các con số dưới đây CHƯA đối chiếu với nhãn
 #   và chưa có kỹ sư nông nghiệp xác nhận; phải ghi là giới hạn trong báo cáo đồ án cho tới khi đối chiếu xong.
 CHEMICAL_PESTICIDES_PHI = {
-    "ridomil": 7,
+    "ridomil": 14,  # khớp kho (24/12): số trong bảng thấp hơn kho thì có thể bỏ lọt
     "antracol": 7,
     "score": 14,
     "aliette": 14,
     "mancozeb": 7,
-    "metalaxyl": 7,
+    "metalaxyl": 14,
     "propineb": 7,
     "difenoconazole": 14,
     "chlorothalonil": 7,

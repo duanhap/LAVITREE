@@ -114,3 +114,20 @@ def test_box_names_only_the_medicine_in_the_removed_sentence():
     box = ask("chữa sao", "Tỉa lá bệnh.\nPhun Champion 77WP gốc đồng.").split(PHI_WARNING_TITLE)[1]
     assert box.count("Không kịp:") == 1 and "Champion" in box
     assert "Champion" not in ask("chữa sao", "Phun Champion 77WP gốc đồng.").split(PHI_WARNING_TITLE)[0]
+
+
+# --- Lỗi 85: số ngày cách ly viết sẵn không được thấp hơn kho ---
+@pytest.mark.parametrize("text", ["Phun Ridomil Gold cho cây.", "Phun Metalaxyl cho cây."])
+@pytest.mark.parametrize("days, blocked", [(10, True), (14, True), (15, False)])
+def test_ridomil_needs_fourteen_days_even_without_store_data(text, days, blocked):
+    out = post_filter_response(text, days, user_query="phun thuốc gì")
+    assert (PHI_WARNING_TITLE in out) is blocked
+
+
+def test_offline_cache_matches_the_store_for_ridomil():
+    import json
+    from pathlib import Path
+    import app.agent.resilience as resilience
+    raw = json.loads((Path(resilience.__file__).parent / "offline_ipm_cache.json").read_text(encoding="utf-8"))
+    found = [m["phi_days"] for d in raw.values() if isinstance(d, dict) for m in d.get("chemical_measures") or [] if "Ridomil" in m["product_name"]]
+    assert found and set(found) == {14}
