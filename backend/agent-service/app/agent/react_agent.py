@@ -31,9 +31,11 @@ from app.agent.plan_card import (
     card_context,
     card_harvest_days,
     card_request,
+    corrects_card_place,
     correct_false_change,
     keep_card_steps,
     keep_card_title,
+    new_place_line,
     last_card,
     prune_before_spray,
     pending_move_lines,
@@ -602,6 +604,15 @@ def pin_new_plan_location(fn_args: Dict[str, Any], place: str) -> Dict[str, Any]
     return {**fn_args, "operations": new_ops} if changed else fn_args
 
 
+def names_op_place(fn_args: Dict[str, Any], typed: str) -> bool:
+    """Địa điểm trong thẻ mô hình soạn có đúng là chữ người dùng vừa gõ không."""
+    said = f" {fold_text(typed)} "
+    return any(
+        isinstance(op, dict) and op.get("op") == "create_plan" and op.get("location") and f" {fold_text(str(op['location']))} " in said
+        for op in fn_args.get("operations") or []
+    )
+
+
 def drop_vague_plan_location(fn_args: Dict[str, Any]) -> Dict[str, Any]:
     """Chưa biết nơi trồng thì mô hình ghi "Chưa rõ" vào thẻ: để trống, vì Core tra dự báo theo đúng chữ này."""
     ops = fn_args.get("operations")
@@ -888,8 +899,14 @@ class ReActAgent:
             message = plan_request
         # Muốn đổi thẻ vừa soạn mà chưa lưu: soạn lại đúng thẻ đó. Đã bấm Áp dụng thì đó là kế hoạch thật, sửa theo luồng kế hoạch.
         changing_card: Optional[Dict[str, Any]] = None
-        if auth_user_id and not plan_id and not plan_request and image_context is None and asks_card_change(message):
+        if auth_user_id and not plan_id and not plan_request and image_context is None:
             changing_card = last_card(conv_id, owner_id)
+            if changing_card is not None and not asks_card_change(message) and (
+                not corrects_card_place(changing_card, message)
+                or message_mentions_other_crop(str(changing_card.get("plant_name") or ""), message)
+                or mentions_other_lot(message, current_title=str(changing_card.get("title") or ""))
+            ):
+                changing_card = None
             if changing_card is not None:
                 saved = core_api_client.list_active_care_plans_quick(auth_user_id) or []
                 if any(str(p.get("title") or "").strip() == str(changing_card["title"]).strip() for p in saved):
@@ -1279,7 +1296,8 @@ class ReActAgent:
         """Hỏi những điều còn thiếu trước khi soạn kế hoạch (0 token Gemini). Chưa có thẻ, chưa lưu gì."""
         thought_msg = "Lavi hỏi thêm vài điều trước khi soạn kế hoạch."
         yield ("thought", {"step": 1, "thought": thought_msg})
-        answer = plan_question_text(missing)
+        # Không hỏi nơi trồng vì đã có sẵn thì nói ra nơi đang dùng, để người ở nơi khác biết mà sửa trước khi có lịch
+        answer = plan_question_text(missing, None if "place" in missing else resolve_weather_location(None, context["location"]))
         stm_memory.record_turn(
             context["conv_id"],
             context["typed_message"],
@@ -1682,7 +1700,11 @@ class ReActAgent:
         if context.get("wants_new_plan") and context.get("is_organic"):
             context_lines.append(BIO_FIRST_IN_PLAN)
         if context.get("changing_card"):
-            context_lines.append(card_context(context["changing_card"], context.get("typed_message") or message))
+            typed = context.get("typed_message") or message
+            context_lines.append(card_context(context["changing_card"], typed))
+            place_line = new_place_line(context["changing_card"], typed)
+            if place_line:
+                context_lines.append(place_line)
         if effective_harvest_days is not None and tet_harvest_date(message):
             context_lines.append(
                 f"- Người dùng nói hái dịp Tết: hệ thống tạm tính ngày hái là {today_vn() + timedelta(days=effective_harvest_days):%d/%m/%Y} "
@@ -2482,6 +2504,9 @@ class ReActAgent:
                         fn_args = {**fn_args, "disease_code": pinned_disease}
 
                     plan_place = text_place or (place_from_reply(message) if context.get("wants_new_plan") else None)
+                    if context.get("changing_card") and names_op_place(fn_args, context.get("typed_message") or ""):
+                        # Nơi mới ngoài danh sách ("đổi sang Kỳ Anh"): mô hình ghi đúng chữ người dùng gõ thì không ghi đè nơi cũ của thẻ
+                        plan_place = None
                     if fn_name == "propose_care_plan_change" and plan_place:
                         fn_args = pin_new_plan_location(fn_args, plan_place)
                     if fn_name == "propose_care_plan_change":

@@ -334,6 +334,34 @@ public class CarePlanServiceTests
         Assert.Equal("FAILED", Assert.Single(_proposals.Items).Status);
     }
 
+    [Theory]
+    [InlineData("DISMISSED")]
+    [InlineData("EXPIRED")]
+    [InlineData("FAILED")]
+    public async Task Dismissing_a_proposal_that_is_already_gone_is_not_an_error(string status)
+    {
+        // Web thật 24/12: thẻ cũ bị thẻ mới thay, bấm Bỏ qua thì hiện "Đề xuất đã ở trạng thái DISMISSED."
+        var proposal = await Propose(ExistingPlan(), SprayOperation(5));
+        _proposals.Items[0].Status = status;
+
+        var result = await CreateService().DismissProposalAsync(_userId, proposal!.Id, CancellationToken.None);
+
+        Assert.Equal(status, result!.Status);
+    }
+
+    [Fact]
+    public async Task Applied_proposal_cannot_be_dismissed_and_says_so_in_plain_words()
+    {
+        var proposal = await Propose(ExistingPlan(), SprayOperation(5));
+        _proposals.Items[0].Status = "APPLIED";
+
+        var error = await Assert.ThrowsAsync<CarePlanValidationException>(
+            () => CreateService().DismissProposalAsync(_userId, proposal!.Id, CancellationToken.None));
+
+        Assert.Equal("PROPOSAL_NOT_PENDING", error.ErrorCode);
+        Assert.DoesNotContain("APPLIED", error.Message);
+    }
+
     [Fact]
     public async Task Expired_proposal_cannot_be_applied()
     {

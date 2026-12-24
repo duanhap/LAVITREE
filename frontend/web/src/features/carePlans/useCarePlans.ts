@@ -32,6 +32,7 @@ import type {
   UpdateCarePlanStepPayload,
 } from './types';
 import { CARE_PLANS_CHANGED_EVENT } from './carePlanEvents';
+import { withNewProposal } from './hubFilter';
 
 export function useCarePlans(isAuthenticated: boolean) {
   const [plans, setPlans] = useState<CarePlan[]>([]);
@@ -221,7 +222,8 @@ export function useCarePlans(isAuthenticated: boolean) {
   const upsertProposalFromSse = useCallback((evt: PlanProposalEvent) => {
     if (!evt.proposal_id) return;
     setProposals((prev) => {
-      if (prev.some((p) => p.id === evt.proposal_id)) return prev;
+      const superseded = evt.superseded_proposal_ids ?? [];
+      superseded.forEach((id) => markResolved(id, 'DISMISSED', prev.find((p) => p.id === id)));
       const item: CarePlanProposal = {
         id: evt.proposal_id,
         care_plan_id: evt.care_plan_id ?? null,
@@ -233,9 +235,9 @@ export function useCarePlans(isAuthenticated: boolean) {
         created_at: new Date().toISOString(),
         preview_last_safe_spray_date: evt.preview_last_safe_spray_date ?? null,
       };
-      return [item, ...prev];
+      return withNewProposal(prev, item, superseded);
     });
-  }, []);
+  }, [markResolved]);
 
   const handleApplyProposal = useCallback(
     async (proposalId: string): Promise<ApplyCarePlanProposalResponse> => {
