@@ -18,7 +18,9 @@ import VerifiedSourcesList from '@/features/diagnose/components/VerifiedSourcesL
 import DiseaseCompare from '@/features/diagnose/components/DiseaseCompare';
 import PlantDoubtCard from '@/features/diagnose/components/PlantDoubtCard';
 import PlantRecheck from '@/features/diagnose/components/PlantRecheck';
-import { PLANTS, plantNameOf } from '@/features/diagnose/plants';
+import { OTHER_PLANT, plantNameOf, plantParam } from '@/features/diagnose/plants';
+import PlantPicker from '@/features/diagnose/components/PlantPicker';
+import UnsupportedPlantDialog from '@/features/diagnose/components/UnsupportedPlantDialog';
 import LeafCropper, { autoCropFile } from '@/features/diagnose/components/LeafCropper';
 import { HomeGardenSummary } from '@/features/diagnose/components/HomeGardenSummary';
 import { RecoveryLinkCard } from '@/features/diagnose/components/RecoveryLinkCard';
@@ -132,8 +134,10 @@ export const DiagnosePage: React.FC = () => {
   const [isCropping, setIsCropping] = useState<boolean>(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  // UAT 22/12: cây người dùng chọn trước; '' = để Lavi tự nhận
+  // Cây người dùng chọn trước khi khám; '' = chưa chọn
   const [plant, setPlant] = useState<string>('');
+  const [plantMissing, setPlantMissing] = useState(false);
+  const [unsupportedOpen, setUnsupportedOpen] = useState(false);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [diagnoseData, setDiagnoseData] = useState<DiagnoseResponse | null>(null);
   // B3: câu trả lời "bao lâu nữa hái" của lần khám này (kế hoạch / lựa chọn nhanh / ngày cụ thể)
@@ -181,6 +185,9 @@ export const DiagnosePage: React.FC = () => {
     // UAT2-8: không bắt người dùng qua hộp cắt. Tự cắt khung giữa 85% (giống mặc định của hộp cắt,
     // vẫn bớt nền ảnh như trước); muốn chỉnh thì bấm "Cắt ảnh". Lỗi đọc ảnh thì mở hộp cắt như cũ.
     setOriginalFile(file);
+    // Ảnh mới có thể là cây khác: hỏi lại, không dùng lựa chọn của ảnh trước
+    setPlant('');
+    setPlantMissing(false);
     setSelectedFile(null);
     setPreviewUrl(null);
     setDiagnoseData(null);
@@ -251,14 +258,26 @@ export const DiagnosePage: React.FC = () => {
       toast.error('Vui lòng chọn hoặc chụp ảnh lá cây trước.');
       return;
     }
+    if (!chosenPlant) {
+      setPlantMissing(true);
+      document.getElementById('plant-picker')?.focus();
+      return;
+    }
+    if (chosenPlant === OTHER_PLANT) {
+      // Máy buộc phải chọn một trong 14 cây nên không cho đoán; kết quả đang mở (nếu có) cũng sai cây
+      setDiagnoseData(null);
+      setUnsupportedOpen(true);
+      return;
+    }
 
     setIsLoading(true);
     setErrorMessage(null);
 
     const formData = new FormData();
     formData.append('image', await prepareImageForUpload(selectedFile));
-    if (chosenPlant) {
-      formData.append('plant', chosenPlant);
+    const plantKey = plantParam(chosenPlant);
+    if (plantKey) {
+      formData.append('plant', plantKey);
     }
     if (recheckPlanId && isAuthenticated) {
       formData.append('care_plan_id', recheckPlanId);
@@ -299,6 +318,7 @@ export const DiagnosePage: React.FC = () => {
     setSelectedFile(null);
     setPreviewUrl(null);
     setPlant('');
+    setPlantMissing(false);
     setDiagnoseData(null);
     setHarvestChoice(null);
     setErrorMessage(null);
@@ -656,32 +676,29 @@ export const DiagnosePage: React.FC = () => {
                       </div>
                       <div className="relative rounded-2xl rounded-bl-2xs bg-white dark:bg-neutral-900 text-foreground px-3 py-1.5 shadow-xl border border-primary/40 max-w-[280px] sm:max-w-[340px]">
                         <span className="text-[10px] font-bold text-primary block leading-tight">💬 Lavi mách nhỏ:</span>
-                        <span className="text-[11px] font-medium text-foreground leading-snug block">Chọn đúng cây giúp Lavi đoán chuẩn hơn. Không chọn thì Lavi tự nhận.</span>
+                        <span className="text-[11px] font-medium text-foreground leading-snug block">Chọn đúng cây giúp Lavi đoán chuẩn hơn.</span>
                       </div>
                     </div>
 
                     {/* UAT 22/12: chọn cây + nút khám. Bỏ ô ghi chú: muốn hỏi thì gửi chuyên gia, ở đó có ô viết. */}
-                    <div className="p-1.5 sm:p-2 rounded-xl bg-neutral-900/90 dark:bg-black/90 backdrop-blur-md border border-white/20 shadow-xl flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5 sm:gap-2">
-                      <select
-                        aria-label="Cây gì?"
+                    <div className="p-2.5 rounded-xl bg-card border border-border shadow-xl flex flex-col sm:flex-row items-stretch sm:items-end gap-2">
+                      <PlantPicker
+                        id="plant-picker"
                         value={plant}
-                        onChange={(e) => setPlant(e.target.value)}
+                        onChange={(v) => {
+                          setPlant(v);
+                          setPlantMissing(false);
+                        }}
                         disabled={isLoading}
-                        className="min-w-0 sm:flex-1 bg-white/10 hover:bg-white/15 text-white text-sm px-2 py-1.5 rounded-lg border border-white/40 focus:outline-none focus:ring-2 focus:ring-primary font-medium [&>option]:text-neutral-900"
-                      >
-                        <option value="">Cây gì?</option>
-                        {PLANTS.map((p) => (
-                          <option key={p.key} value={p.key}>
-                            {p.name}
-                          </option>
-                        ))}
-                      </select>
+                        missing={plantMissing}
+                        className="sm:flex-1"
+                      />
 
                       <Button
                         type="button"
                         onClick={() => void handleDiagnose()}
                         disabled={isLoading}
-                        className="w-full sm:w-auto bg-primary hover:bg-primary-hover text-white text-xs font-semibold px-3.5 sm:px-4 h-9 sm:h-8 shrink-0 shadow-sm cursor-pointer"
+                        className="w-full sm:w-auto bg-primary hover:bg-primary-hover text-white text-sm font-semibold px-4 h-11 shrink-0 shadow-sm cursor-pointer"
                       >
                         {isLoading ? (
                           <div className="flex items-center gap-1.5">
@@ -1361,6 +1378,14 @@ export const DiagnosePage: React.FC = () => {
           </div>
         </DialogContent>
       </Dialog>
+
+      <UnsupportedPlantDialog
+        open={unsupportedOpen}
+        onOpenChange={setUnsupportedOpen}
+        image={selectedFile}
+        previewUrl={previewUrl}
+        isAuthenticated={isAuthenticated}
+      />
 
       <ExpertRequestDialog
         open={expertOpen}

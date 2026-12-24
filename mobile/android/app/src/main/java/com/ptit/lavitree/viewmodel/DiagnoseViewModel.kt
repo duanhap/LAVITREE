@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.ptit.lavitree.data.model.AppResult
 import com.ptit.lavitree.data.model.DiagnosisResponse
+import com.ptit.lavitree.data.model.PlantChoice
 import com.ptit.lavitree.data.repository.DiagnosisRepository
 import com.ptit.lavitree.ui.diagnose.ImagePreparation
 import com.ptit.lavitree.ui.diagnose.ImageQualityReport
@@ -18,11 +19,18 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.UUID
 
 data class DiagnoseUiState(
     val selectedPreviewUri: Uri? = null,
     val qualityReport: ImageQualityReport? = null,
     val notes: String = "",
+    /** Cây người dùng chọn cho ảnh này; null = chưa chọn */
+    val plantChoice: String? = null,
+    val showUnsupportedPlant: Boolean = false,
+    val isSendingToExpert: Boolean = false,
+    val unsupportedPlantError: String? = null,
+    val otherPlantSentMessage: String? = null,
     val isPreparingImage: Boolean = false,
     val isAnalyzing: Boolean = false,
     val errorMessage: String? = null,
@@ -41,6 +49,7 @@ class DiagnoseViewModel(
     val uiState: StateFlow<DiagnoseUiState> = _uiState.asStateFlow()
 
     private var preparedFile: File? = null
+    private var expertClientId: String = UUID.randomUUID().toString()
 
     fun onNotesChanged(newNotes: String) {
         if (newNotes.length <= 1000) {
@@ -55,6 +64,8 @@ class DiagnoseViewModel(
                 it.copy(
                     selectedPreviewUri = uri,
                     qualityReport = null,
+                    plantChoice = null,
+                    otherPlantSentMessage = null,
                     isPreparingImage = true,
                     errorMessage = null
                 )
@@ -95,6 +106,8 @@ class DiagnoseViewModel(
                 it.copy(
                     isPreparingImage = true,
                     qualityReport = null,
+                    plantChoice = null,
+                    otherPlantSentMessage = null,
                     errorMessage = null
                 )
             }
@@ -142,10 +155,55 @@ class DiagnoseViewModel(
         }
     }
 
+    fun onPlantChosen(choice: String) {
+        _uiState.update {
+            it.copy(plantChoice = choice, showUnsupportedPlant = choice == PlantChoice.OTHER, unsupportedPlantError = null)
+        }
+        if (choice == PlantChoice.OTHER) expertClientId = UUID.randomUUID().toString()
+    }
+
+    fun dismissUnsupportedPlant() {
+        _uiState.update { it.copy(plantChoice = null, showUnsupportedPlant = false, unsupportedPlantError = null) }
+    }
+
+    fun sendOtherPlantToExpert(plantName: String, notes: String) {
+        val file = preparedFile
+        if (_uiState.value.isSendingToExpert) return
+        if (file == null || !file.exists()) {
+            _uiState.update { it.copy(unsupportedPlantError = "Ảnh chưa sẵn sàng. Bạn thử lại sau vài giây nhé.") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSendingToExpert = true, unsupportedPlantError = null) }
+            val res = diagnosisRepository.askExpertAboutPhoto(file, PlantChoice.expertMessage(plantName, notes), expertClientId)
+            when (res) {
+                is AppResult.Success -> {
+                    clearSelectedImage()
+                    _uiState.update {
+                        it.copy(isSendingToExpert = false, showUnsupportedPlant = false, otherPlantSentMessage = "Đã gửi ảnh cho chuyên gia. Bạn xem câu trả lời ở mục Hỏi chuyên gia trên trang web Lavitree.")
+                    }
+                }
+                is AppResult.Error -> _uiState.update {
+                    it.copy(isSendingToExpert = false, unsupportedPlantError = res.message)
+                }
+            }
+        }
+    }
+
     fun analyzeSelectedImage(onSuccessNavigateToResult: () -> Unit) {
         val fileToSend = preparedFile
         if (fileToSend == null || !fileToSend.exists()) {
             _uiState.update { it.copy(errorMessage = "Vui lòng chụp hoặc chọn ảnh lá trước khi phân tích.") }
+            return
+        }
+
+        val choice = _uiState.value.plantChoice
+        if (choice == null) {
+            _uiState.update { it.copy(errorMessage = "Bạn chọn cây trước nhé. Không rõ thì chọn \"Không biết cây gì\".") }
+            return
+        }
+        if (choice == PlantChoice.OTHER) {
+            _uiState.update { it.copy(showUnsupportedPlant = true) }
             return
         }
 
@@ -164,7 +222,8 @@ class DiagnoseViewModel(
             val result = try {
                 diagnosisRepository.diagnoseLeaf(
                     preparedImageFile = fileToSend,
-                    notes = currentNotes
+                    notes = currentNotes,
+                    plant = PlantChoice.hintOf(choice)
                 )
             } finally {
                 // Luôn xóa file tạm sau khi gửi lên server (chỉ giữ preview copy cho Guest khi cần)
@@ -238,6 +297,10 @@ class DiagnoseViewModel(
                 selectedPreviewUri = null,
                 qualityReport = null,
                 notes = "",
+                plantChoice = null,
+                showUnsupportedPlant = false,
+                unsupportedPlantError = null,
+                otherPlantSentMessage = null,
                 errorMessage = null,
                 latestLocalImageUri = null,
                 expertSuccessMessage = null,

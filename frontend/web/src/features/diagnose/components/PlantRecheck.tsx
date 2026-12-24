@@ -1,6 +1,6 @@
 import React from 'react';
 import { Sprout } from 'lucide-react';
-import { PLANTS, plantKeyOf } from '../plants';
+import { OTHER_PLANT, PLANTS, plantKeyOf } from '../plants';
 
 interface PlantRecheckProps {
   classCode: string;
@@ -38,6 +38,7 @@ export const PlantRecheck: React.FC<PlantRecheckProps> = ({ classCode, plantHint
             {disabled && p.key === current ? 'Đang khám lại…' : p.name}
           </option>
         ))}
+        <option value={OTHER_PLANT}>Cây khác</option>
       </select>
       <span className="text-xs text-muted-foreground">
         {autoPlantName ? `Máy thấy giống lá ${autoPlantName.toLowerCase()}, chọn nhầm thì đổi lại` : 'Sai cây thì đổi, Lavi khám lại'}
