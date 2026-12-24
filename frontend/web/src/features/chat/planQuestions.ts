@@ -22,6 +22,13 @@ export function openPlanQuestions(message: FormMessage, isLatest: boolean): Plan
   return list.every(q => q && q.key && q.question && Array.isArray(q.options) && q.options.length > 0) ? list : [];
 }
 
+/** Lời dẫn trên hộp hỏi. Giữ dòng Lavi nói đang xem mưa ở tỉnh nào, để người dùng kịp sửa trước khi soạn. */
+export function planQuestionIntro(answer: string | undefined): string {
+  const place = (answer || '').split('\n').find(line => line.startsWith('Lavi xem mưa ở '));
+  const intro = 'Lavi hỏi vài câu rồi mới soạn kế hoạch nhé. Bạn chọn bên dưới, hoặc gõ trả lời cũng được.';
+  return place ? `${intro}\n\n${place.trim()}` : intro;
+}
+
 /**
  * Câu "Bạn trồng cây gì?": nút bấm là cây người dùng đã chọn trong Hồ sơ vườn, chưa chọn cây nào thì giữ nút mặc định.
  * Chữ gửi đi bỏ phần tên phụ ("Ngô (Bắp)" -> "trồng ngô") để Lavi đọc ra đúng cây.
