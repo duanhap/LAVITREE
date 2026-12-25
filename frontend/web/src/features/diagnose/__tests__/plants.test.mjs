@@ -41,6 +41,11 @@ test('không chắc cây nào thì để máy tự nhận', () => {
   assert.equal(plantKeyFromText('không phải cà chua đâu'), null);
   assert.equal(plantKeyFromText('lá cam bị vàng'), null);
   assert.equal(plantKeyFromText(''), null);
+  // Tên gần giống nhưng là cây khác
+  for (const t of ['cây cà chua thân gỗ bị gì', 'cây táo ta rụng lá', 'lá đào lộn hột bị cháy', 'cây dâu da này sao vậy']) {
+    assert.equal(plantKeyFromText(t), null, t);
+  }
+  assert.equal(plantKeyFromText('lá táo tây bị đốm'), 'Apple');
 });
 
 test('chỉ gửi mã cây có thật, không gửi "Cây khác" hay "Không biết"', () => {

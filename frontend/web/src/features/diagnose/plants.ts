@@ -42,14 +42,14 @@ export function plantNameOf(key: string | null | undefined): string | null {
 
 /** Chữ người dùng hay gõ cho từng cây. Tên một chữ (nho, táo, cam...) chỉ tính khi đi sau "lá / cây / vườn...". */
 const PLANT_WORDS: ReadonlyArray<[string, string]> = [
-  ['Tomato', 'cà chua'],
+  ['Tomato', 'cà chua(?! thân gỗ)'],
   ['Potato', 'khoai tây'],
   ['Corn_(maize)', 'ngô|bắp(?! cải)'],
   ['Pepper,_bell', 'ớt chuông|ớt'],
   ['Grape', 'nho'],
-  ['Apple', 'táo'],
-  ['Strawberry', 'dâu tây|dâu(?! tằm)'],
-  ['Peach', 'đào'],
+  ['Apple', 'táo(?! ta(?!\\p{L}))(?! tàu)'],
+  ['Strawberry', 'dâu tây|dâu(?! tằm)(?! da)'],
+  ['Peach', 'đào(?! lộn hột)'],
   ['Cherry_(including_sour)', 'anh đào|cherry'],
 ];
 const PLANT_PREFIX = '(?:lá|cây|vườn|ruộng|giàn|quả|trái|gốc|bệnh)';
