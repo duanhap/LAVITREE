@@ -22,6 +22,7 @@ from app.agent.harvest_text import (
     assistant_asked_harvest,
     extract_bare_duration_days,
     extract_harvest_days_from_text,
+    harvest_is_unknown,
     mentions_other_lot,
     tet_harvest_date,
 )
@@ -41,6 +42,7 @@ from app.agent.plan_card import (
     prune_before_spray,
     pending_move_lines,
     remember_card,
+    waiting_spray_note,
     remember_edit,
     talk_about_card,
 )
@@ -55,6 +57,7 @@ from app.agent.plan_intent import (
     FORCE_PLAN_TOOL_FROM_STEP,
     PLAN_CARD_CONTEXT,
     PLAN_LOGIN_NOTE,
+    PLAN_CARD_READY_NOTE,
     PLAN_NOT_CREATED_NOTE,
     PLAN_OFFLINE_NOTE,
     PLAN_TOOLS,
@@ -1033,6 +1036,13 @@ class ReActAgent:
         # (coi như sắp thu hoạch), KHÔNG lấy số ngày của thanh ngữ cảnh chung / phiên vốn có thể thuộc lô khác.
         # Vẫn giữ nguyên tắc bảo thủ nếu câu chat hiện tại nêu số ngày thu hoạch ngắn hơn.
         text_harvest_days = extract_harvest_days_from_text(message)
+        harvest_unknown = text_harvest_days is None and harvest_is_unknown(message)
+        if harvest_unknown:
+            stm_memory.forget_harvest(conv_id, owner_id, harvest_days_left)
+            session_ctx = {**session_ctx, "harvest_days_left": None}
+        # Web thật 25/12: nói "chưa biết ngày hái" mà web vẫn gửi kèm 30 ngày cũ, Lavi tư vấn thuốc theo 30 ngày đó
+        if harvest_days_left is not None and (harvest_unknown or stm_memory.is_stale_harvest(conv_id, owner_id, harvest_days_left)):
+            harvest_days_left = None
         harvest_note: Optional[str] = None
         if text_harvest_days is None:
             # UAT2 P1-1: Lavi vừa hỏi "còn bao lâu nữa thu hoạch?" và người dùng chỉ đáp "còn hơn 2 tuần"
@@ -1044,6 +1054,10 @@ class ReActAgent:
             if bare_days is not None and assistant_asked_harvest(last_assistant):
                 text_harvest_days = bare_days
                 harvest_note = f"Lavi hiểu là còn khoảng {bare_days} ngày nữa thu hoạch."
+        if text_harvest_days is not None or harvest_days_left is not None:
+            stm_memory.harvest_known_again(conv_id, owner_id)
+        # Kế hoạch chỉ được tự gắn thì có thể là vườn khác: người dùng đã nói chưa biết ngày hái thì không lấy ngày của nó
+        harvest_unknown = stm_memory.said_harvest_unknown(conv_id, owner_id)
         if wants_plan and care_plan is None and text_harvest_days is not None:
             # Nhờ tạo kế hoạch cho lô mới và nói rõ ngày thu hoạch của lô đó: số ngày ở thanh ngữ cảnh / phiên
             # là của vườn khác hoặc đã cũ, không dùng để chặn thuốc cho lô này.
@@ -1141,6 +1155,8 @@ class ReActAgent:
             effective_harvest_days = text_harvest_days
 
         # Gắn vườn cà chua mà hỏi bệnh, ảnh hoặc cây khác: ngày hái của vườn không dùng cho cây đó, kể cả khi vườn được chọn hẳn
+        if harvest_unknown and (care_plan is None or auto_attached):
+            effective_harvest_days = None
         about_other_crop = is_about_other_crop(care_plan, disease_code, without_negated_crop(message))
         if about_other_crop:
             effective_harvest_days = text_harvest_days
@@ -1609,7 +1625,8 @@ class ReActAgent:
                 "final_answer": f"{head}{banned_question_warning(asked_banned)}\n\n{body[len(head):]}",
             }
         # Nhờ tạo kế hoạch mà rơi vào ngoại tuyến: nói rõ là chưa tạo, đừng để phác đồ chung bị hiểu là đã xong
-        plan_note = PLAN_OFFLINE_NOTE if context.get("wants_new_plan") else PLAN_LOGIN_NOTE if context.get("plan_needs_login") else None
+        proposals = context.get("shown_proposals") or []
+        plan_note = PLAN_CARD_READY_NOTE if proposals else PLAN_OFFLINE_NOTE if context.get("wants_new_plan") else PLAN_LOGIN_NOTE if context.get("plan_needs_login") else None
         if plan_note:
             offline_result = {**offline_result, "final_answer": f"{offline_result['final_answer']}\n\n{plan_note}"}
         expert_review = assess_expert_review(
@@ -1642,6 +1659,7 @@ class ReActAgent:
                 "expert_review": expert_review,
                 "image_case": image_case_metadata(context.get("image_context")),
                 "is_offline_fallback": True,
+                **({"plan_proposals": proposals} if proposals else {}),
             },
         )
         elapsed_ms = (time.perf_counter() - context["start_time"]) * 1000.0
@@ -1661,6 +1679,7 @@ class ReActAgent:
             steps=final_steps,
             citations=offline_result.get("citations", []),
             is_offline_fallback=True,
+            plan_proposals=list(proposals),
             guardrail_triggered=offline_result.get("guardrail_triggered"),
             latency_ms=elapsed_ms,
             trace_id=context["trace_id"],
@@ -2035,7 +2054,9 @@ class ReActAgent:
         collected_reference_images: List[Dict[str, Any]] = []
         collected_plan_updates: List[Dict[str, Any]] = []
         collected_plan_proposals: List[Dict[str, Any]] = []
+        context["shown_proposals"] = collected_plan_proposals
         moved_note = ""
+        waiting_sprays: List[str] = []
         # UAT Gemini P0-1: gom ảnh mẫu theo từng bệnh đã tra, chọn sau vòng lặp theo bệnh của kết luận cuối
         images_by_code: Dict[str, List[Dict[str, Any]]] = {}
         looked_up_codes: List[str] = []
@@ -2806,6 +2827,7 @@ class ReActAgent:
                                 "expires_at": tool_data.get("expires_at"),
                                 "preview_last_safe_spray_date": tool_data.get("preview_last_safe_spray_date"),
                             }
+                            waiting_sprays = list(tool_data.get("sprays_waiting_harvest") or [])
                             moved_note = str(tool_data.get("schedule_summary") or "")
                             replaced = set(tool_data.get("superseded_proposal_ids") or [])
                             if replaced:
@@ -2814,7 +2836,8 @@ class ReActAgent:
                                     p for p in collected_plan_proposals if p.get("proposal_id") not in replaced
                                 ]
                             collected_plan_proposals.append(proposal_ev)
-                            remember_card(context["conv_id"], context["owner_id"], proposal_ev["operations"])
+                            remember_card(context["conv_id"], context["owner_id"], proposal_ev["operations"], waiting_sprays,
+                                          "lời chuyên gia dặn" in message)
                             remember_edit(context["conv_id"], context["owner_id"], proposal_ev["care_plan_id"], proposal_ev["operations"])
                             yield ("plan_proposal", proposal_ev)
 
@@ -2953,6 +2976,9 @@ class ReActAgent:
         )
 
         final_answer_text = humanize_disease_codes(final_answer_text, disease_names)
+        # Sau mọi bộ lọc: câu này nêu tên thuốc nên đặt sớm hơn sẽ bị gỡ
+        if waiting_sprays and collected_plan_proposals:
+            final_answer_text = f"{final_answer_text.rstrip()}\n\n{waiting_spray_note(waiting_sprays)}"
 
         # UAT Gemini P0-1/P0-2: bệnh của kết luận cuối quyết định ảnh mẫu và bộ nhớ phiên
         concluded_disease = (

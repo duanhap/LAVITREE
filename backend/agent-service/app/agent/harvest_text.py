@@ -144,6 +144,18 @@ _TET_HARVEST = re.compile(
 TET_LEAD_DAYS = 7
 
 
+_HARVEST_UNKNOWN = re.compile(
+    r"(?<!\w)(?:chưa|không|chua|khong|ko|k) (?:biết|rõ|chắc|biet|ro|chac)(?: (?!trước|truoc)\w+){0,4}? (?:hái|thu hoạch|thu hoach|hai(?! (?:loai|thuoc|cay|benh|cach|vuon|lo)))(?!\w)"
+    r"|(?<!\w)(?:hái|thu hoạch|thu hoach|hai)(?: \w+){0,3}? (?:chưa|không|chua|khong|ko|k) (?:biết|rõ|chắc|biet|ro|chac)(?!\w)"
+    r"|(?:^|[.,;] ?)(?:chưa|không|chua|khong|ko|k) (?:biết|biet)(?: (?:nữa|nua|ạ|a|nhé|nhe))?(?= ?(?:[.,;!]|$))"
+)
+
+
+def harvest_is_unknown(text: str) -> bool:
+    """Người dùng nói chưa biết ngày hái: số ngày còn nhớ hoặc web gửi kèm không dùng được nữa."""
+    return bool(_HARVEST_UNKNOWN.search((text or "").lower().strip())) and extract_harvest_days_from_text(text) is None
+
+
 def tet_harvest_date(text: str, today: Optional[date] = None) -> Optional[date]:
     """"Tết mới hái" -> một tuần trước mùng 1 (ngày tạm tính, phải nói rõ). "Sau Tết hái" cũng lấy ngày này cho an toàn."""
     base = today or today_vn()
