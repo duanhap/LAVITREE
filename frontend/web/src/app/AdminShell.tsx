@@ -161,11 +161,13 @@ export const AdminShell: React.FC = () => {
               <div className="flex flex-col min-w-0">
                 <div className="flex items-center space-x-1.5">
                   <span className="font-bold text-base text-primary tracking-tight">Lavitree</span>
-                  <span className="px-1.5 py-0.2 text-[9px] font-bold bg-secondary text-primary rounded uppercase">
-                    {isAdmin ? 'Admin' : ROLE_LABELS[role]}
-                  </span>
+                  {isAdmin && (
+                    <span className="px-1.5 py-0.2 text-[9px] font-bold bg-secondary text-primary rounded uppercase">
+                      Admin
+                    </span>
+                  )}
                 </div>
-                <span className="text-[11px] text-muted-foreground truncate">{isAdmin ? 'Quản trị vận hành' : 'Trang làm việc'}</span>
+                <span className="text-[11px] text-muted-foreground truncate">{isAdmin ? 'Quản trị vận hành' : 'Trang chuyên gia'}</span>
               </div>
             )}
           </div>
