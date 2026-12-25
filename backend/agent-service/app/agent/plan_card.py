@@ -9,9 +9,10 @@ import re
 import threading
 from collections import OrderedDict
 from datetime import date
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, Sequence
 
 from app.agent.harvest_text import extract_harvest_days_from_text
+from app.agent.plan_intent import MEDICINE_NOT_CHOSEN
 from app.agent.place_text import place_from_text, same_place
 from app.agent.plan_autoattach import fold_text
 
@@ -50,11 +51,18 @@ CARD_NOT_CHANGED_NOTE = (
 )
 
 
-def remember_card(conversation_id: str, owner_id: Optional[str], operations: Any) -> None:
+def remember_card(conversation_id: str, owner_id: Optional[str], operations: Any, waiting_sprays: Sequence[str] = (), follows_expert: bool = False) -> None:
     """Nhớ thẻ tạo kế hoạch mới nhất của cuộc trò chuyện (chỉ trong bộ nhớ, mất khi khởi động lại)."""
     card = next((op for op in operations or [] if isinstance(op, dict) and op.get("op") == "create_plan" and op.get("title")), None)
     if card is None or not conversation_id:
         return
+    old = last_card(conversation_id, owner_id) or {}
+    if old.get("title") == card.get("title") and not card.get("harvest_date"):
+        waiting_sprays = waiting_sprays or old.get("sprays_waiting_harvest") or ()
+    if waiting_sprays:
+        card = {**card, "sprays_waiting_harvest": list(waiting_sprays)}
+    if follows_expert or (old.get("title") == card.get("title") and old.get("follows_expert")):
+        card = {**card, "follows_expert": True}
     with _lock:
         key = (conversation_id, owner_id or "")
         _cards.pop(key, None)
@@ -195,6 +203,13 @@ def corrects_card_harvest(card: Dict[str, Any], message: str, today: date) -> bo
         r"(?<!\w)(?:khong|ko|hong|duoc|phun|xit|thuoc|benh|bi|gi|sao)(?!\w)", text)
 
 
+def waiting_spray_note(names: Sequence[str]) -> str:
+    return (
+        f"**Về thuốc:** thẻ chưa có lần phun ({', '.join(names)}) vì chưa biết ngày hái, phun có thể không kịp hết thời gian cách ly. "
+        "Khi biết, bạn nhắn cho Lavi, ví dụ \"1 tháng nữa hái\", Lavi soạn lại thẻ có lần phun kịp ngày hái."
+    )
+
+
 def card_request(card: Dict[str, Any], message: str) -> str:
     """Câu nhờ đủ ý để cả lượt đọc đúng cây, bệnh, nơi trồng, ngày hái của thẻ, không lẫn sang vườn khác."""
     parts = [f"Lập lại kế hoạch chăm {card.get('plant_name') or 'cây'}"]
@@ -205,9 +220,12 @@ def card_request(card: Dict[str, Any], message: str) -> str:
     if card.get("location") and not place_from_text(message):
         parts.append(f"ở {card['location']}")
     text = " ".join(parts)
-    if "chuyen gia" in fold_text(json.dumps(card, ensure_ascii=False, default=str)):
+    if card.get("follows_expert") or "chuyen gia" in fold_text(json.dumps(card, ensure_ascii=False, default=str)):
         # Thẻ theo lời chuyên gia thì soạn lại vẫn theo lời đó: giữ tên bệnh, việc chuyên gia dặn và luật về liều
         text += f" ({card.get('title')}) theo lời chuyên gia dặn"
+    if card.get("sprays_waiting_harvest") and extract_harvest_days_from_text(message) is not None:
+        names = [n for n in card["sprays_waiting_harvest"] if n != MEDICINE_NOT_CHOSEN]
+        text += f", có phun thuốc {', '.join(names)}".rstrip()
     if card.get("harvest_date") and extract_harvest_days_from_text(message) is None:
         try:
             text += f", thu hoạch ngày {date.fromisoformat(str(card['harvest_date'])[:10]):%d/%m/%Y}"
@@ -217,17 +235,26 @@ def card_request(card: Dict[str, Any], message: str) -> str:
 
 
 def card_context(card: Dict[str, Any], message: str) -> str:
+    waiting = [n for n in card.get("sprays_waiting_harvest") or [] if n != MEDICINE_NOT_CHOSEN]
+    waiting_line = (
+        f"\n  Thuốc đang chờ ngày hái: {', '.join(waiting)}. Cửa hàng CÓ thuốc này, không nói kho không có." if waiting else ""
+    )
     steps = [
         {k: s.get(k) for k in ("scheduled_date", "time_of_day", "step_type", "title", "product_id", "dosage_text", "notes") if s.get(k) is not None}
         for s in card.get("steps") or []
     ]
+    if card.get("sprays_waiting_harvest") and extract_harvest_days_from_text(message) is not None:
+        waiting_line += (
+            "\n  Trước đó họ đã nhờ phun nhưng chưa biết ngày hái nên thẻ chưa có lần phun. Giờ đã biết: BẮT BUỘC thêm MỘT bước SPRAY "
+            "kèm product_id, chọn thuốc kịp hết thời gian cách ly trước ngày hái."
+        )
     return (
         f"- Người dùng muốn SỬA THẺ KẾ HOẠCH Lavi vừa soạn (chưa lưu), lời họ: \"{message.strip()}\".\n"
         f"  Thẻ hiện tại: tên \"{card.get('title')}\", ngày hái {card.get('harvest_date') or 'chưa biết'}, các việc: {json.dumps(steps, ensure_ascii=False)}\n"
         "  Gọi propose_care_plan_change với create_plan để soạn lại CẢ thẻ: giữ y nguyên các việc họ không nhắc, chỉ đổi đúng điều họ nói. "
         "Đổi thuốc thì gọi query_pesticide_store trước, thay thuốc mới vào mọi việc phun của thuốc cũ, ghi liều của thuốc mới và sửa tên việc cho khớp. "
         "Thuốc họ chọn không kịp ngày hái hoặc kho không có thì nói thẳng lý do và giữ thẻ cũ. Trả lời ngắn: đã đổi gì, rồi nhắc xem thẻ mới và bấm Áp dụng."
-    )
+    ) + waiting_line
 
 
 def new_place_line(card: Dict[str, Any], message: str) -> Optional[str]:

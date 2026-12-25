@@ -273,6 +273,8 @@ class ShortTermMemory:
         self._ttl_seconds = ttl_seconds
         self._max_sessions = max_sessions
         self._sessions: Dict[str, InactivitySession] = {}
+        self._stale_harvest: Dict[tuple, date] = {}
+        self._harvest_unknown: Dict[tuple, bool] = {}
         self._lock = threading.Lock()
         self._core_client_factory = core_client_factory
 
@@ -406,6 +408,34 @@ class ShortTermMemory:
             session.hydrated_from_db = True
             session.last_accessed_at = time.time()
             return session
+
+    def forget_harvest(self, conversation_id: str, owner_id: Optional[str], sent_days: Optional[int]) -> None:
+        """Người dùng nói chưa biết ngày hái: bỏ ngày đang nhớ, và bỏ luôn con số cũ mà web còn gửi kèm ở các câu sau."""
+        with self._lock:
+            session = self._sessions.get(conversation_id)
+            if session is not None and session.owner_id in (None, owner_id):
+                session.harvest_days_left = None
+            key = (conversation_id, owner_id or "")
+            self._harvest_unknown[key] = True
+            if sent_days is not None:
+                self._stale_harvest[key] = _today_vn() + timedelta(days=int(sent_days))
+            for kept in (self._stale_harvest, self._harvest_unknown):
+                while len(kept) > self._max_sessions:
+                    kept.pop(next(iter(kept)))
+
+    def harvest_known_again(self, conversation_id: str, owner_id: Optional[str]) -> None:
+        with self._lock:
+            self._harvest_unknown.pop((conversation_id, owner_id or ""), None)
+
+    def said_harvest_unknown(self, conversation_id: str, owner_id: Optional[str]) -> bool:
+        """Đã nói chưa biết ngày hái mà từ đó chưa báo ngày nào."""
+        with self._lock:
+            return self._harvest_unknown.get((conversation_id, owner_id or ""), False)
+
+    def is_stale_harvest(self, conversation_id: str, owner_id: Optional[str], sent_days: int) -> bool:
+        with self._lock:
+            stale = self._stale_harvest.get((conversation_id, owner_id or ""))
+        return stale is not None and stale == _today_vn() + timedelta(days=int(sent_days))
 
     def get_session_context(
         self,

@@ -3,7 +3,7 @@ import re
 from typing import Any, Dict, List, Optional, Sequence
 
 from app.agent.busy_text import split_busy
-from app.agent.harvest_text import mark_harvest_reply, says_harvest
+from app.agent.harvest_text import harvest_is_unknown, mark_harvest_reply, says_harvest
 from app.agent.place_text import place_from_text
 from app.agent.plan_autoattach import fold_text, names_a_crop
 
@@ -59,6 +59,13 @@ CREATE_PLAN_REMINDER = (
     "Nếu chưa nói loài cây, hãy hỏi lại đúng thông tin đó."
 )
 
+# Nhờ phun mà chưa biết ngày hái nên chưa chọn được thuốc nào
+MEDICINE_NOT_CHOSEN = "chưa chọn thuốc"
+
+# Thẻ đã hiện rồi mô hình mới hỏng ở câu giải thích: nói "chưa tạo được" là sai
+PLAN_CARD_READY_NOTE = (
+    "**Thẻ kế hoạch đã soạn xong**, Lavi chỉ chưa kịp viết phần giải thích. Bạn xem các việc trong thẻ, đúng ý thì bấm **Áp dụng**."
+)
 PLAN_NOT_CREATED_NOTE = (
     "**Lavi chưa tạo được thẻ kế hoạch trong lần này.** Bạn gửi lại câu trên giúp mình, hoặc bấm **Tạo mới** ở khung Kế hoạch."
 )
@@ -112,7 +119,7 @@ def missing_plan_info(
     missing = []
     if not has_crop and not names_a_crop(message) and not _CROP_SAID.search(text):
         missing.append("crop")
-    if harvest_days is None:
+    if harvest_days is None and not harvest_is_unknown(message):
         missing.append("harvest")
     if has_disease and not _MEDICINE_SAID.search(text):
         missing.append("medicine")

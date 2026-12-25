@@ -5,11 +5,11 @@ from datetime import date, timedelta
 from typing import Any, Dict, List, Optional
 
 from app.agent.busy_text import busy_days
-from app.agent.harvest_text import _fold_vi, named_harvest_month
+from app.agent.harvest_text import _fold_vi, harvest_is_unknown, named_harvest_month
 from app.agent.plan_autoattach import fold_text
-from app.agent.plan_intent import names_task_days
+from app.agent.plan_intent import MEDICINE_NOT_CHOSEN, names_task_days
 from app.agent.vn_dates import extract_start_date_from_text, today_vn
-from app.agent.guardrails import find_banned_substances
+from app.agent.guardrails import find_banned_substances, pre_filter_medicines
 from app.mcp.schema import (
     CitationChunk,
     EditCarePlanInput,
@@ -351,6 +351,16 @@ _PRUNE_WORDS = re.compile(r"(?<!\w)(?:tỉa|cắt|dọn|gom|ngắt|nhổ|đốt|
 _NEGATED = re.compile(r"(?<!\w)(?:không|đừng|chưa|khỏi)(?!\w)", re.IGNORECASE)
 
 
+def _expert_record(message: str, user_id: str, client: Any) -> Optional[Dict[str, Any]]:
+    """Ca chuyên gia đã kết luận có tên bệnh nằm trong câu người dùng."""
+    asked = fold_text(message)
+    return next(
+        (r for r in client.fetch_farmer_diagnosis_history(user_id=user_id, limit=10) or []
+         if r.get("expert_confirmed") and _short_disease(r.get("disease_name")) and _short_disease(r.get("disease_name")) in asked),
+        None,
+    )
+
+
 def _add_missing_expert_care(operations: List[Dict[str, Any]], message: str, user_id: str, client: Any) -> None:
     """
     Chuyên gia dặn tỉa cành, dọn lá mà thẻ chỉ có phun và kiểm tra thì thêm lại việc đó, chép nguyên lời chuyên gia.
@@ -362,12 +372,7 @@ def _add_missing_expert_care(operations: List[Dict[str, Any]], message: str, use
         steps = op.get("steps") or []
         if op.get("op") != "create_plan" or not steps or any(s.get("step_type") == "CULTURAL" for s in steps):
             continue
-        asked = fold_text(message)
-        record = next(
-            (r for r in client.fetch_farmer_diagnosis_history(user_id=user_id, limit=10) or []
-             if r.get("expert_confirmed") and _short_disease(r.get("disease_name")) and _short_disease(r.get("disease_name")) in asked),
-            None,
-        )
+        record = _expert_record(message, user_id, client)
         body = _EXPERT_MEDICINE.sub("", str((record or {}).get("expert_notes") or ""))
         sentence = next(
             (s.strip() for s in re.split(r"(?<=[.!?;])\s+|\n+", body) if _PRUNE_WORDS.search(s) and not _NEGATED.search(s)), None)
@@ -718,6 +723,65 @@ def _drop_guessed_harvest_steps(operations: List[Dict[str, Any]]) -> bool:
     return dropped
 
 
+_NO_SPRAY = re.compile(r"(?<!\w)(?:khong|ko|khoi|dung) (?:can |muon )?(?:phun|xit)(?!\w)")
+_ASKED_SPRAY = re.compile(r"(?<!\w)co (?:phun|xit)(?!\w)(?!.*(?<!\w)sinh hoc)")
+_AFTER_SPRAY = re.compile(r"\s*sau (?:khi |lần |đợt )?phun(?: thuốc)?(?!\w)", re.IGNORECASE)
+_NO_WAIT_SPRAY = re.compile(r"trichoderma|bacillus|sinh học|vi sinh|nước sạch|nước vôi", re.IGNORECASE)
+
+
+def _drop_sprays_without_harvest(operations: List[Dict[str, Any]], turn: Dict[str, Any], user_id: str, client: Any) -> List[str]:
+    """
+    Chưa biết ngày hái thì không biết thuốc có kịp hết thời gian cách ly: thẻ tạo kế hoạch bỏ lần phun, chỉ giữ thuốc sinh học
+    không cần cách ly. Web thật 25/12: thẻ có Antracol còn cảnh báo bên dưới lại nói chưa dùng được thuốc đó.
+    Lavi đang tính theo một ngày hái mà mô hình quên ghi thì điền ngày đó, để Core kiểm tra được. Trả tên các lần phun đã bỏ.
+    """
+    creates = [op for op in operations if op.get("op") == "create_plan" and not op.get("harvest_date")
+               and op.get("steps")]
+    if not creates or any(op.get("harvest_date") for op in operations):
+        return []
+    days = turn.get("harvest_days_left")
+    if days is not None and not harvest_is_unknown(str(turn.get("message") or "")):
+        for op in creates:
+            op["harvest_date"] = (today_vn() + timedelta(days=int(days))).isoformat()
+        return []
+    try:
+        medicines = {m.id: m for m in client.search_medicines().items}
+    except ConnectionError:
+        medicines = {}  # Không đọc được kho thì coi như mọi thuốc đều cần cách ly
+    dropped: List[str] = []
+    message = str(turn.get("message") or "")
+    # Mô hình có lúc tự bỏ lần phun: vẫn nhắc thuốc chuyên gia đã gắn, để báo ngày hái là có lại
+    if _FOLLOWS_EXPERT.search(message) and not _NO_SPRAY.search(fold_text(message)):
+        notes = str((_expert_record(message, user_id, client) or {}).get("expert_notes") or "")
+        attached = [medicines.get(int(i)) for line in _EXPERT_MEDICINE.findall(notes) for i in re.findall(r"/store/(\d+)", line)]
+        dropped = [m.name for m in attached if m is not None and not pre_filter_medicines([m.model_dump()], None)[0]]
+    for op in creates:
+        kept = []
+        for step in op["steps"]:
+            medicine = medicines.get(step.get("product_id"))
+            if step.get("step_type") != "SPRAY":
+                safe = True
+            elif step.get("product_id"):
+                safe = medicine is not None and bool(pre_filter_medicines([medicine.model_dump()], None)[0])
+            else:
+                safe = bool(_NO_WAIT_SPRAY.search(str(step.get("title") or "")))
+            if safe:
+                kept.append(step)
+            else:
+                name = medicine.name if medicine else str(step.get("title") or "")
+                if name and name not in dropped:
+                    dropped.append(name)
+        if len(kept) != len(op["steps"]):
+            op["steps"] = [{k: v for k, v in s.items() if k != "step_order"} for s in kept]
+            for step in op["steps"]:
+                if _AFTER_SPRAY.search(str(step.get("title") or "")):
+                    step["title"] = _AFTER_SPRAY.sub("", step["title"]).strip() or step["title"]
+    has_spray = any(s.get("step_type") == "SPRAY" for op in creates for s in op["steps"])
+    if not dropped and not has_spray and _ASKED_SPRAY.search(fold_text(message)) and not _NO_SPRAY.search(fold_text(message)):
+        dropped = [MEDICINE_NOT_CHOSEN]
+    return dropped
+
+
 def _align_harvest_step(operations: List[Dict[str, Any]]) -> None:
     """Thẻ ghi "Ngày hái 21/02" mà việc Thu hoạch lại ngày 23/02 thì người dùng không biết theo ngày nào. Thu nhiều đợt thì giữ nguyên."""
     for op in operations:
@@ -1033,6 +1097,15 @@ def propose_care_plan_change(
 
     _add_missing_expert_care(serialized_ops, message, user_id, client)
     _keep_expert_doses_only(serialized_ops, message, user_id, client)
+    waiting_sprays = _drop_sprays_without_harvest(serialized_ops, turn, user_id, client)
+    if waiting_sprays:
+        if any(op.get("op") == "create_plan" and not op.get("steps") for op in serialized_ops):
+            return {
+                "status": "VALIDATION_ERROR", "error_code": "PLAN_STEPS_REQUIRED",
+                "detail": "Chưa biết ngày hái nên thẻ chưa được có lần phun. Gọi lại create_plan với các việc không dùng thuốc: "
+                          "tỉa bỏ phần bệnh, dọn vườn, thoát nước, kiểm tra lại lá.",
+            }
+        summary_text = f"Tạo kế hoạch \"{next(op.get('title') for op in serialized_ops if op.get('op') == 'create_plan')}\""[:500]
     dose_note = _label_general_doses(serialized_ops, (current_plan or {}).get("disease_code"), client)
 
     def _send(ops: List[Dict[str, Any]], key: str):
@@ -1090,6 +1163,10 @@ def propose_care_plan_change(
         **({"harvest_date_is_guess": guessed_month} if guessed_month else {}),
         **({"harvest_note": "Chưa biết ngày hái nên thẻ không có bước thu hoạch. Nhắc người dùng thêm ngày hái khi biết."}
            if no_harvest_date else {}),
+        **({"sprays_waiting_harvest": waiting_sprays,
+            "spray_note": "Chưa biết ngày hái nên hệ thống đã bỏ lần phun khỏi thẻ. KHÔNG nói thẻ có lần phun, không ghi ngày phun. "
+                          "Câu giải thích và cách thêm lại do hệ thống tự ghi, KHÔNG viết lại."}
+           if waiting_sprays else {}),
         **({"medicine_note": "Thẻ chỉ giữ một lần phun, đã bỏ các lần phun khác. Chỉ nói về lần phun còn trong operations; kiểm tra lại lá rồi mới tính có phun nữa không."}
            if one_medicine else {}),
         **({"note": "Các bước thêm mới không hợp lệ nên đã bỏ khỏi đề xuất; chỉ mô tả các thao tác có trong operations."}
