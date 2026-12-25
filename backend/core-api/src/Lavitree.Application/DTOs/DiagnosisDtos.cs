@@ -74,11 +74,16 @@ public class PlantScoreDto
 /// <summary>UAT 22/12: 14 cây model nhận biết, theo phần trước "___" của mã lớp.</summary>
 public static class PlantHints
 {
-    public static readonly IReadOnlySet<string> Keys = new HashSet<string>(StringComparer.Ordinal)
+    /// <summary>Mã cây và tên tiếng Việt (cùng danh sách plants.ts trên web).</summary>
+    public static readonly IReadOnlyDictionary<string, string> Names = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        "Apple", "Blueberry", "Cherry_(including_sour)", "Corn_(maize)", "Grape", "Orange", "Peach",
-        "Pepper,_bell", "Potato", "Raspberry", "Soybean", "Squash", "Strawberry", "Tomato",
+        ["Apple"] = "táo", ["Blueberry"] = "việt quất", ["Cherry_(including_sour)"] = "anh đào", ["Corn_(maize)"] = "ngô (bắp)",
+        ["Grape"] = "nho", ["Orange"] = "cam, cây có múi", ["Peach"] = "đào", ["Pepper,_bell"] = "ớt chuông",
+        ["Potato"] = "khoai tây", ["Raspberry"] = "mâm xôi", ["Soybean"] = "đậu nành", ["Squash"] = "bí đỏ, bí ngô",
+        ["Strawberry"] = "dâu tây", ["Tomato"] = "cà chua",
     };
+
+    public static readonly IReadOnlySet<string> Keys = new HashSet<string>(Names.Keys, StringComparer.Ordinal);
 }
 
 /// <summary>TASK-44: GET /health của ai-service.</summary>
@@ -149,6 +154,10 @@ public class DiagnoseResponseDto
     /// <summary>Cây máy tự nhận, chỉ khi khác cây người dùng chọn.</summary>
     [JsonPropertyName("auto_plant_name")]
     public string? AutoPlantName { get; set; }
+
+    /// <summary>Gemini thấy cây khác kết quả của máy: mã cây, hoặc "other" khi ngoài 14 cây (chỉ có ở lượt khám).</summary>
+    [JsonPropertyName("plant_doubt")]
+    public string? PlantDoubt { get; set; }
 
     /// <summary>Máy phân vân giữa các cây nào, chỉ khi máy tự nhận cây khác cây người dùng chọn.</summary>
     [JsonPropertyName("plant_scores")]

@@ -53,7 +53,7 @@ public class ExpertCorrectedHistoryTests
     }
 
     private static DiagnosisService Service(DiagnosisRecord record, List<string> sourceCodes) => new(
-        null!, null!,
+        null!, null!, null!,
         Fake<IDiagnosisRepository>(
             ("GetDetailAsync", _ => Task.FromResult<DiagnosisRecord?>(record)),
             ("FindWithDiseaseAndPlanAsync", _ => Task.FromResult<DiagnosisRecord?>(record)),

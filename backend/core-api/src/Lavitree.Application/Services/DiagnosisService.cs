@@ -16,6 +16,7 @@ public sealed class DiagnosisService : IDiagnosisService
     private const int MaxVerifiedSources = 3;
 
     private readonly IAiVisionService _aiVision;
+    private readonly IPlantCheckService _plantCheck;
     private readonly IMinioStorageService _storage;
     private readonly IDiagnosisRepository _diagnoses;
     private readonly IDiseaseRepository _diseases;
@@ -46,6 +47,7 @@ public sealed class DiagnosisService : IDiagnosisService
 
     public DiagnosisService(
         IAiVisionService aiVision,
+        IPlantCheckService plantCheck,
         IMinioStorageService storage,
         IDiagnosisRepository diagnoses,
         IDiseaseRepository diseases,
@@ -58,6 +60,7 @@ public sealed class DiagnosisService : IDiagnosisService
         ILogger<DiagnosisService> logger)
     {
         _aiVision = aiVision;
+        _plantCheck = plantCheck;
         _storage = storage;
         _diagnoses = diagnoses;
         _diseases = diseases;
@@ -99,6 +102,25 @@ public sealed class DiagnosisService : IDiagnosisService
             visionLog.TotalMs = (int)Math.Min(stopwatch.ElapsedMilliseconds, int.MaxValue);
             await _visionLogWriter.WriteAsync(visionLog);
         }
+    }
+
+    /// <summary>Cây Gemini thấy nếu KHÁC cây của kết quả ("other" khi ngoài 14 cây); null khi giống, không rõ hoặc không hỏi được.</summary>
+    private async Task<string?> FindDoubtedPlantAsync(DiagnosisImage image, string extension, string classCode, CancellationToken cancellationToken)
+    {
+        byte[] clean;
+        try
+        {
+            await using var stream = image.OpenRead();
+            clean = await ImageMetadataStripper.StripAsync(stream, cancellationToken); // không gửi vị trí GPS ra ngoài
+        }
+        catch (InvalidDataException)
+        {
+            return null;
+        }
+
+        var seen = await _plantCheck.IdentifyAsync(clean, GetSafeContentType(extension), cancellationToken);
+        if (seen is "other" or "not_plant") return "other";
+        return seen != null && PlantHints.Keys.Contains(seen) && !classCode.StartsWith(seen + "___", StringComparison.Ordinal) ? seen : null;
     }
 
     private async Task<ServiceResult<DiagnoseResponseDto>> DiagnoseCoreAsync(
@@ -217,6 +239,21 @@ public sealed class DiagnosisService : IDiagnosisService
             aiResult.WarningMessage = string.IsNullOrWhiteSpace(aiResult.AutoPlantName)
                 ? "Ảnh trông giống lá của cây khác với cây bạn chọn. Bạn kiểm tra lại cây, hoặc chụp lại rõ hơn nhé."
                 : $"Ảnh trông giống lá {aiResult.AutoPlantName.ToLowerInvariant()} hơn cây bạn chọn. Bạn kiểm tra lại cây, hoặc chụp lại rõ hơn nhé.";
+        }
+
+        // Người dùng không biết cây gì mà máy lại chắc chắn: hỏi Gemini xem có đúng cây đó không. Khác thì hạ xuống
+        // "chưa chắc chắn". Ảnh không phải lá, ảnh máy đã chưa chắc thì không gửi đi (đỡ tốn lượt, giữ riêng tư).
+        string? doubtedPlant = null;
+        if (plant == null && !aiResult.IsOod && !aiResult.IsUncertain && aiResult.Top1 != null)
+        {
+            doubtedPlant = await FindDoubtedPlantAsync(image, fileExtension, aiResult.Top1.ClassCode, cancellationToken);
+            if (doubtedPlant != null)
+            {
+                aiResult.IsUncertain = true;
+                aiResult.WarningMessage = PlantHints.Names.TryGetValue(doubtedPlant, out var otherName)
+                    ? $"Ảnh cũng giống lá {otherName}, nên kết quả này chưa chắc đúng. Bạn chọn đúng cây rồi khám lại. Không phải hai cây này thì chọn “Cây khác” nhé."
+                    : "Đây có thể là cây Lavi chưa học, nên kết quả này chưa chắc đúng. Bạn kiểm tra lại cây, hoặc hỏi chuyên gia nhé.";
+            }
         }
 
         FillFromAi(visionLog, aiResult);
@@ -454,6 +491,7 @@ public sealed class DiagnosisService : IDiagnosisService
             CarePlanMismatch = carePlanMismatch,
             RecoveryStatus = null,
             PlantHint = plant,
+            PlantDoubt = doubtedPlant,
             // Người dùng chọn cây mà máy tự nhận cây khác: trang kết quả nói rõ để họ xem lại
             AutoPlantName = plantMismatch ? aiResult.AutoPlantName : null,
             PlantScores = plantMismatch ? aiResult.PlantScores : null,

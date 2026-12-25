@@ -71,6 +71,13 @@ fun PlantPicker(
                 }
             }
         }
+        if (choice == PlantChoice.UNKNOWN) {
+            Text(
+                text = "Ảnh có thể được gửi tới Google để nhận xem là cây gì. Không gửi kèm tên hay vị trí của bạn.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 

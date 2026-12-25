@@ -1131,7 +1131,7 @@ export const DiagnosePage: React.FC = () => {
                                 disabled={isLoading || !selectedFile}
                                 onRecheck={(key) => void handleDiagnose(key)}
                               />
-                            ) : diagnoseData.warning && healthyBanner !== 'maybe_healthy' && (
+                            ) : diagnoseData.warning && (healthyBanner !== 'maybe_healthy' || diagnoseData.plant_doubt) && (
                               <p className="mt-3 rounded-xl border border-status-confusion/30 bg-status-confusion-bg/30 p-3 text-xs text-foreground">
                                 {/* UAT2-5: kết quả đã đủ chắc thì đây chỉ là mẹo cho lần sau, không phải bảo chụp lại */}
                                 {status === 'reference' ? `Mẹo cho lần chụp sau: ${diagnoseData.warning}` : diagnoseData.warning}
@@ -1215,7 +1215,7 @@ export const DiagnosePage: React.FC = () => {
                       {/* Cột phải: việc cần làm */}
                       <div className="min-w-0 space-y-6">
                         {/* Cây khỏe / có thể khỏe: thẻ gọn đầu cột phải (UAT 22/12: trước là băng to đầu trang, đẩy kết quả xuống) */}
-                        {healthyBanner === 'maybe_healthy' && !limitedPlant && (
+                        {healthyBanner === 'maybe_healthy' && !limitedPlant && !diagnoseData.plant_doubt && (
                           <Card className="border-status-uncertain/40 bg-status-uncertain-bg/30 shadow-xs overflow-hidden">
                             <div className="p-4 flex items-center gap-4">
                               <img

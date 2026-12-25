@@ -2036,3 +2036,12 @@ Bắt buộc JWT. Nông dân chỉ xem được ca của mình. Ca của ngườ
 | `POST /{id}/read` | Cả hai | Đánh dấu đã đọc |
 
 `GET /api/v1/medicines/usage-rules` (chỉ Admin) trả mọi liều dùng kèm `product_name`, phục vụ tab Duyệt liều.
+
+### 4.10. `POST /internal/plant-check` (Gemini xem lại cây trong ảnh — Nội bộ)
+Core gọi trong lúc khám (Mục 3.1) khi người dùng **không** chọn cây, ảnh là lá cây và máy đang chắc chắn. Mục đích: ảnh cây ngoài 14 cây không còn bị trả lời chắc chắn.
+- **Header**: `X-Internal-Key`. Nginx chặn `/internal/` từ internet.
+- **Request**: `{ "image_base64": "...", "mime_type": "image/jpeg" }` (jpeg, png, webp; tối đa 10MB; Core đã xóa EXIF/GPS trước khi gửi).
+- **Response `200`**: `{ "choice": "Tomato", "confidence": 0.95 }`. `choice` là một trong 14 mã cây, `other`, `not_plant` hoặc `unsure`. Không có tên bệnh hay thuốc.
+- **Lỗi**: `401` sai khóa, `422` ảnh sai định dạng, `503` Gemini không trả lời sau tối đa hai lượt gọi.
+- **Core dùng thế nào**: `choice` là cây khác, `other` hoặc `not_plant` → `is_uncertain = true`, đổi `warning`, thêm `plant_doubt` (mã cây hoặc `other`), không kèm hướng dẫn và thuốc. Giống cây của máy, `unsure`, lỗi hoặc quá hạn chờ (`PLANT_CHECK_TIMEOUT_SECONDS`, mặc định 8 giây) → giữ nguyên kết quả.
+- **Tắt**: `PLANT_CHECK_ENABLED=false` ở Core.

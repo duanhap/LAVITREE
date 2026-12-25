@@ -1,4 +1,6 @@
 import asyncio
+import base64
+import binascii
 import json
 import uuid
 import time
@@ -24,6 +26,7 @@ from app.agent import admin_access
 from app.agent.auth import enforce_guest_quota, enforce_tts_quota, get_user_context, validate_conversation_owner
 from app.agent.tts import TTS_MAX_INPUT_CHARS, TTS_STREAM_BUDGET_S, SpeechJob, TtsUnavailable, prepare_speech, stream_speech, synthesize_speech
 from app.agent.gemini_client import gemini_client
+from app.agent.plant_check import IMAGE_TYPES, MAX_IMAGE_BYTES, check_plant
 from app.agent.trace_logger import trace_logger
 from app.observability import monitoring
 from app.observability.metrics import load_slo_config
@@ -218,6 +221,24 @@ def segment_article(payload: SegmentArticleRequest):
         ],
         "metadata": res.metadata.model_dump() if res.metadata else None
     }
+
+class PlantCheckRequest(BaseModel):
+    image_base64: str = Field(..., min_length=1, max_length=MAX_IMAGE_BYTES * 4 // 3 + 8)
+    mime_type: Literal[IMAGE_TYPES]
+
+
+@app.post("/internal/plant-check", dependencies=[Depends(check_internal_auth)])
+def plant_check(payload: PlantCheckRequest):
+    """Core gọi khi khám ảnh mà người dùng không biết cây gì. Chỉ trả mã cây, không nêu bệnh. SSOT: api-contracts.md Mục 4.10."""
+    try:
+        image = base64.b64decode(payload.image_base64, validate=True)
+    except (binascii.Error, ValueError):
+        raise HTTPException(status_code=422, detail="Ảnh không đúng định dạng base64.")
+    answer = check_plant(image, payload.mime_type)
+    if answer is None:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Plant check is unavailable")
+    return answer
+
 
 async def stream_react_chat(
     request: ChatRequest,

@@ -45,6 +45,11 @@ export function PlantPicker({ id, value, onChange, disabled, missing, className 
         <option value={OTHER_PLANT}>Cây khác</option>
         <option value={UNKNOWN_PLANT}>Không biết cây gì</option>
       </select>
+      {value === UNKNOWN_PLANT && (
+        <p className="text-sm text-muted-foreground">
+          Ảnh có thể được gửi tới Google để nhận xem là cây gì. Không gửi kèm tên hay vị trí của bạn.
+        </p>
+      )}
       {missing && (
         <p id={`${id}-missing`} role="alert" className="text-sm font-medium text-destructive">
           Bạn chọn cây trước nhé. Không rõ thì chọn “Không biết cây gì”.

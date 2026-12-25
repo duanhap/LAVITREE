@@ -98,6 +98,8 @@ export interface DiagnoseResponse {
   plant_hint?: string | null;
   /** Cây máy tự nhận, chỉ khi khác cây người dùng chọn. */
   auto_plant_name?: string | null;
+  /** Lượt xem lại cây thấy cây khác kết quả của máy: mã cây hoặc "other". */
+  plant_doubt?: string | null;
   /** Máy phân vân giữa các cây nào, chỉ khi khác cây người dùng chọn. */
   plant_scores?: PlantScore[] | null;
   result?: DiagnoseResultData | null;
