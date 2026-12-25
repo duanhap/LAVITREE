@@ -257,7 +257,11 @@ fun AccountScreen(
                                     shape = RoundedCornerShape(9999.dp)
                                 ) {
                                     Text(
-                                        text = if (user.role.equals("ADMIN", ignoreCase = true)) "Quản trị viên" else "Nhà nông",
+                                        text = when (user.role.uppercase()) {
+                                            "ADMIN" -> "Quản trị viên"
+                                            "EXPERT" -> "Chuyên gia"
+                                            else -> "Nhà nông"
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
