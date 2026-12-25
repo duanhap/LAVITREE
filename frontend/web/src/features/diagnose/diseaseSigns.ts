@@ -38,14 +38,6 @@ export function signsOf(classCode: string): readonly string[] {
 }
 
 /**
- * Bệnh thứ 2, thứ 3 mở sẵn khi máy còn phân vân: kết quả chưa chắc, hoặc bệnh đó được từ 5% trở lên.
- * Bệnh máy đoán (vị trí 0) luôn mở.
- */
-export function openByDefault(index: number, confidence: number, unsure: boolean): boolean {
-  return index === 0 || unsure || confidence >= 0.05;
-}
-
-/**
  * Chọn ảnh mẫu để đối chiếu: tối đa 5 ảnh chụp ngoài vườn trước (có cả quả, thân), rồi tới ảnh lá đơn từ nhẹ tới nặng,
  * còn chỗ thì thêm ảnh ngoài vườn. API trả ảnh mới nhất trước nên ảnh cùng bộ phải xếp lại theo id.
  */

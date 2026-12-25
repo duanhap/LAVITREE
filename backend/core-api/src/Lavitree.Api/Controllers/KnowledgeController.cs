@@ -46,6 +46,7 @@ public class KnowledgeController : ControllerBase
     private readonly IMinioStorageService _minioStorageService;
     private readonly IKnowledgeIngestionService _ingestionService;
     private readonly IKnowledgeAgentClient _agentClient;
+    private readonly HandbookKnowledgeSync _handbookSync;
 
     public KnowledgeController(
         LavitreeDbContext dbContext,
@@ -54,7 +55,7 @@ public class KnowledgeController : ControllerBase
         ILogger<KnowledgeController> logger,
         IMinioStorageService minioStorageService,
         IKnowledgeIngestionService ingestionService,
-        IKnowledgeAgentClient agentClient)
+        IKnowledgeAgentClient agentClient, HandbookKnowledgeSync handbookSync)
     {
         _dbContext = dbContext;
         _httpClientFactory = httpClientFactory;
@@ -63,13 +64,14 @@ public class KnowledgeController : ControllerBase
         _minioStorageService = minioStorageService;
         _ingestionService = ingestionService;
         _agentClient = agentClient;
+        _handbookSync = handbookSync;
     }
 
     // 1. GET /api/v1/knowledge/classes
     [HttpGet("classes")]
     public async Task<IActionResult> GetClasses()
     {
-        var counts = await _dbContext.KnowledgeSources
+        var counts = await _dbContext.KnowledgeSources.ExceptHandbook()
             .Where(s => !s.IsDeleted)
             .GroupBy(s => s.ModelClass)
             .Select(g => new { ModelClass = g.Key, Count = g.Count() })
@@ -102,7 +104,7 @@ public class KnowledgeController : ControllerBase
     [HttpGet("stats")]
     public async Task<IActionResult> GetStats()
     {
-        var counts = await _dbContext.KnowledgeSources
+        var counts = await _dbContext.KnowledgeSources.ExceptHandbook()
             .Where(s => !s.IsDeleted)
             .GroupBy(s => s.ModelClass)
             .Select(g => new { ModelClass = g.Key, Count = g.Count() })
@@ -112,7 +114,7 @@ public class KnowledgeController : ControllerBase
         var completedClasses = All38Classes.Count(c => counts.GetValueOrDefault(c.ModelClass, 0) >= 2);
         var inProgressClasses = All38Classes.Count(c => counts.GetValueOrDefault(c.ModelClass, 0) == 1);
         var unstartedClasses = All38Classes.Count(c => counts.GetValueOrDefault(c.ModelClass, 0) == 0);
-        var totalSources = await _dbContext.KnowledgeSources.CountAsync(s => !s.IsDeleted);
+        var totalSources = await _dbContext.KnowledgeSources.ExceptHandbook().CountAsync(s => !s.IsDeleted);
 
         // Phase 1 (16 classes)
         var p1 = All38Classes.Where(c => c.Phase == 1).ToList();
@@ -171,7 +173,8 @@ public class KnowledgeController : ControllerBase
             return Forbid();
         }
 
-        var query = _dbContext.KnowledgeSources
+        // Đoạn sinh từ bài Sổ tay sửa ở trang Sổ tay, không duyệt hay sửa lẻ ở đây
+        var query = _dbContext.KnowledgeSources.ExceptHandbook()
             .Where(s => !s.IsDeleted)
             .OrderByDescending(s => s.CreatedAt)
             .ThenBy(s => s.Id) // nhiều đoạn cùng thời điểm tạo: cần thứ tự cố định để phân trang không lặp / sót
@@ -290,6 +293,8 @@ public class KnowledgeController : ControllerBase
             return BadRequest(new { message = "Đường dẫn nguồn phải là URL http:// hoặc https:// (tối đa 2048 ký tự)." });
         }
 
+        if (HandbookPassages.IsHandbookUrl(dto.SourceUrl)) return BadRequest(new { message = HandbookPassages.EditElsewhere });
+
         // Cùng một bài dù link khác đuôi theo dõi (srsltid, utm...) hay có/không "www", "/" cuối
         var normalizedUrl = NormalizeUrl(dto.SourceUrl);
         var existingSources = string.IsNullOrEmpty(normalizedUrl)
@@ -355,6 +360,7 @@ public class KnowledgeController : ControllerBase
 
         if (source.IsManualApproved)
         {
+            await _handbookSync.FlagContradictedAsync(new[] { source.Id }, HttpContext.RequestAborted);
             await TriggerReindexAsync(source.Id.ToString(), "approve");
         }
 
@@ -366,7 +372,7 @@ public class KnowledgeController : ControllerBase
     [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> ApproveSource(Guid id, [FromBody] ApproveSourceRequestDto dto)
     {
-        var source = await _dbContext.KnowledgeSources.FirstOrDefaultAsync(s => s.Id == id && !s.IsDeleted);
+        var source = await _dbContext.KnowledgeSources.ExceptHandbook().FirstOrDefaultAsync(s => s.Id == id && !s.IsDeleted);
         if (source == null)
         {
             return NotFound(new { detail = "Không tìm thấy nguồn tri thức." });
@@ -387,6 +393,8 @@ public class KnowledgeController : ControllerBase
         {
             await InvalidateHandbookArticlesAsync(new[] { source.ModelClass }, source.SourceTitle, "bỏ duyệt");
         }
+
+        if (dto.IsApproved && !wasApproved) await _handbookSync.FlagContradictedAsync(new[] { source.Id }, HttpContext.RequestAborted);
 
         var reindexAction = dto.IsApproved ? "approve" : "unapprove";
         var reindexStatus = await TriggerReindexAsync(source.Id.ToString(), reindexAction);
@@ -410,7 +418,7 @@ public class KnowledgeController : ControllerBase
             return BadRequest(new { detail = "Danh sách source_ids không được để trống." });
         }
 
-        var sources = await _dbContext.KnowledgeSources
+        var sources = await _dbContext.KnowledgeSources.ExceptHandbook()
             .Where(s => dto.SourceIds.Contains(s.Id) && !s.IsDeleted)
             .ToListAsync();
 
@@ -420,6 +428,7 @@ public class KnowledgeController : ControllerBase
         }
 
         var now = DateTime.UtcNow;
+        var newlyApproved = sources.Where(s => !s.IsManualApproved).Select(s => s.Id).ToList();
         var affectedClasses = sources.Where(s => s.IsManualApproved).Select(s => s.ModelClass).ToList();
         foreach (var s in sources)
         {
@@ -437,6 +446,10 @@ public class KnowledgeController : ControllerBase
         {
             await InvalidateHandbookArticlesAsync(affectedClasses, "nhiều nguồn", "bỏ duyệt");
         }
+        else if (newlyApproved.Count > 0)
+        {
+            await _handbookSync.FlagContradictedAsync(newlyApproved, HttpContext.RequestAborted);
+        }
 
         var reindexAction = dto.IsApproved ? "approve" : "unapprove";
         var reindexStatus = await TriggerReindexAsync(null, reindexAction);
@@ -453,7 +466,7 @@ public class KnowledgeController : ControllerBase
     private async Task<List<KnowledgeSource>> LoadArticleRowsAsync(string normalizedUrl, bool tracking)
     {
         // URL cũ (seed CSV) có thể chưa chuẩn hoá nên so khớp sau khi chuẩn hoá cả hai phía
-        var query = _dbContext.KnowledgeSources.Where(s => !s.IsDeleted);
+        var query = _dbContext.KnowledgeSources.ExceptHandbook().Where(s => !s.IsDeleted);
         if (!tracking) query = query.AsNoTracking();
         var all = await query.ToListAsync();
         return all.Where(s => NormalizeUrl(s.SourceUrl) == normalizedUrl)
@@ -504,6 +517,7 @@ public class KnowledgeController : ControllerBase
         {
             return BadRequest(new { detail = "URL bài viết không hợp lệ (chỉ hỗ trợ http:// hoặc https://)." });
         }
+        if (HandbookPassages.IsHandbookUrl(dto.SourceUrl)) return BadRequest(new { detail = HandbookPassages.EditElsewhere });
         ClassMetadata? classMeta = null;
         if (!string.IsNullOrWhiteSpace(dto.ModelClass))
         {
@@ -591,7 +605,7 @@ public class KnowledgeController : ControllerBase
             return BadRequest(ModelState);
         }
 
-        var source = await _dbContext.KnowledgeSources.FirstOrDefaultAsync(s => s.Id == id && !s.IsDeleted);
+        var source = await _dbContext.KnowledgeSources.ExceptHandbook().FirstOrDefaultAsync(s => s.Id == id && !s.IsDeleted);
         if (source == null)
         {
             return NotFound(new { detail = "Không tìm thấy đoạn tri thức." });
@@ -698,7 +712,7 @@ public class KnowledgeController : ControllerBase
             return BadRequest(new { detail = "Vui lòng cung cấp ít nhất 2 đoạn văn sau khi tách." });
         }
 
-        var source = await _dbContext.KnowledgeSources.FirstOrDefaultAsync(s => s.Id == id && !s.IsDeleted);
+        var source = await _dbContext.KnowledgeSources.ExceptHandbook().FirstOrDefaultAsync(s => s.Id == id && !s.IsDeleted);
         if (source == null)
         {
             return NotFound(new { detail = "Không tìm thấy đoạn tri thức cần tách." });
@@ -1048,6 +1062,12 @@ public class KnowledgeController : ControllerBase
         }
 
         var result = await _ingestionService.CommitAsync(ingestionId, dto, CancellationToken.None);
+        if (result.Status == ServiceStatus.Ok && result.Value is { } saved)
+        {
+            // Đoạn vừa nhập ghi liều khác bài Sổ tay: rút bài khỏi Lavi rồi dựng lại chỉ mục lần nữa
+            var ids = saved.CreatedSourceIds.Select(Guid.Parse).ToList();
+            if (await _handbookSync.FlagContradictedAsync(ids, CancellationToken.None) > 0) await TriggerReindexAsync(null, "manual");
+        }
         return result.Status == ServiceStatus.Ok
             ? StatusCode(StatusCodes.Status201Created, result.Value)
             : IngestionError(result);
@@ -1094,7 +1114,7 @@ public class KnowledgeController : ControllerBase
     [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> DeleteSource(Guid id)
     {
-        var item = await _dbContext.KnowledgeSources.FindAsync(id);
+        var item = await _dbContext.KnowledgeSources.ExceptHandbook().FirstOrDefaultAsync(s => s.Id == id);
         if (item == null) return NotFound(new { message = "Không tìm thấy nguồn dữ liệu." });
 
         var now = DateTime.UtcNow;
@@ -1133,7 +1153,7 @@ public class KnowledgeController : ControllerBase
             return BadRequest(new { detail = "Danh sách ID xóa không được để trống." });
         }
 
-        var items = await _dbContext.KnowledgeSources
+        var items = await _dbContext.KnowledgeSources.ExceptHandbook()
             .Where(s => ids.Contains(s.Id) && !s.IsDeleted)
             .ToListAsync();
 
@@ -1175,7 +1195,7 @@ public class KnowledgeController : ControllerBase
     [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> ExportCsv()
     {
-        var sources = await _dbContext.KnowledgeSources
+        var sources = await _dbContext.KnowledgeSources.ExceptHandbook()
             .Where(s => !s.IsDeleted)
             .OrderBy(s => s.ModelClass)
             .ToListAsync();
@@ -2200,6 +2220,7 @@ public class KnowledgeController : ControllerBase
             if (classes.Count == 0) return;
 
             var handbooks = await _dbContext.HandbookDiseases
+                .Include(h => h.Disease).ThenInclude(d => d.Plant)
                 .Where(h => classes.Contains(h.ClassCode) && h.Status == "PUBLISHED")
                 .ToListAsync();
 
@@ -2211,6 +2232,8 @@ public class KnowledgeController : ControllerBase
                 hb.Status = "NEEDS_REVIEW";
                 hb.ReviewReason = $"Đoạn trích nguồn '{sourceTitle}' bị {action} lúc {now.AddHours(7):HH:mm dd/MM/yyyy}. Vui lòng rà soát lại căn cứ khoa học của bài cẩm nang.";
                 hb.UpdatedAt = now;
+                // Căn cứ của bài không còn chắc: Lavi tạm thôi dùng bài, tới khi có người xác nhận lại
+                await _handbookSync.ApplyAsync(hb, hb.Disease, null, CancellationToken.None);
             }
 
             await _dbContext.SaveChangesAsync();

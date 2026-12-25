@@ -32,14 +32,22 @@ public class EndpointPolicyTests
         "VisionStats.GetStats", "VisionStats.GetAlerts",
     };
 
+    /// <summary>Chỉ chuyên gia: quản trị viên xem ca chứ không trả lời thay.</summary>
+    private static readonly string[] ExpertOnly =
+    {
+        "Diagnose.ReviewEscalation",
+        "ExpertThreads.Conclude", "ExpertThreads.ClaimCase", "ExpertThreads.ReleaseCase",
+        "PlanApprovals.ReviewPlanApproval",
+    };
+
     /// <summary>Chuyên gia hoặc quản trị viên.</summary>
     private static readonly string[] ExpertOrAdmin =
     {
         "AdminStats.GetTodo",
-        "Diagnose.GetEscalations", "Diagnose.ReviewEscalation",
+        "Diagnose.GetEscalations",
         "Diseases.UpdatePathogen",
-        "ExpertThreads.ForExpert", "ExpertThreads.Farmers", "ExpertThreads.Conclude", "ExpertThreads.ClaimCase", "ExpertThreads.ReleaseCase",
-        "Handbook.GetAdminArticle", "Handbook.SaveAdminArticle", "Handbook.AcknowledgeReview",
+        "ExpertThreads.ForExpert", "ExpertThreads.Farmers",
+        "Handbook.GetAdminArticle", "Handbook.SaveAdminArticle", "Handbook.AcknowledgeReview", "Handbook.GetKnowledgeSync", "Handbook.RunKnowledgeSync",
         "Knowledge.CreateSource", "Knowledge.ApproveSource", "Knowledge.ApproveBatchSources", "Knowledge.GetArticleByUrl",
         "Knowledge.UpdateArticle", "Knowledge.UpdateSourceUnit", "Knowledge.SplitSourceUnit", "Knowledge.FetchArticleUrl",
         "Knowledge.VerifyQuotes", "Knowledge.IngestArticle", "Knowledge.CommitIngestion", "Knowledge.GetReindexStatus",
@@ -47,7 +55,7 @@ public class EndpointPolicyTests
         "Knowledge.CreateKnowledgeImage", "Knowledge.ApproveKnowledgeImage", "Knowledge.UpdateKnowledgeImage", "Knowledge.DeleteKnowledgeImage",
         "Medicines.GetUsageRules", "Medicines.GetAllUsageRules", "Medicines.CreateUsageRule", "Medicines.UpdateUsageRule",
         "Medicines.VerifyUsageRule", "Medicines.DeleteUsageRule",
-        "PlanApprovals.ListAdminPlanApprovals", "PlanApprovals.ReviewPlanApproval",
+        "PlanApprovals.ListAdminPlanApprovals",
     };
 
     /// <summary>Chỉ cần đăng nhập; trong hàm lọc theo chủ dữ liệu.</summary>
@@ -112,6 +120,7 @@ public class EndpointPolicyTests
 
     public static IEnumerable<object[]> Table() =>
         AdminOnly.Select(e => new object[] { e, "ADMIN" })
+            .Concat(ExpertOnly.Select(e => new object[] { e, "EXPERT" }))
             .Concat(ExpertOrAdmin.Select(e => new object[] { e, "EXPERT,ADMIN" }))
             .Concat(SignedIn.Select(e => new object[] { e, "FARMER,EXPERT,ADMIN,LA" }))
             .Concat(Open.Select(e => new object[] { e, "FARMER,EXPERT,ADMIN,LA,KHACH" }));
@@ -119,7 +128,7 @@ public class EndpointPolicyTests
     [Fact]
     public void Every_endpoint_is_in_the_table_exactly_once()
     {
-        var listed = AdminOnly.Concat(ExpertOrAdmin).Concat(SignedIn).Concat(Open).ToList();
+        var listed = AdminOnly.Concat(ExpertOnly).Concat(ExpertOrAdmin).Concat(SignedIn).Concat(Open).ToList();
         Assert.Equal(listed.Count, listed.Distinct().Count());
         Assert.Equal(Endpoints.Keys.OrderBy(x => x, StringComparer.Ordinal), listed.OrderBy(x => x, StringComparer.Ordinal));
     }
@@ -142,6 +151,8 @@ public class EndpointPolicyTests
     {
         Assert.True(UserWith("ADMIN").IsAdmin());
         Assert.True(UserWith("ADMIN").IsExpertOrAdmin());
+        Assert.False(UserWith("ADMIN").IsExpert());
+        Assert.True(UserWith("EXPERT").IsExpert());
         Assert.False(UserWith("EXPERT").IsAdmin());
         Assert.True(UserWith("EXPERT").IsExpertOrAdmin());
         foreach (var role in new[] { "FARMER", "SUPERADMIN", "", null })

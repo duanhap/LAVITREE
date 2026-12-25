@@ -90,3 +90,18 @@ def fit_citations(citations: Iterable[Dict[str, Any]], question: str, answer: st
         if best and best_fit >= needed:
             kept.append({**citation, "excerpt": best})
     return kept
+
+
+def with_original_links(citations: Iterable[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Bài Sổ tay viết lại từ tài liệu nào thì hiện link tài liệu đó ngay sau (chủ dự án chọn 25/12: "đề xuất cả 2 link")."""
+    citations = [dict(c) for c in citations]
+    seen = {c.get("source_id") for c in citations}
+    result = []
+    for citation in citations:
+        originals = citation.pop("also_sources", None) or []
+        result.append(citation)
+        for original in originals:
+            if original.get("source_id") not in seen:
+                seen.add(original.get("source_id"))
+                result.append(dict(original))
+    return result

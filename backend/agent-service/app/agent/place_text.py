@@ -52,15 +52,36 @@ def places_in_text(text: str) -> List[str]:
     return out
 
 
+# "không phải (ở) X", "chứ không ở X", "đổi từ X sang Y": X là nơi cũ
+_REJECTED = r"(?<!\w)(?:(?:khong|ko|dau|chang|dung) (?:phai |co )?(?:o |la |tai )?(?:tinh )?|(?:khong|ko) phai (?:la )?(?:vuon )?(?:o |tai ))"
+
+
 def place_from_text(text: str) -> Optional[str]:
-    """Một địa điểm duy nhất người dùng nêu trong câu; nêu hai nơi khác nhau thì không đoán."""
-    names = places_in_text(text)
+    """Một địa điểm duy nhất người dùng nêu trong câu; nêu hai nơi khác nhau thì không đoán. "Không phải Đà Nẵng mà là Hưng Yên" là Hưng Yên."""
+    folded = _fold(text)
+    names = [n for n in places_in_text(text) if not re.search(
+        _REJECTED + re.escape(_fold(n)) + r"(?!\w)|(?<!\w)tu (?:tinh )?" + re.escape(_fold(n)) + r" (?:sang|qua|thanh)(?!\w)", folded)]
     return names[0] if len(names) == 1 else None
 
 
 def same_place(a: Optional[str], b: Optional[str]) -> bool:
     fa, fb = _fold(a or ""), _fold(b or "")
     return bool(fa and fb) and (fa in fb or fb in fa)
+
+
+# "vườn này ở Khoái Châu": nơi ngoài danh sách chỉ nhận khi viết hoa, vì "vườn ở gần nhà" cũng cùng dạng câu
+_UNLISTED = re.compile(
+    r"(?<!\w)(?:vườn|vường|ruộng|rẫy|đất|nhà|tôi|tui|mình|em)(?: \w+){0,4}? (?:ở|tại|dưới|trên) (?:tỉnh |huyện |xã )?"
+    r"((?-i:[A-ZĐÀ-Ỹ])\w*(?: (?-i:[A-ZĐÀ-Ỹ])\w*){1,3})", re.IGNORECASE)
+
+
+def own_place_from_text(text: str) -> Optional[str]:
+    """Nơi trồng người dùng nói là của mình, kể cả xã, huyện ngoài danh sách."""
+    listed = place_from_text(text)
+    if listed or places_in_text(text):
+        return listed
+    m = _UNLISTED.search(unicodedata.normalize("NFC", text or ""))
+    return m.group(1) if m else None
 
 
 _PLACE_CLAUSE = re.compile(r"(?:^|[,.])\s*ở\s+(?!(?:vườn|nhà|đây|đó|trên|dưới|ngoài|trong|chỗ|quê|lô)(?!\w))([^,.?!\n]{2,40}?)\s*(?=[,.]|$)", re.IGNORECASE)

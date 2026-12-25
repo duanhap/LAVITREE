@@ -31,6 +31,8 @@ class RetrievalChunk(BaseModel):
     is_verbatim: bool = False
     rrf_score: float = 0.0
     rerank_score: Optional[float] = None
+    # Tài liệu có cùng nội dung với đoạn Sổ tay này: không đưa cho mô hình đọc, chỉ hiện link kèm
+    also_sources: List["RetrievalChunk"] = Field(default_factory=list)
     bm25_rank: Optional[int] = None
     vector_rank: Optional[int] = None
     source_scope: str = ""

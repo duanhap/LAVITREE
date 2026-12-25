@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import ExpertChat from '@/features/expert/ExpertChat';
 import Pager from '@/features/expert/Pager';
 import { assignmentView, caseTitle, formatThreadTime, type FarmerGroup, type TimelineCase } from '@/features/expert/thread';
+import { canHandleCases } from '@/lib/roles';
 import { fetchFarmerQueue } from '@/features/expert/threadApi';
 import { useThreadList } from '@/features/expert/useThreadList';
 import { useTimeline } from '@/features/expert/useTimeline';
@@ -346,7 +347,7 @@ export const ExpertThreadsTab: React.FC<{ onConclude: (item: TimelineCase) => vo
           <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10">
             <MessagesSquare className="h-7 w-7 text-primary" aria-hidden="true" />
           </span>
-          <p className="font-semibold text-foreground">Chọn một nông dân để trả lời</p>
+          <p className="font-semibold text-foreground">{canHandleCases(user?.role) ? 'Chọn một nông dân để trả lời' : 'Chọn một nông dân để xem'}</p>
           <p className="flex items-center gap-4 text-xs">
             <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-red-600" /> Tin mới</span>
             <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> Còn ca chưa xử lý</span>

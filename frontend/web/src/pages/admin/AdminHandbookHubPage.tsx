@@ -2,6 +2,7 @@ import React from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BookOpen, Image as ImageIcon, Microscope } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { LaviSyncNotice } from '@/features/handbook/components/LaviSyncNotice';
 import { AdminDiseasesPage } from './AdminDiseasesPage';
 import { AdminImagesPage } from './AdminImagesPage';
 
@@ -35,7 +36,7 @@ export const AdminHandbookHubPage: React.FC = () => {
         </div>
         <h1 className="text-2xl font-bold tracking-tight text-foreground">Sổ tay bệnh</h1>
         <p className="text-xs text-muted-foreground sm:text-sm">
-          Sửa tên bệnh, viết bài sổ tay và quản lý ảnh triệu chứng cho từng bệnh. Bài bị đánh dấu "Cần rà soát" khi nguồn tri thức thay đổi.
+          Sửa tên bệnh, viết bài sổ tay và quản lý ảnh triệu chứng cho từng bệnh. Bài đã đăng thì Lavi học theo. Bài "Cần rà soát" thì Lavi tạm chưa dùng, tới khi có người xem lại.
         </p>
       </div>
 
@@ -61,6 +62,8 @@ export const AdminHandbookHubPage: React.FC = () => {
           );
         })}
       </div>
+
+      {tab === 'diseases' && <LaviSyncNotice />}
 
       <div role="tabpanel">{tab === 'images' ? <AdminImagesPage embedded /> : <AdminDiseasesPage embedded />}</div>
     </div>

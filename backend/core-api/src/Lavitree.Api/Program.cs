@@ -160,6 +160,7 @@ builder.Services.AddScoped<IChatSessionRepository, ChatSessionRepository>();
 builder.Services.AddScoped<IFarmerProfileRepository, FarmerProfileRepository>();
 builder.Services.AddScoped<IChatHistoryService, ChatHistoryService>(); // TASK-14: lịch sử chat Lavi, hồ sơ nông hộ
 builder.Services.AddScoped<ExpertContextBuilder>(); // TASK-71: hồ sơ gửi kèm phiếu hỏi chuyên gia
+builder.Services.AddScoped<HandbookKnowledgeSync>(); // Bài Sổ tay đã đăng thành đoạn cho Lavi đọc
 builder.Services.AddScoped<ExpertThreadService>(); // TASK-71: trao đổi hai chiều với chuyên gia
 builder.Services.AddScoped<IExpertThreadService>(sp => sp.GetRequiredService<ExpertThreadService>());
 builder.Services.AddScoped<AdminStatsService>(); // TASK-42: thống kê trang Tổng quan Admin

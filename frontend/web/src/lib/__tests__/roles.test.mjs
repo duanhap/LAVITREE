@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canOpenWorkPage, normalizeRole, pathAfterLogin, redirectFromUserArea } from '../roles.ts';
+import { canHandleCases, canOpenWorkPage, normalizeRole, pathAfterLogin, redirectFromUserArea } from '../roles.ts';
 
 test('vai trò lạ, thiếu hoặc sai kiểu thì về nông dân', () => {
   assert.equal(normalizeRole('admin'), 'ADMIN');
@@ -21,6 +21,11 @@ test('quản trị viên mở được hết, nông dân không mở được tr
     assert.equal(canOpenWorkPage('ADMIN', p), true, p);
     assert.equal(canOpenWorkPage('FARMER', p), false, p);
   }
+});
+
+test('chỉ chuyên gia xử lý ca, quản trị viên chỉ xem', () => {
+  assert.equal(canHandleCases('EXPERT'), true);
+  for (const role of ['ADMIN', 'FARMER', undefined]) assert.equal(canHandleCases(role), false, String(role));
 });
 
 test('đăng nhập xong: giữ trang đang định mở, chuyên gia vào trang ca', () => {

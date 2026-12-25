@@ -35,6 +35,7 @@ from app.mcp.schema import (
 from app.mcp.client import CoreApiClient
 from app.rag.disease_codes import canonical_disease_code
 from app.rag.pipeline import ALL_38_MODEL_CLASSES, get_rag_pipeline
+from app.rag.schema import RetrievalChunk
 from app.rag.source_priority import clean_date, resolve_scope, source_trust
 
 logger = logging.getLogger("mcp.tools")
@@ -92,6 +93,29 @@ def get_agent_turn_context() -> Dict[str, Any]:
     return _agent_turn_ctx.get() or {}
 
 
+def _citation(c: RetrievalChunk) -> CitationChunk:
+    return CitationChunk(
+        source_id=c.source_id,
+        source_title=c.source_title,
+        organization=c.organization,
+        source_url=c.source_url,
+        excerpt=c.text[:220] + ("..." if len(c.text) > 220 else ""),
+        full_text=c.text,  # Toàn văn bằng chứng khoa học cho LLM suy luận, bảo toàn liều lượng pha
+        unit_type=c.unit_type,
+        is_verbatim=c.is_verbatim,
+        source_scope=resolve_scope(c.source_url, c.source_scope),
+        source_trust=source_trust(c.source_url),
+        published_date=clean_date(c.published_date),
+        rrf_score=c.rrf_score,
+        rerank_score=c.rerank_score,
+        also_sources=[
+            {"source_id": o.source_id, "source_title": o.source_title, "organization": o.organization, "source_url": o.source_url,
+             "excerpt": o.text[:220] + ("..." if len(o.text) > 220 else ""), "unit_type": o.unit_type, "is_verbatim": o.is_verbatim}
+            for o in c.also_sources
+        ],
+    )
+
+
 # ==============================================================================
 # TOOL 1: lookup_disease_knowledge
 # ==============================================================================
@@ -124,24 +148,7 @@ def lookup_disease_knowledge(
         top_k=valid_input.top_k
     )
 
-    citations = [
-        CitationChunk(
-            source_id=c.source_id,
-            source_title=c.source_title,
-            organization=c.organization,
-            source_url=c.source_url,
-            excerpt=c.text[:220] + ("..." if len(c.text) > 220 else ""),
-            full_text=c.text,  # Toàn văn bằng chứng khoa học cho LLM suy luận, bảo toàn liều lượng pha
-            unit_type=c.unit_type,
-            is_verbatim=c.is_verbatim,
-            source_scope=resolve_scope(c.source_url, c.source_scope),
-            source_trust=source_trust(c.source_url),
-            published_date=clean_date(c.published_date),
-            rrf_score=c.rrf_score,
-            rerank_score=c.rerank_score
-        )
-        for c in rag_result.top_chunks
-    ]
+    citations = [_citation(c) for c in rag_result.top_chunks]
 
     client = CoreApiClient()
     images = client.fetch_symptom_images(valid_input.disease_code)

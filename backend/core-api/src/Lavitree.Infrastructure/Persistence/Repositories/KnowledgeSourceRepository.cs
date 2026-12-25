@@ -1,6 +1,7 @@
 using Lavitree.Application.DTOs;
 using Lavitree.Application.Interfaces.Repositories;
 using Lavitree.Domain.Entities;
+using Lavitree.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace Lavitree.Infrastructure.Persistence.Repositories;
@@ -14,6 +15,7 @@ public sealed class KnowledgeSourceRepository : IKnowledgeSourceRepository
     public Task<List<VerifiedSourceDto>> GetApprovedSourcesAsync(string classCode, int take, CancellationToken cancellationToken) =>
         _dbContext.KnowledgeSources
             .AsNoTracking()
+            .ExceptHandbook()
             .Where(s => !s.IsDeleted && s.ModelClass == classCode && s.IsManualApproved)
             .OrderByDescending(s => s.CreatedAt)
             .Take(take)

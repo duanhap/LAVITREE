@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from app.observability.prompt_registry import prompt_registry
 from app.mcp.tools import dose_kind
 from app.agent.care_question import is_general_care_question
-from app.agent.citation_fit import fit_citations
+from app.agent.citation_fit import fit_citations, with_original_links
 from app.agent.harvest_text import (
     assistant_asked_harvest,
     extract_bare_duration_days,
@@ -55,6 +55,7 @@ from app.agent.plan_intent import (
     CREATE_PLAN_INSTRUCTION,
     EXPERT_PLAN_INSTRUCTION,
     CREATE_PLAN_REMINDER,
+    name_the_potato,
     FORCE_PLAN_TOOL_FROM_STEP,
     PLAN_CARD_CONTEXT,
     PLAN_LOGIN_NOTE,
@@ -102,7 +103,7 @@ from app.agent.plan_autoattach import (
 )
 from app.agent.memory import extract_user_id_from_owner, refines_harvest_range, stm_memory
 from app.agent.plan_today import asks_today_tasks, means_rain, overdue_note, today_context_lines
-from app.agent.place_text import place_from_reply, place_from_text, same_place
+from app.agent.place_text import own_place_from_text, place_from_reply, place_from_text, same_place
 from app.agent import unsure_photo
 from app.agent.disease_mentions import with_app_name
 from app.agent.disease_mentions import bi_means_affected, describes_symptoms, disease_from_text, final_disease_code, pick_reference_images, wants_reference_images
@@ -353,6 +354,15 @@ def _prefetched_store_prompt(tool_data: Dict[str, Any]) -> str:
         "KHÔNG gọi lại query_pesticide_store cho bệnh này, trừ khi người dùng nhắc đích danh một thuốc không có trong danh sách: "
         "gọi lại một lần với product_name."
     )
+
+
+def _without_original_links(tool_data: Any) -> Any:
+    """Link tài liệu gốc chỉ để hiện cho người dùng, mô hình không cần đọc."""
+    if not isinstance(tool_data, dict) or not isinstance(tool_data.get("citations"), list):
+        return tool_data
+    return {**tool_data, "citations": [
+        {k: v for k, v in c.items() if k != "also_sources"} if isinstance(c, dict) else c for c in tool_data["citations"]
+    ]}
 
 
 def _prefetched_knowledge_prompt(tool_data: Dict[str, Any], store_ready: bool = False) -> str:
@@ -632,6 +642,9 @@ _VAGUE_LOCATIONS = {
 def is_vague_location(location: Optional[str]) -> bool:
     folded = re.sub(r"[^a-z0-9 ]", " ", fold_text(location or ""))
     return " ".join(folded.split()) in _VAGUE_LOCATIONS
+
+
+_ASKS_PLACE_SOURCE = re.compile(r"(?<!\w)(?:sao|lam sao|tai sao|vi sao)(?: \w+){0,3} biet(?: \w+){0,4} (?:o|tai|dia chi|noi trong)(?!\w)")
 
 
 def pin_new_plan_location(fn_args: Dict[str, Any], place: str) -> Dict[str, Any]:
@@ -939,6 +952,7 @@ class ReActAgent:
 
         # Lavi vừa hỏi ngày hái / có phun không: ghép câu trả lời với câu nhờ ban đầu. Lịch sử vẫn lưu đúng chữ người dùng gõ.
         typed_message = message
+        message = name_the_potato(message, disease_code or session_ctx.get("disease_code"))
         plan_request = None if plan_id else answered_plan_request(session_ctx.get("history"), message)
         if plan_request:
             message = plan_request
@@ -962,7 +976,8 @@ class ReActAgent:
                     changing_card = None
             if changing_card is not None:
                 message = plan_request = card_request(changing_card, message)
-        wants_plan = wants_new_plan(message)
+        # Câu trả lời cho hộp hỏi luôn là nhờ soạn, kể cả khi câu nhờ ban đầu gõ sai chữ "kế hoạch"
+        wants_plan = bool(plan_request) or wants_new_plan(message)
         if wants_plan and chooses_chemical(message):
             is_organic = False
         # Đang nói dở về thẻ vừa soạn (web thật 23/12): câu sau không nhắc tên cây thì vẫn là vườn trong thẻ đó, không lấy
@@ -1321,6 +1336,7 @@ class ReActAgent:
             image_context=image_context,
             session_ctx=session_ctx,
             care_plan=care_plan,
+            active_plans=active_plans,
             care_plan_auto_reason=auto_plan_reason,
             unselected_plan_count=unselected_plan_count,
             plan_id=resolved_plan_id,
@@ -1776,6 +1792,14 @@ class ReActAgent:
             )
         if location:
             context_lines.append(f"- Vị trí địa lý vườn cây: {location}")
+        if _ASKS_PLACE_SOURCE.search(fold_text(context.get("typed_message") or message)):
+            source = next((p for p in context.get("active_plans") or [] if p.get("location") and same_place(place_from_text(message), p["location"])), None)
+            context_lines.append(
+                "- Người dùng hỏi vì sao Lavi biết nơi trồng. "
+                + (f"Lavi lấy từ kế hoạch \"{source.get('title')}\" đã lưu, có thể không phải vườn đang nói. " if source
+                   else "Lavi lấy từ thẻ hoặc điều đã nói trước đó, có thể không đúng vườn này. ")
+                + "Nói thật một câu như vậy rồi hỏi vườn này ở tỉnh nào. KHÔNG nói là họ đã đăng ký hay khai báo."
+            )
         if effective_harvest_days == 0:
             context_lines.append(
                 "- Người dùng SẮP HÁI (dưới 1 tuần, có thể hái ngay): không kịp thời gian cách ly của thuốc nào. "
@@ -1875,7 +1899,14 @@ class ReActAgent:
                 )
             if care_plan.get("location"):
                 context_lines.append(f"- Địa điểm lô/vườn: {care_plan.get('location')}")
-                if text_place and not same_place(text_place, care_plan.get("location")):
+                typed = context.get("typed_message") or message
+                if not context.get("wants_new_plan") and not is_other_crop(care_plan.get("plant_name"), disease_code) and corrects_card_place(care_plan, typed):
+                    # Kế hoạch đã lưu cũng vậy: "vườn này ở Khoái Châu nhé" mà chỉ đáp "đã cập nhật" thì kế hoạch vẫn ghi nơi cũ
+                    context_lines.append(
+                        f"  -> Người dùng báo vườn này ở {own_place_from_text(typed)}. BẮT BUỘC gọi propose_care_plan_change với update_plan, "
+                        f"location \"{own_place_from_text(typed)}\" cho kế hoạch này, rồi mời bấm Áp dụng. Chưa bấm thì KHÔNG nói đã đổi."
+                    )
+                elif text_place and not same_place(text_place, care_plan.get("location")):
                     context_lines.append(
                         f"  -> Người dùng vừa nói nơi trồng là {text_place}. Kế hoạch mới và thời tiết dùng {text_place}, "
                         "không dùng địa điểm của kế hoạch này."
@@ -2043,6 +2074,7 @@ class ReActAgent:
         )
         contents.append({"role": "user", "parts": [{"text": f"{context_prompt}\n\n{instruction}"}]})
         reminded_to_create_plan = False
+        said_harvest_days = effective_harvest_days
 
         # 3. VÒNG LẶP REACT LOOP (TỐI ĐA 5 BƯỚC)
         final_answer_text = ""
@@ -2613,6 +2645,28 @@ class ReActAgent:
                 turn_record["tools"] = [fc.name for fc in function_calls]
                 llm_turns.append(turn_record)
 
+                # Web thật 25/12: câu nhờ gõ sai chữ nên lọt qua hộp hỏi, mô hình tự soạn thẻ với ngày hái, nơi trồng của vườn khác.
+                # Dù câu viết kiểu gì, thẻ mới mà còn thiếu điều cần biết thì vẫn hỏi trước.
+                if (
+                    not wants_plan and context.get("auth_user_id") and not context.get("requested_plan_id")
+                    and context.get("image_context") is None and not collected_plan_proposals
+                    and any(
+                        fc.name == "propose_care_plan_change"
+                        and any(getattr(op, "get", lambda _k: None)("op") == "create_plan" for op in (dict(fc.args or {}).get("operations") or []))
+                        for fc in function_calls
+                    )
+                ):
+                    missing = missing_plan_info(
+                        message, said_harvest_days, bool(disease_code) and not str(disease_code).endswith("healthy"),
+                        has_crop=bool(disease_code), has_place=not is_vague_location(location) or bool(place_from_reply(message)),
+                    )
+                    if missing:
+                        logger.info(f"[ReActAgent] Model drafted a new plan without {missing}; asking first.")
+                        if streamed_deltas:
+                            yield ("answer_reset", {"step": current_iteration, "reason": "plan_needs_info"})
+                            streamed_deltas.clear()
+                        return (yield from self._plan_question_events(context, missing))
+
                 # BẢO TOÀN THOUGHT SIGNATURE: Thêm nguyên vẹn candidate_content vào contents
                 contents.append(candidate_content)
 
@@ -2660,6 +2714,19 @@ class ReActAgent:
                         fn_args = keep_card_steps(fn_args, context["changing_card"], typed, today_vn())
                     elif fn_name == "propose_care_plan_change":
                         fn_args = prune_before_spray(fn_args)
+
+                    if (
+                        fn_name == "edit_care_plan" and context.get("care_plan_auto_reason") not in (None, TITLE_MATCH)
+                        and any(getattr(op, "get", lambda _k: None)("location") for op in fn_args.get("operations") or [])
+                    ):
+                        # Kế hoạch này do hệ thống đoán, chưa chắc là vườn đang nói: đổi nơi trồng thì cho xem thẻ, không ghi thẳng
+                        fn_name = "propose_care_plan_change"
+                        fn_args = {
+                            "care_plan_id": fn_args.get("plan_id"),
+                            "operations": fn_args["operations"],
+                            "summary": f"Đổi nơi trồng của kế hoạch \"{(context.get('care_plan') or {}).get('title') or ''}\"",
+                        }
+                        tools_called_in_turn[-1] = fn_name
 
                     planned_calls.append({
                         "skipped": False,
@@ -2852,7 +2919,7 @@ class ReActAgent:
                         "function_response": {
                             "name": fn_name,
                             "response": {"result": _store_data_for_model(tool_data)
-                                         if fn_name == "query_pesticide_store" and not tool_resp.is_error else tool_data}
+                                         if fn_name == "query_pesticide_store" and not tool_resp.is_error else _without_original_links(tool_data)}
                         }
                     })
 
@@ -3039,7 +3106,7 @@ class ReActAgent:
             guardrail_blocked=is_guardrail_blocked
         )
 
-        shown_citations = fit_citations(collected_citations.values(), context.get("typed_message") or message, final_answer_text)
+        shown_citations = with_original_links(fit_citations(collected_citations.values(), context.get("typed_message") or message, final_answer_text))
 
         # Lưu lượt hội thoại mới vào bộ nhớ STM + Persistent PostgreSQL (và tự động nén nếu dài)
         guardrail_code = HARVEST_BEFORE_PHI_VIOLATION if PHI_WARNING_TITLE in final_answer_text else None

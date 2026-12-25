@@ -6,6 +6,7 @@ import remarkGfm from 'remark-gfm';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
 import { useAuth } from '@/context/AuthContext';
 import { safeHref } from '@/lib/utils';
+import { ImageViewer } from '@/components/ImageViewer';
 import {
   FileSearch,
   AlertTriangle,
@@ -505,6 +506,8 @@ export const HandbookDiseasePage: React.FC = () => {
   const filteredImages = images.filter(
     (img) => selectedImagePart === 'ALL' || img.plant_part === selectedImagePart
   );
+  // Lật trong bộ phận đang lọc; ảnh bấm từ chỗ khác trong bài thì lật qua mọi ảnh
+  const zoomList = zoomedImage && !filteredImages.includes(zoomedImage) ? images : filteredImages;
 
   // Render khối thư viện ảnh triệu chứng nhúng trực tiếp vào Mục 2 của Cẩm nang
   const renderSymptomImagesBlock = () => {
@@ -1036,59 +1039,12 @@ export const HandbookDiseasePage: React.FC = () => {
         </aside>
       </div>
 
-      {/* ================= MODAL PHÓNG TO ẢNH TRIỆU CHỨNG (GỌN GÀNG, KHÔNG TRÀN TOÀN MÀN HÌNH) ================= */}
-      {zoomedImage && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs animate-in fade-in duration-200"
-          onClick={() => setZoomedImage(null)}
-        >
-          <div
-            className="relative max-w-md sm:max-w-lg w-full max-h-[85vh] bg-card rounded-2xl overflow-hidden shadow-2xl border border-border flex flex-col animate-in zoom-in-95 duration-200"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Khung ảnh thu gọn gọn gàng, giới hạn chiều cao tránh choán màn hình */}
-            <div className="relative w-full h-64 sm:h-72 bg-zinc-950/95 flex items-center justify-center p-2 overflow-hidden shrink-0">
-              <SafeImage
-                src={zoomedImage.image_url}
-                alt={zoomedImage.caption}
-                className="max-h-full max-w-full object-contain rounded-md"
-              />
-              <button
-                type="button"
-                onClick={() => setZoomedImage(null)}
-                aria-label="Đóng ảnh"
-                className="absolute top-2.5 right-2.5 rounded-full bg-black/60 hover:bg-black/90 p-1.5 text-white transition-colors cursor-pointer shadow-md"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            {/* Thông tin chú thích & nguồn ảnh */}
-            <div className="p-3.5 sm:p-4 space-y-2 text-xs overflow-y-auto">
-              <p className="font-semibold text-xs sm:text-sm text-foreground leading-snug">
-                {zoomedImage.caption}
-              </p>
-              <div className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground pt-1.5 border-t border-border/50 text-[11px]">
-                <span>Bộ phận: <strong>{PLANT_PART_LABELS[zoomedImage.plant_part]?.label || zoomedImage.plant_part}</strong></span>
-                <span>Nguồn: <strong>{zoomedImage.credit}</strong></span>
-                {safeHref(zoomedImage.source_url) && (
-                  <a
-                    href={safeHref(zoomedImage.source_url)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-primary hover:underline font-semibold"
-                  >
-                    <span>Xem link gốc</span>
-                    <ExternalLink className="h-3 w-3" />
-                  </a>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <ImageViewer
+        images={zoomList}
+        index={zoomedImage ? zoomList.indexOf(zoomedImage) : null}
+        onIndexChange={(index) => setZoomedImage(index === null ? null : zoomList[index])}
+        title={disease.commonNameVi}
+      />
     </div>
   );
 };

@@ -15,6 +15,8 @@ import RecommendedProducts from '@/features/diagnose/components/RecommendedProdu
 import HarvestQuestion, { readSavedHarvestChoice, type HarvestChoice } from '@/features/diagnose/components/HarvestQuestion';
 import ExpertRequestDialog from '@/features/diagnose/components/ExpertRequestDialog';
 import VerifiedSourcesList from '@/features/diagnose/components/VerifiedSourcesList';
+import WhichPlantCard from '@/features/diagnose/components/WhichPlantCard';
+import { plantsToAsk } from '@/features/diagnose/samePlantDoubt';
 import DiseaseCompare from '@/features/diagnose/components/DiseaseCompare';
 import PlantDoubtCard from '@/features/diagnose/components/PlantDoubtCard';
 import PlantRecheck from '@/features/diagnose/components/PlantRecheck';
@@ -363,6 +365,20 @@ export const DiagnosePage: React.FC = () => {
 
   /** Cây máy chỉ biết một loại: không khoe %, không khen lá khỏe, mời chuyên gia xem */
   const limitedPlant = singleClassOf(diagnoseData?.result?.class_code) !== null;
+  const askPlants = diagnoseData?.is_uncertain ? plantsToAsk(diagnoseData.result?.top3, diagnoseData.plant_hint) : null;
+  const compareOnRight =
+    !!diagnoseData?.is_uncertain && !healthyBanner && (diagnoseData.treatment_guidelines ?? []).length === 0;
+  const diseaseCompare = diagnoseData?.result && (
+    <DiseaseCompare
+      key={`${diagnoseData.diagnosis_id ?? ''}-${diagnoseData.result.class_code}`}
+      top3={diagnoseData.result.top3}
+      userImageUrl={displayOriginalImage}
+      hidePercent={limitedPlant || isPlantDoubt(diagnoseData.result.confidence, diagnoseData.is_uncertain)}
+      onRetake={handleReset}
+      onAskExpert={isAuthenticated && diagnoseData.diagnosis_id ? handleExpertReview : undefined}
+      expertSent={expertSent}
+    />
+  );
 
   return (
     <div className="container mx-auto px-4 py-4 sm:py-6 max-w-5xl space-y-8">
@@ -1149,16 +1165,7 @@ export const DiagnosePage: React.FC = () => {
                               </p>
                             )}
                             <LimitedPlantNote classCode={diagnoseData.result.class_code} />
-                            <DiseaseCompare
-                              key={`${diagnoseData.diagnosis_id ?? ''}-${diagnoseData.result.class_code}`}
-                              top3={diagnoseData.result.top3}
-                              userImageUrl={displayOriginalImage}
-                              unsure={status === 'confusion' || status === 'uncertain' || limitedPlant}
-                              hidePercent={limitedPlant || isPlantDoubt(diagnoseData.result.confidence, diagnoseData.is_uncertain)}
-                              onRetake={handleReset}
-                              onAskExpert={isAuthenticated && diagnoseData.diagnosis_id ? handleExpertReview : undefined}
-                              expertSent={expertSent}
-                            />
+                            {!compareOnRight && diseaseCompare}
 
                             {/* Mẹo chụp ảnh nếu có */}
                             {diagnoseData.result.warning && diagnoseData.result.warning !== diagnoseData.warning && (
@@ -1283,6 +1290,14 @@ export const DiagnosePage: React.FC = () => {
                           </Card>
                         )}
 
+                        {askPlants && (
+                          <WhichPlantCard
+                            plants={askPlants}
+                            disabled={isLoading || !selectedFile}
+                            onPick={(key) => void handleDiagnose(key)}
+                          />
+                        )}
+
                         {/* B3: hỏi ngày hái trước phác đồ để thuốc hóa học theo đúng thời gian cách ly */}
                         {!diagnoseData.is_ood &&
                           ((diagnoseData.recommended_products?.length ?? 0) > 0 ||
@@ -1315,6 +1330,9 @@ export const DiagnosePage: React.FC = () => {
                         {(diagnoseData.treatment_guidelines ?? []).length === 0 && !diagnoseData.is_ood && !healthyBanner && (
                           <NoTreatmentGuide uncertain={diagnoseData.is_uncertain} />
                         )}
+
+                        {/* Chưa chắc bệnh thì cột phải trống: đặt phần so ảnh ở đây cho trang khỏi dài (góp ý 25/12) */}
+                        {compareOnRight && diseaseCompare}
 
                         {/* 6. VẬT TƯ & THUỐC BVTV GỢI Ý (không có thuốc thì không để khung trắng rỗng) */}
                         {(diagnoseData.recommended_products?.length ?? 0) > 0 && (

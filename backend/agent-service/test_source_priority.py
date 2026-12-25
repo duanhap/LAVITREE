@@ -10,8 +10,10 @@ from app.rag.source_priority import (
     SCOPE_VIETNAM,
     TRUST_OFFICIAL,
     TRUST_OTHER,
+    TRUST_OWN,
     apply_source_priority,
     clean_date,
+    fold_same_content,
     is_unfilled,
     latest_date,
     resolve_scope,
@@ -111,3 +113,110 @@ def test_reindex_skips_unfilled_records():
     with patch("app.rag.pipeline.os.makedirs"), patch("app.rag.pipeline.os.replace"), patch("builtins.open", mock_open()):
         pipeline.reindex(records)
     assert [r.id for r in pipeline.vector_retriever.reindex.call_args.args[0]] == ["good"]
+
+
+# --- Bài Sổ tay Lavitree (25/12/2026) ---
+
+HANDBOOK = "https://lavitree.io.vn/handbook/Tomato___Late_blight"
+SAID = "Bệnh mốc sương do nấm Phytophthora infestans gây ra, lây nhanh qua gió và nước mưa khi trời ẩm kéo dài"
+
+
+def passage(source_id, url, text, score=0.05, model_class="Tomato___Late_blight"):
+    return chunk(source_id, url, score).model_copy(update={"text": text, "model_class": model_class})
+
+
+def test_own_handbook_comes_first_only_when_the_match_is_equal():
+    near = [chunk("gov", VN_GOV, 0.0500, "2026"), chunk("own", HANDBOOK, 0.0490)]
+    assert order(near, True) == order(near, False) == ["own", "gov"]
+    assert order([chunk("gov", VN_GOV, 0.05), chunk("own", HANDBOOK, 0.036)], True) == ["gov", "own"]
+
+
+def test_only_the_real_handbook_is_trusted():
+    assert source_trust(HANDBOOK) == TRUST_OWN
+    for url in ("https://lavitree.io.vn/store/2", "https://lavitree.io.vn.gia.com/handbook/x", "https://a.vn/handbook/x", ""):
+        assert source_trust(url) == TRUST_OTHER
+
+
+def test_same_content_keeps_the_handbook_and_the_original_link():
+    folded = fold_same_content([
+        passage("doc", VN_GOV, SAID + "."), passage("own", HANDBOOK, f"Tác nhân: {SAID}. Tỉa lá cho thoáng."),
+        passage("new", VN_SHOP, "Trồng luân canh với lúa nước, không để đất bí."),
+    ])
+    assert [c.source_id for c in folded] == ["own", "new"]
+    assert [c.source_id for c in folded[0].also_sources] == ["doc"] and folded[1].also_sources == []
+
+
+def test_original_with_other_numbers_or_other_disease_is_kept():
+    own = passage("own", HANDBOOK, SAID)
+    dose = passage("dose", VN_GOV, SAID + ", cách ly 14 ngày")
+    other = passage("other", VN_GOV, SAID, model_class="Potato___Late_blight")
+    assert [c.source_id for c in fold_same_content([own, dose, other])] == ["own", "dose", "other"]
+    without_own = [passage("a", VN_GOV, SAID), passage("b", VN_SHOP, SAID)]
+    assert fold_same_content(without_own) == without_own
+
+
+def test_both_links_are_shown_but_the_model_reads_one():
+    from app.agent.citation_fit import with_original_links
+    from app.agent.react_agent import _without_original_links
+    from app.mcp.tools import _citation
+
+    own = fold_same_content([passage("own", HANDBOOK, SAID), passage("doc", VN_GOV, SAID)])[0]
+    data = {"citations": [_citation(own).model_dump()]}
+    assert "also_sources" not in _without_original_links(data)["citations"][0]
+    assert "khuyennongvn" not in _prefetched_knowledge_prompt(data)
+    shown = with_original_links(data["citations"] + [{"source_id": "x", "source_url": VN_SHOP}])
+    assert [c["source_url"] for c in shown] == [HANDBOOK, VN_GOV, VN_SHOP]
+    assert all("also_sources" not in c and "full_text" not in c for c in shown[1:])
+    # Tài liệu gốc đã hiện sẵn thì không hiện hai lần
+    assert len(with_original_links(data["citations"] + [{"source_id": "doc"}])) == 2
+    assert _without_original_links({"error": "x"}) == {"error": "x"} and _without_original_links(None) is None
+
+
+def test_reindex_only_embeds_new_or_changed_passages(tmp_path):
+    from unittest.mock import patch
+
+    from app.rag import vector_retriever
+    from app.rag.schema import KnowledgeRecord
+
+    class Embedding:
+        def __init__(self, model="a"):
+            self.model_name, self.dimension, self.seen = model, 4, []
+
+        def __call__(self, input):
+            self.seen += input
+            return [[1.0, float(len(text)), 0.0, 0.0] for text in input]
+
+        def name(self):
+            return "default"
+
+    def record(source_id, text):
+        return KnowledgeRecord(id=source_id, model_class="Tomato___Late_blight", plant_name="Cà chua", disease_name="Mốc sương", source_title="t",
+                               organization="o", source_url=VN_GOV, evidence_text=text, unit_type="SUMMARY")
+
+    def open_with(embedding):
+        with patch.object(vector_retriever, "MultilingualEmbeddingFunction", lambda: embedding):
+            return vector_retriever.VectorRetriever(persist_dir=str(tmp_path))
+
+    first = Embedding()
+    index = open_with(first)
+    index.reindex([record("1", "đoạn một"), record("2", "đoạn hai dài"), record("3", "đoạn một")])
+    assert len(first.seen) == 2  # hai đoạn trùng chữ chỉ tính một lần
+    before = index.collection.get(ids=["2"], include=["embeddings"])["embeddings"][0]
+    first.seen.clear()
+    # Đổi mã, bỏ một đoạn, sửa một đoạn: chỉ đoạn sửa phải tính, vector giữ nguyên giá trị
+    index.reindex([record("2b", "đoạn hai dài"), record("1", "đoạn một đã sửa")])
+    assert len(first.seen) == 1 and "đã sửa" in first.seen[0]
+    after = index.collection.get(include=["embeddings"])
+    assert sorted(after["ids"]) == ["1", "2b"]
+    assert list(after["embeddings"][after["ids"].index("2b")]) == pytest.approx(list(before))
+    # Đổi model thì không được dùng lại vector cũ
+    other = Embedding("b")
+    open_with(other).reindex([record("2b", "đoạn hai dài")])
+    assert len(other.seen) == 1
+    # Dựng lại y nguyên thì không tính gì, chỉ mục rỗng vẫn chạy
+    other.seen.clear()
+    index = open_with(other)
+    index.reindex([record("2b", "đoạn hai dài")])
+    assert other.seen == [] and index.collection.count() == 1
+    index.reindex([])
+    assert index.collection.count() == 0

@@ -102,7 +102,7 @@ export function describeCarePlanOperation(
       const stLabel = op.step_type ? STEP_TYPE_LABEL[op.step_type] || op.step_type : 'Bước';
       const parts = [`Thêm bước (${stLabel}): ${op.title || 'Chưa đặt tên'}`];
       if (op.scheduled_date) parts.push(`ngày ${formatDateDdMm(op.scheduled_date)}`);
-      if (op.dosage_text) parts.push(`liều ${op.dosage_text}`);
+      if (op.dosage_text) parts.push(/^liều/i.test(op.dosage_text) ? op.dosage_text : `liều ${op.dosage_text}`);
       return parts.join(' · ');
     }
     case 'update_step': {

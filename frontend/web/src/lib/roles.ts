@@ -44,6 +44,9 @@ export function redirectFromUserArea(role: UserRole | undefined, pathname: strin
   return WORK_HOME.EXPERT;
 }
 
+/** Chỉ chuyên gia nhận ca, trả lời và kết luận cho nông dân; quản trị viên mở ca để xem. */
+export const canHandleCases = (role: UserRole | undefined): boolean => role === 'EXPERT';
+
 /** Đăng nhập xong đi đâu: trang đang định mở; chuyên gia chỉ vào trang làm việc của mình. */
 export function pathAfterLogin(role: UserRole, next: string): string {
   if (role !== 'EXPERT') return next;

@@ -198,7 +198,7 @@ def test_03_reindex_is_atomic():
 
     pipeline.vector_retriever.embedding_fn = BrokenEmbedding()
     try:
-        pipeline.reindex([_record("x")])
+        pipeline.reindex([_record("x", text="đoạn mới, chưa có vector để dùng lại")])
         assert False, "Phải báo lỗi embedding"
     except RuntimeError:
         pass

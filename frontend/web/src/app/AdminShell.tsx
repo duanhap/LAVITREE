@@ -8,6 +8,7 @@ import {
   Package,
   ShoppingCart,
   Activity,
+  ChevronDown,
   Users,
   ArrowLeft,
   Menu,
@@ -28,6 +29,7 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import logoImg from '@/assets/brand/lavitree-logo-64.webp';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
+import { orderNavGroups } from './adminNavOrder';
 import { useAdminTheme } from './useAdminTheme';
 import { AiAlertDot } from '@/features/admin/monitoring/AiAlertDot';
 import { useAdminTodo, type AdminTodoCounts } from '@/features/admin/overview/useAdminTodo';
@@ -117,7 +119,7 @@ export const AdminShell: React.FC = () => {
   const { user } = useCurrentUser();
   const role = user?.role ?? 'FARMER';
   const isAdmin = role === 'ADMIN';
-  const navGroups = adminNavGroups
+  const navGroups = orderNavGroups(adminNavGroups, role)
     .map((g) => ({ ...g, items: g.items.filter((it) => canOpenWorkPage(role, it.to) && !(it.expertOnly && isAdmin)) }))
     .filter((g) => g.items.length > 0);
   const navigate = useNavigate();
@@ -130,6 +132,13 @@ export const AdminShell: React.FC = () => {
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     return localStorage.getItem('lavitree_admin_sidebar_collapsed') === 'true';
   });
+
+  // Nhóm gập: đang ở trang trong nhóm thì luôn mở
+  const [unfolded, setUnfolded] = useState<boolean>(() => localStorage.getItem('lavitree_admin_knowledge_open') === 'true');
+  const toggleFold = () => {
+    localStorage.setItem('lavitree_admin_knowledge_open', String(!unfolded));
+    setUnfolded(!unfolded);
+  };
 
   const toggleCollapsed = () => {
     setCollapsed((prev) => {
@@ -187,14 +196,38 @@ export const AdminShell: React.FC = () => {
 
         {/* Nav List */}
         <nav className="flex-1 px-2 py-3 overflow-y-auto" aria-label={isAdmin ? 'Menu quản trị' : 'Menu chuyên gia'}>
-          {navGroups.map((group, gi) => (
+          {navGroups.map((group, gi) => {
+            const inside = group.items.some((it) => location.pathname.startsWith(it.to));
+            const folded = group.foldable && !isMini && !unfolded && !inside;
+            const waiting = folded ? group.items.reduce((sum, it) => sum + badgeCount(it.badge), 0) : 0;
+            return (
             <div key={group.title ?? gi} className={cn('space-y-1', gi > 0 && (isMini ? 'mt-2 border-t border-border pt-2' : 'mt-4'))}>
-              {group.title && !isMini && (
+              {group.title && !isMini && group.foldable && (
+                <button
+                  type="button"
+                  aria-expanded={!folded}
+                  disabled={inside}
+                  onClick={toggleFold}
+                  className="flex min-h-9 w-full items-center gap-2 rounded-lg px-3 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80 enabled:hover:bg-muted/60 enabled:hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {group.title}
+                  {waiting > 0 && (
+                    <span
+                      aria-label={`${waiting} việc tri thức`}
+                      className="min-w-4 rounded-full bg-amber-400 px-1.5 text-center font-bold leading-4 tracking-normal text-amber-950"
+                    >
+                      {adminBadgeText(waiting)}
+                    </span>
+                  )}
+                  {!inside && <ChevronDown className={cn('ml-auto h-3.5 w-3.5 transition-transform', !folded && 'rotate-180')} aria-hidden="true" />}
+                </button>
+              )}
+              {group.title && !isMini && !group.foldable && (
                 <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">
                   {group.title}
                 </div>
               )}
-              {group.items.map((item) => {
+              {!folded && group.items.map((item) => {
                 const Icon = item.icon;
                 const count = badgeCount(item.badge);
                 const style = item.badge ? BADGE_STYLE[item.badge] : null;
@@ -235,7 +268,8 @@ export const AdminShell: React.FC = () => {
                 );
               })}
             </div>
-          ))}
+            );
+          })}
         </nav>
 
         {/* Back to User Portal & Profile */}

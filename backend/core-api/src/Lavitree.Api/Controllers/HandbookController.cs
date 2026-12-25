@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
@@ -10,7 +12,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Lavitree.Api.Security;
 using Lavitree.Domain.Entities;
+using Lavitree.Application.Interfaces;
+using Lavitree.Application.Services;
 using Lavitree.Infrastructure.Persistence;
+using Lavitree.Infrastructure.Services;
 
 namespace Lavitree.Api.Controllers;
 
@@ -21,10 +26,15 @@ public class HandbookController : ControllerBase
     private readonly LavitreeDbContext _dbContext;
     private readonly ILogger<HandbookController> _logger;
 
-    public HandbookController(LavitreeDbContext dbContext, ILogger<HandbookController> logger)
+    private readonly HandbookKnowledgeSync _sync;
+    private readonly IKnowledgeAgentClient _agent;
+
+    public HandbookController(LavitreeDbContext dbContext, ILogger<HandbookController> logger, HandbookKnowledgeSync sync, IKnowledgeAgentClient agent)
     {
         _dbContext = dbContext;
         _logger = logger;
+        _sync = sync;
+        _agent = agent;
     }
 
     /// <summary>
@@ -100,7 +110,7 @@ public class HandbookController : ControllerBase
             .AsNoTracking()
             .FirstOrDefaultAsync(h => h.ClassCode == decoded);
 
-        var approvedSources = await _dbContext.KnowledgeSources
+        var approvedSources = await _dbContext.KnowledgeSources.ExceptHandbook()
             .Where(k => k.ModelClass == decoded && k.IsManualApproved && !k.IsDeleted)
             .OrderByDescending(k => k.CreatedAt)
             .Select(k => new
@@ -121,7 +131,7 @@ public class HandbookController : ControllerBase
         if (article?.Status == "NEEDS_REVIEW")
         {
             var reviewedAt = article.LastReviewedAt ?? article.PublishedAt ?? article.CreatedAt;
-            withdrawnQuery = _dbContext.KnowledgeSources.Where(k =>
+            withdrawnQuery = _dbContext.KnowledgeSources.ExceptHandbook().Where(k =>
                 k.ModelClass == decoded && (k.IsDeleted || !k.IsManualApproved) && k.CreatedAt <= reviewedAt && k.UpdatedAt > reviewedAt);
         }
         var withdrawnSources = await withdrawnQuery
@@ -211,6 +221,10 @@ public class HandbookController : ControllerBase
 
         [JsonPropertyName("status")]
         public string Status { get; set; } = "DRAFT"; // DRAFT hoặc PUBLISHED
+
+        /// <summary>Đã xem danh sách con số khác nguồn và vẫn muốn đăng.</summary>
+        [JsonPropertyName("confirm_conflicts")]
+        public bool ConfirmConflicts { get; set; }
     }
 
     /// <summary>
@@ -227,6 +241,7 @@ public class HandbookController : ControllerBase
 
         var decoded = Uri.UnescapeDataString(classCode.Trim());
         var disease = await _dbContext.Diseases
+            .Include(d => d.Plant)
             .FirstOrDefaultAsync(d => d.ClassCode == decoded);
 
         if (disease == null)
@@ -293,10 +308,30 @@ public class HandbookController : ControllerBase
             }
         }
 
+        // Liều hoặc ngày cách ly khác kho thuốc hay tài liệu đã duyệt: không tự chọn, để người đăng xem rồi quyết
+        string? note = null;
+        if (status == "PUBLISHED")
+        {
+            var conflicts = await _sync.FindConflictsAsync(article, disease, HttpContext.RequestAborted);
+            if (conflicts.Count > 0 && !dto.ConfirmConflicts)
+            {
+                return Conflict(new
+                {
+                    code = "DOSE_CONFLICT",
+                    detail = "Bài ghi liều hoặc ngày cách ly khác với nguồn khác. Xem lại rồi hãy đăng.",
+                    conflicts = conflicts.Select(MapConflict)
+                });
+            }
+            if (conflicts.Count > 0)
+                note = ConflictNote(conflicts);
+        }
+        var knowledgeChanged = await _sync.ApplyAsync(article, disease, note, HttpContext.RequestAborted);
         await _dbContext.SaveChangesAsync();
+        var reindexStatus = knowledgeChanged ? await _agent.TriggerReindexAsync(null, "manual") : "skipped";
 
         return Ok(new
         {
+            reindex_status = reindexStatus,
             message = status == "PUBLISHED" ? "Đã xuất bản bài cẩm nang thành công." : "Đã lưu bản nháp bài cẩm nang.",
             article = new
             {
@@ -331,6 +366,7 @@ public class HandbookController : ControllerBase
 
         var decoded = Uri.UnescapeDataString(classCode.Trim());
         var article = await _dbContext.HandbookDiseases
+            .Include(h => h.Disease).ThenInclude(d => d.Plant)
             .FirstOrDefaultAsync(h => h.ClassCode == decoded);
 
         if (article == null)
@@ -344,7 +380,9 @@ public class HandbookController : ControllerBase
         article.LastReviewedAt = now;
         article.UpdatedAt = now;
 
+        var knowledgeChanged = await _sync.ApplyAsync(article, article.Disease, null, HttpContext.RequestAborted);
         await _dbContext.SaveChangesAsync();
+        if (knowledgeChanged) await _agent.TriggerReindexAsync(null, "manual");
 
         return Ok(new
         {
@@ -352,5 +390,66 @@ public class HandbookController : ControllerBase
             status = article.Status,
             last_reviewed_at = article.LastReviewedAt
         });
+    }
+
+    private static string ConflictNote(List<DoseConflictFinder.Conflict> conflicts) =>
+        "Đăng sau khi xem số khác nguồn: " + string.Join("; ", conflicts.Take(5).Select(c => $"{c.Medicine}: bài \"{c.InArticle}\", {c.Source} \"{c.Elsewhere}\""));
+
+    private static object MapConflict(DoseConflictFinder.Conflict c) => new
+    {
+        medicine = c.Medicine,
+        kind = c.Kind,
+        in_article = c.InArticle,
+        elsewhere = c.Elsewhere,
+        source = c.Source,
+        source_url = c.Url
+    };
+
+    /// <summary>API quản trị: các bài đang đăng mà Lavi chưa học đúng bản hiện tại (bài đăng từ trước khi có chức năng này).</summary>
+    [HttpGet("admin/knowledge-sync")]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
+    public async Task<IActionResult> GetKnowledgeSync()
+    {
+        var (published, missing) = await MissingFromLaviAsync(HttpContext.RequestAborted);
+        return Ok(new { published, missing = missing.Select(a => new { class_code = a.ClassCode, title = a.Title }) });
+    }
+
+    /// <summary>API quản trị: đưa các bài đó vào kho của Lavi. Bài có con số khác nguồn thì để lại cho người xem;
+    /// người đó xem xong và thấy bài đúng thì gọi lại với <paramref name="confirm"/> là mã bệnh của bài.</summary>
+    [HttpPost("admin/knowledge-sync")]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
+    public async Task<IActionResult> RunKnowledgeSync([FromQuery] string? confirm = null)
+    {
+        var ct = HttpContext.RequestAborted;
+        var (_, missing) = await MissingFromLaviAsync(ct);
+        var skipped = new List<object>();
+        var added = 0;
+        foreach (var article in missing)
+        {
+            var conflicts = await _sync.FindConflictsAsync(article, article.Disease, ct);
+            var confirmed = conflicts.Count > 0 && article.ClassCode == confirm;
+            if (conflicts.Count > 0 && !confirmed)
+            {
+                skipped.Add(new { class_code = article.ClassCode, title = article.Title, conflicts = conflicts.Select(MapConflict) });
+                continue;
+            }
+            await _sync.ApplyAsync(article, article.Disease, confirmed ? ConflictNote(conflicts) : null, ct);
+            added++;
+        }
+        await _dbContext.SaveChangesAsync(ct);
+        var reindexStatus = added > 0 ? await _agent.TriggerReindexAsync(null, "manual") : "skipped";
+        return Ok(new { added, skipped, reindex_status = reindexStatus });
+    }
+
+    private async Task<(int Published, List<HandbookDisease> Missing)> MissingFromLaviAsync(CancellationToken ct)
+    {
+        var articles = await _dbContext.HandbookDiseases.Include(h => h.Disease).ThenInclude(d => d.Plant)
+            .Where(h => h.Status == "PUBLISHED").OrderBy(h => h.ClassCode).ToListAsync(ct);
+        var rows = await _dbContext.KnowledgeSources.AsNoTracking()
+            .Where(s => !s.IsDeleted && s.IsManualApproved && s.SourceUrl.StartsWith(HandbookPassages.UrlPrefix))
+            .Select(s => new { s.SourceUrl, s.UnitType, s.EvidenceText }).ToListAsync(ct);
+        var known = rows.ToLookup(r => r.SourceUrl, r => (r.UnitType, r.EvidenceText));
+        return (articles.Count, articles.Where(a => !HandbookKnowledgeSync.PassagesOf(a).Select(p => (p.UnitType, p.Text)).ToHashSet()
+            .SetEquals(known[HandbookPassages.UrlFor(a.ClassCode)])).ToList());
     }
 }

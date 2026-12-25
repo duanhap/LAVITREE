@@ -109,9 +109,12 @@ export function unreadFromOther(
 export function formatExpertSenderName(
   senderRole: ThreadRole,
   senderName: string,
-  myRole: ThreadRole
+  myRole: ThreadRole,
+  /** Phía chuyên gia có nhiều người cùng xem một ca: khác tên mình thì ghi tên người đã gửi, không ghi "Bạn". */
+  myName?: string | null
 ): string {
-  if (senderRole === myRole) return 'Bạn';
+  const someoneElse = senderRole === 'EXPERT' && !!myName?.trim() && !!senderName?.trim() && senderName.trim() !== myName.trim();
+  if (senderRole === myRole && !someoneElse) return 'Bạn';
   const trimmed = (senderName || '').trim();
   if (
     senderRole === 'EXPERT' &&

@@ -4,13 +4,15 @@
 2. Hỏi về thuốc, liều lượng: nguồn Việt Nam trước, vì thuốc được phép và khí hậu mỗi nước khác nhau.
 3. Cơ quan nhà nước, viện, trường, tạp chí khoa học trước trang công ty và trang bán hàng.
 4. Bài mới hơn trước. Bài không ghi ngày không bị loại, chỉ xếp sau.
+Chủ dự án thêm ngày 25/12/2026: khớp ngang nhau thì bài Sổ tay Lavitree đứng trước mọi nguồn. Tài liệu có nội dung trùng với
+bài Sổ tay thì Lavi chỉ đọc bài Sổ tay, còn link tài liệu đó vẫn hiện kèm.
 Hai nguồn vẫn trái nhau thì Lavi nói rõ, xem quy tắc 16 trong prompt.
 """
 
 from __future__ import annotations
 
 import re
-from typing import List, Tuple
+from typing import List, Set, Tuple
 from urllib.parse import urlparse
 
 from app.rag.schema import RetrievalChunk
@@ -18,6 +20,7 @@ from app.rag.schema import RetrievalChunk
 SCOPE_VIETNAM = "Việt Nam"
 SCOPE_INTERNATIONAL = "Quốc tế"
 
+TRUST_OWN = "Sổ tay Lavitree đã duyệt"
 TRUST_OFFICIAL = "Cơ quan nhà nước, viện, trường"
 TRUST_OTHER = "Công ty hoặc trang tổng hợp"
 
@@ -48,8 +51,15 @@ def resolve_scope(source_url: str, declared: str) -> str:
     return (declared or "").strip()
 
 
+def is_own_handbook(source_url: str) -> bool:
+    parsed = urlparse((source_url or "").strip())
+    return _is_host((parsed.hostname or "").lower(), "lavitree.io.vn") and parsed.path.startswith("/handbook/")
+
+
 def source_trust(source_url: str) -> str:
     """Xét theo tên miền, vì tên cơ quan do người nhập tự gõ."""
+    if is_own_handbook(source_url):
+        return TRUST_OWN
     host = _host(source_url)
     if host.endswith(_OFFICIAL_SUFFIXES) or any(_is_host(host, h) for h in _OFFICIAL_HOSTS):
         return TRUST_OFFICIAL
@@ -92,6 +102,7 @@ def apply_source_priority(chunks: List[RetrievalChunk], is_medicine_question: bo
     def priority(chunk: RetrievalChunk):
         vietnam = resolve_scope(chunk.source_url, chunk.source_scope) == SCOPE_VIETNAM
         return (
+            is_own_handbook(chunk.source_url),
             is_medicine_question and vietnam,
             source_trust(chunk.source_url) == TRUST_OFFICIAL,
             latest_date(chunk.published_date),
@@ -108,3 +119,37 @@ def apply_source_priority(chunks: List[RetrievalChunk], is_medicine_question: bo
         ordered.extend(sorted(chunks[start:end], key=priority, reverse=True))
         start = end
     return ordered
+
+
+# Đo trên 159 đoạn tài liệu và 24 bài Sổ tay đang đăng: từ mức này trở lên là cùng một ý được viết lại
+SAME_CONTENT = 0.45
+_WORD = re.compile(r"[^\W_]+")
+_NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
+
+
+def _pairs(text: str) -> Set[Tuple[str, str]]:
+    words = _WORD.findall((text or "").lower())
+    return set(zip(words, words[1:]))
+
+
+def fold_same_content(chunks: List[RetrievalChunk]) -> List[RetrievalChunk]:
+    """
+    Bỏ đoạn tài liệu mà bài Sổ tay cùng bệnh đã nói lại gần hết, ghi nó vào `also_sources` của đoạn Sổ tay để hiện cả hai link.
+    Đoạn có con số mà bài Sổ tay không có thì giữ, để không mất liều hay số ngày.
+    """
+    own = [(c, _pairs(c.text)) for c in chunks if is_own_handbook(c.source_url)]
+    if not own:
+        return list(chunks)
+    kept: List[RetrievalChunk] = []
+    folded = {}
+    for chunk in chunks:
+        pairs = _pairs(chunk.text)
+        same = [] if is_own_handbook(chunk.source_url) or not pairs else [
+            (len(pairs & theirs) / len(pairs), i) for i, (mine, theirs) in enumerate(own) if mine.model_class == chunk.model_class
+        ]
+        score, index = max(same, default=(0.0, -1))
+        if score >= SAME_CONTENT and set(_NUMBER.findall(chunk.text)) <= set(_NUMBER.findall(own[index][0].text)):
+            folded.setdefault(own[index][0].source_id, []).append(chunk)
+        else:
+            kept.append(chunk)
+    return [c.model_copy(update={"also_sources": folded[c.source_id]}) if c.source_id in folded else c for c in kept]
