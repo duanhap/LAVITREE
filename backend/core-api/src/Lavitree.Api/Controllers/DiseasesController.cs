@@ -12,6 +12,7 @@ using Lavitree.Api.Security;
 using Lavitree.Application.Services;
 using Lavitree.Domain.Entities;
 using Lavitree.Infrastructure.Persistence;
+using Lavitree.Infrastructure.Services;
 
 namespace Lavitree.Api.Controllers;
 
@@ -55,7 +56,7 @@ public class DiseasesController : ControllerBase
         }
 
         // Đếm số đoạn tri thức đã kiểm duyệt bằng 1 truy vấn GroupBy chống N+1 (TASK-20)
-        var approvedCounts = await _dbContext.KnowledgeSources
+        var approvedCounts = await _dbContext.KnowledgeSources.ExceptHandbook()
             .Where(k => k.IsManualApproved && !k.IsDeleted && !string.IsNullOrWhiteSpace(k.ModelClass))
             .GroupBy(k => k.ModelClass)
             .Select(g => new { ModelClass = g.Key, Count = g.Count() })

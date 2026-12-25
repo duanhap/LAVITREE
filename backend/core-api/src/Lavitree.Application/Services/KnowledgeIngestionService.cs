@@ -53,6 +53,11 @@ public sealed class KnowledgeIngestionService : IKnowledgeIngestionService
             return Invalid<IngestArticleResponseDto>("Đường dẫn bài viết phải là URL hợp lệ (http:// hoặc https://).");
         }
 
+        if (HandbookPassages.IsHandbookUrl(dto.SourceUrl))
+        {
+            return Invalid<IngestArticleResponseDto>(HandbookPassages.EditElsewhere);
+        }
+
         if (dto.ArticleText.Length > 50000)
         {
             return Invalid<IngestArticleResponseDto>("Văn bản bài báo không được vượt quá 50.000 ký tự.");

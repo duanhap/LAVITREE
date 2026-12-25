@@ -27,6 +27,7 @@ import { ClampedText, ExpertContextView, ImageCaseCard } from '@/features/expert
 import ExpertThreadPanel from '@/features/expert/ExpertThreadPanel';
 import { assignmentView, type TimelineCase } from '@/features/expert/thread';
 import { useAuth } from '@/context/AuthContext';
+import { canHandleCases } from '@/lib/roles';
 import { parseTop3 } from '@/features/expert/top3';
 import { THREADS_CHANGED_EVENT } from '@/features/expert/useUnreadThreads';
 import ExpertThreadsTab from '@/features/admin/escalations/ExpertThreadsTab';
@@ -212,7 +213,7 @@ export const AdminEscalationsPage: React.FC = () => {
   /** Mở ca từ danh sách chung: tải lại đúng ca đó để chắc chắn là bản mới nhất. */
   const openThread = async (item: TimelineCase) => {
     // Mở từ trang chat: đoạn chat đã ở ngay phía sau, hộp chỉ còn phần xử lý. Ca người khác giữ thì chỉ xem.
-    const mine = assignmentView(item.assigned_expert_id, item.assigned_expert_name, user?.id).state !== 'other';
+    const mine = canHandleCases(user?.role) && assignmentView(item.assigned_expert_id, item.assigned_expert_name, user?.id).state !== 'other';
     try {
       if (item.diagnosis_id) {
         const res = await apiClient.get<EscalationItem[]>('/diagnose/escalations', { params: { id: item.diagnosis_id } });
@@ -439,7 +440,7 @@ export const AdminEscalationsPage: React.FC = () => {
                       className="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs mt-2"
                       onClick={() => openEscalation(item)}
                     >
-                      {item.expertNotes ? 'Cập nhật phác đồ điều trị' : 'Thẩm định & Viết phác đồ'}
+                      {!canHandleCases(user?.role) ? 'Xem ca' : item.expertNotes ? 'Cập nhật phác đồ điều trị' : 'Thẩm định & Viết phác đồ'}
                     </Button>
                   </CardContent>
                 </Card>
@@ -575,7 +576,7 @@ export const AdminEscalationsPage: React.FC = () => {
                         )}
                         onClick={() => handleOpenPlanModal(plan)}
                       >
-                        {plan.status === 'PENDING' ? 'Xem & Phê duyệt phác đồ (HITL)' : 'Xem chi tiết & Audit Trail'}
+                        {plan.status === 'PENDING' && canHandleCases(user?.role) ? 'Xem & Phê duyệt phác đồ (HITL)' : 'Xem chi tiết & Audit Trail'}
                       </Button>
                     </CardContent>
                   </Card>
@@ -604,7 +605,7 @@ export const AdminEscalationsPage: React.FC = () => {
         <DialogContent className="max-h-[94vh] w-[96vw] overflow-y-auto sm:max-w-6xl">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold">
-              Kết luận ca khám
+              {canHandleCases(user?.role) ? 'Kết luận ca khám' : 'Xem ca khám'}
             </DialogTitle>
             <DialogDescription className="text-xs">
               Ca bệnh: {selectedEscalation?.plantName} – {selectedEscalation?.diseaseName}
@@ -714,7 +715,7 @@ export const AdminEscalationsPage: React.FC = () => {
           <DialogHeader>
             <DialogTitle className="text-lg font-bold flex items-center gap-2">
               <FileCheck2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-              <span>Phê duyệt Phác đồ AI Lavi (Human-in-the-Loop)</span>
+              <span>{canHandleCases(user?.role) ? 'Phê duyệt Phác đồ AI Lavi (Human-in-the-Loop)' : 'Xem câu trả lời của Lavi chờ duyệt'}</span>
             </DialogTitle>
             <DialogDescription className="text-xs">
               Nông dân: {selectedPlan?.farmer_name || 'Nông dân'} · Thu hoạch còn:{' '}
@@ -769,7 +770,7 @@ export const AdminEscalationsPage: React.FC = () => {
                     <Badge variant="outline" className={cn('text-[11px]', statusBadgeMeta(selectedPlan.status).className)}>
                       {statusBadgeMeta(selectedPlan.status).label}
                     </Badge>
-                    <span className="text-muted-foreground">Muốn đổi thì gửi kết luận mới ở khung trao đổi.</span>
+                    <span className="text-muted-foreground">{canHandleCases(user?.role) && 'Muốn đổi thì gửi kết luận mới ở khung trao đổi.'}</span>
                   </div>
                   {selectedPlan.revised_answer && (
                     <div className="rounded-md border border-border bg-card p-2.5">

@@ -536,7 +536,7 @@ public class PlanApprovalsController : ControllerBase
     /// Chỉ cho phép duyệt phiếu đang ở trạng thái PENDING và bảo vệ chống ghi đè đồng thời bằng xmin (NIT-304).
     /// </summary>
     [HttpPatch("{id:guid}/review")]
-    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
+    [Authorize(Policy = AuthPolicies.ExpertOnly)]
     public async Task<IActionResult> ReviewPlanApproval(
         Guid id,
         [FromBody] ReviewPlanApprovalDto payload,

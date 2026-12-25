@@ -55,6 +55,9 @@ public class ExpertThreadsController : ControllerBase
     private Guid? CurrentUserId() =>
         Guid.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value, out var id) ? id : null;
 
+    /// <summary>Quản trị viên xem được mọi ca của nông dân nhưng không trả lời thay chuyên gia.</summary>
+    private IActionResult ViewOnly() => StatusCode(StatusCodes.Status403Forbidden, new { detail = "Quản trị viên chỉ xem ca. Chuyên gia là người trả lời nông dân." });
+
     private IActionResult Missing() => NotFound(new { detail = "Không tìm thấy ca tư vấn này." });
 
     /// <summary>Ca còn hiệu lực: ca khám hoặc phiếu chat chưa bị xóa.</summary>
@@ -370,6 +373,7 @@ public class ExpertThreadsController : ControllerBase
         if (CurrentUserId() is not { } userId) return Unauthorized(new { detail = "Không xác định được tài khoản." });
         var ownerId = farmerId ?? userId;
         if (ownerId != userId && !User.IsExpertOrAdmin()) return Missing();
+        if (ownerId != userId && !User.IsExpert()) return ViewOnly();
         if (ownerId != userId && !await _db.Users.AnyAsync(u => u.Id == ownerId && !u.IsDeleted, ct)) return Missing();
 
         // Mỗi nông dân một ca "Hỏi chung" dùng mãi: đã trả lời (đóng) thì nhắn tiếp vẫn vào ca đó, không sinh ca mới
@@ -567,6 +571,7 @@ public class ExpertThreadsController : ControllerBase
     {
         var (thread, role) = await LoadAsync(id, ct);
         if (thread == null) return Missing();
+        if (role == ExpertThreadRules.Expert && !User.IsExpert()) return ViewOnly();
         if (ExpertThreadRules.ValidateBody(body, image != null) is { } invalid) return BadRequest(new { detail = invalid });
         if (clientId != null && !ClientIdPattern.IsMatch(clientId)) return BadRequest(new { detail = "Mã lần gửi không hợp lệ." });
 
@@ -650,7 +655,7 @@ public class ExpertThreadsController : ControllerBase
     /// Lần trả lời đầu vẫn qua /plan-approvals/{id}/review; ca khám ảnh qua /diagnose/{id}/expert-review.
     /// </summary>
     [HttpPost("{id:guid}/conclusion")]
-    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
+    [Authorize(Policy = AuthPolicies.ExpertOnly)]
     [EnableRateLimiting("expert_message_policy")]
     public async Task<IActionResult> Conclude(Guid id, [FromBody] SendExpertMessageDto dto, CancellationToken ct = default)
     {
@@ -697,7 +702,7 @@ public class ExpertThreadsController : ControllerBase
     /// (giao diện hỏi lại trước). Một câu UPDATE có điều kiện: hai người bấm cùng lúc thì chỉ một người thắng.
     /// </summary>
     [HttpPost("{id:guid}/claim")]
-    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
+    [Authorize(Policy = AuthPolicies.ExpertOnly)]
     public async Task<IActionResult> ClaimCase(Guid id, [FromQuery] bool force = false, CancellationToken ct = default)
     {
         var (thread, role) = await LoadAsync(id, ct);
@@ -723,7 +728,7 @@ public class ExpertThreadsController : ControllerBase
 
     /// <summary>DELETE /api/v1/expert-threads/{id}/claim — trả ca về "chưa ai nhận". Chỉ người đang giữ ca làm được.</summary>
     [HttpDelete("{id:guid}/claim")]
-    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
+    [Authorize(Policy = AuthPolicies.ExpertOnly)]
     public async Task<IActionResult> ReleaseCase(Guid id, CancellationToken ct = default)
     {
         var (thread, role) = await LoadAsync(id, ct);
@@ -758,6 +763,8 @@ public class ExpertThreadsController : ControllerBase
     {
         var (thread, role) = await LoadAsync(id, ct);
         if (thread == null) return Missing();
+        // Quản trị viên chỉ xem: không xóa dấu "tin mới" của chuyên gia
+        if (role == ExpertThreadRules.Expert && !User.IsExpert()) return NoContent();
         var at = await _db.ExpertThreadMessages.Where(m => m.ThreadId == id && m.Id == dto.MessageId).Select(m => (DateTime?)m.CreatedAt).FirstOrDefaultAsync(ct);
         if (at == null) return BadRequest(new { detail = "Tin nhắn không thuộc ca này." });
         if (role == ExpertThreadRules.Expert)

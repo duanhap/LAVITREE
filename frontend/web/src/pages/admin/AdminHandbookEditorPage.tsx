@@ -33,6 +33,8 @@ import { HandbookPreview } from '@/features/handbook/components/HandbookPreview'
 import { ReviewNotice } from '@/features/handbook/components/ReviewNotice';
 import { normalizeHandbookMarkdown } from '@/features/handbook/articleMarkdown';
 import { buildAiPrompt, parseAiDraft, starterMarkdown } from '@/features/handbook/aiDraft';
+import { DoseConflictList } from '@/features/handbook/components/DoseConflictList';
+import { doseConflictsOf, publishedMessage, type DoseConflict } from '@/features/handbook/laviSync';
 import type { Passage } from '@/features/handbook/relatedPassages';
 import type { ApprovedKnowledgeSnippet, FaqItem, HandbookArticleData, WithdrawnSnippet } from '@/features/handbook/types';
 
@@ -117,6 +119,7 @@ export const AdminHandbookEditorPage: React.FC = () => {
   const [tab, setTab] = useState('preview');
   const [aiOpen, setAiOpen] = useState(false);
   const [aiText, setAiText] = useState('');
+  const [conflicts, setConflicts] = useState<DoseConflict[] | null>(null);
   const editorRef = useRef<HTMLTextAreaElement>(null);
 
   const apiPath = `/handbook/admin/articles/${encodeURIComponent(classCode)}`;
@@ -194,7 +197,7 @@ export const AdminHandbookEditorPage: React.FC = () => {
     el.scrollTop = (p.start / Math.max(el.value.length, 1)) * el.scrollHeight - el.clientHeight / 3;
   };
 
-  const save = async (target: 'DRAFT' | 'PUBLISHED') => {
+  const save = async (target: 'DRAFT' | 'PUBLISHED', confirmed = false) => {
     if (!form.title.trim()) {
       toast.error('Bài chưa có tiêu đề.');
       return;
@@ -203,21 +206,25 @@ export const AdminHandbookEditorPage: React.FC = () => {
       toast.error('Bài chưa có nội dung nên chưa đăng được.');
       return;
     }
-    if (target === 'DRAFT' && isLive && !window.confirm('Chuyển về bản nháp thì nông dân tạm thời không đọc được bài này. Tiếp tục?')) return;
+    if (target === 'DRAFT' && isLive && !window.confirm('Chuyển về bản nháp thì nông dân và Lavi tạm thời không đọc được bài này. Tiếp tục?')) return;
     setBusy(target);
     try {
-      await apiClient.put(apiPath, {
+      const { data: saved } = await apiClient.put<{ reindex_status?: string }>(apiPath, {
         title: form.title.trim(),
         summary: form.summary.trim() || null,
         content_markdown: normalizeHandbookMarkdown(form.content, classCode),
         author_name: form.author.trim() || DEFAULT_AUTHOR,
         faq_json: JSON.stringify(form.faq.filter((f) => f.question.trim() || f.answer.trim())),
         status: target,
+        ...(confirmed ? { confirm_conflicts: true } : {}),
       });
-      toast.success(target === 'PUBLISHED' ? 'Đã đăng bài.' : 'Đã lưu bản nháp.');
+      setConflicts(null);
+      toast.success(target === 'PUBLISHED' ? publishedMessage(saved.reindex_status) : 'Đã lưu bản nháp.');
       await load();
     } catch (err) {
-      toast.error('Chưa lưu được bài: ' + getErrorMessage(err));
+      const found = doseConflictsOf(err);
+      if (found) setConflicts(found);
+      else toast.error('Chưa lưu được bài: ' + getErrorMessage(err));
     } finally {
       setBusy(null);
     }
@@ -474,6 +481,24 @@ export const AdminHandbookEditorPage: React.FC = () => {
           </TabsContent>
         </Tabs>
       </div>
+
+      <Dialog open={conflicts !== null} onOpenChange={(open) => !open && setConflicts(null)}>
+        <DialogContent className="max-h-[85vh] w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Con số khác với nguồn khác</DialogTitle>
+            <DialogDescription>Bài chưa được đăng. Xem số nào đúng rồi hãy đăng, vì nông dân và Lavi sẽ làm theo bài này.</DialogDescription>
+          </DialogHeader>
+          {conflicts && <DoseConflictList conflicts={conflicts} />}
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="outline" disabled={!!busy} onClick={() => void save('PUBLISHED', true)}>
+              Bài đúng, vẫn đăng
+            </Button>
+            <Button type="button" onClick={() => setConflicts(null)}>
+              Sửa lại bài
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={aiOpen} onOpenChange={setAiOpen}>
         <DialogContent className="w-[calc(100%-1.5rem)] max-w-xl">

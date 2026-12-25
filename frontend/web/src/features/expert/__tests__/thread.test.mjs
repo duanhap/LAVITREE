@@ -49,6 +49,14 @@ test('TASK-74: formatExpertSenderName đổi tên tài khoản hệ thống thà
   assert.equal(formatExpertSenderName('EXPERT', 'Kỹ sư An', 'FARMER'), 'Kỹ sư An');
 });
 
+test('quản trị viên hoặc chuyên gia khác xem ca: ghi tên người đã gửi, chỉ tin của mình mới là "Bạn"', () => {
+  assert.equal(formatExpertSenderName('EXPERT', 'Kỹ sư An', 'EXPERT', 'Kỹ sư An'), 'Bạn');
+  assert.equal(formatExpertSenderName('EXPERT', 'Kỹ sư An', 'EXPERT', 'Quản trị'), 'Kỹ sư An');
+  assert.equal(formatExpertSenderName('EXPERT', 'Hệ thống Quản trị LAVITREE', 'EXPERT', 'Kỹ sư An'), 'Chuyên gia Lavitree');
+  assert.equal(formatExpertSenderName('EXPERT', 'Kỹ sư An', 'EXPERT'), 'Bạn');
+  assert.equal(formatExpertSenderName('FARMER', 'Bác Hai', 'FARMER', 'Bác Hai mới đổi tên'), 'Bạn');
+});
+
 test('TASK-74: expertWaitBannerText', () => {
   assert.equal(expertWaitBannerText(true), 'Chuyên gia đang trao đổi với bạn');
   assert.match(expertWaitBannerText(false), /Đang chờ chuyên gia/);

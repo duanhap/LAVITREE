@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { getErrorMessage } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
+import { canHandleCases, type UserRole } from '@/lib/roles';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { MessageBubble, QuoteStrip } from './MessageBubble';
@@ -43,9 +44,10 @@ interface Props {
   className?: string;
 }
 
-/** Nông dân luôn nhắn được; chuyên gia phải đang giữ ca. */
-const actsOn = (page: ThreadPage, userId?: string) =>
-  page.my_role !== 'EXPERT' || assignmentView(page.assigned_expert_id, page.assigned_expert_name, userId).state === 'mine';
+/** Nông dân luôn nhắn được; chuyên gia phải đang giữ ca; quản trị viên chỉ xem. */
+const actsOn = (page: ThreadPage, user: { id?: string; role?: UserRole } | null) =>
+  page.my_role !== 'EXPERT' ||
+  (canHandleCases(user?.role) && assignmentView(page.assigned_expert_id, page.assigned_expert_name, user?.id).state === 'mine');
 
 /** TASK-71: khung nhắn tin giữa nông dân và chuyên gia trên một ca. Dùng chung cho cả hai bên. */
 export const ExpertThreadPanel: React.FC<Props> = ({
@@ -99,8 +101,8 @@ export const ExpertThreadPanel: React.FC<Props> = ({
     const hasExpertReply =
       page.status === 'DISCUSSING' ||
       page.messages.some((m) => m.sender_role === 'EXPERT' && m.kind !== 'REOPENED');
-    onStatusChange({ status: page.status, hasExpertReply, canAct: actsOn(page, user?.id) });
-  }, [page, onStatusChange, user?.id]);
+    onStatusChange({ status: page.status, hasExpertReply, canAct: actsOn(page, user) });
+  }, [page, onStatusChange, user]);
 
   // Tin mới ở cuối thì cuộn xuống; tải tin cũ thì giữ nguyên chỗ đang đọc
   const lastId = page?.messages[page.messages.length - 1]?.id;
@@ -198,7 +200,7 @@ export const ExpertThreadPanel: React.FC<Props> = ({
 
   const expert = page?.my_role === 'EXPERT';
   const holder = page && expert ? assignmentView(page.assigned_expert_id, page.assigned_expert_name, user?.id) : null;
-  const canAct = page ? actsOn(page, user?.id) : false;
+  const canAct = page ? actsOn(page, user) : false;
   return (
     <section
       ref={root}
@@ -229,7 +231,7 @@ export const ExpertThreadPanel: React.FC<Props> = ({
                 >
                   {a.label}
                 </span>
-                {a.state === 'mine' && (
+                {a.state === 'mine' && canHandleCases(user?.role) && (
                   <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-[11px]" disabled={claiming} onClick={() => void release()}>
                     Trả ca
                   </Button>
@@ -305,7 +307,10 @@ export const ExpertThreadPanel: React.FC<Props> = ({
             ))}
           </ol>
 
-          {!canAct && (
+          {!canAct && !canHandleCases(user?.role) && (
+            <p className="border-t border-border p-3 text-xs text-muted-foreground">Bạn đang xem. Chuyên gia là người trả lời nông dân.</p>
+          )}
+          {!canAct && canHandleCases(user?.role) && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border p-3 text-xs text-muted-foreground">
               <span>{holder?.state === 'other' ? holder.label : 'Nhận ca để nhắn và kết luận.'}</span>
               <Button

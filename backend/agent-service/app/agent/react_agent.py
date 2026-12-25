@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from app.observability.prompt_registry import prompt_registry
 from app.mcp.tools import dose_kind
 from app.agent.care_question import is_general_care_question
-from app.agent.citation_fit import fit_citations
+from app.agent.citation_fit import fit_citations, with_original_links
 from app.agent.harvest_text import (
     assistant_asked_harvest,
     extract_bare_duration_days,
@@ -354,6 +354,15 @@ def _prefetched_store_prompt(tool_data: Dict[str, Any]) -> str:
         "KHÔNG gọi lại query_pesticide_store cho bệnh này, trừ khi người dùng nhắc đích danh một thuốc không có trong danh sách: "
         "gọi lại một lần với product_name."
     )
+
+
+def _without_original_links(tool_data: Any) -> Any:
+    """Link tài liệu gốc chỉ để hiện cho người dùng, mô hình không cần đọc."""
+    if not isinstance(tool_data, dict) or not isinstance(tool_data.get("citations"), list):
+        return tool_data
+    return {**tool_data, "citations": [
+        {k: v for k, v in c.items() if k != "also_sources"} if isinstance(c, dict) else c for c in tool_data["citations"]
+    ]}
 
 
 def _prefetched_knowledge_prompt(tool_data: Dict[str, Any], store_ready: bool = False) -> str:
@@ -2910,7 +2919,7 @@ class ReActAgent:
                         "function_response": {
                             "name": fn_name,
                             "response": {"result": _store_data_for_model(tool_data)
-                                         if fn_name == "query_pesticide_store" and not tool_resp.is_error else tool_data}
+                                         if fn_name == "query_pesticide_store" and not tool_resp.is_error else _without_original_links(tool_data)}
                         }
                     })
 
@@ -3097,7 +3106,7 @@ class ReActAgent:
             guardrail_blocked=is_guardrail_blocked
         )
 
-        shown_citations = fit_citations(collected_citations.values(), context.get("typed_message") or message, final_answer_text)
+        shown_citations = with_original_links(fit_citations(collected_citations.values(), context.get("typed_message") or message, final_answer_text))
 
         # Lưu lượt hội thoại mới vào bộ nhớ STM + Persistent PostgreSQL (và tự động nén nếu dài)
         guardrail_code = HARVEST_BEFORE_PHI_VIOLATION if PHI_WARNING_TITLE in final_answer_text else None

@@ -79,6 +79,7 @@ class CitationChunk(BaseModel):
     published_date: str = Field("", description="Ngày đăng hoặc cập nhật như ghi trong sổ tay.")
     rrf_score: Optional[float] = None
     rerank_score: Optional[float] = None
+    also_sources: List[Dict[str, Any]] = Field(default_factory=list, description="Tài liệu gốc có cùng nội dung, chỉ để hiện link kèm.")
 
 
 class LookupDiseaseKnowledgeOutput(BaseModel):

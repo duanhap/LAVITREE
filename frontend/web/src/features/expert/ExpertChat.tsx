@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useStat
 import { ImagePlus, Loader2, Send, UserCheck, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
+import { canHandleCases } from '@/lib/roles';
 import { getErrorMessage } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -79,6 +80,7 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
   );
   const rows = useMemo(() => (data ? buildTimeline(data.cases, data.messages, data.has_more) : []), [data]);
   const expert = data?.my_role === 'EXPERT';
+  const viewOnly = expert && !canHandleCases(user?.role);
   // Ca "Hỏi chung" mới nhất, đóng hay mở: trả lời là xong, nhắn tiếp vẫn vào ca đó
   const openGeneral =
     [...cases].filter((c) => c.kind === 'general').sort((a, b) => Date.parse(b.last_activity_at) - Date.parse(a.last_activity_at))[0] ?? null;
@@ -301,6 +303,18 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
         </Button>
       ) : null;
     }
+    if (viewOnly) {
+      return (
+        <>
+          <span className="text-xs text-muted-foreground">{who.label}</span>
+          {onConclude && c.kind !== 'general' && (
+            <Button type="button" size="sm" variant="outline" className="h-9" onClick={() => onConclude(c)}>
+              Xem ca
+            </Button>
+          )}
+        </>
+      );
+    }
     if (who.state === 'other') {
       return (
         <>
@@ -360,9 +374,9 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
 
   const holder = target && expert ? assignmentView(target.assigned_expert_id, target.assigned_expert_name, user?.id) : null;
   // Chỉ phải nhận lại khi chuyên gia khác đang giữ ca; ca chưa ai giữ thì gửi tin là tự nhận (một lần bấm)
-  const mustClaim = holder?.state === 'other';
+  const mustClaim = !viewOnly && holder?.state === 'other';
   const canWrite = (c: TimelineCase) =>
-    !expert || assignmentView(c.assigned_expert_id, c.assigned_expert_name, user?.id).state !== 'other';
+    !expert || (!viewOnly && assignmentView(c.assigned_expert_id, c.assigned_expert_name, user?.id).state !== 'other');
   return (
     <section data-testid="expert-chat" aria-label="Đoạn chat với chuyên gia" className="flex min-h-0 min-w-0 flex-1 flex-col">
       <TakeoverDialog
@@ -447,7 +461,12 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
           </Button>
         </div>
       )}
-      {!mustClaim && (
+      {viewOnly && (
+        <p className="shrink-0 border-t border-border bg-card p-3 text-center text-sm text-muted-foreground">
+          Bạn đang xem. Chuyên gia là người trả lời nông dân.
+        </p>
+      )}
+      {!mustClaim && !viewOnly && (
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -461,7 +480,7 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
                 className="flex-1"
                 who={
                   quote
-                    ? `Trả lời ${formatExpertSenderName(quote.sender_role, quote.sender_name, data.my_role)}`
+                    ? `Trả lời ${formatExpertSenderName(quote.sender_role, quote.sender_name, data.my_role, user?.fullName)}`
                     : expert
                       ? 'Đang nhắn về ca'
                       : 'Hỏi tiếp về ca này (gửi xong sẽ về nhắn chung)'

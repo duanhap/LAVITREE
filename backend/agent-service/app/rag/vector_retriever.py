@@ -139,6 +139,25 @@ class VectorRetriever:
         """Luôn lấy active collection hiện tại."""
         return self.collection
 
+    def _embed_changed_only(self, documents: List[str]) -> List[List[float]]:
+        """
+        Đoạn không đổi chữ thì lấy lại vector trong chỉ mục đang chạy: sửa một bài Sổ tay chỉ phải tính vài đoạn mới.
+        Chỉ mục dựng bằng model khác, hoặc đọc không được, thì tính lại từ đầu.
+        """
+        known = {}
+        try:
+            if self._is_compatible(self.collection):
+                old = self.collection.get(include=["documents", "embeddings"])
+                known = {text: list(map(float, vector)) for text, vector in zip(old["documents"], old["embeddings"])}
+        except Exception as e:
+            logger.warning(f"Could not reuse old vectors, embedding everything: {e}")
+            known = {}
+        fresh = list(dict.fromkeys(text for text in documents if text not in known))
+        if fresh:
+            known.update(zip(fresh, self.embedding_fn(fresh)))
+        logger.info(f"Embedded {len(fresh)} new passages, reused {len(documents) - len(fresh)}.")
+        return [known[text] for text in documents]
+
     def reindex(self, records: List[KnowledgeRecord]) -> int:
         """
         Blue-Green Atomic Reindex:
@@ -192,7 +211,7 @@ class VectorRetriever:
                         "raw_evidence": r.evidence_text
                     })
 
-                embeddings = self.embedding_fn(documents)
+                embeddings = self._embed_changed_only(documents)
 
                 target_collection.add(
                     ids=ids,

@@ -32,7 +32,7 @@ from app.rag.config import (
 from app.rag.hybrid_fusion import HybridFusionRRF, apply_source_diversity
 from app.rag.intent_router import classify_query_intent
 from app.rag.reranker import CrossEncoderReranker
-from app.rag.source_priority import apply_source_priority, is_unfilled
+from app.rag.source_priority import apply_source_priority, is_unfilled, fold_same_content
 from app.rag.vector_retriever import VectorRetriever, rag_data_dir
 
 logger = logging.getLogger("rag.pipeline")
@@ -374,6 +374,7 @@ class HybridRagPipeline:
             is_medicine_question=intent.is_chemical_focus or "TREATMENT" in intent.target_unit_types,
             tie_ratio=source_tie_ratio(),
         )
+        ranked_chunks = fold_same_content(ranked_chunks)
 
         diversity_deduped = 0
         if diversity_on and ranked_chunks:

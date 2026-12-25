@@ -1,5 +1,6 @@
 import React from 'react';
 import { CheckCheck, Reply } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
 import { formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { MedicineLinks } from './MedicineCards';
@@ -65,6 +66,7 @@ interface Props {
 
 /** Một dòng trong đoạn chat: tin thường, thẻ kết luận, hoặc dòng "mở lại ca". Dùng chung cho hai bên. */
 export const MessageBubble: React.FC<Props> = ({ message, myRole, quoted, about, conclusionOf, onReply, onImageLoad }) => {
+  const { user } = useAuth();
   if (message.kind === 'REOPENED') {
     const lead = myRole === 'FARMER' ? 'Bạn hỏi lại ca' : 'Nông dân hỏi lại ca';
     // Kèm thẻ ca thu nhỏ để biết tin ngay sau thuộc ca nào (UAT 21/12: trước chỉ có dòng chữ, dễ nhầm sang ca phía trên)
@@ -90,7 +92,7 @@ export const MessageBubble: React.FC<Props> = ({ message, myRole, quoted, about,
   // Chỉ lời chuyên gia mới thành thẻ thuốc
   const { note, medicines } = message.sender_role === 'EXPERT' ? splitMedicines(message.body ?? '') : { note: message.body ?? '', medicines: [] };
   const conclusion = message.kind === 'CONCLUSION';
-  const name = formatExpertSenderName(message.sender_role, message.sender_name, myRole);
+  const name = formatExpertSenderName(message.sender_role, message.sender_name, myRole, user?.fullName);
   const role = mine ? null : message.sender_role === 'EXPERT' ? 'Chuyên gia' : 'Nông dân';
   return (
     <li id={messageDomId(message.id)} className={cn('group flex min-w-0 items-end gap-1', mine ? 'justify-end' : 'justify-start')}>
@@ -123,7 +125,7 @@ export const MessageBubble: React.FC<Props> = ({ message, myRole, quoted, about,
             {about && !quoted && <QuoteStrip who="Về ca" text={about.title} imageUrl={about.imageUrl} onClick={about.onClick} />}
             {quoted && (
               <QuoteStrip
-                who={`Trả lời ${formatExpertSenderName(quoted.sender_role, quoted.sender_name, myRole)}`}
+                who={`Trả lời ${formatExpertSenderName(quoted.sender_role, quoted.sender_name, myRole, user?.fullName)}`}
                 text={plainText(quoteText(quoted))}
                 imageUrl={quoted.image_url}
                 onClick={() => void jumpTo(messageDomId(quoted.id))}

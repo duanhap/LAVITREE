@@ -154,7 +154,7 @@ public class DiagnoseController : ControllerBase
     /// Chuyên gia phản hồi hướng dẫn xử lý và kết luận ca bệnh
     /// </summary>
     [HttpPatch("{id:guid}/expert-review")]
-    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
+    [Authorize(Policy = AuthPolicies.ExpertOnly)]
     public async Task<IActionResult> ReviewEscalation(Guid id, [FromBody] ExpertReviewDto dto, CancellationToken cancellationToken)
     {
         var result = await _diagnosisService.ReviewAsync(id, GetUserId(), dto, cancellationToken);
