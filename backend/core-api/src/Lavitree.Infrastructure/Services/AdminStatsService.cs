@@ -1,3 +1,4 @@
+using Lavitree.Domain.Entities;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -73,7 +74,13 @@ public class AdminStatsService
             LowStockThreshold = InventoryRules.LowStockThreshold,
             PendingKnowledgeSources = await _db.KnowledgeSources.AsNoTracking().CountAsync(s => !s.IsDeleted && !s.IsManualApproved, ct),
             HandbookNeedsReview = await _db.HandbookDiseases.AsNoTracking().CountAsync(h => !h.IsDeleted && h.Status == "NEEDS_REVIEW", ct),
-            PendingProductSuggestions = !includeShop ? null : await _db.ProductSuggestions.AsNoTracking().CountAsync(s => !s.IsDeleted && s.Status == "PENDING", ct),
+            // Đếm theo tên vật tư: một thuốc nhắc ở nhiều đoạn là một việc
+            PendingProductSuggestions = await _db.ProductSuggestions.AsNoTracking()
+                .Where(s => !s.IsDeleted && !s.KnowledgeSource!.IsDeleted && ProductSuggestionStatus.WaitingForExpert.Contains(s.Status))
+                .Select(s => s.MentionText.Trim().ToLower()).Distinct().CountAsync(ct),
+            ProductRequests = !includeShop ? null : await _db.ProductSuggestions.AsNoTracking()
+                .Where(s => !s.IsDeleted && !s.KnowledgeSource!.IsDeleted && s.Status == ProductSuggestionStatus.Requested)
+                .Select(s => s.MentionText.Trim().ToLower()).Distinct().CountAsync(ct),
             PendingDoseRules = await _db.ProductUsageRules.AsNoTracking().CountAsync(r => !r.IsDeleted && !r.Product.IsDeleted && !r.IsVerified, ct),
             PendingEscalations = await _db.DiagnosisRecords.AsNoTracking().CountAsync(r => !r.IsDeleted && r.RequiresExpert && r.ExpertReviewedAt == null, ct),
         };

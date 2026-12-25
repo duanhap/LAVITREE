@@ -41,6 +41,7 @@ import {
   getProduct,
   getProductEvidence,
   unlinkProductSuggestion,
+  setProductDiseases,
   updateProduct,
   getUsageRules,
   createUsageRule,
@@ -102,9 +103,10 @@ export const AdminProductDetailPage: React.FC = () => {
     return Number.isFinite(n) && n > 0 ? n : null;
   }, [id]);
 
-  // Chuyên gia chỉ ghi và duyệt liều; giá, tồn kho, gắn bệnh là việc của quản trị viên (máy chủ cũng chặn)
+  // Quản trị viên lo giá, tồn kho; gắn thuốc với bệnh là việc của chuyên gia (máy chủ cũng chặn)
   const { user } = useAuth();
   const canManage = user?.role === 'ADMIN';
+  const canLink = user?.role === 'EXPERT';
   const listPath = canManage ? '/admin/inventory' : '/admin/doses';
   const activeTab = !canManage || searchParams.get('tab') === 'diseases' ? 'diseases' : 'info';
 
@@ -380,14 +382,9 @@ export const AdminProductDetailPage: React.FC = () => {
         payload.expected_stock_quantity = initialFormData.stock_quantity;
       }
 
-      const diseasesChanged = (formData.target_diseases ?? []).join() !== (initialFormData?.target_diseases ?? []).join();
-      if (diseasesChanged) payload.target_diseases = formData.target_diseases ?? [];
-
       const updated = await updateProduct(productId, payload);
-      // Câu trả lời của lệnh lưu không có tên bệnh, tên cây: đổi bệnh thì lấy lại sản phẩm
-      const fresh = diseasesChanged ? await getProduct(productId, true).catch(() => updated) : updated;
 
-      setProduct((prev) => (prev ? { ...prev, ...fresh } : fresh));
+      setProduct((prev) => (prev ? { ...prev, ...updated } : updated));
       setInitialFormData(formData);
       setIsEditingInfo(false);
       toast.success('Đã lưu thông tin sản phẩm thành công!');
@@ -545,7 +542,7 @@ export const AdminProductDetailPage: React.FC = () => {
 
     const nextCodes = [...(product.target_diseases || []), modelClass];
     try {
-      await updateProduct(productId, { target_diseases: nextCodes });
+      await setProductDiseases(productId, nextCodes);
 
       const matchMeta = availableDiseases.find(
         (d) => d.classCode.toLowerCase() === modelClass.toLowerCase()
@@ -581,7 +578,7 @@ export const AdminProductDetailPage: React.FC = () => {
     );
 
     try {
-      await updateProduct(productId, { target_diseases: nextCodes });
+      await setProductDiseases(productId, nextCodes);
 
       const newDiseases = (product.diseases || []).filter(
         (d) => d.class_code.toLowerCase() !== modelClass.toLowerCase()
@@ -1124,8 +1121,6 @@ export const AdminProductDetailPage: React.FC = () => {
                 <ProductFormFields
                   data={formData}
                   onChange={setFormData}
-                  showTargetDiseases
-                  availableDiseases={diseases}
                   aiImageCandidates={aiImageCandidates}
                   aiSourceLinks={aiSourceLinks}
                   aiNotes={aiNotes}
@@ -1192,9 +1187,9 @@ export const AdminProductDetailPage: React.FC = () => {
             onSaveCropRule={handleSaveCropRule}
             onVerifyDiseaseRule={handleVerifyDiseaseRule}
             onResetDiseaseRule={handleResetDiseaseRule}
-            onRemoveDisease={canManage ? handleRemoveDisease : undefined}
-            onAddDisease={canManage ? handleAddDisease : undefined}
-            onUnlinkSnippet={canManage ? handleUnlinkSnippet : undefined}
+            onRemoveDisease={canLink ? handleRemoveDisease : undefined}
+            onAddDisease={canLink ? handleAddDisease : undefined}
+            onUnlinkSnippet={canLink ? handleUnlinkSnippet : undefined}
             unlinkingId={unlinkingId}
             availableClasses={availableDiseases}
           />

@@ -23,13 +23,6 @@ import {
   Trash2,
   ChevronRight,
   ChevronLeft,
-  Pencil,
-  CalendarClock,
-  RotateCcw,
-  Info,
-  ChevronDown,
-  ChevronUp,
-  Wand2,
   Layers,
   Calendar,
   ArrowRight,
@@ -50,13 +43,6 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-} from '@/components/ui/dropdown-menu';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
 import type { MedicineItem, ProductSuggestionItem } from '@/features/admin/types';
 import {
@@ -73,9 +59,6 @@ import {
   formatUsageText,
   combineDescriptionDosage,
   splitDescriptionDosage,
-  validateUsageProfile,
-  formatUsageProfileSummary,
-  usageProfileForApi,
   type UsageProfile,
   mergeEvidencesByArticle,
   keyMentionSentences,
@@ -93,6 +76,17 @@ import { UsageProfileEditor } from '@/features/admin/components/UsageProfileEdit
 import { BannedSubstancesTab } from '@/features/admin/components/BannedSubstancesTab';
 import { DoseApprovalTab } from '@/features/products/components/DoseApprovalTab';
 import { getAllUsageRules } from '@/features/products/api';
+import { useAuth } from '@/context/AuthContext';
+import { SuggestionMenu, SuggestionStatusBadge } from '@/features/admin/components/SuggestionCells';
+import {
+  SUGGESTION_STATUS_LABEL,
+  groupStatus,
+  isOpenSuggestion,
+  suggestionActions,
+  waitsForExpert,
+  type SuggestionAction,
+  type SuggestionStatus,
+} from '@/features/admin/lib/suggestionStatus';
 
 type InventoryTab = 'medicines' | 'suggestions' | 'doses' | 'banned';
 
@@ -123,7 +117,7 @@ interface GroupedSuggestion {
   items: ProductSuggestionItem[];
   primaryItem: ProductSuggestionItem;
   count: number;
-  status: 'PENDING' | 'LINKED' | 'ADDED' | 'DISMISSED';
+  status: SuggestionStatus;
   productName?: string;
   productId?: number;
 }
@@ -145,9 +139,15 @@ export const AdminInventoryPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
 
+  // Chuyên gia chỉ thấy phần gợi ý (gắn thuốc với bệnh); giá, tồn kho, thêm thuốc là việc của quản trị viên
+  const { user } = useAuth();
+  const role = user?.role;
+  const isExpert = role === 'EXPERT';
+  const productPath = isExpert ? '/admin/doses/products' : '/admin/inventory/products';
+
   const urlTab = searchParams.get('tab');
   const initialSubTab: InventoryTab =
-    urlTab === 'suggestions' || urlTab === 'banned' || urlTab === 'doses' ? urlTab : 'medicines';
+    isExpert ? 'suggestions' : urlTab === 'suggestions' || urlTab === 'banned' || urlTab === 'doses' ? urlTab : 'medicines';
   // Số liều chờ duyệt, hiện ngay trên tab để khỏi phải mở từng thuốc mới biết
   const [pendingDoses, setPendingDoses] = useState(0);
   const queryClient = useQueryClient();
@@ -180,7 +180,7 @@ export const AdminInventoryPage: React.FC = () => {
   // Gợi ý vật tư từ bài báo (Task-15 Phase 3)
   const [suggestions, setSuggestions] = useState<ProductSuggestionItem[]>([]);
   const [loadingSuggestions, setLoadingSuggestions] = useState<boolean>(false);
-  const [suggestionStatusFilter, setSuggestionStatusFilter] = useState<string>('ALL');
+  const [suggestionStatusFilter, setSuggestionStatusFilter] = useState<string>(isExpert ? 'ALL' : 'REQUESTED');
   const [suggestionKindFilter, setSuggestionKindFilter] = useState<string>('ALL');
   const [suggestionSearch, setSuggestionSearch] = useState<string>(urlSearch);
   // Phân trang Gợi ý vật tư
@@ -211,7 +211,6 @@ export const AdminInventoryPage: React.FC = () => {
   const [newMedActiveIngredient, setNewMedActiveIngredient] = useState<string>('');
   const [newMedPrice, setNewMedPrice] = useState<number>(50000);
   const [newMedUnit, setNewMedUnit] = useState<string>('Chai');
-  const [newMedDosage, setNewMedDosage] = useState<string>('Pha theo hướng dẫn trên bao bì');
   // PHI để trống mặc định: Admin phải tra nhãn/nguồn rồi nhập, hệ thống không tự điền (TASK-15-R37)
   const [newMedPhi, setNewMedPhi] = useState<number | ''>('');
   const [newMedStock, setNewMedStock] = useState<number>(50);
@@ -219,7 +218,6 @@ export const AdminInventoryPage: React.FC = () => {
   const [newMedSourceUrl, setNewMedSourceUrl] = useState<string>('');
   const [newMedImageUrl, setNewMedImageUrl] = useState<string>('');
   const [newMedDescription, setNewMedDescription] = useState<string>('');
-  const [newMedTargetDiseases, setNewMedTargetDiseases] = useState<string[]>([]);
   const [newMedIsAllowed, setNewMedIsAllowed] = useState<boolean>(false);
   const [creatingMed, setCreatingMed] = useState<boolean>(false);
   const [showDevMode, setShowDevMode] = useState<boolean>(false);
@@ -229,14 +227,8 @@ export const AdminInventoryPage: React.FC = () => {
   const [researchItems, setResearchItems] = useState<ProductSuggestionItem[]>([]);
   const [aiSourceLinks, setAiSourceLinks] = useState<string[]>([]);
   // TASK-18: phiếu cách dùng + ảnh Gemini đề xuất
-  const [newMedUsage, setNewMedUsage] = useState<UsageProfile>(emptyUsageProfile());
   // TASK-31: khung 2 của "Tạo SP" từ gợi ý = liều cho cây của bài (lưu thành liều chung cây, không phải liều bao bì)
-  const [newCropUsage, setNewCropUsage] = useState<UsageProfile>(emptyUsageProfile());
-  const [newCropDosage, setNewCropDosage] = useState<string>('');
-  const [newCropSourceUrl, setNewCropSourceUrl] = useState<string>('');
-  const [devCropInput, setDevCropInput] = useState<string>('');
   // TASK-31: "Tạo SP" từ gợi ý chia 2 bước: 1 = thông tin sản phẩm + liều bao bì, 2 = liều cho cây của bài
-  const [createStep, setCreateStep] = useState<1 | 2>(1);
   const [aiImageCandidates, setAiImageCandidates] = useState<string[]>([]);
   // TASK-18-R4: câu trích nguyên văn trong "Nguồn đã dùng" để kiểm tra với trang thật
   // Lưu ý của Gemini (scope_note, loại vật tư...) hiện ngay trong form thay cho toast dài (TASK-18-R5)
@@ -428,6 +420,11 @@ export const AdminInventoryPage: React.FC = () => {
     return rule && rule.scope !== 'plant' ? rule : null;
   }, [selectedLinkMed, linkingSuggestion]);
 
+  // Liều chung thật của thuốc: phải có con số, câu "theo hướng dẫn trên bao bì" không tính
+  const hasGeneralDose =
+    !!selectedLinkMed &&
+    (!isUsageEmpty(selectedLinkMed.usage_profile) || /\d/.test(splitDescriptionDosage(selectedLinkMed.dosage_instruction || '').dosage));
+
   const hasDosageForDisease = useMemo(() => {
     if (!existingDiseaseRule) return false;
     return Boolean(
@@ -527,14 +524,17 @@ export const AdminInventoryPage: React.FC = () => {
       setDosageChoice('crop_inherited');
     } else if (selectedLinkMed.usage_profile && !isUsageEmpty(selectedLinkMed.usage_profile)) {
       setLinkUsageProfile({ ...selectedLinkMed.usage_profile });
-      setLinkDosageText(selectedLinkMed.dosage_instruction || '');
+      setLinkDosageText(splitDescriptionDosage(selectedLinkMed.dosage_instruction || '').dosage);
       setLinkSourceUrl(linkingSuggestion.source_url || '');
       setDosageChoice('custom');
     } else {
+      // Thuốc admin vừa thêm chưa có liều: để chuyên gia ghi sau, không tạo phiếu liều chỉ có câu "theo bao bì"
+      const general = splitDescriptionDosage(selectedLinkMed.dosage_instruction || '').dosage;
+      const hasGeneral = /\d/.test(general);
       setLinkUsageProfile(emptyUsageProfile());
-      setLinkDosageText(selectedLinkMed.dosage_instruction || '');
+      setLinkDosageText(hasGeneral ? general : '');
       setLinkSourceUrl(linkingSuggestion.source_url || '');
-      setDosageChoice('custom');
+      setDosageChoice(hasGeneral ? 'custom' : 'default');
     }
 
     setIsEditingExistingRule(false);
@@ -725,11 +725,14 @@ export const AdminInventoryPage: React.FC = () => {
 
       await apiClient.post(`/knowledge/product-suggestions/${linkingSuggestion.id}/link`, payload);
       const med = medicines.find((m) => m.id === selectedLinkMedId);
-      toast.success(`Đã gắn gợi ý "${linkingSuggestion.mention_text}" với sản phẩm "${med?.name || ''}"!`);
+      const linkedId = Number(selectedLinkMedId);
+      toast.success(`Đã gắn "${linkingSuggestion.mention_text}" với thuốc "${med?.name || ''}".`, {
+        action: { label: 'Ghi liều', onClick: () => navigate(`${productPath}/${linkedId}`) },
+      });
 
       setSuggestions((prev) =>
         prev.map((s) =>
-          s.id === linkingSuggestion.id || (s.status === 'PENDING' && sameSuggestionGroup(s, linkingSuggestion))
+          s.id === linkingSuggestion.id || (isOpenSuggestion(s.status) && sameSuggestionGroup(s, linkingSuggestion))
             ? { ...s, status: 'LINKED', product_id: Number(selectedLinkMedId), product_name: med?.name, resolved_at: new Date().toISOString() }
             : s
         )
@@ -789,7 +792,7 @@ export const AdminInventoryPage: React.FC = () => {
       if (target) {
         setSuggestions((prev) =>
           prev.map((s) =>
-            s.id === target.id || (s.status === 'PENDING' && sameSuggestionGroup(s, target))
+            s.id === target.id || (isOpenSuggestion(s.status) && sameSuggestionGroup(s, target))
               ? { ...s, status: 'DISMISSED', resolved_at: new Date().toISOString() }
               : s
           )
@@ -799,6 +802,33 @@ export const AdminInventoryPage: React.FC = () => {
       }
     } catch (err) {
       toast.error(getErrorMessage(err));
+    }
+  };
+
+  /** Chuyên gia nhờ thêm vào kho, hoặc quản trị viên báo không nhập. */
+  const handleStockRequest = async (sug: ProductSuggestionItem, step: 'request-product' | 'decline-product') => {
+    try {
+      const res = await apiClient.post<{ message: string }>(`/knowledge/product-suggestions/${sug.id}/${step}`);
+      toast.success(res.data.message);
+      await fetchSuggestions();
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    }
+  };
+
+  const runSuggestionAction = (action: SuggestionAction, sug: ProductSuggestionItem, items: ProductSuggestionItem[], productId?: number | null) => {
+    switch (action) {
+      case 'link':
+        setLinkingSuggestion(sug);
+        setSelectedLinkMedId(sug.product_id ?? productId ?? '');
+        break;
+      case 'request': void handleStockRequest(sug, 'request-product'); break;
+      case 'decline': void handleStockRequest(sug, 'decline-product'); break;
+      case 'stock': handleOpenCreateMedModal(sug, items); break;
+      case 'practice': void handleDismissSuggestion(sug.id, true); break;
+      case 'dismiss': void handleDismissSuggestion(sug.id); break;
+      case 'unlink': void handleUnlinkSuggestion(sug.id, sug.mention_text); break;
+      case 'delete': void handleDeleteSuggestion(sug.id, sug.mention_text); break;
     }
   };
 
@@ -848,12 +878,6 @@ export const AdminInventoryPage: React.FC = () => {
     setAiSourceLinks([]);
     setAiNotes([]);
     setAiImageCandidates([]);
-    setNewMedUsage(emptyUsageProfile());
-    setNewCropUsage(emptyUsageProfile());
-    setNewCropDosage('');
-    setNewCropSourceUrl('');
-    setDevCropInput('');
-    setCreateStep(1);
     setShowDevMode(false);
     setDevGeminiInput('');
 
@@ -868,33 +892,16 @@ export const AdminInventoryPage: React.FC = () => {
             ? 'Vật tư canh tác'
             : 'Hóa học';
       setNewMedType(mappedType);
-      setNewMedActiveIngredient(sug.kind === 'CHEMICAL' || sug.kind === 'BIOLOGICAL' ? sug.mention_text : '');
+      // Tên có số (Ridomil Gold 68WP) là tên thương mại, không phải hoạt chất
+      setNewMedActiveIngredient((sug.kind === 'CHEMICAL' || sug.kind === 'BIOLOGICAL') && !/\d/.test(sug.mention_text) ? sug.mention_text : '');
       setNewMedPhi('');
-      setNewMedAvailability('NOT_SOLD');
+      setNewMedAvailability('IN_STOCK');
       setNewMedSourceUrl('');
       setNewMedImageUrl('');
       setMedImageFailed(false);
       setNewMedDescription('');
-      // Bệnh hại điền sẵn = bệnh của mọi đoạn trích đang chờ trong nhóm (kể cả vật tư): bài nói về bệnh nào thì gắn bệnh đó.
-      // Gợi ý cho cây / bệnh khác xuất hiện sau sẽ Gắn SP sau (server giữ PENDING những gợi ý có bệnh chưa gắn).
-      const sourceItems = (groupItems && groupItems.length ? groupItems : [sug]).filter((it) => it.status === 'PENDING' || it.id === sug.id);
-      const knownCodes = new Set(diseases.map((d) => d.classCode));
-      setNewMedTargetDiseases(
-        Array.from(
-          new Set(
-            sourceItems
-              .map((it) => (it.model_class || '').trim())
-              .filter((c) => c && !/healthy/i.test(c) && (!knownCodes.size || knownCodes.has(c)))
-          )
-        )
-      );
       setNewMedPrice(0);
       setNewMedStock(0);
-      setNewMedDosage(
-        mappedType === 'Vật tư canh tác'
-          ? 'Sử dụng theo diện tích canh tác và hướng dẫn nhà sản xuất'
-          : 'Pha theo hướng dẫn trên bao bì'
-      );
       setNewMedIsAllowed(false);
     } else {
       setFromSuggestion(null);
@@ -907,31 +914,12 @@ export const AdminInventoryPage: React.FC = () => {
       setNewMedImageUrl('');
       setMedImageFailed(false);
       setNewMedDescription('');
-      setNewMedTargetDiseases([]);
       setNewMedPrice(50000);
       setNewMedUnit('Chai');
       setNewMedStock(50);
-      setNewMedDosage('Pha theo hướng dẫn trên bao bì');
       setNewMedIsAllowed(false);
     }
     setCreateMedModalOpen(true);
-  };
-
-  // TASK-18: nút "Tạo SP" ở cuối hàng mở modal trích dẫn trước (xem / bỏ bài không liên quan rồi mới tạo)
-  const openEvidenceModal = (items: ProductSuggestionItem[]) => {
-    if (!items.length) return;
-    const first = items.find((it) => it.status === 'PENDING') || items[0];
-    setViewingEvidenceGroup({
-      mentionText: first.mention_text,
-      kind: first.kind,
-      count: items.length,
-      items,
-      status: items.some((it) => it.status === 'PENDING') ? 'PENDING' : first.status,
-      plantName: first.plant_name,
-      diseaseName: first.disease_name,
-      productName: items.find((it) => it.product_name)?.product_name,
-    });
-    setActiveEvidenceTabIdx(0);
   };
 
   const toResearchEvidences = (items: ProductSuggestionItem[]): ResearchEvidence[] =>
@@ -1016,20 +1004,9 @@ export const AdminInventoryPage: React.FC = () => {
       setMedImageFailed(false);
     }
     const isSupplyType = (t || newMedType) === 'Vật tư canh tác';
-    let phiForText: number | null = newMedPhi === '' ? null : Number(newMedPhi);
     if (data.phi_days !== undefined) {
       const p = parseInt(str(data.phi_days), 10);
-      phiForText = isNaN(p) || isSupplyType ? null : p;
-      setNewMedPhi(phiForText === null ? '' : phiForText);
-    }
-    // Phiếu cách dùng (TASK-18) → khối Cách dùng + "Hướng dẫn sử dụng" ghép theo nhãn cố định
-    if (parsed.usage) {
-      setNewMedUsage(parsed.usage);
-      const composed = formatUsageText(parsed.usage, phiForText, isSupplyType);
-      if (composed) setNewMedDosage(composed);
-      else if (str(data.dosage_instruction)) setNewMedDosage(str(data.dosage_instruction));
-    } else if (str(data.dosage_instruction)) {
-      setNewMedDosage(str(data.dosage_instruction));
+      setNewMedPhi(isNaN(p) || isSupplyType ? '' : p);
     }
     if (data.price !== undefined) {
       const pr = parseFloat(str(data.price));
@@ -1041,11 +1018,6 @@ export const AdminInventoryPage: React.FC = () => {
     }
     if (str(data.unit)) {
       setNewMedUnit(str(data.unit));
-    }
-
-    // Bệnh hại: gộp thêm vào lựa chọn hiện có, KHÔNG xóa bệnh Admin đã chọn
-    if (parsed.matchedDiseases.length) {
-      setNewMedTargetDiseases((prev) => Array.from(new Set([...prev, ...parsed.matchedDiseases])));
     }
 
     // Link nguồn AI đề xuất: điền ô link nếu đang trống, còn lại hiện để Admin chọn
@@ -1071,14 +1043,11 @@ export const AdminInventoryPage: React.FC = () => {
     else if (identified === 'PRACTICE') aiNoteList.push({ title: 'Là biện pháp, không phải vật tư', text: note || 'Cân nhắc "Ghi nhận biện pháp" thay vì tạo sản phẩm.' });
     else if (identified === 'SEED') aiNoteList.push({ title: 'Giống cây / hạt giống', text: note });
     if (data.mentions_differ === true) aiNoteList.push({ title: 'Các đoạn trích nói về thứ khác nhau', text: str(data.differ_note) });
-    if (parsed.unmatchedDiseases.length) aiNoteList.push({ title: 'Bệnh chưa khớp mã, chọn tay', text: parsed.unmatchedDiseases.join(', ') });
     setAiNotes(aiNoteList);
 
     const parts = ['Đã điền form'];
-    if (parsed.matchedDiseases.length) parts.push(`+${parsed.matchedDiseases.length} bệnh`);
     if (validLinks.length) parts.push(`${validLinks.length} link`);
     if (images.length) parts.push(`${images.length} ảnh`);
-    if (!parsed.usage) parts.push('chưa có cách dùng');
     if (aiNoteList.length) {
       toast.warning(`${parts.join(' · ')} · ${aiNoteList.length} lưu ý, xem dưới ô link`);
     } else {
@@ -1087,57 +1056,8 @@ export const AdminInventoryPage: React.FC = () => {
     setDevGeminiInput('');
   };
 
-  // TASK-31: prompt 2 = liều cho cây của bài (dùng chung hàm với "Gắn SP")
-  const cropPlantName = fromSuggestion?.plant_name?.trim() || '';
-  const handleCopyCropPrompt = () => {
-    if (!fromSuggestion) return;
-    const plant = cropPlantName || 'cây trồng';
-    const prompt = buildCropDosagePrompt({
-      name: newMedName.trim() || fromSuggestion.mention_text,
-      activeIngredient: newMedType === 'Vật tư canh tác' ? '' : newMedActiveIngredient.trim(),
-      medicineType: newMedType,
-      plant,
-      diseaseName: fromSuggestion.disease_name,
-      articleUrl: fromSuggestion.source_url,
-      keySentences: keyMentionSentences(
-        toResearchEvidences(researchItems.length ? researchItems : [fromSuggestion]),
-        fromSuggestion.mention_text
-      ),
-      generalDosage: newMedDosage.trim() && newMedDosage.trim() !== 'Pha theo hướng dẫn trên bao bì' ? newMedDosage.trim() : null,
-    });
-    copyText(prompt, `Đã sao chép prompt tìm liều cho Cây ${plant}. Dán câu trả lời của AI vào ô bên dưới.`);
-  };
-
-  const handleApplyCropJson = () => {
-    const parsed = parseCropDosageJson(
-      devCropInput,
-      researchItems.map((it) => it.source_url).concat(fromSuggestion?.source_url)
-    );
-    if (!parsed) {
-      toast.error('Không đọc được JSON. Hãy copy đúng khối ```json mà AI trả về.');
-      return;
-    }
-    if (parsed.useCropDefault) {
-      // Không có liều riêng cho cây: dùng liều chung trên bao bì (khung 1)
-      setNewCropUsage({ ...newMedUsage });
-      setNewCropDosage(newMedDosage);
-      setDevCropInput('');
-      toast.info(`${parsed.reason || `Không có liều riêng cho Cây ${cropPlantName || 'này'}.`} Đã chép liều chung ở khung 1 xuống, xem lại rồi lưu.`, { duration: 9000 });
-      return;
-    }
-    const isSupply = newMedType === 'Vật tư canh tác';
-    if (parsed.usage) setNewCropUsage(parsed.usage);
-    const text =
-      parsed.dosageInstruction ||
-      (parsed.usage ? formatUsageText(parsed.usage, isSupply || newMedPhi === '' ? null : Number(newMedPhi), isSupply) : '');
-    if (text) setNewCropDosage(text);
-    setNewCropSourceUrl(parsed.sourceUrl && isSafeHttpUrl(parsed.sourceUrl) ? parsed.sourceUrl : '');
-    setDevCropInput('');
-    notifyCropParse(parsed, `Đã điền liều cho Cây ${cropPlantName || 'trồng'}.`);
-  };
-
-  /** Kiểm tra phần thông tin sản phẩm + liều bao bì (bước 1). Trả false và báo lỗi nếu chưa hợp lệ. */
-  const validateCreateStep1 = (): boolean => {
+  /** Trả false và báo lỗi nếu thông tin thuốc chưa hợp lệ. */
+  const validateNewMedicine = (): boolean => {
     if (!newMedName.trim()) {
       toast.error('Vui lòng nhập tên sản phẩm.');
       return false;
@@ -1156,64 +1076,30 @@ export const AdminInventoryPage: React.FC = () => {
       toast.error('Thời gian cách ly (PHI) phải từ 0 đến 365 ngày.');
       return false;
     }
-    if (newMedSourceUrl.trim() && !/^https?:\/\//i.test(newMedSourceUrl.trim())) {
-      toast.error('Link nguồn phải bắt đầu bằng http:// hoặc https://.');
+    if (newMedAvailability === 'IN_STOCK' && !(Number(newMedPrice) > 0)) {
+      toast.error('Thuốc đang bán phải có giá.');
       return false;
     }
-    // TASK-30: cả 2 luồng đều hiện phiếu cách dùng nên đều kiểm tra (trước đây luồng "Thêm sản phẩm" lưu ngầm phiếu do AI điền)
-    const usageError = validateUsageProfile(newMedUsage, newMedType === 'Vật tư canh tác');
-    if (usageError) {
-      toast.error(`Phiếu liều bao bì: ${usageError}`);
+    if (newMedSourceUrl.trim() && !/^https?:\/\//i.test(newMedSourceUrl.trim())) {
+      toast.error('Link nguồn phải bắt đầu bằng http:// hoặc https://.');
       return false;
     }
     return true;
   };
 
-  const goToCropStep = () => {
-    if (!validateCreateStep1()) return;
-    setShowDevMode(false);
-    setCreateStep(2);
-  };
-
   const handleCreateMedicineSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Enter ở bước 1 → sang bước 2, không tạo sản phẩm khi chưa xem phần liều cây
-    if (fromSuggestion && createStep === 1) {
-      goToCropStep();
-      return;
-    }
-    if (!validateCreateStep1()) {
-      setCreateStep(1);
-      return;
-    }
+    if (!validateNewMedicine()) return;
     const isSupply = newMedType === 'Vật tư canh tác';
     const isBanned = isIngredientBanned(newMedName) || (!isSupply && isIngredientBanned(newMedActiveIngredient));
-    if (fromSuggestion) {
-      const cropError = validateUsageProfile(newCropUsage, isSupply);
-      if (cropError) {
-        toast.error(`Liều cho cây: ${cropError}`);
-        return;
-      }
-      if (newCropSourceUrl.trim() && !/^https?:\/\//i.test(newCropSourceUrl.trim())) {
-        toast.error('Link nguồn liều cây phải bắt đầu bằng http:// hoặc https://.');
-        return;
-      }
-    }
 
     try {
       setCreatingMed(true);
       const defaultDosage = isSupply
         ? 'Sử dụng theo diện tích canh tác và hướng dẫn nhà sản xuất'
         : 'Pha theo hướng dẫn trên bao bì';
-      // Ô còn câu mặc định (của loại cũ) → dùng câu mặc định đúng loại hiện tại
-      const isDefaultText = ['Pha theo hướng dẫn trên bao bì', 'Sử dụng theo diện tích canh tác và hướng dẫn nhà sản xuất'].includes(newMedDosage.trim());
-      const packageText = newMedDosage.trim() && !isDefaultText ? newMedDosage.trim() : '';
-      const cropText = fromSuggestion ? newCropDosage.trim() : '';
-      // Lavi đọc ô này như liều chung. Liều cây chỉ lưu ở phiếu của cây (plant_usage) và phải duyệt mới được dùng, nên không chép sang đây
-      const dosageToUse = packageText || defaultDosage;
-      const combinedDosage = newMedDescription.trim()
-        ? combineDescriptionDosage(newMedDescription, dosageToUse)
-        : dosageToUse;
+      // Liều do chuyên gia ghi sau khi gắn bệnh; ở đây chỉ lưu mô tả
+      const combinedDosage = newMedDescription.trim() ? combineDescriptionDosage(newMedDescription, defaultDosage) : defaultDosage;
 
       const payload: any = {
         name: newMedName.trim(),
@@ -1227,37 +1113,17 @@ export const AdminInventoryPage: React.FC = () => {
         availability: newMedAvailability,
         info_source_url: newMedSourceUrl.trim() || undefined,
         image_url: newMedImageUrl.trim() || undefined,
-        target_diseases: newMedTargetDiseases,
         is_allowed: isBanned ? false : newMedIsAllowed,
-        usage_profile: usageProfileForApi(newMedUsage),
         suggestion_id: fromSuggestion ? fromSuggestion.id : undefined,
-        // TASK-29: liều trên cây của bài → server lưu thêm thành liều chung của cây (khi các bệnh thuộc 1 cây)
-        // TASK-31: khung 2 → liều chung của cây của gợi ý (server lấy cây theo class_code)
-        plant_usage: fromSuggestion
-          ? {
-              class_code: fromSuggestion.model_class || undefined,
-              dosage_instruction: cropText || undefined,
-              usage_profile: usageProfileForApi(newCropUsage),
-              source_url: newCropSourceUrl.trim() || undefined,
-            }
-          : undefined,
       };
 
       const res = await apiClient.post('/medicines', payload);
-      toast.success(`Đã thêm sản phẩm "${res.data.name}" thành công!`);
-      const keptPending = Number(res.data?.suggestions_kept_pending) || 0;
-      if (keptPending > 0) {
-        toast.info(
-          `Còn ${keptPending} gợi ý "${fromSuggestion?.mention_text}" cho bệnh chưa gắn vẫn ở trạng thái Chờ. Khi cần, bấm "Gắn SP" để gắn thêm bệnh đó.`,
-          { duration: 9000 }
-        );
-      }
+      toast.success(`Đã thêm "${res.data.name}" vào kho. Chuyên gia sẽ gắn bệnh và ghi liều.`);
       setCreateMedModalOpen(false);
       fetchMedicines();
       if (fromSuggestion) {
         fetchSuggestions();
-      }
-      if (res.data?.id) {
+      } else if (res.data?.id) {
         navigate(`/admin/inventory/products/${res.data.id}`);
       }
     } catch (err) {
@@ -1267,10 +1133,18 @@ export const AdminInventoryPage: React.FC = () => {
     }
   };
 
-  const pendingSuggestionsCount = suggestions.filter((s) => s.status === 'PENDING').length;
+  // Đếm theo tên vật tư, cùng cách với số trên menu
+  const pendingSuggestionsCount = new Set(
+    suggestions
+      .filter((s) => (isExpert ? waitsForExpert(s.status) : s.status === 'REQUESTED'))
+      .map((s) => s.mention_text.trim().toLowerCase())
+  ).size;
+  useEffect(() => {
+    void queryClient.invalidateQueries({ queryKey: ['admin', 'stats', 'todo'] });
+  }, [pendingSuggestionsCount, queryClient]);
 
   const filteredSuggestions = suggestions.filter((s) => {
-    if (suggestionStatusFilter !== 'ALL' && s.status !== suggestionStatusFilter) return false;
+    if (suggestionStatusFilter !== 'ALL' && (s.status === 'ADDED' ? 'LINKED' : s.status) !== suggestionStatusFilter) return false;
     if (suggestionKindFilter !== 'ALL' && s.kind !== suggestionKindFilter) return false;
     if (suggestionSearch.trim()) {
       const q = suggestionSearch.toLowerCase();
@@ -1291,7 +1165,7 @@ export const AdminInventoryPage: React.FC = () => {
       if (existing) {
         existing.items.push(s);
         existing.count += 1;
-        if (s.status === 'PENDING') existing.status = 'PENDING';
+        existing.status = groupStatus([existing.status, s.status]);
         if (!existing.productName && s.product_name) {
           existing.productName = s.product_name;
           existing.productId = s.product_id;
@@ -1340,16 +1214,19 @@ export const AdminInventoryPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-border">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            Kho vật tư &amp; thuốc
+            {isExpert ? 'Gợi ý vật tư từ bài báo' : <>Kho vật tư &amp; thuốc</>}
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Quản lý giá, tồn kho, thời gian cách ly (PHI) và trạng thái được phép lưu hành.
+            {isExpert
+              ? 'Gắn thuốc nhắc trong bài báo với thuốc trong kho để Lavi tư vấn đúng bệnh. Kho chưa có thì nhờ admin thêm.'
+              : 'Quản lý giá, tồn kho, thời gian cách ly (PHI) và trạng thái được phép lưu hành.'}
           </p>
         </div>
       </div>
 
       <div className="space-y-4">
         {/* Subtabs Điều hướng: Kho thuốc & vật tư vs Gợi ý từ bài báo */}
+        {!isExpert && (
         <div className="flex flex-wrap border-b border-border gap-x-2 sm:gap-x-4 gap-y-1 pb-1">
           <button
             type="button"
@@ -1360,7 +1237,7 @@ export const AdminInventoryPage: React.FC = () => {
               }`}
           >
             <Package className="w-3.5 h-3.5" />
-            <span>Kho thuốc &amp; Vật tư ({medicines.length})</span>
+            <span>Kho thuốc &amp; Vật tư{medicines.length > 0 && ` (${medicines.length})`}</span>
           </button>
 
           <button
@@ -1408,6 +1285,7 @@ export const AdminInventoryPage: React.FC = () => {
             <span>Chất cấm</span>
           </button>
         </div>
+        )}
 
         {inventorySubTab === 'doses' ? (
           <DoseApprovalTab onPendingChange={handlePendingDoses} />
@@ -1710,10 +1588,9 @@ export const AdminInventoryPage: React.FC = () => {
                   className="h-9 px-2.5 bg-background border border-border rounded-lg text-xs"
                 >
                   <option value="ALL">Tất cả trạng thái</option>
-                  <option value="PENDING">Chờ xử lý</option>
-                  <option value="LINKED">Đã gắn SP có sẵn</option>
-                  <option value="ADDED">Đã tạo SP mới</option>
-                  <option value="DISMISSED">Đã bỏ qua</option>
+                  {(['REQUESTED', 'PENDING', 'STOCKED', 'DECLINED', 'LINKED', 'DISMISSED'] as const).map((st) => (
+                    <option key={st} value={st}>{SUGGESTION_STATUS_LABEL[st]}</option>
+                  ))}
                 </select>
 
                 <select
@@ -1753,7 +1630,7 @@ export const AdminInventoryPage: React.FC = () => {
               </div>
 
               <div className="flex items-center gap-2">
-                {suggestions.some((s) => s.status === 'DISMISSED') && (
+                {isExpert && suggestions.some((s) => s.status === 'DISMISSED') && (
                   <Button
                     variant="outline"
                     size="sm"
@@ -1800,7 +1677,7 @@ export const AdminInventoryPage: React.FC = () => {
                     ) : (suggestionsViewMode === 'grouped' ? groupedSuggestions.length === 0 : filteredSuggestions.length === 0) ? (
                       <tr>
                         <td colSpan={5} className="p-8 text-center text-muted-foreground">
-                          Không tìm thấy gợi ý vật tư nào.
+                          {suggestionStatusFilter === 'REQUESTED' && !isExpert ? 'Chuyên gia chưa nhờ thêm thuốc nào.' : 'Không tìm thấy gợi ý vật tư nào.'}
                         </td>
                       </tr>
                     ) : suggestionsViewMode === 'grouped' ? (
@@ -1808,7 +1685,7 @@ export const AdminInventoryPage: React.FC = () => {
                         const isBanned = isIngredientBanned(group.mentionText);
                         const primary = group.primaryItem;
                         // Thao tác (Tạo / Gắn / Bỏ qua) phải dùng gợi ý còn PENDING: gợi ý đầu nhóm có thể đã ADDED (TASK-17-R2)
-                        const actionItem = group.items.find((it) => it.status === 'PENDING') || primary;
+                        const actionItem = group.items.find((it) => it.status === group.status) || primary;
                         const cleanPreview = excerptAroundMention(primary.evidence_text || '', group.mentionText, 170);
 
                         return (
@@ -1906,35 +1783,17 @@ export const AdminInventoryPage: React.FC = () => {
                             {/* Cột 4: Trạng thái & Sản phẩm liên kết (Line 1: Badge; Line 2: SP liên kết) */}
                             <td className="p-3 align-top">
                               <div className="space-y-1">
-                                <div>
-                                  {group.status === 'PENDING' ? (
-                                    <Badge variant="outline" className="bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30 text-[10px] font-medium">
-                                      Chờ xử lý ({group.count})
-                                    </Badge>
-                                  ) : group.status === 'LINKED' ? (
-                                    <Badge variant="outline" className="bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/30 text-[10px] font-medium">
-                                      Đã gắn SP
-                                    </Badge>
-                                  ) : group.status === 'ADDED' ? (
-                                    <Badge variant="outline" className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 text-[10px] font-medium">
-                                      Đã tạo SP
-                                    </Badge>
-                                  ) : (
-                                    <Badge variant="outline" className="bg-muted text-muted-foreground text-[10px]">
-                                      Đã bỏ qua
-                                    </Badge>
-                                  )}
-                                </div>
+                                <SuggestionStatusBadge status={group.status} />
 
                                 <div className="text-[11px] leading-snug">
-                                  {group.productName && group.status === 'PENDING' ? (
-                                    <span className="text-amber-700 dark:text-amber-400 text-[10px] block" title="Cùng hoạt chất với sản phẩm trong kho. Nhấn 'Thao tác' -> 'Gắn SP' để xác nhận.">
-                                      Khớp: <b>{group.productName}</b>
+                                  {group.productName && isOpenSuggestion(group.status) ? (
+                                    <span className="text-amber-700 dark:text-amber-400 text-[10px] block">
+                                      Trong kho: <b>{group.productName}</b>
                                     </span>
                                   ) : group.productName ? (
                                     group.productId ? (
                                       <Link
-                                        to={`/admin/inventory/products/${group.productId}`}
+                                        to={`${productPath}/${group.productId}`}
                                         className="font-bold text-emerald-800 dark:text-emerald-400 hover:underline inline-flex items-center gap-1 max-w-[170px] truncate"
                                         title={`Xem sản phẩm "${group.productName}"`}
                                       >
@@ -1956,111 +1815,11 @@ export const AdminInventoryPage: React.FC = () => {
 
                             {/* Cột 5: Menu Thao tác gọn gàng (Gom toàn bộ nút vào Dropdown Menu) */}
                             <td className="p-3 text-right whitespace-nowrap align-top sticky right-0 bg-background/95 backdrop-blur-xs shadow-[-6px_0_10px_-4px_rgba(0,0,0,0.06)] z-10">
-                              <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                  <Button
-                                    variant="outline"
-                                    size="sm"
-                                    className={`h-7 px-2.5 text-xs font-semibold gap-1.5 transition-colors ${
-                                      group.status === 'PENDING'
-                                        ? 'border-emerald-600/40 text-emerald-800 dark:text-emerald-300 bg-emerald-50/50 hover:bg-emerald-100/60 dark:hover:bg-emerald-900/40 dark:bg-emerald-950/30'
-                                        : 'border-border text-foreground hover:bg-muted'
-                                    }`}
-                                  >
-                                    <span>Thao tác</span>
-                                    <ChevronDown className="w-3.5 h-3.5 opacity-70" />
-                                  </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="w-52 text-xs p-1">
-                                  {group.status === 'PENDING' ? (
-                                    <>
-                                      <DropdownMenuItem
-                                        onClick={() => openEvidenceModal(group.items)}
-                                        className="cursor-pointer gap-2 py-2 font-medium text-emerald-700 dark:text-emerald-400 focus:text-emerald-800 dark:focus:text-emerald-300 focus:bg-emerald-50 dark:focus:bg-emerald-950/40"
-                                      >
-                                        <Plus className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                                        <span>{group.kind === 'PRACTICE' ? 'Tạo vật tư canh tác' : 'Tạo sản phẩm mới'}</span>
-                                      </DropdownMenuItem>
-                                      <DropdownMenuItem
-                                        onClick={() => {
-                                          setLinkingSuggestion(actionItem);
-                                          setSelectedLinkMedId(actionItem.product_id ?? group.productId ?? '');
-                                        }}
-                                        className="cursor-pointer gap-2 py-2"
-                                      >
-                                        <LinkIcon className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                                        <span>Gắn vào SP trong kho</span>
-                                      </DropdownMenuItem>
-                                      {group.kind === 'PRACTICE' && (
-                                        <DropdownMenuItem
-                                          onClick={() => handleDismissSuggestion(actionItem.id, true)}
-                                          className="cursor-pointer gap-2 py-2 text-purple-700 dark:text-purple-300"
-                                        >
-                                          <Check className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
-                                          <span>Là biện pháp canh tác, không cần vật tư</span>
-                                        </DropdownMenuItem>
-                                      )}
-                                      <DropdownMenuSeparator className="my-1" />
-                                      <DropdownMenuItem
-                                        onClick={() => handleDismissSuggestion(actionItem.id)}
-                                        className="cursor-pointer gap-2 py-2 text-amber-700 dark:text-amber-400"
-                                      >
-                                        <X className="w-3.5 h-3.5" />
-                                        <span>Bỏ qua ({group.count} gợi ý)</span>
-                                      </DropdownMenuItem>
-                                      <DropdownMenuItem
-                                        onClick={() => handleDeleteSuggestion(actionItem.id, group.mentionText)}
-                                        className="cursor-pointer gap-2 py-2 text-destructive focus:text-destructive focus:bg-destructive/10"
-                                      >
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                        <span>Xóa vĩnh viễn</span>
-                                      </DropdownMenuItem>
-                                    </>
-                                  ) : (
-                                    <>
-                                      {group.status === 'LINKED' && (
-                                        <DropdownMenuItem
-                                          onClick={() => handleUnlinkSuggestion(actionItem.id, group.mentionText)}
-                                          disabled={unlinkingId === actionItem.id}
-                                          className="cursor-pointer gap-2 py-2 text-amber-700 dark:text-amber-400 font-medium"
-                                        >
-                                          {unlinkingId === actionItem.id ? (
-                                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                                          ) : (
-                                            <RotateCcw className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                                          )}
-                                          <span>Hủy gán liên kết</span>
-                                        </DropdownMenuItem>
-                                      )}
-                                      <DropdownMenuItem
-                                        onClick={() => {
-                                          setLinkingSuggestion(actionItem);
-                                          setSelectedLinkMedId(actionItem.product_id ?? group.productId ?? '');
-                                        }}
-                                        className="cursor-pointer gap-2 py-2"
-                                      >
-                                        <LinkIcon className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                                        <span>Gắn lại sản phẩm khác</span>
-                                      </DropdownMenuItem>
-                                      <DropdownMenuItem
-                                        onClick={() => openEvidenceModal(group.items)}
-                                        className="cursor-pointer gap-2 py-2"
-                                      >
-                                        <Plus className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                                        <span>Tạo thêm SP từ gợi ý này</span>
-                                      </DropdownMenuItem>
-                                      <DropdownMenuSeparator className="my-1" />
-                                      <DropdownMenuItem
-                                        onClick={() => handleDeleteSuggestion(actionItem.id, group.mentionText)}
-                                        className="cursor-pointer gap-2 py-2 text-destructive focus:text-destructive focus:bg-destructive/10"
-                                      >
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                        <span>Xóa gợi ý</span>
-                                      </DropdownMenuItem>
-                                    </>
-                                  )}
-                                </DropdownMenuContent>
-                              </DropdownMenu>
+                              <SuggestionMenu
+                                actions={suggestionActions(role, group.status, group.kind)}
+                                busy={unlinkingId === actionItem.id}
+                                onAction={(a) => runSuggestionAction(a, actionItem, group.items, group.productId)}
+                              />
                             </td>
                           </tr>
                         );
@@ -2165,35 +1924,17 @@ export const AdminInventoryPage: React.FC = () => {
                             {/* Cột 4: Trạng thái & Sản phẩm liên kết (Line 1: Badge; Line 2: SP liên kết) */}
                             <td className="p-3 align-top">
                               <div className="space-y-1">
-                                <div>
-                                  {sug.status === 'PENDING' ? (
-                                    <Badge variant="outline" className="bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30 text-[10px] font-medium">
-                                      Chờ xử lý
-                                    </Badge>
-                                  ) : sug.status === 'LINKED' ? (
-                                    <Badge variant="outline" className="bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/30 text-[10px] font-medium">
-                                      Đã gắn SP
-                                    </Badge>
-                                  ) : sug.status === 'ADDED' ? (
-                                    <Badge variant="outline" className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 text-[10px] font-medium">
-                                      Đã tạo SP
-                                    </Badge>
-                                  ) : (
-                                    <Badge variant="outline" className="bg-muted text-muted-foreground text-[10px]">
-                                      Đã bỏ qua
-                                    </Badge>
-                                  )}
-                                </div>
+                                <SuggestionStatusBadge status={sug.status} />
 
                                 <div className="text-[11px] leading-snug">
-                                  {sug.product_name && sug.status === 'PENDING' ? (
-                                    <span className="text-amber-700 dark:text-amber-400 text-[10px] block" title="Cùng hoạt chất với sản phẩm trong kho. Nhấn 'Thao tác' -> 'Gắn SP' để xác nhận.">
-                                      Khớp: <b>{sug.product_name}</b>
+                                  {sug.product_name && isOpenSuggestion(sug.status) ? (
+                                    <span className="text-amber-700 dark:text-amber-400 text-[10px] block">
+                                      Trong kho: <b>{sug.product_name}</b>
                                     </span>
                                   ) : sug.product_name ? (
                                     sug.product_id ? (
                                       <Link
-                                        to={`/admin/inventory/products/${sug.product_id}`}
+                                        to={`${productPath}/${sug.product_id}`}
                                         className="font-bold text-emerald-800 dark:text-emerald-400 hover:underline inline-flex items-center gap-1 max-w-[170px] truncate"
                                         title={`Xem sản phẩm "${sug.product_name}"`}
                                       >
@@ -2215,111 +1956,11 @@ export const AdminInventoryPage: React.FC = () => {
 
                             {/* Cột 5: Menu Thao tác gọn gàng (Gom toàn bộ nút vào Dropdown Menu) */}
                             <td className="p-3 text-right whitespace-nowrap align-top sticky right-0 bg-background/95 backdrop-blur-xs shadow-[-6px_0_10px_-4px_rgba(0,0,0,0.06)] z-10">
-                              <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                  <Button
-                                    variant="outline"
-                                    size="sm"
-                                    className={`h-7 px-2.5 text-xs font-semibold gap-1.5 transition-colors ${
-                                      sug.status === 'PENDING'
-                                        ? 'border-emerald-600/40 text-emerald-800 dark:text-emerald-300 bg-emerald-50/50 hover:bg-emerald-100/60 dark:hover:bg-emerald-900/40 dark:bg-emerald-950/30'
-                                        : 'border-border text-foreground hover:bg-muted'
-                                    }`}
-                                  >
-                                    <span>Thao tác</span>
-                                    <ChevronDown className="w-3.5 h-3.5 opacity-70" />
-                                  </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="w-52 text-xs p-1">
-                                  {sug.status === 'PENDING' ? (
-                                    <>
-                                      <DropdownMenuItem
-                                        onClick={() => openEvidenceModal([sug])}
-                                        className="cursor-pointer gap-2 py-2 font-medium text-emerald-700 dark:text-emerald-400 focus:text-emerald-800 dark:focus:text-emerald-300 focus:bg-emerald-50 dark:focus:bg-emerald-950/40"
-                                      >
-                                        <Plus className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                                        <span>{sug.kind === 'PRACTICE' ? 'Tạo vật tư canh tác' : 'Tạo sản phẩm mới'}</span>
-                                      </DropdownMenuItem>
-                                      <DropdownMenuItem
-                                        onClick={() => {
-                                          setLinkingSuggestion(sug);
-                                          setSelectedLinkMedId(sug.product_id ?? '');
-                                        }}
-                                        className="cursor-pointer gap-2 py-2"
-                                      >
-                                        <LinkIcon className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                                        <span>Gắn vào SP trong kho</span>
-                                      </DropdownMenuItem>
-                                      {sug.kind === 'PRACTICE' && (
-                                        <DropdownMenuItem
-                                          onClick={() => handleDismissSuggestion(sug.id, true)}
-                                          className="cursor-pointer gap-2 py-2 text-purple-700 dark:text-purple-300"
-                                        >
-                                          <Check className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
-                                          <span>Là biện pháp canh tác, không cần vật tư</span>
-                                        </DropdownMenuItem>
-                                      )}
-                                      <DropdownMenuSeparator className="my-1" />
-                                      <DropdownMenuItem
-                                        onClick={() => handleDismissSuggestion(sug.id)}
-                                        className="cursor-pointer gap-2 py-2 text-amber-700 dark:text-amber-400"
-                                      >
-                                        <X className="w-3.5 h-3.5" />
-                                        <span>Bỏ qua gợi ý</span>
-                                      </DropdownMenuItem>
-                                      <DropdownMenuItem
-                                        onClick={() => handleDeleteSuggestion(sug.id, sug.mention_text)}
-                                        className="cursor-pointer gap-2 py-2 text-destructive focus:text-destructive focus:bg-destructive/10"
-                                      >
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                        <span>Xóa vĩnh viễn</span>
-                                      </DropdownMenuItem>
-                                    </>
-                                  ) : (
-                                    <>
-                                      {sug.status === 'LINKED' && (
-                                        <DropdownMenuItem
-                                          onClick={() => handleUnlinkSuggestion(sug.id, sug.mention_text)}
-                                          disabled={unlinkingId === sug.id}
-                                          className="cursor-pointer gap-2 py-2 text-amber-700 dark:text-amber-400 font-medium"
-                                        >
-                                          {unlinkingId === sug.id ? (
-                                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                                          ) : (
-                                            <RotateCcw className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                                          )}
-                                          <span>Hủy gán liên kết</span>
-                                        </DropdownMenuItem>
-                                      )}
-                                      <DropdownMenuItem
-                                        onClick={() => {
-                                          setLinkingSuggestion(sug);
-                                          setSelectedLinkMedId(sug.product_id ?? '');
-                                        }}
-                                        className="cursor-pointer gap-2 py-2"
-                                      >
-                                        <LinkIcon className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                                        <span>Gắn lại sản phẩm khác</span>
-                                      </DropdownMenuItem>
-                                      <DropdownMenuItem
-                                        onClick={() => openEvidenceModal([sug])}
-                                        className="cursor-pointer gap-2 py-2"
-                                      >
-                                        <Plus className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                                        <span>Tạo thêm SP từ gợi ý này</span>
-                                      </DropdownMenuItem>
-                                      <DropdownMenuSeparator className="my-1" />
-                                      <DropdownMenuItem
-                                        onClick={() => handleDeleteSuggestion(sug.id, sug.mention_text)}
-                                        className="cursor-pointer gap-2 py-2 text-destructive focus:text-destructive focus:bg-destructive/10"
-                                      >
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                        <span>Xóa gợi ý</span>
-                                      </DropdownMenuItem>
-                                    </>
-                                  )}
-                                </DropdownMenuContent>
-                              </DropdownMenu>
+                              <SuggestionMenu
+                                actions={suggestionActions(role, sug.status, sug.kind)}
+                                busy={unlinkingId === sug.id}
+                                onAction={(a) => runSuggestionAction(a, sug, [sug])}
+                              />
                             </td>
                           </tr>
                         );
@@ -2393,7 +2034,7 @@ export const AdminInventoryPage: React.FC = () => {
       <Dialog open={!!linkingSuggestion} onOpenChange={closeLinkDialog}>
         <DialogContent className="sm:max-w-4xl lg:max-w-5xl xl:max-w-6xl w-[96vw] h-[92vh] max-h-[94vh] flex flex-col p-0 overflow-hidden rounded-xl border border-border bg-card shadow-2xl">
           {/* HEADER GỘP THÔNG MINH: TIÊU ĐỀ + BỆNH MỤC TIÊU + TỪ KHÓA + NÚT XEM ĐOẠN TRÍCH */}
-          <DialogHeader className="px-4 py-3 sm:px-5 sm:py-3 border-b border-border/70 pr-12 relative shrink-0 bg-muted/20">
+          <DialogHeader className="px-4 py-3 sm:px-5 sm:py-3 border-b border-border/70 pr-12 sm:pr-14 relative shrink-0 bg-muted/20">
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
               {/* Bên trái: Icon + Tiêu đề + Bệnh mục tiêu & Từ khóa */}
               <div className="flex items-center gap-3 min-w-0">
@@ -2737,7 +2378,7 @@ export const AdminInventoryPage: React.FC = () => {
                               }`}
                             >
                               <Layers className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                              <span className="truncate">Dùng liều chung của kho</span>
+                              <span className="truncate">{hasGeneralDose ? 'Dùng liều chung của thuốc' : 'Ghi liều sau'}</span>
                             </button>
                           </div>
                         )}
@@ -2807,15 +2448,10 @@ export const AdminInventoryPage: React.FC = () => {
                           </div>
                         ) : !hasDosageForDisease && dosageChoice === 'default' ? (
                           <div className="p-4 rounded-xl border border-border bg-muted/20 space-y-2 text-xs">
-                            <div className="font-semibold text-foreground flex items-center gap-1.5">
-                              <Layers className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                              <span>Áp dụng liều lượng chung của kho</span>
-                            </div>
-                            <p className="text-muted-foreground leading-relaxed">
-                              Khi nông dân hỏi trị bệnh <strong>{linkingSuggestion.disease_name}</strong>, trợ lý Lavi sẽ đề xuất sản phẩm <strong>"{selectedLinkMed.name}"</strong> kèm hướng dẫn sử dụng mặc định của sản phẩm này.
-                            </p>
-                            <p className="text-[11px] text-muted-foreground/80">
-                              💡 Bạn có thể bổ sung liều lượng riêng và thời gian cách ly cho từng bệnh bất cứ lúc nào trong trang Chi tiết sản phẩm.
+                            <p className="text-foreground leading-relaxed">
+                              {hasGeneralDose
+                                ? 'Bệnh này dùng liều chung của thuốc.'
+                                : 'Thuốc này chưa có liều. Gắn xong, mở trang thuốc để ghi liều chung cho cây hoặc liều riêng cho bệnh. Nông dân chỉ thấy liều sau khi được duyệt.'}
                             </p>
                           </div>
                         ) : (
@@ -2983,7 +2619,7 @@ export const AdminInventoryPage: React.FC = () => {
                     </Badge>
                   ) : dosageChoice === 'default' && !hasDosageForDisease ? (
                     <Badge className="bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300 text-[9px] py-0 px-1 border-0">
-                      Dùng liều chung
+                      {hasGeneralDose ? 'Dùng liều chung' : 'Ghi liều sau'}
                     </Badge>
                   ) : (
                     <Badge className="bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 text-[9px] py-0 px-1 border-0">
@@ -3097,53 +2733,29 @@ export const AdminInventoryPage: React.FC = () => {
 
           {viewingEvidenceGroup && (
             <div className="space-y-4 py-2 text-xs">
-              {/* 1. TẠO SẢN PHẨM / GẮN SP CHO CẢ NHÓM (TASK-17-R2: chỉ còn 1 luồng, prompt AI nằm trong form) */}
-              <div className="p-4 bg-emerald-50/80 dark:bg-emerald-950/40 rounded-xl border border-emerald-200 dark:border-emerald-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
-                <div className="min-w-0 flex-1">
-                  <div className="font-bold text-xs sm:text-sm text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5 flex-wrap">
-                    <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                    <span>Thao tác cho gợi ý: <strong>{viewingEvidenceGroup.mentionText}</strong></span>
+              {/* 1. Việc làm được với gợi ý này, đúng theo vai trò */}
+              {(() => {
+                const actions = suggestionActions(role, viewingEvidenceGroup.status, viewingEvidenceGroup.kind);
+                const main = actions.includes('stock') ? 'stock' : actions.includes('link') ? 'link' : null;
+                if (!main) return null;
+                return (
+                  <div className="flex justify-end">
+                    <Button
+                      size="sm"
+                      disabled={main === 'stock' && usableEvidenceItems.length === 0}
+                      onClick={() => {
+                        const items = main === 'stock' ? usableEvidenceItems : viewingEvidenceGroup.items;
+                        const sug = items.find((it) => it.status === viewingEvidenceGroup.status) || items[0];
+                        setViewingEvidenceGroup(null);
+                        runSuggestionAction(main, sug, items);
+                      }}
+                      className="text-xs font-bold"
+                    >
+                      {main === 'stock' ? 'Thêm vào kho' : 'Gắn với thuốc trong kho'}
+                    </Button>
                   </div>
-                  <p className="text-[11px] sm:text-xs text-emerald-800/80 dark:text-emerald-300/80 mt-1">
-                    Tạo SP dùng {evidenceTabs.length - excludedEvidenceTabs.length}/{evidenceTabs.length} bài làm ngữ cảnh và bệnh hại điền sẵn
-                    {excludedEvidenceTabs.length > 0 ? ' (bài đã bỏ không được dùng)' : ''}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 flex-wrap shrink-0">
-                  <Button
-                    size="sm"
-                    disabled={usableEvidenceItems.length === 0}
-                    onClick={() => {
-                      const groupItems = usableEvidenceItems;
-                      const itm = groupItems.find((it) => it.status === 'PENDING') || groupItems[0];
-                      setViewingEvidenceGroup(null);
-                      handleOpenCreateMedModal(itm, groupItems);
-                    }}
-                    className="h-8 px-3.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs gap-1.5 shadow-2xs cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>{viewingEvidenceGroup.kind === 'PRACTICE' ? 'Tạo vật tư canh tác' : 'Tạo sản phẩm'}</span>
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      const itm =
-                        usableEvidenceItems.find((it) => it.status === 'PENDING') ||
-                        viewingEvidenceGroup.items.find((it) => it.status === 'PENDING') ||
-                        viewingEvidenceGroup.items[0];
-                      setViewingEvidenceGroup(null);
-                      setLinkingSuggestion(itm);
-                      setSelectedLinkMedId(itm.product_id ?? '');
-                    }}
-                    className="h-8 px-3 text-xs font-semibold bg-background border-emerald-300 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/50 dark:hover:bg-emerald-900/40 cursor-pointer"
-                    title="Gắn vào sản phẩm có sẵn; bệnh của các gợi ý đang chờ được gắn thêm cho sản phẩm"
-                  >
-                    <LinkIcon className="w-3 h-3 mr-1" />
-                    <span>Gắn vào SP có sẵn</span>
-                  </Button>
-                </div>
-              </div>
+                );
+              })()}
 
               {/* 1b. GỢI Ý TRA GOOGLE THEO LOẠI VẬT TƯ & NGỮ CẢNH (TASK-17) */}
               {(() => {
@@ -3310,11 +2922,7 @@ export const AdminInventoryPage: React.FC = () => {
               <DialogTitle className="text-base font-bold flex items-center gap-2">
                 <Plus className="w-4 h-4 text-emerald-700 dark:text-emerald-300" />
                 <span>
-                  {fromSuggestion
-                    ? createStep === 1
-                      ? `Bước 1/2 · Thông tin sản phẩm "${newMedName.trim() || fromSuggestion.mention_text}"`
-                      : `Bước 2/2 · Liều cho Cây ${cropPlantName || '(chưa rõ cây)'} · ${newMedName.trim() || fromSuggestion.mention_text}`
-                    : 'Thêm thuốc / Vật tư mới'}
+                  {fromSuggestion ? `Thêm "${newMedName.trim() || fromSuggestion.mention_text}" vào kho` : 'Thêm thuốc / Vật tư mới'}
                 </span>
               </DialogTitle>
 
@@ -3324,7 +2932,6 @@ export const AdminInventoryPage: React.FC = () => {
                 size="sm"
                 variant="outline"
                 onClick={() => setShowDevMode((v) => !v)}
-                disabled={!!fromSuggestion && createStep === 2}
                 className={`h-7 w-7 p-0 font-mono font-bold transition-colors flex items-center justify-center shrink-0 ${showDevMode
                   ? 'bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300 border-blue-400 dark:border-blue-700 shadow-xs'
                   : 'bg-background hover:bg-blue-50 dark:hover:bg-blue-900/40 text-blue-700 dark:text-blue-400 border-border'
@@ -3336,16 +2943,12 @@ export const AdminInventoryPage: React.FC = () => {
             </div>
 
             <DialogDescription className="text-xs mt-1">
-              {fromSuggestion
-                ? createStep === 1
-                  ? 'Thông tin chung của sản phẩm và liều in trên bao bì (nếu có). Liều cho cây của bài báo nhập ở bước 2.'
-                  : `Liều áp dụng cho mọi bệnh của Cây ${cropPlantName || 'này'}${fromSuggestion.source_title ? ` theo bài "${fromSuggestion.source_title}"` : ''}. Lưu thành liều chung của cây, không phải liều bao bì.`
-                : 'Thêm sản phẩm thuốc bảo vệ thực vật hoặc vật tư canh tác vào danh mục.'}
+              Chưa cần nhập liều. Chuyên gia sẽ gắn bệnh và ghi liều sau.
             </DialogDescription>
           </DialogHeader>
 
           {/* NẾU MỞ CHẾ ĐỘ DEV: HIỂN THỊ KHUNG SAO CHÉP PROMPT VÀ DÁN JSON TỪ GEMINI */}
-          {showDevMode && !(fromSuggestion && createStep === 2) && (
+          {showDevMode && (
             <div className="p-3 my-2 rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/50 dark:bg-blue-950/20 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-1.5">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-blue-900 dark:text-blue-300">
@@ -3394,39 +2997,7 @@ export const AdminInventoryPage: React.FC = () => {
 
           <div className="space-y-3 pt-2">
             <form onSubmit={handleCreateMedicineSubmit} className="space-y-3 text-xs">
-              {fromSuggestion && (
-                <div className="grid grid-cols-2 gap-2">
-                  {[
-                    { n: 1 as const, label: 'Thông tin sản phẩm & liều bao bì' },
-                    { n: 2 as const, label: `Liều cho Cây ${cropPlantName || '…'}` },
-                  ].map((st) => (
-                    <button
-                      key={st.n}
-                      type="button"
-                      onClick={() => (st.n === 2 ? goToCropStep() : setCreateStep(1))}
-                      className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-colors ${
-                        createStep === st.n
-                          ? st.n === 1
-                            ? 'border-blue-400 dark:border-blue-700 bg-blue-50 text-blue-900 dark:bg-blue-950/40 dark:text-blue-200'
-                            : 'border-emerald-400 dark:border-emerald-700 bg-emerald-50 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200'
-                          : 'border-border bg-background text-muted-foreground hover:bg-muted/50'
-                      }`}
-                    >
-                      <span
-                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] ${
-                          createStep === st.n ? 'bg-foreground text-background' : 'bg-muted text-muted-foreground'
-                        }`}
-                      >
-                        {st.n}
-                      </span>
-                      <span className="truncate">{st.label}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {/* BƯỚC 1 (ẩn khi đang ở bước 2, giữ nguyên dữ liệu đã nhập) */}
-              <div className={fromSuggestion && createStep === 2 ? 'hidden' : 'space-y-3'}>
+              <div className="space-y-3">
               {/* 1. KHỐI LINK TRANG SẢN PHẨM / NHÃN THUỐC (URL) */}
               <div className="p-3 bg-secondary/30 rounded-xl border border-border space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -3742,11 +3313,6 @@ export const AdminInventoryPage: React.FC = () => {
                       if (t === 'Vật tư canh tác') {
                         setNewMedPhi('');
                         setNewMedActiveIngredient('');
-                        if (newMedDosage === 'Pha theo hướng dẫn trên bao bì') {
-                          setNewMedDosage('Bón 20 - 50kg/sào (hoặc theo hướng dẫn canh tác)');
-                        }
-                      } else if (newMedDosage.includes('Bón 20 - 50kg')) {
-                        setNewMedDosage('Pha theo hướng dẫn trên bao bì');
                       }
                     }}
                     className="w-full px-2.5 py-1.5 bg-background border border-border rounded text-xs"
@@ -3771,54 +3337,7 @@ export const AdminInventoryPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="font-semibold block mb-1">Bệnh hại mục tiêu</label>
-                  {newMedTargetDiseases.length > 0 && (
-                    <div className="flex flex-wrap gap-1 mb-1.5">
-                      {newMedTargetDiseases.map((code) => {
-                        const d = diseases.find((x) => x.classCode === code);
-                        return (
-                          <span
-                            key={code}
-                            className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-[11px] text-emerald-900 dark:text-emerald-200"
-                          >
-                            <span>{d ? `${d.plantName} – ${d.commonNameVi}` : code}</span>
-                            <button
-                              type="button"
-                              onClick={() => setNewMedTargetDiseases((prev) => prev.filter((c) => c !== code))}
-                              className="rounded-full p-0.5 hover:bg-emerald-200/60 dark:hover:bg-emerald-800/60"
-                              aria-label="Bỏ bệnh hại này"
-                              title="Bỏ bệnh hại này"
-                            >
-                              <X className="w-3 h-3" />
-                            </button>
-                          </span>
-                        );
-                      })}
-                    </div>
-                  )}
-                  <select
-                    value=""
-                    onChange={(e) => {
-                      const code = e.target.value;
-                      if (code) setNewMedTargetDiseases((prev) => (prev.includes(code) ? prev : [...prev, code]));
-                    }}
-                    className="w-full px-2.5 py-1.5 bg-background border border-border rounded text-xs"
-                  >
-                    <option value="">
-                      {newMedTargetDiseases.length === 0 ? '-- Không chỉ định (áp dụng chung) --' : '+ Thêm bệnh hại khác...'}
-                    </option>
-                    {diseases
-                      .filter((d) => !newMedTargetDiseases.includes(d.classCode))
-                      .map((d) => (
-                        <option key={d.classCode} value={d.classCode}>
-                          {d.plantName} – {d.commonNameVi}
-                        </option>
-                      ))}
-                  </select>
-                </div>
-
+              <div>
                 {newMedType !== 'Vật tư canh tác' ? (
                   <div>
                     <label className="font-semibold block mb-1">Hoạt chất chính (Active Ingredient)</label>
@@ -3922,153 +3441,9 @@ export const AdminInventoryPage: React.FC = () => {
                 />
               </div>
 
-              {/* PHIẾU CÁCH DÙNG: hiện cho cả "Tạo SP" từ gợi ý và "Thêm sản phẩm" (TASK-30: không lưu ngầm số liệu AI) */}
-              {/* TASK-31: tạo từ gợi ý → khung 1 = liều bao bì (tùy chọn), khung 2 = liều cho cây của bài */}
-              <div
-                className={
-                  fromSuggestion
-                    ? 'p-3 rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/40 dark:bg-blue-950/20 space-y-2.5'
-                    : 'space-y-2.5'
-                }
-              >
-                {fromSuggestion ? (
-                  <div>
-                    <h4 className="font-bold text-xs text-blue-900 dark:text-blue-300">Liều bao bì của sản phẩm (tùy chọn)</h4>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Chỉ điền khi biết thông số in trên nhãn / bao bì của nhà sản xuất; chưa có thì để trống. Điền nhanh bằng <strong>Prompt 1</strong> ở chế độ Dev (nút <code>&lt;/&gt;</code> trên cùng). Liều cho cây của bài báo nhập ở bước 2.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="p-2.5 bg-muted/40 border border-border rounded-lg text-muted-foreground text-[11px] leading-relaxed flex items-start gap-2">
-                    <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                    <span>
-                      Đây là <strong>liều chung của sản phẩm</strong> (theo nhãn / bao bì), dùng khi cây chưa có liều riêng. Để trống nếu chưa có nguồn.
-                      Liều theo từng cây thiết lập ở trang <strong>Chi tiết sản phẩm</strong> sau khi tạo.
-                    </span>
-                  </div>
-                )}
-                <UsageProfileEditor
-                  value={newMedUsage}
-                  onChange={setNewMedUsage}
-                  isSupply={newMedType === 'Vật tư canh tác'}
-                  onCompose={() => {
-                    const isSupply = newMedType === 'Vật tư canh tác';
-                    const text = formatUsageText(newMedUsage, isSupply || newMedPhi === '' ? null : Number(newMedPhi), isSupply);
-                    if (text) {
-                      setNewMedDosage(text);
-                      toast.success('Đã ghép phiếu cách dùng vào ô Hướng dẫn sử dụng.');
-                    }
-                  }}
-                />
-
-                <div>
-                  <label className="font-semibold block mb-1">
-                    {fromSuggestion ? 'Hướng dẫn sử dụng chung (bao bì)' : 'Hướng dẫn sử dụng / Liều lượng'}
-                  </label>
-                  <Textarea
-                    value={newMedDosage}
-                    onChange={(e) => setNewMedDosage(e.target.value)}
-                    placeholder={
-                      newMedType === 'Vật tư canh tác'
-                        ? 'Sử dụng theo diện tích canh tác và hướng dẫn nhà sản xuất'
-                        : 'Pha theo hướng dẫn trên bao bì'
-                    }
-                    rows={Math.min(9, Math.max(2, newMedDosage.split('\n').length + 1))}
-                    className="text-xs"
-                  />
-                  <p className="text-[10px] text-muted-foreground mt-0.5">
-                    {fromSuggestion
-                      ? 'Lavi đọc ô này như liều chung. Không có nhãn của hãng thì để trống; liều cây ở bước 2 được Lavi dùng sau khi bạn bấm Duyệt.'
-                      : 'Trợ lý Lavi đọc nguyên văn ô này; con số liều lượng phải có ở đây thì Lavi mới được nói.'}
-                  </p>
-                </div>
               </div>
 
-              </div>
-              {/* HẾT BƯỚC 1 */}
-
-              {fromSuggestion && createStep === 2 && (
-                <div className="p-3 rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50/40 dark:bg-emerald-950/20 space-y-2.5">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <h4 className="font-bold text-xs text-emerald-900 dark:text-emerald-300">
-                        Liều cho Cây {cropPlantName || '(chưa rõ cây)'}
-                      </h4>
-                      <p className="text-[11px] text-muted-foreground mt-0.5">
-                        Áp dụng cho mọi bệnh của cây này
-                        {fromSuggestion.source_title ? <> theo bài: <em>{fromSuggestion.source_title}</em></> : null}. Lưu thành liều chung của cây, không thành liều bao bì.
-                      </p>
-                    </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={handleCopyCropPrompt}
-                      disabled={!cropPlantName}
-                      className="h-7 px-2 text-[11px] bg-background font-semibold text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800/60 gap-1"
-                      title="Prompt 2: tra tài liệu khuyến nông về liều trên đúng cây này"
-                    >
-                      <Copy className="w-3 h-3" />
-                      <span>📋 Prompt 2 – tìm liều cho Cây {cropPlantName || '…'}</span>
-                    </Button>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Textarea
-                      value={devCropInput}
-                      onChange={(e) => setDevCropInput(e.target.value)}
-                      placeholder="Dán câu trả lời của AI cho Prompt 2 (khối ```json ... ```) vào đây"
-                      rows={2}
-                      className="text-xs font-mono bg-background"
-                    />
-                    <div className="flex justify-end">
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={handleApplyCropJson}
-                        disabled={!devCropInput.trim()}
-                        className="h-7 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px] gap-1"
-                      >
-                        <Sparkles className="w-3 h-3" />
-                        <span>⚡ Điền liều cây từ AI</span>
-                      </Button>
-                    </div>
-                  </div>
-                  <UsageProfileEditor
-                    value={newCropUsage}
-                    onChange={setNewCropUsage}
-                    isSupply={newMedType === 'Vật tư canh tác'}
-                    onCompose={() => {
-                      const isSupply = newMedType === 'Vật tư canh tác';
-                      const text = formatUsageText(newCropUsage, isSupply || newMedPhi === '' ? null : Number(newMedPhi), isSupply);
-                      if (text) {
-                        setNewCropDosage(text);
-                        toast.success('Đã ghép phiếu vào ô Hướng dẫn sử dụng cho cây.');
-                      }
-                    }}
-                  />
-                  <div>
-                    <label className="font-semibold block mb-1">Hướng dẫn sử dụng cho Cây {cropPlantName || '…'}</label>
-                    <Textarea
-                      value={newCropDosage}
-                      onChange={(e) => setNewCropDosage(e.target.value)}
-                      placeholder={`Liều và cách dùng trên cây ${cropPlantName || 'này'} (không nêu tên một bệnh cụ thể)`}
-                      rows={Math.min(9, Math.max(2, newCropDosage.split('\n').length + 1))}
-                      className="text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-semibold block mb-1">Link nguồn liều cây (tùy chọn)</label>
-                    <Input
-                      value={newCropSourceUrl}
-                      onChange={(e) => setNewCropSourceUrl(e.target.value)}
-                      placeholder="https://..."
-                      className="text-xs"
-                    />
-                  </div>
-                </div>
-              )}
-
-              <label className={`flex items-center gap-2 cursor-pointer pt-1 ${fromSuggestion && createStep === 2 ? 'hidden' : ''}`}>
+              <label className="flex items-center gap-2 cursor-pointer pt-1">
                 <input
                   type="checkbox"
                   disabled={isIngredientBanned(newMedActiveIngredient) || isIngredientBanned(newMedName)}
@@ -4084,26 +3459,12 @@ export const AdminInventoryPage: React.FC = () => {
               </label>
 
               <DialogFooter className="pt-2">
-                {/* key riêng cho từng nút: nếu React dùng lại cùng 1 <button> và đổi type="button" → "submit" ngay trong lúc bấm,
-                    trình duyệt sẽ gửi form luôn (bấm "Tiếp tục" mà sản phẩm đã bị tạo) */}
-                {fromSuggestion && createStep === 2 ? (
-                  <Button key="back" type="button" variant="outline" size="sm" onClick={() => setCreateStep(1)} disabled={creatingMed}>
-                    ← Quay lại bước 1
-                  </Button>
-                ) : (
-                  <Button key="cancel" type="button" variant="outline" size="sm" onClick={() => setCreateMedModalOpen(false)} disabled={creatingMed}>
-                    Hủy
-                  </Button>
-                )}
-                {fromSuggestion && createStep === 1 ? (
-                  <Button key="next" type="button" size="sm" onClick={goToCropStep} className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold">
-                    Tiếp tục: Liều cho Cây {cropPlantName || '…'} →
-                  </Button>
-                ) : (
-                  <Button key="submit" type="submit" size="sm" disabled={creatingMed} className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold">
-                    {creatingMed ? 'Đang tạo sản phẩm...' : 'Tạo sản phẩm'}
-                  </Button>
-                )}
+                <Button type="button" variant="outline" size="sm" onClick={() => setCreateMedModalOpen(false)} disabled={creatingMed}>
+                  Hủy
+                </Button>
+                <Button type="submit" size="sm" disabled={creatingMed} className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold">
+                  {creatingMed ? 'Đang thêm...' : 'Thêm vào kho'}
+                </Button>
               </DialogFooter>
             </form>
           </div>

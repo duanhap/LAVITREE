@@ -73,11 +73,11 @@ public class MedicinesController : ControllerBase
         }
 
         // Danh sách có thuốc cấm chỉ dành cho Admin; khách, nông dân và Agent chỉ thấy thuốc được phép
-        if (!allowedOnly && !User.IsAdmin())
+        if (!allowedOnly && !User.IsExpertOrAdmin())
         {
             return StatusCode(StatusCodes.Status403Forbidden, new
             {
-                message = "Chỉ quản trị viên được xem thuốc không được cấp phép."
+                message = "Chỉ quản trị viên và chuyên gia được xem thuốc không được cấp phép."
             });
         }
 
@@ -475,6 +475,11 @@ public class MedicinesController : ControllerBase
             return BadRequest(ModelState);
         }
 
+        if ((dto.TargetDiseases?.Any(c => !string.IsNullOrWhiteSpace(c)) ?? false) || !string.IsNullOrWhiteSpace(dto.TargetDiseaseCode) || dto.PlantUsage != null)
+        {
+            return BadRequest(new { detail = ExpertLinksDiseases });
+        }
+
         var medicineType = dto.MedicineType?.Trim() ?? string.Empty;
         if (!ValidMedicineTypes.Contains(medicineType))
         {
@@ -551,108 +556,23 @@ public class MedicinesController : ControllerBase
         _dbContext.Products.Add(product);
         await _dbContext.SaveChangesAsync();
 
-        // Gắn với các bệnh mục tiêu (target_diseases, giữ tương thích target_disease_code cũ)
-        var targetCodes = (dto.TargetDiseases ?? new List<string>())
-            .Append(dto.TargetDiseaseCode ?? string.Empty)
-            .Where(c => !string.IsNullOrWhiteSpace(c))
-            .Select(c => c.Trim().ToLower())
-            .Distinct()
-            .ToList();
-        if (targetCodes.Count > 0)
-        {
-            var diseases = await _dbContext.Diseases
-                .Where(d => targetCodes.Contains(d.ClassCode.ToLower()))
-                .ToListAsync();
-            foreach (var disease in diseases)
-            {
-                _dbContext.DiseaseProducts.Add(new Lavitree.Domain.Entities.DiseaseProduct
-                {
-                    DiseaseId = disease.Id,
-                    ProductId = product.Id
-                });
-            }
-
-            // TASK-30/31: tạo từ gợi ý → liều cây (khung 2) thành liều chung của cây.
-            // Cây = cây của mã bệnh gợi ý (plant_usage.class_code); không có thì chỉ khi các bệnh được gắn thuộc đúng 1 cây.
-            var plantIds = diseases.Select(d => d.PlantId).Distinct().ToList();
-            if (dto.PlantUsage != null && !string.IsNullOrWhiteSpace(dto.PlantUsage.ClassCode))
-            {
-                var usageCode = dto.PlantUsage.ClassCode.Trim().ToLower();
-                var usageDisease = await _dbContext.Diseases.FirstOrDefaultAsync(d => d.ClassCode.ToLower() == usageCode && !d.IsDeleted);
-                plantIds = usageDisease != null ? new List<int> { usageDisease.PlantId } : new List<int>();
-            }
-            if (dto.PlantUsage != null && plantIds.Count == 1)
-            {
-                var plantText = string.IsNullOrWhiteSpace(dto.PlantUsage.DosageInstruction) ? null : dto.PlantUsage.DosageInstruction.Trim();
-                var plantProfile = dto.PlantUsage.UsageProfile ?? new UsageProfile();
-                plantProfile.Normalize();
-                var plantSource = string.IsNullOrWhiteSpace(dto.PlantUsage.SourceUrl) ? null : dto.PlantUsage.SourceUrl.Trim();
-                if (plantSource != null && (!IsHttpUrl(plantSource) || plantSource.Length > 500)) plantSource = null;
-                if ((plantText != null || !plantProfile.IsEmpty) && plantProfile.Validate().Count == 0)
-                {
-                    var now = DateTime.UtcNow;
-                    _dbContext.ProductUsageRules.Add(new ProductUsageRule
-                    {
-                        ProductId = product.Id,
-                        PlantId = plantIds[0],
-                        DiseaseId = null,
-                        DosageInstruction = plantText,
-                        Profile = plantProfile,
-                        SourceUrl = plantSource ?? (infoSourceUrl is { Length: <= 500 } ? infoSourceUrl : null),
-                        IsVerified = false,
-                        CreatedAt = now,
-                        UpdatedAt = now
-                    });
-                }
-            }
-
-            if (diseases.Count > 0)
-            {
-                await _dbContext.SaveChangesAsync();
-            }
-        }
-
-        // Cập nhật trạng thái suggestion nếu được tạo từ suggestion (đồng bộ các bản ghi có cùng mention_text).
-        // Chỉ đóng gợi ý có bệnh đã được gắn (hoặc không có bệnh); gợi ý cho cây / bệnh khác giữ PENDING để Admin Gắn SP sau.
-        var keptPending = 0;
+        // Thuốc tạo theo lời nhờ của chuyên gia: báo là kho đã có, chuyên gia gắn bệnh và ghi liều sau
         if (dto.SuggestionId.HasValue)
         {
             var suggestion = await _dbContext.ProductSuggestions
-                .FirstOrDefaultAsync(s => s.Id == dto.SuggestionId.Value);
+                .FirstOrDefaultAsync(s => s.Id == dto.SuggestionId.Value && !s.IsDeleted);
             if (suggestion != null)
             {
-                // TASK-31: chỉ đóng các gợi ý cùng tên vật tư VÀ cùng cây; gợi ý của cây khác giữ PENDING
+                // Kho không phân biệt cây: cây nào đã nhờ thuốc này cũng được báo, tránh thêm trùng
                 var targetMention = suggestion.MentionText.Trim().ToLower();
-                var targetPlant = KnowledgeTextRules.SuggestionPlantKey(suggestion.ModelClass);
-                var sameSuggestions = (await _dbContext.ProductSuggestions
-                    .Where(s => !s.IsDeleted && s.Status == "PENDING" && s.MentionText.Trim().ToLower() == targetMention)
-                    .ToListAsync())
-                    .Where(s => KnowledgeTextRules.SuggestionPlantKey(s.ModelClass) == targetPlant)
-                    .ToList();
-
-                if (!sameSuggestions.Any(s => s.Id == suggestion.Id))
-                {
-                    sameSuggestions.Add(suggestion);
-                }
-
-                var attachedCodes = await _dbContext.DiseaseProducts
-                    .Where(dp => dp.ProductId == product.Id)
-                    .Select(dp => dp.Disease.ClassCode.ToLower())
+                var requested = await _dbContext.ProductSuggestions
+                    .Where(s => !s.IsDeleted && s.Status == ProductSuggestionStatus.Requested && s.MentionText.Trim().ToLower() == targetMention)
                     .ToListAsync();
-
-                foreach (var s in sameSuggestions)
+                foreach (var s in requested)
                 {
-                    var covered = s.Id == suggestion.Id
-                        || string.IsNullOrWhiteSpace(s.ModelClass)
-                        || attachedCodes.Contains(s.ModelClass.Trim().ToLower());
-                    if (!covered)
-                    {
-                        keptPending++;
-                        continue;
-                    }
-                    s.Status = "ADDED";
+                    s.Status = ProductSuggestionStatus.Stocked;
                     s.ProductId = product.Id;
-                    s.ResolvedAt = DateTime.UtcNow;
+                    s.UpdatedAt = DateTime.UtcNow;
                 }
                 await _dbContext.SaveChangesAsync();
             }
@@ -669,8 +589,7 @@ public class MedicinesController : ControllerBase
             availability = product.Availability,
             is_allowed = product.IsAllowed,
             stock_quantity = product.StockQuantity,
-            usage_profile = product.UsageProfile,
-            suggestions_kept_pending = keptPending
+            usage_profile = product.UsageProfile
         });
     }
 
@@ -682,6 +601,11 @@ public class MedicinesController : ControllerBase
     [Authorize(Policy = AuthPolicies.AdminOnly)]
     public async Task<IActionResult> UpdateMedicine(int id, [FromBody] UpdateMedicineDto dto)
     {
+        if (dto.TargetDiseases != null)
+        {
+            return BadRequest(new { detail = ExpertLinksDiseases });
+        }
+
         var product = await _dbContext.Products.FirstOrDefaultAsync(p => p.Id == id && !p.IsDeleted);
         if (product == null)
         {
@@ -822,37 +746,6 @@ public class MedicinesController : ControllerBase
             product.PhiDays = null;
         }
 
-        // Thay toàn bộ liên kết bệnh hại khi client gửi target_diseases
-        if (dto.TargetDiseases != null)
-        {
-            var codes = dto.TargetDiseases
-                .Where(c => !string.IsNullOrWhiteSpace(c))
-                .Select(c => c.Trim().ToLower())
-                .Distinct()
-                .ToList();
-            var wanted = await _dbContext.Diseases
-                .Where(d => codes.Contains(d.ClassCode.ToLower()))
-                .ToListAsync();
-            if (wanted.Count != codes.Count)
-            {
-                var found = wanted.Select(d => d.ClassCode.ToLower()).ToHashSet();
-                var missing = string.Join(", ", codes.Where(c => !found.Contains(c)));
-                return BadRequest(new { detail = $"Không tìm thấy bệnh hại: {missing}." });
-            }
-            var wantedIds = wanted.Select(d => d.Id).ToHashSet();
-            var current = await _dbContext.DiseaseProducts.Where(dp => dp.ProductId == product.Id).ToListAsync();
-            _dbContext.DiseaseProducts.RemoveRange(current.Where(dp => !wantedIds.Contains(dp.DiseaseId)));
-            var currentIds = current.Select(dp => dp.DiseaseId).ToHashSet();
-            foreach (var diseaseId in wantedIds.Where(id => !currentIds.Contains(id)))
-            {
-                _dbContext.DiseaseProducts.Add(new Lavitree.Domain.Entities.DiseaseProduct
-                {
-                    DiseaseId = diseaseId,
-                    ProductId = product.Id
-                });
-            }
-        }
-
         if (newStock is int stock)
         {
             var expected = dto.ExpectedStockQuantity ?? product.StockQuantity;
@@ -915,6 +808,48 @@ public class MedicinesController : ControllerBase
             usage_profile = BuildUsageView(product, patchRules, linkedDiseases),
             updated_at = product.UpdatedAt
         });
+    }
+
+    private const string ExpertLinksDiseases = "Gắn thuốc với bệnh và ghi liều theo cây là việc của chuyên gia.";
+
+    /// <summary>
+    /// PUT /api/v1/medicines/{id}/diseases: chuyên gia chọn thuốc này trị những bệnh nào (thay toàn bộ danh sách).
+    /// </summary>
+    [HttpPut("{id:int}/diseases")]
+    [Authorize(Policy = AuthPolicies.ExpertOnly)]
+    public async Task<IActionResult> SetDiseases(int id, [FromBody] SetProductDiseasesDto dto)
+    {
+        var product = await _dbContext.Products.FirstOrDefaultAsync(p => p.Id == id && !p.IsDeleted);
+        if (product == null) return NotFound(new { detail = "Không tìm thấy sản phẩm." });
+
+        var codes = (dto.TargetDiseases ?? new List<string>())
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Select(c => c.Trim().ToLower())
+            .Distinct()
+            .ToList();
+        var wanted = await _dbContext.Diseases.Where(d => codes.Contains(d.ClassCode.ToLower())).ToListAsync();
+        if (wanted.Count != codes.Count)
+        {
+            var found = wanted.Select(d => d.ClassCode.ToLower()).ToHashSet();
+            var missing = string.Join(", ", codes.Where(c => !found.Contains(c)));
+            return BadRequest(new { detail = $"Không tìm thấy bệnh hại: {missing}." });
+        }
+
+        var wantedIds = wanted.Select(d => d.Id).ToHashSet();
+        var current = await _dbContext.DiseaseProducts.Where(dp => dp.ProductId == id).ToListAsync();
+        var currentIds = current.Select(dp => dp.DiseaseId).ToHashSet();
+        var added = wantedIds.Where(d => !currentIds.Contains(d)).ToList();
+        // Thuốc có chất cấm vẫn gỡ bệnh được, nhưng không gắn thêm
+        if (added.Count > 0 && (IsBannedIngredient(product.Name) || IsBannedIngredient(product.ActiveIngredient)))
+        {
+            return BadRequest(new { detail = $"Sản phẩm '{product.Name}' chứa hoạt chất cấm, không được gắn vào bệnh." });
+        }
+
+        _dbContext.DiseaseProducts.RemoveRange(current.Where(dp => !wantedIds.Contains(dp.DiseaseId)));
+        _dbContext.DiseaseProducts.AddRange(added.Select(d => new DiseaseProduct { DiseaseId = d, ProductId = id }));
+        product.UpdatedAt = DateTime.UtcNow;
+        await _dbContext.SaveChangesAsync();
+        return Ok(new { target_diseases = wanted.Select(d => d.ClassCode).ToList() });
     }
 
     /// <summary>

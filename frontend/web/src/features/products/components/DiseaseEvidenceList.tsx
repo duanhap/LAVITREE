@@ -404,7 +404,7 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
     );
   }, [unassignedClasses, diseaseSearchTerm]);
 
-  // Gắn / gỡ bệnh và bài báo là việc của kho (quản trị viên); chuyên gia chỉ ghi và duyệt liều
+  // Gắn / gỡ bệnh và bài báo là việc của chuyên gia; quản trị viên chỉ xem
   const canLink = mode === 'admin' && !!onAddDisease;
 
   // Khung trang lúc trống (hộp "Thêm bệnh" ở cuối trang vẫn phải được vẽ ra, nếu không nút bấm không có tác dụng)
@@ -412,14 +412,14 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
       <div className="py-8">
         <EmptyState
           title="Thuốc này chưa gắn với bệnh hại nào"
-          description="Hãy thêm các bệnh hại mà thuốc này đặc trị để thiết lập liều lượng riêng và cho phép Lavi tư vấn tới nông dân."
+          description={canLink ? 'Thêm bệnh mà thuốc này trị rồi ghi liều, khi đó Lavi mới tư vấn thuốc này cho nông dân.' : 'Chuyên gia sẽ gắn bệnh và ghi liều cho thuốc này.'}
           actionText={canLink ? '+ Thêm bệnh cho thuốc này' : undefined}
           onAction={canLink ? () => setAddDiseaseModalOpen(true) : undefined}
         />
         {canLink && (
           <div className="text-center mt-3">
             <Link
-              to={`/admin/inventory?tab=suggestions&search=${encodeURIComponent(productName)}`}
+              to={`/admin/supplies?search=${encodeURIComponent(productName)}`}
               className="text-xs text-primary hover:underline font-semibold"
             >
               Tìm trong Gợi ý từ bài báo →
@@ -498,7 +498,8 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
         {visibleCropGroups.map((crop) => {
           const isEditingCrop = editingCropPlant === crop.plantName;
           const cropDosage = crop.cropDosageText;
-          const productDefaultDosage = defaultDosage?.trim() || '';
+          // Câu "theo hướng dẫn trên bao bì" không có con số nào thì không phải liều chung
+          const productDefaultDosage = /\d/.test(defaultDosage || '') ? defaultDosage.trim() : '';
 
           return (
             <div
@@ -971,7 +972,7 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
                                 </div>
                                 {canLink && (
                                   <Link
-                                    to={`/admin/inventory?tab=suggestions&search=${encodeURIComponent(productName)}`}
+                                    to={`/admin/supplies?search=${encodeURIComponent(productName)}`}
                                     className="text-primary hover:underline text-[11px]"
                                   >
                                     Tìm thêm bài báo →

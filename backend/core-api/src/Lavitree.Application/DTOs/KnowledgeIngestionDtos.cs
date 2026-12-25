@@ -480,6 +480,13 @@ public class CreateProductRequestDto
     public PlantUsageInputDto? PlantUsage { get; set; }
 }
 
+/// <summary>Danh sách bệnh mà thuốc này trị, chuyên gia chọn.</summary>
+public class SetProductDiseasesDto
+{
+    [JsonPropertyName("target_diseases")]
+    public List<string>? TargetDiseases { get; set; }
+}
+
 public class PlantUsageInputDto
 {
     /// <summary>TASK-31: mã bệnh của gợi ý (vd Tomato___Late_blight) để xác định cây; không có thì lấy cây chung của các bệnh được gắn.</summary>

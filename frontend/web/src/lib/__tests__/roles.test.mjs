@@ -10,7 +10,7 @@ test('vai trò lạ, thiếu hoặc sai kiểu thì về nông dân', () => {
 });
 
 test('chuyên gia chỉ mở được trang của mình', () => {
-  for (const p of ['/admin/escalations', '/admin/ingest', '/admin/knowledge', '/admin/handbook', '/admin/handbook/Tomato___Late_blight', '/admin/doses', '/admin/doses/products/3'])
+  for (const p of ['/admin/escalations', '/admin/ingest', '/admin/knowledge', '/admin/handbook', '/admin/handbook/Tomato___Late_blight', '/admin/doses', '/admin/doses/products/3', '/admin/supplies'])
     assert.equal(canOpenWorkPage('EXPERT', p), true, p);
   for (const p of ['/admin', '/admin/', '/admin/orders', '/admin/inventory', '/admin/inventory/products/3', '/admin/traces', '/admin/traces/x', '/admin/users', '/admin/users/1', '/admin/trang-moi', '/admin/handbooks', '/admin/escalations-cu'])
     assert.equal(canOpenWorkPage('EXPERT', p), false, p);

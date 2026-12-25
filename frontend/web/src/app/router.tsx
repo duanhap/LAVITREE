@@ -314,6 +314,14 @@ export const AppRouter: React.FC = () => {
           }
         />
         <Route
+          path="/admin/supplies"
+          element={
+            <Suspense fallback={<PageSkeleton variant="list" />}>
+              <AdminInventoryPage />
+            </Suspense>
+          }
+        />
+        <Route
           path="/admin/doses"
           element={
             <Suspense fallback={<PageSkeleton variant="list" />}>

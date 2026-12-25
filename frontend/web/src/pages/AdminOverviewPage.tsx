@@ -162,10 +162,10 @@ export const AdminOverviewPage: React.FC = () => {
               <TodoRow
                 to="/admin/inventory?tab=suggestions"
                 icon={Sparkles}
-                label="Gợi ý vật tư từ bài báo chờ xử lý"
-                value={todo ? formatCount(todo.pendingProductSuggestions ?? 0) : null}
+                label="Thuốc chuyên gia nhờ thêm vào kho"
+                value={todo ? formatCount(todo.productRequests ?? 0) : null}
                 loading={todoLoading}
-                attention={(todo?.pendingProductSuggestions ?? 0) > 0}
+                attention={(todo?.productRequests ?? 0) > 0}
               />
               <TodoRow
                 to="/admin/knowledge"

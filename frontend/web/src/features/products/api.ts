@@ -43,6 +43,11 @@ export async function updateProduct(
   return res.data;
 }
 
+/** Chuyên gia chọn thuốc này trị những bệnh nào (thay toàn bộ danh sách). */
+export async function setProductDiseases(id: number, classCodes: string[]): Promise<void> {
+  await apiClient.put(`/medicines/${id}/diseases`, { target_diseases: classCodes });
+}
+
 export async function getUsageRules(productId: number): Promise<ProductUsageRuleItem[]> {
   const res = await apiClient.get<ProductUsageRuleItem[]>(`/medicines/${productId}/usage-rules`);
   return res.data;
