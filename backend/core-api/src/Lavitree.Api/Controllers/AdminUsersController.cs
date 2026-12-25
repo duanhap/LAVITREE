@@ -11,6 +11,7 @@ using Lavitree.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Lavitree.Api.Controllers;
 
@@ -20,10 +21,12 @@ namespace Lavitree.Api.Controllers;
 public class AdminUsersController : ControllerBase
 {
     private readonly LavitreeDbContext _dbContext;
+    private readonly IMemoryCache _cache;
 
-    public AdminUsersController(LavitreeDbContext dbContext)
+    public AdminUsersController(LavitreeDbContext dbContext, IMemoryCache cache)
     {
         _dbContext = dbContext;
+        _cache = cache;
     }
 
     private Guid? CurrentUserId
@@ -154,16 +157,11 @@ public class AdminUsersController : ControllerBase
     [HttpPatch("{id:guid}/role")]
     public async Task<IActionResult> UpdateRole(Guid id, [FromBody] UpdateRoleDto dto, CancellationToken cancellationToken = default)
     {
-        var role = (dto.Role ?? string.Empty).Trim().ToUpperInvariant();
-        if (role != "FARMER" && role != "ADMIN")
+        if (UserRoles.ValidateChange(CurrentUserId, id, dto.Role) is { } invalid)
         {
-            return BadRequest(new { detail = "Vai trò chỉ chấp nhận FARMER hoặc ADMIN." });
+            return BadRequest(new { detail = invalid });
         }
-
-        if (CurrentUserId == id && role != "ADMIN")
-        {
-            return BadRequest(new { detail = "Không thể tự hạ quyền tài khoản đang đăng nhập." });
-        }
+        var role = UserRoles.Normalize(dto.Role)!;
 
         var user = await _dbContext.Users.FirstOrDefaultAsync(u => u.Id == id, cancellationToken);
         if (user == null)
@@ -178,6 +176,8 @@ public class AdminUsersController : ControllerBase
         user.Role = role;
         user.UpdatedAt = DateTime.UtcNow;
         await _dbContext.SaveChangesAsync(cancellationToken);
+        // Vé cũ mang vai trò cũ: từ chối ngay, người đó phải đăng nhập lại để nhận vai trò mới
+        TokenRevocationCheck.Forget(_cache, id);
 
         return Ok(new { id = user.Id, role = user.Role });
     }
@@ -210,6 +210,7 @@ public class AdminUsersController : ControllerBase
         user.IsDeleted = !dto.IsActive;
         user.UpdatedAt = DateTime.UtcNow;
         await _dbContext.SaveChangesAsync(cancellationToken);
+        TokenRevocationCheck.Forget(_cache, id);
 
         return Ok(new { id = user.Id, is_active = !user.IsDeleted });
     }

@@ -140,7 +140,7 @@ public class DiagnoseController : ControllerBase
     /// Danh sách ca bệnh cần chuyên gia thẩm định (Admin / Bác sĩ Cây trồng)
     /// </summary>
     [HttpGet("escalations")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> GetEscalations(
         [FromQuery(Name = "predicted_class")] string? predictedClass,
         [FromQuery(Name = "expert_disease_id")] int? expertDiseaseId,
@@ -154,7 +154,7 @@ public class DiagnoseController : ControllerBase
     /// Chuyên gia phản hồi hướng dẫn xử lý và kết luận ca bệnh
     /// </summary>
     [HttpPatch("{id:guid}/expert-review")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> ReviewEscalation(Guid id, [FromBody] ExpertReviewDto dto, CancellationToken cancellationToken)
     {
         var result = await _diagnosisService.ReviewAsync(id, GetUserId(), dto, cancellationToken);

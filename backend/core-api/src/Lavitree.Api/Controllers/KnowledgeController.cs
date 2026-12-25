@@ -158,7 +158,7 @@ public class KnowledgeController : ControllerBase
         [FromQuery] int? pageSize,
         CancellationToken cancellationToken)
     {
-        var isAdmin = User.IsAdmin();
+        var isAdmin = User.IsExpertOrAdmin();
 
         if (page is < 1 || pageSize is < 1 or > MaxSourcesPageSize)
         {
@@ -274,7 +274,7 @@ public class KnowledgeController : ControllerBase
 
     // 4. POST /api/v1/knowledge/sources
     [HttpPost("sources")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> CreateSource([FromBody] CreateSourceDto dto)
     {
         if (string.IsNullOrWhiteSpace(dto.ModelClass) || string.IsNullOrWhiteSpace(dto.SourceUrl))
@@ -363,7 +363,7 @@ public class KnowledgeController : ControllerBase
 
     // 4.1. PATCH /api/v1/knowledge/sources/{id}/approve (Duyệt/Bỏ duyệt từng bài)
     [HttpPatch("sources/{id:guid}/approve")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> ApproveSource(Guid id, [FromBody] ApproveSourceRequestDto dto)
     {
         var source = await _dbContext.KnowledgeSources.FirstOrDefaultAsync(s => s.Id == id && !s.IsDeleted);
@@ -402,7 +402,7 @@ public class KnowledgeController : ControllerBase
 
     // 4.2. PATCH /api/v1/knowledge/sources/approve-batch (Duyệt hàng loạt - Bulk Approve)
     [HttpPatch("sources/approve-batch")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> ApproveBatchSources([FromBody] ApproveBatchRequestDto dto)
     {
         if (dto.SourceIds == null || dto.SourceIds.Count == 0)
@@ -464,7 +464,7 @@ public class KnowledgeController : ControllerBase
 
     // 4.2a. GET /api/v1/knowledge/sources/by-url?url=... (Mở lại bài đã lưu để sửa)
     [HttpGet("sources/by-url")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> GetArticleByUrl([FromQuery] string? url)
     {
         var normalizedUrl = NormalizeUrl(url ?? string.Empty);
@@ -491,7 +491,7 @@ public class KnowledgeController : ControllerBase
 
     // 4.2b. PATCH /api/v1/knowledge/sources/by-url (Sửa thông tin chung của bài, áp cho mọi đoạn cùng URL)
     [HttpPatch("sources/by-url")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> UpdateArticle([FromBody] UpdateArticleRequestDto dto)
     {
         if (!ModelState.IsValid)
@@ -583,7 +583,7 @@ public class KnowledgeController : ControllerBase
 
     // 4.2c. PATCH /api/v1/knowledge/sources/{id} (Sửa một đoạn: nguyên văn chỉ đổi loại, tóm tắt sửa được chữ)
     [HttpPatch("sources/{id:guid}")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> UpdateSourceUnit(Guid id, [FromBody] UpdateSourceUnitRequestDto dto)
     {
         if (!ModelState.IsValid)
@@ -685,7 +685,7 @@ public class KnowledgeController : ControllerBase
 
     // 4.2c2. POST /api/v1/knowledge/sources/{id}/split (Tách 1 đoạn đã lưu thành 2 hoặc nhiều đoạn)
     [HttpPost("sources/{id:guid}/split")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> SplitSourceUnit(Guid id, [FromBody] SplitSourceUnitRequestDto dto)
     {
         if (!ModelState.IsValid)
@@ -768,7 +768,7 @@ public class KnowledgeController : ControllerBase
 
     // 4.2d. POST /api/v1/knowledge/fetch-url (Tải HTML bài báo từ URL an toàn chống SSRF cho Admin)
     [HttpPost("fetch-url")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> FetchArticleUrl([FromBody] FetchUrlRequestDto dto, [FromServices] IMemoryCache cache, CancellationToken cancellationToken)
     {
         if (!ModelState.IsValid)
@@ -814,7 +814,7 @@ public class KnowledgeController : ControllerBase
     private const int MaxVerifyUrls = 5;
 
     [HttpPost("verify-quotes")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> VerifyQuotes([FromBody] VerifyQuotesRequestDto dto, CancellationToken cancellationToken)
     {
         if (!ModelState.IsValid)
@@ -1025,7 +1025,7 @@ public class KnowledgeController : ControllerBase
 
     // 4.3. POST /api/v1/knowledge/ingestions (Nhập bài báo - Bước 1: Dán văn bản, AI gợi ý đoạn)
     [HttpPost("ingestions")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> IngestArticle([FromBody] IngestArticleRequestDto dto)
     {
         if (!ModelState.IsValid)
@@ -1039,7 +1039,7 @@ public class KnowledgeController : ControllerBase
 
     // 4.4. POST /api/v1/knowledge/ingestions/{ingestion_id}/commit (Nhập bài báo - Bước 2: Admin tick chọn đoạn = Duyệt)
     [HttpPost("ingestions/{ingestionId}/commit")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> CommitIngestion(string ingestionId, [FromBody] CommitIngestionRequestDto dto)
     {
         if (!ModelState.IsValid)
@@ -1061,7 +1061,7 @@ public class KnowledgeController : ControllerBase
 
     // 4.5. GET /api/v1/knowledge/reindex-status (Xem trạng thái reindex của Agent Service)
     [HttpGet("reindex-status")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> GetReindexStatus()
     {
         try
@@ -1091,7 +1091,7 @@ public class KnowledgeController : ControllerBase
 
     // 5. DELETE /api/v1/knowledge/sources/{id}
     [HttpDelete("sources/{id:guid}")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> DeleteSource(Guid id)
     {
         var item = await _dbContext.KnowledgeSources.FindAsync(id);
@@ -1125,7 +1125,7 @@ public class KnowledgeController : ControllerBase
 
     // 5b. POST /api/v1/knowledge/sources/batch-delete
     [HttpPost("sources/batch-delete")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> BatchDeleteSources([FromBody] List<Guid> ids)
     {
         if (ids == null || ids.Count == 0)
@@ -1172,7 +1172,7 @@ public class KnowledgeController : ControllerBase
 
     // 6. GET /api/v1/knowledge/export
     [HttpGet("export")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> ExportCsv()
     {
         var sources = await _dbContext.KnowledgeSources
@@ -1395,7 +1395,7 @@ public class KnowledgeController : ControllerBase
         [FromQuery] string? source_url = null,
         CancellationToken cancellationToken = default)
     {
-        var isAdmin = User.IsAdmin();
+        var isAdmin = User.IsExpertOrAdmin();
 
         var query = _dbContext.KnowledgeImages
             .AsNoTracking()
@@ -1473,7 +1473,7 @@ public class KnowledgeController : ControllerBase
 
     // 5.2. POST /api/v1/knowledge/images (Admin tải ảnh lên MinIO hoặc dán HTTPS URL)
     [HttpPost("images")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     [Consumes("multipart/form-data")]
     public async Task<IActionResult> CreateKnowledgeImage(
         [FromForm] CreateKnowledgeImageRequestDto dto,
@@ -1606,7 +1606,7 @@ public class KnowledgeController : ControllerBase
 
     // 5.3. PATCH /api/v1/knowledge/images/{id}/approve (Admin duyệt / bỏ duyệt ảnh)
     [HttpPatch("images/{id}/approve")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> ApproveKnowledgeImage(
         int id,
         [FromBody] ApproveKnowledgeImageRequestDto dto,
@@ -1646,7 +1646,7 @@ public class KnowledgeController : ControllerBase
     }
 
     [HttpPatch("images/{id}")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> UpdateKnowledgeImage(
         int id,
         [FromBody] UpdateKnowledgeImageRequestDto dto,
@@ -1732,7 +1732,7 @@ public class KnowledgeController : ControllerBase
 
     // 5.4. DELETE /api/v1/knowledge/images/{id} (Admin gỡ ảnh)
     [HttpDelete("images/{id}")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> DeleteKnowledgeImage(
         int id,
         CancellationToken cancellationToken = default)

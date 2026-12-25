@@ -121,9 +121,9 @@ public class LowStockItemDto
 public class AdminTodoCountsDto
 {
     /// <summary>Đơn ở trạng thái PENDING (chờ xác nhận).</summary>
-    public int PendingOrders { get; set; }
+    public int? PendingOrders { get; set; }
     /// <summary>Thuốc đang bán có tồn dưới ngưỡng (cùng điều kiện InventoryRules.IsLowStock).</summary>
-    public int LowStockCount { get; set; }
+    public int? LowStockCount { get; set; }
     public int LowStockThreshold { get; set; }
     /// <summary>Đoạn tri thức chưa được duyệt.</summary>
     public int PendingKnowledgeSources { get; set; }
@@ -132,7 +132,7 @@ public class AdminTodoCountsDto
     /// <summary>Liều theo cây / bệnh chưa được duyệt (cùng điều kiện tab Duyệt liều).</summary>
     public int PendingDoseRules { get; set; }
     /// <summary>Gợi ý vật tư từ bài báo chưa xử lý (cùng số trên tab Gợi ý vật tư).</summary>
-    public int PendingProductSuggestions { get; set; }
+    public int? PendingProductSuggestions { get; set; }
     /// <summary>Ca khám ảnh cần chuyên gia mà chưa thẩm định.</summary>
     public int PendingEscalations { get; set; }
 }

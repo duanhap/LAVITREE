@@ -195,7 +195,7 @@ public class DiseasesController : ControllerBase
     /// Cập nhật loại tác nhân và tên khoa học của tác nhân (Admin Only - TASK-20)
     /// </summary>
     [HttpPatch("{id:int}")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> UpdatePathogen(int id, [FromBody] UpdateDiseasePathogenDto dto)
     {
         var disease = await _dbContext.Diseases.Include(d => d.Plant).FirstOrDefaultAsync(d => d.Id == id);
@@ -259,7 +259,7 @@ public class DiseasesController : ControllerBase
                   ?? User.FindFirst("sub")?.Value
                   ?? "unknown";
 
-        _logger.LogInformation("Admin {UserId} sửa tác nhân bệnh {ClassCode}", userId, disease.ClassCode);
+        _logger.LogInformation("Tài khoản {UserId} sửa tác nhân bệnh {ClassCode}", userId, disease.ClassCode);
 
         return Ok(new
         {

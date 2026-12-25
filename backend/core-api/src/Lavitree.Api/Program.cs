@@ -224,16 +224,13 @@ builder.Services.AddAuthentication(options =>
         OnForbidden = async context =>
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            await context.Response.WriteAsJsonAsync(new { detail = "Yêu cầu quyền Quản trị viên (ADMIN) để thực hiện thao tác này." });
+            await context.Response.WriteAsJsonAsync(new { detail = "Tài khoản của bạn không có quyền làm việc này." });
         }
     };
 });
 
 // BUG-18: một quy tắc chung cho mọi API quản trị, thay cho khóa dùng chung X-Admin-Key
-builder.Services.AddAuthorization(options =>
-{
-    options.AddPolicy(AuthPolicies.AdminOnly, policy => policy.RequireAuthenticatedUser().RequireRole("ADMIN"));
-});
+builder.Services.AddAuthorization(AuthPolicies.Configure);
 
 // 6. Rate Limiting Configuration (diagnose_policy partitioned per client IP)
 builder.Services.Configure<ForwardedHeadersOptions>(options =>

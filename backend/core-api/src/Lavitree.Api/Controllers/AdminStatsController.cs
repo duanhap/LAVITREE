@@ -14,12 +14,13 @@ using Microsoft.Extensions.Logging;
 namespace Lavitree.Api.Controllers;
 
 /// <summary>
-/// Thống kê vận hành cho trang Tổng quan Admin (TASK-42). Chỉ ADMIN.
+/// Thống kê vận hành cho trang Tổng quan Admin (TASK-42). Chỉ ADMIN,
+/// riêng số việc đang chờ (todo) chuyên gia cũng đọc được, phần của mình.
 /// Định nghĩa từng số liệu: xem AdminStatsService.
 /// </summary>
 [ApiController]
 [Route("api/v1/admin/stats")]
-[Authorize(Policy = AuthPolicies.AdminOnly)]
+[Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
 public class AdminStatsController : ControllerBase
 {
     private readonly AdminStatsService _stats;
@@ -36,6 +37,7 @@ public class AdminStatsController : ControllerBase
     /// Mặc định 30 ngày gần nhất tính đến hôm nay theo giờ Việt Nam. Tối đa 366 ngày.
     /// </summary>
     [HttpGet("overview")]
+    [Authorize(Policy = AuthPolicies.AdminOnly)]
     [ProducesResponseType(typeof(AdminOverviewStatsDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> GetOverview(
@@ -59,9 +61,10 @@ public class AdminStatsController : ControllerBase
         return Ok(result);
     }
 
-    /// <summary>GET /api/v1/admin/stats/todo — số việc đang chờ cho menu trái và "Việc cần làm".</summary>
+    /// <summary>GET /api/v1/admin/stats/todo — số việc đang chờ cho menu trái và "Việc cần làm".
+    /// Chuyên gia không nhận số về đơn hàng và kho (trả null).</summary>
     [HttpGet("todo")]
     [ProducesResponseType(typeof(AdminTodoCountsDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetTodo(CancellationToken cancellationToken) =>
-        Ok(await _stats.GetTodoCountsAsync(cancellationToken));
+        Ok(await _stats.GetTodoCountsAsync(includeShop: User.IsAdmin(), cancellationToken));
 }

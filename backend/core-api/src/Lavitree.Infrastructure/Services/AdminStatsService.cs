@@ -64,16 +64,16 @@ public class AdminStatsService
                     && p.StockQuantity < InventoryRules.LowStockThreshold);
 
     /// <summary>Số việc đang chờ (không theo kỳ): 7 phép đếm nhỏ, dùng cho số trên menu admin.</summary>
-    public async Task<AdminTodoCountsDto> GetTodoCountsAsync(CancellationToken ct)
+    public async Task<AdminTodoCountsDto> GetTodoCountsAsync(bool includeShop, CancellationToken ct)
     {
         return new AdminTodoCountsDto
         {
-            PendingOrders = await _db.Orders.AsNoTracking().CountAsync(o => !o.IsDeleted && o.Status == "PENDING", ct),
-            LowStockCount = await LowStockQuery().CountAsync(ct),
+            PendingOrders = !includeShop ? null : await _db.Orders.AsNoTracking().CountAsync(o => !o.IsDeleted && o.Status == "PENDING", ct),
+            LowStockCount = !includeShop ? null : await LowStockQuery().CountAsync(ct),
             LowStockThreshold = InventoryRules.LowStockThreshold,
             PendingKnowledgeSources = await _db.KnowledgeSources.AsNoTracking().CountAsync(s => !s.IsDeleted && !s.IsManualApproved, ct),
             HandbookNeedsReview = await _db.HandbookDiseases.AsNoTracking().CountAsync(h => !h.IsDeleted && h.Status == "NEEDS_REVIEW", ct),
-            PendingProductSuggestions = await _db.ProductSuggestions.AsNoTracking().CountAsync(s => !s.IsDeleted && s.Status == "PENDING", ct),
+            PendingProductSuggestions = !includeShop ? null : await _db.ProductSuggestions.AsNoTracking().CountAsync(s => !s.IsDeleted && s.Status == "PENDING", ct),
             PendingDoseRules = await _db.ProductUsageRules.AsNoTracking().CountAsync(r => !r.IsDeleted && !r.Product.IsDeleted && !r.IsVerified, ct),
             PendingEscalations = await _db.DiagnosisRecords.AsNoTracking().CountAsync(r => !r.IsDeleted && r.RequiresExpert && r.ExpertReviewedAt == null, ct),
         };
