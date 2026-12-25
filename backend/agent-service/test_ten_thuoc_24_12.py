@@ -131,3 +131,27 @@ def test_offline_cache_matches_the_store_for_ridomil():
     raw = json.loads((Path(resilience.__file__).parent / "offline_ipm_cache.json").read_text(encoding="utf-8"))
     found = [m["phi_days"] for d in raw.values() if isinstance(d, dict) for m in d.get("chemical_measures") or [] if "Ridomil" in m["product_name"]]
     assert found and set(found) == {14}
+
+
+# --- Lỗi 86: hỏi đích danh thuốc không kịp ngày hái thì ô đỏ luôn hiện, dù AI không nhắc lại tên thuốc ---
+@pytest.mark.parametrize("query, name", [
+    ("phun Score 250EC được không", "Score"), ("dùng Ridomil được không", "Ridomil"), ("Mancozeb xịt được không", "Mancozeb"),
+])
+@pytest.mark.parametrize("warned", [False, True])
+def test_box_shows_even_when_the_answer_does_not_repeat_the_name(query, name, warned):
+    out = post_filter_response("Bạn tỉa lá bệnh và thu gom tiêu hủy.", 3, user_query=query, name_excluded=True, warned_before=warned)
+    direct, box = out.split(PHI_WARNING_TITLE)
+    assert name in direct and "Bạn tỉa lá bệnh" in direct
+    assert box.count("Không kịp:") == 1 and name in box
+
+
+@pytest.mark.parametrize("query, days", [
+    ("phun Score được không", 30), ("phun Score được không", None), ("lá bị đốm là bệnh gì", 3), ("dùng Trichoderma được không", 3),
+])
+def test_no_box_when_the_asked_medicine_is_not_too_late(query, days):
+    assert PHI_WARNING_TITLE not in post_filter_response("Bạn tỉa lá bệnh.", days, user_query=query, name_excluded=True)
+
+
+def test_banned_question_keeps_only_the_banned_warning():
+    out = post_filter_response("Bạn tỉa lá bệnh.", 3, user_query="phun Paraquat được không", name_excluded=True)
+    assert PHI_WARNING_TITLE not in out and "cấm" in out

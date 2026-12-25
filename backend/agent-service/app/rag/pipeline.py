@@ -165,6 +165,16 @@ def _validate_date_text(value: Any, article_text: Optional[str]) -> Optional[str
     return val_str
 
 
+_DATE_WORD = re.compile(
+    r"\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?"
+    r"|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|ngày|tháng|năm)\b\.?", re.I)
+
+
+def _is_date_not_name(text: str) -> bool:
+    """AI có lúc lấy ngày đăng làm tên tác giả ("June 23, 2026"): có số, và bỏ chữ chỉ ngày tháng thì không còn chữ nào."""
+    return bool(re.search(r"\d", text)) and not re.search(r"[^\W\d_]", _DATE_WORD.sub("", text))
+
+
 def _filter_metadata(
     raw_meta: Any,
     default_class: Optional[str] = None,
@@ -183,6 +193,8 @@ def _filter_metadata(
     s_title = _clean_meta_text(raw_meta.get("source_title"))
     org = _clean_meta_text(raw_meta.get("organization"))
     author = _clean_meta_text(raw_meta.get("author"))
+    if author and _is_date_not_name(author):
+        author = None
     if author:
         if org:
             if "tác giả" not in org.lower() and author.lower() not in org.lower():

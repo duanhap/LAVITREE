@@ -95,6 +95,10 @@ public class IngestArticleResponseDto
 
     [JsonPropertyName("ai_suggestion_available")]
     public bool AiSuggestionAvailable { get; set; } = true;
+
+    /// <summary>Số đoạn đã bỏ vì AI viết khác chữ trong bài.</summary>
+    [JsonPropertyName("rewritten_dropped_count")]
+    public int RewrittenDroppedCount { get; set; }
 }
 
 public class CommitSelectionDto

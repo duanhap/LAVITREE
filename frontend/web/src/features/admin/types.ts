@@ -31,6 +31,8 @@ export interface IngestionResponse {
   paragraphs: ParagraphItem[];
   suggested_metadata?: SuggestedMetadata | null;
   ai_suggestion_available: boolean;
+  /** Số đoạn đã bỏ vì AI viết khác chữ trong bài */
+  rewritten_dropped_count?: number;
 }
 
 export interface KnowledgeSourceItem {
