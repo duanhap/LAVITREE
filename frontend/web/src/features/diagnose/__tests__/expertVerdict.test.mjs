@@ -46,9 +46,13 @@ test('ba kiểu kết luận: câu đầu và nút Lập kế hoạch', () => {
   assert.ok(conclusionPlanUrl({ ...right, care_plan_id: 'p1', care_plan_outdated: true }));
 });
 
-test('bệnh chuyên gia tự nhập (không có mã lớp): hiện tên, không có nút lập kế hoạch', () => {
+test('bệnh chuyên gia tự nhập (không có mã lớp): hiện tên, lập kế hoạch theo đúng tên đó', () => {
   const data = { is_uncertain: true, expert_verdict: 'INCORRECT', expert_disease_name: 'Bệnh ghẻ sẹo', result: { class_code: '', disease_name: 'Bệnh ghẻ sẹo', plant_name: 'Bưởi' } };
   assert.equal(conclusionHeadline(data), 'Chuyên gia kết luận: Bệnh ghẻ sẹo');
   assert.equal(effectiveUncertain(data), false);
-  assert.equal(conclusionPlanUrl(data), null);
+  assert.equal(decodeURIComponent(conclusionPlanUrl({ ...data, expert_notes: 'Tỉa cành bệnh' })),
+    '/chat?message=Lập kế hoạch chữa bệnh ghẻ sẹo trên cây bưởi theo lời chuyên gia dặn giúp tôi.');
+  assert.equal(conclusionPlanUrl({ ...data, care_plan_id: 'p1' }), null);
+  assert.ok(conclusionPlanUrl({ ...data, care_plan_id: 'p1', care_plan_outdated: true }));
+  assert.equal(conclusionPlanUrl({ expert_verdict: 'INCORRECT', result: { class_code: '', disease_name: '', plant_name: '' } }), null);
 });

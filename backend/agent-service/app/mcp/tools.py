@@ -327,10 +327,57 @@ def verify_phi_safety(
 _EXPERT_MEDICINE = re.compile(r"^[ \t]*Thuốc tham khảo: .+$", re.MULTILINE)
 
 
+# "40-50g", "2,5 ml", "0,3%"; không tính "7 ngày"
+_DOSE_AMOUNT = re.compile(
+    r"(\d+(?:[.,]\d+)?)(?:\s*(?:-|–|đến|tới)\s*(\d+(?:[.,]\d+)?))?\s*(?:kg|g|gr|gam|gram|ml|cc|lít|lit|l|%|gói|chai|nắp|muỗng|thìa)(?!\w)", re.IGNORECASE)
+_PRODUCT_ID_TAG = re.compile(r"\s*\[?\bproduct_id\b\s*[:=]?\s*\d+\]?")
+
+
+def _drop_product_tags(operations: List[Dict[str, Any]]) -> None:
+    """Mô hình hay chép cả "[product_id 2]" vào ghi chú; người dùng không cần thấy."""
+    for op in operations:
+        for item in [op, *(op.get("steps") or [])]:
+            for field in ("title", "notes", "dosage_text"):
+                if isinstance(item.get(field), str):
+                    item[field] = _PRODUCT_ID_TAG.sub("", item[field])
+
+
+DOSE_NOT_GIVEN = "Theo nhãn, hỏi lại chuyên gia"
+_FOLLOWS_EXPERT = re.compile(r"lời chuyên gia dặn|loi chuyen gia dan", re.IGNORECASE)
+
+
+def _keep_expert_doses_only(operations: List[Dict[str, Any]], message: str, user_id: str, client: Any) -> None:
+    """
+    Kế hoạch theo lời chuyên gia cho bệnh ngoài Sổ tay: chưa có liều nào được duyệt cho cây và bệnh đó, nên số liều phải có
+    trong lời chuyên gia. Thử thật 25/12: mô hình tự điền liều chung của kho dù đã dặn không.
+    """
+    if not _FOLLOWS_EXPERT.search(message):
+        return
+    sprays = [s for op in operations if op.get("op") == "create_plan" and not op.get("disease_code")
+              for s in op.get("steps") or [] if s.get("step_type") == "SPRAY"]
+    if not sprays:
+        return
+    records = client.fetch_farmer_diagnosis_history(user_id=user_id, limit=10) or []
+    # Bỏ dòng thuốc gắn: "68WG", "cách ly 14 ngày" không phải liều
+    said = " ".join(_EXPERT_MEDICINE.sub("", str(r.get("expert_notes") or "")) for r in records if r.get("expert_confirmed"))
+    known = set(re.findall(r"\d+(?:[.,]\d+)?", said))
+    for step in sprays:
+        for field in ("dosage_text", "notes"):
+            text = str(step.get(field) or "")
+            doses = [n for a, b in _DOSE_AMOUNT.findall(text) for n in (a, b) if n]
+            if any(n not in known for n in doses):
+                step[field] = DOSE_NOT_GIVEN
+        if not str(step.get("dosage_text") or "").strip():
+            step["dosage_text"] = DOSE_NOT_GIVEN
+
+
 def _expert_notes_for_model(notes: Any) -> Optional[str]:
-    """Rút gọn lời dặn còn 600 chữ, nhưng luôn giữ các dòng thuốc chuyên gia gắn (chúng nằm ở cuối nên cắt thẳng sẽ mất)."""
+    """Rút gọn lời dặn còn 600 chữ, luôn giữ các dòng thuốc chuyên gia gắn (ở cuối nên cắt thẳng sẽ mất); link đổi thành product_id."""
     text = str(notes or "").strip()
-    medicines = [re.sub(r"\s*\(https?://\S+\)\s*$", "", line).strip()[:200] for line in _EXPERT_MEDICINE.findall(text)][:5]
+    medicines = [
+        re.sub(r"\s*\(https?://\S+/store/(\d+)\)\s*$", r" [product_id \1]", line).strip()[:250]
+        for line in _EXPERT_MEDICINE.findall(text)
+    ][:5]
     body = _EXPERT_MEDICINE.sub("", text).strip()[:600]
     return "\n".join(part for part in [body, *medicines] if part) or None
 
@@ -925,7 +972,8 @@ def propose_care_plan_change(
     _drop_misplaced_doses(serialized_ops)
     one_medicine = _keep_one_medicine(serialized_ops, str(turn.get("message") or ""))
     client = CoreApiClient()
-    summary_text = valid_input.summary
+    _drop_product_tags(serialized_ops)
+    summary_text = _PRODUCT_ID_TAG.sub("", valid_input.summary)
     changes_harvest = bool(valid_input.care_plan_id) and any(
         op.get("op") == "update_plan" and op.get("harvest_date") for op in serialized_ops
     )
@@ -943,6 +991,7 @@ def propose_care_plan_change(
             if aligned:
                 summary_text = f"{summary_text.rstrip('. ')}. Kèm theo: {'; '.join(aligned)}."[:500]
 
+    _keep_expert_doses_only(serialized_ops, message, user_id, client)
     dose_note = _label_general_doses(serialized_ops, (current_plan or {}).get("disease_code"), client)
 
     def _send(ops: List[Dict[str, Any]], key: str):

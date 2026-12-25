@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canOpenWorkPage, normalizeRole, pathAfterLogin } from '../roles.ts';
+import { canOpenWorkPage, normalizeRole, pathAfterLogin, redirectFromUserArea } from '../roles.ts';
 
 test('vai trò lạ, thiếu hoặc sai kiểu thì về nông dân', () => {
   assert.equal(normalizeRole('admin'), 'ADMIN');
@@ -25,8 +25,17 @@ test('quản trị viên mở được hết, nông dân không mở được tr
 
 test('đăng nhập xong: giữ trang đang định mở, chuyên gia vào trang ca', () => {
   assert.equal(pathAfterLogin('EXPERT', '/'), '/admin/escalations');
-  assert.equal(pathAfterLogin('EXPERT', '/history'), '/history');
+  for (const p of ['/history', '/store', '/consultations', '/admin/orders']) assert.equal(pathAfterLogin('EXPERT', p), '/admin/escalations', p);
+  assert.equal(pathAfterLogin('EXPERT', '/admin/doses?tab=cho'), '/admin/doses?tab=cho');
   assert.equal(pathAfterLogin('ADMIN', '/'), '/');
   assert.equal(pathAfterLogin('FARMER', '/'), '/');
   assert.equal(pathAfterLogin('FARMER', '/orders'), '/orders');
+});
+
+test('chuyên gia không vào trang của nông dân, quản trị viên và nông dân vẫn vào được', () => {
+  for (const p of ['/', '/store', '/store/3', '/orders', '/chat', '/garden', '/history', '/account', '/handbook']) {
+    assert.equal(redirectFromUserArea('EXPERT', p), '/admin/escalations', p);
+    for (const role of ['ADMIN', 'FARMER', undefined]) assert.equal(redirectFromUserArea(role, p), null, p);
+  }
+  assert.equal(redirectFromUserArea('EXPERT', '/handbook/Tomato___Late_blight'), null);
 });

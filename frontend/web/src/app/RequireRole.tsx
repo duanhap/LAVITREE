@@ -1,6 +1,6 @@
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { WORK_HOME, canOpenWorkPage } from '@/lib/roles';
+import { WORK_HOME, canOpenWorkPage, redirectFromUserArea } from '@/lib/roles';
 import { useAuth, type UserRole, type CurrentUser } from '@/context/AuthContext';
 
 export type { UserRole, CurrentUser };
@@ -60,6 +60,14 @@ export const RequireWorkPage: React.FC<{ children: React.ReactNode }> = ({ child
       {user && !canOpenWorkPage(user.role, pathname) ? <Navigate to={(isRoot && WORK_HOME[user.role]) || '/403'} replace /> : children}
     </RequireRole>
   );
+};
+
+/** Khu của nông dân: chuyên gia được đưa về trang ca; khách, nông dân và quản trị viên dùng như cũ. */
+export const UserArea: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user } = useAuth();
+  const { pathname } = useLocation();
+  const away = redirectFromUserArea(user?.role, pathname);
+  return away ? <Navigate to={away} replace /> : <>{children}</>;
 };
 
 export default RequireRole;

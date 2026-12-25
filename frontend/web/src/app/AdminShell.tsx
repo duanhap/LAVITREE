@@ -243,7 +243,7 @@ export const AdminShell: React.FC = () => {
           'border-t border-border bg-muted/20 transition-all duration-200',
           isMini ? 'p-2 space-y-2' : 'p-3 space-y-2.5'
         )}>
-          <Button
+          {role === 'ADMIN' && <Button
             variant="outline"
             size="sm"
             className={cn(
@@ -257,7 +257,7 @@ export const AdminShell: React.FC = () => {
               <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
               {!isMini && <span>Về Web người dùng</span>}
             </Link>
-          </Button>
+          </Button>}
 
           <div className={cn(
             'pt-2 border-t border-border flex items-center',

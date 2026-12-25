@@ -79,5 +79,46 @@ def test_long_notes_keep_the_attached_medicines():
 
     line = "Thuốc tham khảo: Ridomil Gold (dạng bột), cách ly 7 ngày"
     kept = _expert_notes_for_model("a" * 900 + f"\n\n{line} (https://lavitree.io.vn/store/12)")
-    assert kept == "a" * 600 + "\n" + line
+    assert kept == "a" * 600 + "\n" + line + " [product_id 12]"
     assert _expert_notes_for_model("  Bác cắt lá  ") == "Bác cắt lá" and _expert_notes_for_model(None) is None
+
+
+def test_plan_from_the_expert_reads_the_exam_first():
+    prompt, calls = _turn(
+        "Lập kế hoạch chữa bệnh ghẻ sẹo trên cây bưởi theo lời chuyên gia dặn giúp tôi, 2 tháng nữa hái, không phun thuốc.", code=None)
+    assert "lookup_farmer_history" in calls
+    assert "KẾ HOẠCH THEO LỜI CHUYÊN GIA" in prompt and "Bác cắt lá bệnh nhé" in prompt
+
+
+def test_plain_plan_does_not_read_the_exam():
+    prompt, calls = _turn("Lập kế hoạch chữa bệnh thối đen trên nho, 2 tháng nữa hái, không phun thuốc.")
+    assert "lookup_farmer_history" not in calls and "KẾ HOẠCH THEO LỜI CHUYÊN GIA" not in prompt
+
+
+def test_product_tag_never_reaches_the_card():
+    from app.mcp.tools import _drop_product_tags
+
+    ops = [{"op": "create_plan", "title": "Chữa ghẻ sẹo", "notes": "Antracol, cách ly 7 ngày [product_id 2]",
+            "steps": [{"title": "Phun Antracol (tuần 2)", "notes": "Dùng product_id: 2 nhé", "product_id": 2}]}]
+    _drop_product_tags(ops)
+    assert ops[0]["notes"] == "Antracol, cách ly 7 ngày" and ops[0]["steps"][0] == {
+        "title": "Phun Antracol (tuần 2)", "notes": "Dùng nhé", "product_id": 2}
+
+
+@pytest.mark.parametrize("dose,said,code,kept", [
+    ("Pha 40-50g cho bình 16L nước", "Phun khi trời mát", None, False),
+    ("Pha 40-50g cho bình 16L nước", "Pha 40 đến 50 g cho bình 16 lít", None, True),
+    ("Pha 60g cho bình 16L", "Pha 40 g cho bình 16 lít", None, False),
+    ("Pha 40-50g cho bình 16L nước", "Phun khi trời mát", GRAPE, True),  # có Sổ tay thì theo luật liều cũ
+    ("Theo lời chuyên gia", "Phun khi trời mát", None, True),
+])
+def test_dose_must_come_from_the_expert(dose, said, code, kept):
+    from types import SimpleNamespace
+
+    from app.mcp.tools import DOSE_NOT_GIVEN, _keep_expert_doses_only
+
+    note = f"{said}\n\nThuốc tham khảo: Antracol 70WP, cách ly 7 ngày (https://lavitree.io.vn/store/2)"
+    client = SimpleNamespace(fetch_farmer_diagnosis_history=lambda **_: [{"expert_confirmed": True, "expert_notes": note}])
+    ops = [{"op": "create_plan", "disease_code": code, "steps": [{"step_type": "SPRAY", "product_id": 2, "dosage_text": dose}]}]
+    _keep_expert_doses_only(ops, "Lập kế hoạch theo lời chuyên gia dặn giúp tôi", "u1", client)
+    assert ops[0]["steps"][0]["dosage_text"] == (dose if kept else DOSE_NOT_GIVEN)

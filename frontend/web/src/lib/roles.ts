@@ -35,8 +35,17 @@ export function canOpenWorkPage(role: UserRole, pathname: string): boolean {
   return EXPERT_PAGES.some((page) => path === page || path.startsWith(`${page}/`));
 }
 
-/** Đăng nhập xong đi đâu: trang đang định mở, nếu không có thì chuyên gia vào thẳng trang ca của mình. */
+/**
+ * Chuyên gia chỉ làm việc ở khu quản trị: mở trang của nông dân (khám lá, cửa hàng, đơn hàng...) thì về trang ca.
+ * Quản trị viên vẫn mở được để xem và thử. Bài Sổ tay để ngỏ vì chuyên gia cần xem bản nông dân đọc. null = được mở.
+ */
+export function redirectFromUserArea(role: UserRole | undefined, pathname: string): string | null {
+  if (role !== 'EXPERT' || /^\/handbook\/[^/]+\/?$/i.test(pathname)) return null;
+  return WORK_HOME.EXPERT;
+}
+
+/** Đăng nhập xong đi đâu: trang đang định mở; chuyên gia chỉ vào trang làm việc của mình. */
 export function pathAfterLogin(role: UserRole, next: string): string {
-  if (next !== '/') return next;
-  return role === 'EXPERT' ? '/admin/escalations' : '/';
+  if (role !== 'EXPERT') return next;
+  return canOpenWorkPage(role, next.split(/[?#]/)[0]) ? next : '/admin/escalations';
 }

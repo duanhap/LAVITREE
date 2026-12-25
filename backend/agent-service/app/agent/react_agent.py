@@ -49,6 +49,7 @@ from app.agent.plan_intent import (
     chooses_chemical,
     disease_spread_wide,
     CREATE_PLAN_INSTRUCTION,
+    EXPERT_PLAN_INSTRUCTION,
     CREATE_PLAN_REMINDER,
     FORCE_PLAN_TOOL_FROM_STEP,
     PLAN_CARD_CONTEXT,
@@ -2188,7 +2189,7 @@ class ReActAgent:
         # Để mô hình tự nhớ gọi thì nó trả lời bằng sổ tay, bỏ qua câu "chuyên gia kết luận gì" (web thật 25/12)
         wants_history = bool(
             _is_knowledge_prefetch_enabled() and auth_user_id_for_tools and not context.get("image_context")
-            and not context.get("wants_new_plan") and _asks_past_exam(message)
+            and _asks_past_exam(message)
         )
         if prefetch_code or wants_history:
             prefetch_calls = [{
@@ -2279,6 +2280,8 @@ class ReActAgent:
                     blocks.append(instruction)
                 if "lookup_farmer_history" in ready:
                     blocks.append(_prefetched_history_prompt(ready["lookup_farmer_history"]))
+                    if context.get("wants_new_plan"):
+                        blocks.append(EXPERT_PLAN_INSTRUCTION)
                     if context.get("no_guide_subject"):
                         blocks.append(
                             f"Sổ tay CHƯA CÓ tài liệu về {context['no_guide_subject']}: chỉ kể lại kết luận và lời dặn của chuyên gia, "

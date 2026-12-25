@@ -1360,6 +1360,12 @@ Trả `{ dry_run, results: [{ common_name, aliases, category, status, message, e
 
 ---
 
+### 3.14a2. `POST /api/v1/admin/users/experts` (Tạo tài khoản chuyên gia — `AdminOnly`)
+
+- Body: `{ "full_name", "email", "password", "phone"? }`, cùng luật kiểm tra với `POST /auth/register`.
+- `201` → `{ "id", "email", "role": "EXPERT" }`; `400` sai dữ liệu; `409` email đã có tài khoản (kể cả đã khóa).
+- Ghi nhật ký quản trị `USER_CREATE`. Không trả token, không ghi mật khẩu vào nhật ký. Trang đăng ký chung vẫn chỉ tạo `FARMER`.
+
 ### 3.14b. `PATCH /api/v1/admin/users/{id}/role` (Đổi role — `AdminOnly`)
 - **Request**: `{ "role": "FARMER" | "EXPERT" | "ADMIN" }`. Role khác → `400`. Tự hạ quyền chính mình → `400`.
 - **Response `200`**: `{ "id", "role" }`. Ghi một dòng vào nhật ký thao tác. Token cũ của người bị đổi hết dùng được ngay.

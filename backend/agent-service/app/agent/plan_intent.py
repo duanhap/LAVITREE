@@ -39,6 +39,20 @@ CREATE_PLAN_INSTRUCTION = (
     "Cả lượt chỉ tạo MỘT thẻ. Sau khi có thẻ đề xuất, trả lời ngắn gọn về các việc trong thẻ."
 )
 
+EXPERT_PLAN_INSTRUCTION = (
+    "KẾ HOẠCH THEO LỜI CHUYÊN GIA: tìm trong các lần khám ở trên ca khớp cây và bệnh người dùng nêu (expert_confirmed true). "
+    "Tên kế hoạch (title) PHẢI có đúng tên bệnh chuyên gia kết luận và tên cây, không dùng first_guess. "
+    "Ca có class_code thì điền disease_code theo đó; class_code trống là bệnh chuyên gia tự ghi, chưa có trong Sổ tay: điền disease_code 'KHONG_CO' "
+    "và ghi tên bệnh vào notes của kế hoạch, KHÔNG gán mã của bệnh khác. "
+    "Các việc lấy từ expert_notes trước, đủ mọi việc chuyên gia dặn, không bỏ việc nào. Bệnh chưa có trong Sổ tay thì chỉ thêm việc chăm sóc chung: dọn lá bệnh, thoát nước, kiểm tra lại lá; "
+    "KHÔNG tự thêm thuốc nào chuyên gia không nhắc. "
+    "Dòng 'Thuốc tham khảo' có product_id thì thêm một bước SPRAY với đúng product_id đó; liều chỉ lấy từ lời chuyên gia, chuyên gia không ghi liều thì "
+    "dosage_text là 'Theo nhãn, hỏi lại chuyên gia'. KHÔNG chép chữ product_id vào tên việc, ghi chú hay câu trả lời. "
+    "Số ngày cách ly của thuốc đó từ bằng số ngày còn lại tới lúc hái trở lên thì KHÔNG thêm bước phun và nói rõ: thuốc chuyên gia gợi ý (nêu tên) không kịp "
+    "ngày hái, nên hỏi lại chuyên gia. KHÔNG nói kho chưa có thuốc. "
+    "Chuyên gia dặn không phun thì KHÔNG thêm bước phun."
+)
+
 CREATE_PLAN_REMINDER = (
     "Bạn chưa gọi propose_care_plan_change nên người dùng chưa nhận được kế hoạch nào. Nếu người dùng đã nói loài cây, "
     "hãy gọi ngay propose_care_plan_change với create_plan và đủ các bước, ngày đã nêu. "

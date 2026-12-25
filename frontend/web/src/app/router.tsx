@@ -4,7 +4,7 @@ import { AppShell } from './AppShell';
 import { GardenLayout } from '@/features/garden/GardenLayout';
 import type { GardenView } from '@/features/garden/gardenNav';
 import { AuthLayout } from './AuthLayout';
-import { RequireRole, RequireWorkPage } from './RequireRole';
+import { RequireRole, RequireWorkPage, UserArea } from './RequireRole';
 import { ALL_ROLES } from '@/lib/roles';
 import { NotFoundPage } from './NotFoundPage';
 import { ForbiddenPage } from './ForbiddenPage';
@@ -108,7 +108,7 @@ export const AppRouter: React.FC = () => {
       </Route>
 
       {/* ================= USER ROUTES (APPSHELL) ================= */}
-      <Route element={<AppShell />}>
+      <Route element={<UserArea><AppShell /></UserArea>}>
         {/* W-01: Khám lá (Trang chủ & alias /diagnose) */}
         <Route path="/" element={<DiagnosePage />} />
         <Route path="/diagnose" element={<Navigate to="/" replace />} />

@@ -42,6 +42,7 @@ import {
 } from '@/components/ui/dialog';
 import { useAuth } from '@/context/AuthContext';
 import { ALL_ROLES, ROLE_LABELS, normalizeRole, type UserRole } from '@/lib/roles';
+import { CreateExpertDialog } from '@/features/admin/users/CreateExpertDialog';
 import { AdminActionLogCard } from '@/features/admin/users/AdminActionLogCard';
 
 /** Một câu cho quản trị viên biết mỗi vai trò làm được gì trước khi đổi. */
@@ -252,9 +253,15 @@ export const AdminUsersPage: React.FC = () => {
             <span>Quản lý tài khoản người dùng</span>
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Đổi vai trò, khóa hoặc mở khóa tài khoản và xem lịch sử hoạt động.
+            Tạo tài khoản chuyên gia, đổi vai trò, khóa hoặc mở khóa tài khoản và xem lịch sử hoạt động.
           </p>
         </div>
+        <CreateExpertDialog
+          onCreated={() => {
+            void fetchUsers();
+            void queryClient.invalidateQueries({ queryKey: ['admin-action-logs'] });
+          }}
+        />
       </div>
 
       {/* KPI */}

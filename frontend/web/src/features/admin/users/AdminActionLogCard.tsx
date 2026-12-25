@@ -23,6 +23,7 @@ interface ActionLogPage {
 
 const ACTION_LABELS: Record<string, string> = {
   USER_ROLE: 'Đổi quyền',
+  USER_CREATE: 'Tạo tài khoản',
   USER_LOCK: 'Khóa tài khoản',
   USER_UNLOCK: 'Mở khóa',
   USER_RESET_PASSWORD: 'Đặt lại mật khẩu',

@@ -22,7 +22,7 @@ public class EndpointPolicyTests
     {
         "AdminActionLogs.List",
         "AdminStats.GetOverview",
-        "AdminUsers.GetUsers", "AdminUsers.GetUserActivity", "AdminUsers.UpdateRole", "AdminUsers.UpdateStatus", "AdminUsers.ResetPassword",
+        "AdminUsers.GetUsers", "AdminUsers.GetUserActivity", "AdminUsers.CreateExpert", "AdminUsers.UpdateRole", "AdminUsers.UpdateStatus", "AdminUsers.ResetPassword",
         "BannedSubstances.Create", "BannedSubstances.Update", "BannedSubstances.AddDecision", "BannedSubstances.RemoveDecision",
         "BannedSubstances.Delete", "BannedSubstances.Import", "BannedSubstances.ParsePdf",
         "Knowledge.GetProductSuggestions", "Knowledge.LinkProductSuggestion", "Knowledge.UnlinkProductSuggestion",
