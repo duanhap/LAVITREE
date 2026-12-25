@@ -301,3 +301,12 @@ def assistant_asked_harvest(assistant_text: Optional[str]) -> bool:
 
 def says_harvest(text: str) -> bool:
     return bool(_SAYS_HARVEST.search(text or ""))
+
+
+def drop_harvest_time(text: str) -> str:
+    """Bỏ phần nói bao giờ hái khỏi câu. Không bỏ sạch được thì giữ nguyên câu, vì hiểu theo số nhỏ hơn thì an toàn hơn."""
+    out = text or ""
+    for pattern in [*_COUNT_PATTERNS, *_MONTH_PATTERNS, *_RELATIVE_PATTERNS, _DATE_AFTER, _DATE_BEFORE, *_NAMED_MONTH_PATTERNS]:
+        out = pattern.sub(" ", out)
+    out = re.sub(r"\s+([,.])", r"\1", " ".join(out.split()))
+    return out if extract_harvest_days_from_text(out) is None else text

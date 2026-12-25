@@ -410,7 +410,7 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
                 farmerName={data.farmer_name}
                 active={cases.length > 1 && row.item.id === targetId}
                 onReply={canWrite(row.item) && row.item.id !== targetId ? () => reply(row.item.id, null) : undefined}
-                current={row.item.id === targetId}
+                current={!viewOnly && row.item.id === targetId}
                 actions={expert ? expertActions(row.item) : undefined}
               />
             );

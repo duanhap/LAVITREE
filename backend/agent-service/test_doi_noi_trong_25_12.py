@@ -81,3 +81,52 @@ def test_bare_potato_is_named_only_when_talking_about_potato():
     assert name_the_potato("xếp lịch cho vườn khoai này", "Potato___Early_blight") == "xếp lịch cho vườn khoai tây này"
     assert name_the_potato("vườn khoai lang", "Potato___Early_blight") == "vườn khoai lang"
     assert name_the_potato("vườn khoai này", "Tomato___Late_blight") == "vườn khoai này"
+
+
+# --- Web thật 25/12 sau #254: báo nơi khác, ngày hái khác ngay lúc Lavi đang hỏi ---
+
+ASKED = "cà chua của tôi bị đốm vòng, lập kế hoạch chăm sóc giúp tôi, 1 tháng nữa hái, ở Đà Nẵng"
+
+
+def _history(request=ASKED, keys=("medicine",), place="Đà Nẵng"):
+    from app.agent.plan_intent import plan_question_text
+    return [{"role": "user", "content": request}, {"role": "assistant", "content": plan_question_text(keys, place)}]
+
+
+@pytest.mark.parametrize("request_text", [
+    ASKED, "lập kế hoạch cho vườn cà chua đốm vòng ở Đà Nẵng, 1 tháng nữa hái", "lap ke hoach ca chua dom vong o da nang, 1 thang nua hai",
+    "Đà Nẵng, lập kế hoạch cà chua đốm vòng, 1 tháng nữa hái",
+])
+@pytest.mark.parametrize("reply", ["nhưng vường này ở Hưng Yên", "vườn ở Hưng Yên nhé, không phun", "vườn này ở Hưng Yên chứ không phải Đà Nẵng", "vuon o hung yen, thuoc sinh hoc"])
+def test_place_said_while_answering_replaces_the_old_one(request_text, reply):
+    from app.agent.harvest_text import extract_harvest_days_from_text
+    from app.agent.plan_intent import answered_plan_request
+    joined = answered_plan_request(_history(request_text), reply)
+    assert place_from_text(joined) == "Hưng Yên"
+    assert extract_harvest_days_from_text(joined) == 30
+    assert wants_new_plan(joined)
+
+
+def test_unlisted_place_said_while_answering():
+    from app.agent.place_text import place_from_reply
+    from app.agent.plan_intent import answered_plan_request
+    joined = answered_plan_request(_history(), "vườn này ở Khoái Châu nhé")
+    assert "Đà Nẵng" not in joined and place_from_reply(joined) == "Khoái Châu"
+
+
+@pytest.mark.parametrize("reply, days", [("2 tháng nữa hái mới đúng", 60), ("5 ngày nữa hái, không phun", 5), ("chưa biết ngày hái, không phun", None), ("thuốc sinh học", 30)])
+def test_harvest_said_while_answering_replaces_the_old_one(reply, days):
+    from app.agent.harvest_text import extract_harvest_days_from_text
+    from app.agent.plan_intent import answered_plan_request
+    joined = answered_plan_request(_history(), reply)
+    assert extract_harvest_days_from_text(joined) == days
+    assert place_from_text(joined) == "Đà Nẵng"
+
+
+@pytest.mark.parametrize("reply, place", [("nhưng vường này ở Hưng Yên", "Hưng Yên"), ("vườn này ở Khoái Châu nhé", "Khoái Châu")])
+def test_card_carries_the_place_said_while_answering(reply, place):
+    conv = f"conv-{uuid.uuid4().hex[:8]}"
+    first, _, _ = _turn([CREATE, DONE], ASKED, conv)
+    assert PLAN_QUESTION_HEAD in first.final_answer
+    _, sent, _ = _turn([CREATE, DONE], reply, conv)
+    assert f"Vị trí địa lý vườn cây: {place}" in sent[0][-1]["parts"][0]["text"]
