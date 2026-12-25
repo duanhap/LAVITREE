@@ -2,7 +2,7 @@
 import pytest
 
 from app.agent.guardrails import build_sourced_waits, build_stream_filter_context, filter_stream_segment, plain_farmer_words
-from app.agent import unsure_photo
+from app.agent.disease_mentions import disease_from_text
 from test_anh_chua_chac_24_12 import GUESS, TEST_ENV, WHO, _fresh, _photo, _remembered, _turn  # noqa: F401
 
 LIVE_WAIT = (
@@ -58,7 +58,7 @@ def test_model_is_told():
     ("nho bị thối đen hay cháy lá", None),
 ])
 def test_named_by_user(text, code):
-    assert unsure_photo.named_by_user(text) == code
+    assert disease_from_text(text) == code
 
 
 def test_naming_a_grape_disease_ends_the_unsure_photo():

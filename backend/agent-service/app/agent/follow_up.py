@@ -191,6 +191,7 @@ def is_general_turn(message: str, answer: str, tools_called: Iterable[str], has_
     if (
         farm.search(low_message) or _OTHER_PLANTS.search(low_message)
         or _mentioned_plant_prefixes(low_message) or mentioned_suffixes(low_message)
+        or disease_from_text(low_message)
     ):
         return False
     if _GREETING.search(folded) and len(folded.split()) <= 6:
