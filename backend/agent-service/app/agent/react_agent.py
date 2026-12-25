@@ -31,6 +31,7 @@ from app.agent.plan_card import (
     card_context,
     card_harvest_days,
     card_request,
+    corrects_card_harvest,
     corrects_card_place,
     correct_false_change,
     keep_card_steps,
@@ -90,6 +91,7 @@ from app.agent.plan_autoattach import (
     _own_plant_in_message,
     is_other_crop,
     message_mentions_other_crop,
+    names_any_plant,
     names_a_crop,
     names_unlisted_plant,
     pick_plan_for_message,
@@ -940,7 +942,11 @@ class ReActAgent:
         changing_card: Optional[Dict[str, Any]] = None
         if auth_user_id and not plan_id and not plan_request and image_context is None:
             changing_card = last_card(conv_id, owner_id)
-            if changing_card is not None and not asks_card_change(message) and (
+            if changing_card is not None and not asks_card_change(message) and not (
+                corrects_card_harvest(changing_card, message, today_vn())
+                and not message_mentions_other_crop(str(changing_card.get("plant_name") or ""), message)
+                and not mentions_other_lot(message, current_title=str(changing_card.get("title") or ""))
+            ) and (
                 not corrects_card_place(changing_card, message)
                 or message_mentions_other_crop(str(changing_card.get("plant_name") or ""), message)
                 or mentions_other_lot(message, current_title=str(changing_card.get("title") or ""))
@@ -1102,8 +1108,26 @@ class ReActAgent:
         # Phiên đang nhớ ngày hái của cây khác mà câu này hỏi bệnh của cây mới (request không gửi ngày hái)
         session_crop = _PLANT_PREFIX_NAMES.get(str(session_ctx.get("disease_code") or "").split("___", 1)[0])
         switched_request_crop = harvest_days_left is None and is_other_crop(session_crop, disease_code)
+        # Nhờ lập kế hoạch cho một cây mà ngày hái đang nhớ (phiên, hoặc web gửi kèm từ đoạn chat trước) đúng bằng ngày hái
+        # của vườn trồng cây khác, và người dùng chưa hề nói ngày hái: đó là ngày của vườn kia, phải hỏi lại.
+        borrowed_harvest = False
+        if (
+            wants_plan and care_plan is None and auth_user_id and effective_harvest_days is not None and text_harvest_days is None
+            and names_any_plant(message)
+            and not any(
+                h.get("role") == "user" and extract_harvest_days_from_text(str(h.get("content") or "")) is not None
+                for h in session_ctx.get("history") or []
+            )
+        ):
+            borrowed_harvest = any(
+                p.get("days_to_harvest") == effective_harvest_days
+                and message_mentions_other_crop(str(p.get("plant_name") or ""), message)
+                for p in core_api_client.list_active_care_plans_quick(auth_user_id) or []
+            )
+            if borrowed_harvest:
+                harvest_days_left = None
         switched_crop = (
-            (switched_session_disease or switched_plan_crop or switched_request_crop)
+            (switched_session_disease or switched_plan_crop or switched_request_crop or borrowed_harvest)
             if care_plan is None
             else (
                 auto_attached
