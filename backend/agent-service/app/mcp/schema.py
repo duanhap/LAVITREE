@@ -265,6 +265,9 @@ class FarmerDiagnosisItem(BaseModel):
     requires_expert: bool = False
     # True: bệnh ở dòng này do chuyên gia kết luận, confidence chỉ là số của model lúc đầu
     expert_confirmed: bool = False
+    # Bệnh model đoán lúc đầu, trước khi chuyên gia sửa
+    first_guess: Optional[str] = None
+    expert_notes: Optional[str] = None
 
 
 class FarmerProfileView(BaseModel):

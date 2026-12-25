@@ -157,6 +157,8 @@ public sealed class DiagnosisRepository : IDiagnosisRepository
                 r.RequiresExpert,
                 r.ExpertVerdict == ExpertVerdicts.Correct
                     || (r.ExpertVerdict == ExpertVerdicts.Incorrect && r.ExpertOtherDisease != null)
-                    || (r.ExpertVerdict == ExpertVerdicts.Incorrect && r.ExpertDisease != null && r.ExpertDiseaseId != r.DiseaseId)))
+                    || (r.ExpertVerdict == ExpertVerdicts.Incorrect && r.ExpertDisease != null && r.ExpertDiseaseId != r.DiseaseId),
+                r.Disease.CommonNameVi,
+                r.ExpertNotes))
             .ToListAsync(cancellationToken);
 }

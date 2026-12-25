@@ -180,7 +180,7 @@ public class ChatHistoryServiceTests
     [Fact]
     public async Task DiagnosisHistory_ClampsLimit_AndNormalizesRecoveryStatus()
     {
-        _diagnoses.Rows.Add(new FarmerDiagnosisRow(Guid.NewGuid(), DateTime.UtcNow, "Tomato___healthy", "Khỏe", "Cà chua", 0.9, false, false, "Bị lại", null, false));
+        _diagnoses.Rows.Add(new FarmerDiagnosisRow(Guid.NewGuid(), DateTime.UtcNow, "Tomato___healthy", "Khỏe", "Cà chua", 0.9, false, false, "Bị lại", null, false, true, "Bệnh đốm vòng", "Cắt lá bệnh"));
 
         var result = await CreateService().GetDiagnosisHistoryAsync(Farmer, 99, CancellationToken.None);
 
@@ -189,6 +189,8 @@ public class ChatHistoryServiceTests
         Assert.Equal(
             DiagnosisRecoveryRules.NormalizeDisplayRecoveryStatus(true, false, "Bị lại"),
             result.Records[0].RecoveryStatus);
+        Assert.Equal("Bệnh đốm vòng", result.Records[0].FirstGuess);
+        Assert.Equal("Cắt lá bệnh", result.Records[0].ExpertNotes);
     }
 
     private sealed class FakeSessions : IChatSessionRepository
