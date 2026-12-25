@@ -486,7 +486,8 @@ public class PlanApprovalsController : ControllerBase
             .Include(a => a.User)
             .Where(a => !a.IsDeleted);
 
-        if (id != null) query = query.Where(a => a.Id == id);
+        // Phiếu của quản trị viên là phiếu thử, không đưa vào danh sách của chuyên gia
+        query = id != null ? query.Where(a => a.Id == id) : query.Where(a => a.User.Role != UserRoles.Admin);
         if (!string.IsNullOrWhiteSpace(status) && !status.Equals("ALL", StringComparison.OrdinalIgnoreCase))
         {
             var normalized = status.Trim().ToUpperInvariant();

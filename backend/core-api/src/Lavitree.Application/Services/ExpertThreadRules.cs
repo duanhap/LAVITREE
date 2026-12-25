@@ -70,9 +70,10 @@ public static class ExpertThreadRules
     /// <summary>
     /// Hàng chờ của chuyên gia bỏ ca do chính người đó tạo: mở ca của mình thì họ là nông dân,
     /// mốc "chuyên gia đã đọc" không bao giờ tiến nên số đỏ sáng mãi. Ca vẫn còn ở phía nông dân.
+    /// Ca của quản trị viên là ca thử, không phải nông dân hỏi, nên cũng bỏ.
     /// </summary>
     public static IQueryable<ExpertThread> ExpertQueueFor(IQueryable<ExpertThread> threads, Guid expertUserId) =>
-        threads.Where(t => t.UserId != expertUserId);
+        threads.Where(t => t.UserId != expertUserId && t.User.Role != UserRoles.Admin);
 
     /// <summary>Trả lời cũ hơn mốc này lúc tạo cuộc trao đổi thì coi như nông dân đã xem (trước đó mốc xem nằm ở từng máy).</summary>
     public static readonly TimeSpan BackfillUnreadWindow = TimeSpan.FromDays(7);
