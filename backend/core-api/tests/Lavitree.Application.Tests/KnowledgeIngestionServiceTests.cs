@@ -58,6 +58,48 @@ public class KnowledgeIngestionServiceTests
     }
 
     [Fact]
+    public async Task Ingest_DropsSegmentsTheAiRewrote()
+    {
+        _agent.Segments = new List<ParagraphDto>
+        {
+            new() { Id = "P1", Text = Symptoms, SuggestedUnitType = "SYMPTOMS" },
+            new() { Id = "P2", Text = "Phòng bệnh bằng cách phun thuốc 3 ngày một lần cho tới khi cây khỏi hẳn bệnh.", SuggestedUnitType = "PREVENTION" }
+        };
+
+        var result = await CreateService().IngestAsync(Article($"{Symptoms}\n\n{Prevention}"), CancellationToken.None);
+
+        Assert.Equal("P1", Assert.Single(result.Value!.Paragraphs).Id);
+        Assert.Equal(1, result.Value.RewrittenDroppedCount);
+    }
+
+    [Fact]
+    public async Task Ingest_FallsBackToRules_WhenAiRewroteEverything()
+    {
+        _agent.Segments = new List<ParagraphDto> { new() { Id = "P1", Text = "Một đoạn AI tự viết, không có trong bài báo gốc nào cả.", SuggestedUnitType = "SUMMARY" } };
+
+        var result = await CreateService().IngestAsync(Article($"{Symptoms}\n\n{Prevention}"), CancellationToken.None);
+
+        Assert.StartsWith(Symptoms, result.Value!.Paragraphs[0].Text);
+        Assert.Equal(1, _agent.LabelCalls);
+    }
+
+    private const string Bai = "## 2.1 Triệu chứng\nĐốm nâu (Hình 1) lan nhanh khi ẩm 85%; phun 2,5 lít [3] mỗi sào.\n- Không phun khi trời mưa.\n1. Tỉa lá bệnh.\nCây có sao không? Cây sẽ hồi phục.";
+
+    [Theory]
+    [InlineData("Triệu chứng\nĐốm nâu (Hình 1) lan nhanh khi ẩm 85%; phun 2,5 lít [3] mỗi sào.")]
+    [InlineData("**Đốm nâu lan nhanh khi ẩm 85%; phun 2,5 lít mỗi sào.**")]
+    [InlineData("• Không phun khi trời mưa. Tỉa lá bệnh.", false)]
+    [InlineData("• Không phun khi trời mưa.\n2. Tỉa lá bệnh.")]
+    [InlineData("[Hỏi] Cây có sao không?\n[Trả lời] Cây sẽ hồi phục.")]
+    [InlineData("Phun khi trời nắng.", false)]
+    [InlineData("phun 25 lít mỗi sào", false)]
+    [InlineData("phun 2,5 lít mỗi cây", false)]
+    [InlineData("Đốm nâu lan khi ẩm 85%", false)]
+    [InlineData("Đom nâu", false)]
+    public void IsVerbatimOf_ComparesWordsAndNumbers(string segment, bool expected = true) =>
+        Assert.Equal(expected, KnowledgeTextRules.IsVerbatimOf(Bai, segment));
+
+    [Fact]
     public async Task Ingest_FallsBackToRules_WhenAgentDown()
     {
         var text = $"{Symptoms}\n\n{Prevention}";

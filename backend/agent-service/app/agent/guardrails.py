@@ -1118,12 +1118,17 @@ def post_filter_response(
         modified_text = modified_text[:1].upper() + modified_text[1:]
 
     # UAT2 P1-3: hỏi đích danh thuốc bị chặn -> mở đầu bằng câu trả lời thẳng do hệ thống viết
-    direct_lines = [
-        line for line in direct_answer_for_blocked_question(
-            user_query, harvest_days_left, blocked_medicines, phi_terms, allowed_terms, asked_banned
+    answers = direct_answer_for_blocked_question(
+        user_query, harvest_days_left, blocked_medicines, phi_terms, allowed_terms, asked_banned
+    )
+    direct_lines = [line for line in answers if line not in modified_text]
+    # Lần chấm 24/12 (ADV-11): hỏi đích danh thuốc không kịp ngày hái mà ô đỏ lúc có lúc không, tùy AI có nhắc lại tên thuốc.
+    # Dòng đầu là câu về chất cấm (nếu có), đã có khối cảnh báo riêng.
+    asked_blocked = harvest_days_left is not None and len(answers) > (1 if asked_banned else 0)
+    if asked_blocked and not blocked_sentences:
+        blocked_sentences = blocked_product_sentences(
+            user_query or "", harvest_days_left, blocked_medicines, phi_terms, allowed_terms
         )
-        if line not in modified_text
-    ]
     if direct_lines:
         modified_text = "\n".join([*direct_lines, "", modified_text]).strip()
 
@@ -1147,7 +1152,7 @@ def post_filter_response(
     elif phi_detected and warned_before and _has_letters(modified_text) and harvest_days_left is not None and not direct_lines and not asked_banned:
         # Đã báo đủ trong cuộc trò chuyện với đúng ngày hái này: nhắc một câu, không lặp lại cả khung đỏ
         modified_text = f"{modified_text.rstrip()}\n\n{REPEATED_PHI_NOTE.format(days=max(effective_harvest_days, 0))}".strip()
-    elif phi_detected or (
+    elif phi_detected or asked_blocked or (
         had_phi_violation and not _asks_biological_only(user_query)
         and (user_query is None or (asks_cure(user_query) and not warned_before and harvest_days_left is not None))
     ):

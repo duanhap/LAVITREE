@@ -1030,9 +1030,11 @@ Body giữ nguyên `{ product_id, dosage_instruction?, usage_profile?, source_ur
       "organization": "Trung tâm Khuyến nông Quốc gia",
       "published_date": "2023"
     },
-    "ai_suggestion_available": true
+    "ai_suggestion_available": true,
+    "rewritten_dropped_count": 0
   }
   ```
+  - Đoạn AI cắt phải đúng chữ của bài (so theo dãy từ và số từng dòng, chỉ cho thiếu phần trong ngoặc). Đoạn khác chữ bị bỏ, số đoạn bỏ ở `rewritten_dropped_count`; nếu mọi đoạn đều khác chữ thì cắt theo quy tắc như khi Agent lỗi.
   - Agent lỗi, trả `503` hoặc không phản hồi (Mục 4.4) → vẫn trả `200` với `suggested_unit_type: null` cho mọi đoạn, `suggested_metadata: null` và `ai_suggestion_available: false`; Admin tự điền thông tin và gán nhãn.
 
 ### 3.11. `POST /api/v1/knowledge/ingestions/{ingestion_id}/commit` (Nhập bài báo — Bước 2: Admin duyệt thông tin & tick chọn đoạn = Duyệt)
