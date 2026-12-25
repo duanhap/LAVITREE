@@ -210,7 +210,7 @@ def waiting_spray_note(names: Sequence[str]) -> str:
     )
 
 
-_ADDS_SPRAY = re.compile(r"(?<!\w)(?:them|len lich|xep)(?: \w+){0,4}? (?:phun|xit|thuoc)(?!\w)")
+ADDS_SPRAY = re.compile(r"(?<!\w)(?:them|len lich|xep)(?: \w+){0,4}? (?:phun|xit|thuoc)(?!\w)")
 
 
 def pending_spray(history: Optional[Sequence[Dict[str, Any]]], card: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
@@ -220,7 +220,7 @@ def pending_spray(history: Optional[Sequence[Dict[str, Any]]], card: Optional[Di
     """
     asked = next((str(h.get("content") or "") for h in reversed(history or []) if h.get("role") == "user"), "")
     names = [n for n in (card or {}).get("sprays_waiting_harvest") or [] if n != MEDICINE_NOT_CHOSEN]
-    if _ADDS_SPRAY.search(fold_text(asked)) and "?" not in asked:
+    if ADDS_SPRAY.search(fold_text(asked)) and "?" not in asked:
         return {"text": asked.strip()[:200], "follows_expert": bool((card or {}).get("follows_expert"))}
     if names:
         return {"text": f"thêm lần phun {', '.join(names)}", "follows_expert": bool((card or {}).get("follows_expert"))}

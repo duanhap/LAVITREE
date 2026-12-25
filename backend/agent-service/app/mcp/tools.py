@@ -8,6 +8,7 @@ from app.agent.busy_text import busy_days
 from app.agent.harvest_text import _fold_vi, harvest_is_unknown, named_harvest_month
 from app.agent.place_text import place_from_text, same_place
 from app.agent.plan_autoattach import fold_text
+from app.agent.plan_card import ADDS_SPRAY
 from app.agent.plan_intent import MEDICINE_NOT_CHOSEN, names_task_days
 from app.agent.vn_dates import extract_start_date_from_text, today_vn
 from app.agent.guardrails import find_banned_substances, pre_filter_medicines
@@ -910,6 +911,34 @@ def dose_kind(resolved_usage: Dict[str, Any]) -> str:
     return "general" if resolved_usage.get("scope") == "PACKAGE" and _DOSE_NUMBER.search(text) else "none"
 
 
+_PLAIN_NAME_WORDS = {"thuoc", "tru", "che", "pham", "sinh", "hoc", "nam", "sau", "benh", "phan", "bon"}
+
+
+def _brand(name: str) -> str:
+    return next((w for w in re.findall(r"[a-z0-9]+", fold_text(name)) if len(w) >= 4 and w not in _PLAIN_NAME_WORDS), "")
+
+
+def _fix_product_by_title(operations: List[Dict[str, Any]], client: Any) -> None:
+    """
+    Thử với Gemini 25/12: bước ghi "Phun Antracol 70WP" mà gắn mã của Ridomil, thời gian cách ly tính theo thuốc sai.
+    Tên bước nêu đúng một thuốc trong kho thì gắn theo tên, lấy lại liều của thuốc đó.
+    """
+    steps = [s for op in operations for s in (op, *(op.get("steps") or [])) if s.get("product_id") and s.get("title")]
+    if not steps:
+        return
+    medicines = _all_medicines(client)
+    brands = {i: _brand(m.name) for i, m in medicines.items()}
+    for step in steps:
+        words = set(re.findall(r"[a-z0-9]+", fold_text(str(step["title"]))))
+        named = [i for i, brand in brands.items() if brand and brand in words]
+        if len(named) != 1 or named[0] == step["product_id"] or brands.get(step["product_id"]) == brands[named[0]]:
+            continue
+        logger.warning(f"[plan] product_id {step['product_id']} does not match step title, using {named[0]}")
+        step["product_id"] = named[0]
+        dose = str(medicines[named[0]].dosage_instruction or "")
+        step["dosage_text"] = (GENERAL_DOSE_LABEL + dose)[:300] if _DOSE_NUMBER.search(dose) else NO_DOSE_TEXT
+
+
 def _label_general_doses(operations: List[Dict[str, Any]], disease_code: Optional[str], client: CoreApiClient) -> Optional[str]:
     """
     Thuốc chưa có liều riêng cho cây này thì dùng liều chung của kho và ghi rõ đó là liều chung.
@@ -919,13 +948,18 @@ def _label_general_doses(operations: List[Dict[str, Any]], disease_code: Optiona
     steps = [s for op in operations for s in (op, *(op.get("steps") or []))
              if s.get("step_type") == "SPRAY" and s.get("product_id") and re.search(r"\d", str(s.get("dosage_text") or ""))]
     code = next((op["disease_code"] for op in operations if op.get("disease_code")), disease_code)
-    if not steps or not code:
+    if not steps:
         return None
-    try:
-        items = client.search_medicines(disease_code=code).items
-    except ConnectionError:
-        return None
-    kinds = {i.id: dose_kind(i.resolved_usage.model_dump()) for i in items if i.resolved_usage}
+    if code:
+        try:
+            items = client.search_medicines(disease_code=code).items
+        except ConnectionError:
+            return None
+        kinds = {i.id: dose_kind(i.resolved_usage.model_dump()) for i in items if i.resolved_usage}
+    else:
+        # Kế hoạch không có mã bệnh thì không biết liều riêng: số trong kho chỉ là liều chung
+        kinds = {i: "general" if _DOSE_NUMBER.search(str(m.dosage_instruction or "")) else "none"
+                 for i, m in _all_medicines(client).items()}
     notes = {}
     for step in steps:
         kind = kinds.get(step["product_id"])
@@ -1097,6 +1131,54 @@ def _busy_day_conflict(message: str, operations: List[Dict[str, Any]]) -> Option
     return None
 
 
+_DAY_TAKEN = re.compile(r"trùng ngày với việc phun khác|rơi vào ngày bận")
+_CANNOT_MOVE = re.compile(r"khoảng cách tối thiểu|vượt số lần tối đa")
+
+
+def _added_sprays(operations: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    return [op for op in operations if op.get("op") == "add_step" and op.get("step_type") == "SPRAY"]
+
+
+def _user_wants_spray(turn: Dict[str, Any]) -> bool:
+    """Người dùng nhờ thêm lần phun ở câu này hoặc câu ngay trước, không phải mô hình tự thêm."""
+    message = str(turn.get("message") or "")
+    return bool((turn.get("shared") or {}).get("pending_spray")) or ("?" not in message and bool(ADDS_SPRAY.search(fold_text(message))))
+
+
+def _move_sprays(operations: List[Dict[str, Any]], summary: str, days: int) -> tuple:
+    """Dời mọi lần phun được thêm đi mấy ngày, sửa cả ngày ghi trong tên bước, ghi chú và câu tóm tắt."""
+    moved: Dict[str, str] = {}
+    for op in _added_sprays(operations):
+        old = _iso_date(op.get("scheduled_date"))
+        if old:
+            new = old + timedelta(days=days)
+            for style in ("%Y-%m-%d", "%d/%m/%Y", "%d/%m"):
+                moved[old.strftime(style)] = new.strftime(style)
+    if not moved:
+        return operations, summary
+    pattern = re.compile(r"(?<!\d)(?:" + "|".join(re.escape(d) for d in sorted(moved, key=len, reverse=True)) + r")(?!\d)")
+
+    def fix(text: Any) -> str:
+        return pattern.sub(lambda m: moved[m.group()], str(text))
+
+    sprays = [id(op) for op in _added_sprays(operations)]
+    return [
+        {**op, **{k: fix(op[k]) for k in ("scheduled_date", "title", "notes") if op.get(k)}} if id(op) in sprays else op
+        for op in operations
+    ], fix(summary)
+
+
+def _day_list(sprays: List[Dict[str, Any]]) -> str:
+    return ", ".join(f"{d:%d/%m}" for d in (_iso_date(op.get("scheduled_date")) for op in sprays) if d)
+
+
+def _harvest_only_summary(operations: List[Dict[str, Any]], aligned: List[str]) -> str:
+    """Các bước thêm mới đã bị bỏ: câu tóm tắt trên thẻ chỉ được nói phần còn lại."""
+    harvest = next(_iso_date(op["harvest_date"]) for op in operations if op.get("op") == "update_plan" and op.get("harvest_date"))
+    text = f"Đặt ngày thu hoạch {harvest:%d/%m/%Y}" if harvest else "Đặt ngày thu hoạch"
+    return (f"{text}. Kèm theo: {'; '.join(aligned)}." if aligned else text)[:500]
+
+
 def propose_care_plan_change(
     operations: List[Dict[str, Any]],
     summary: str,
@@ -1146,8 +1228,9 @@ def propose_care_plan_change(
     no_harvest_date = _drop_guessed_harvest_steps(serialized_ops)
     _align_harvest_step(serialized_ops)
     _drop_misplaced_doses(serialized_ops)
-    one_medicine = _keep_one_medicine(serialized_ops, str(turn.get("message") or ""))
     client = CoreApiClient()
+    _fix_product_by_title(serialized_ops, client)
+    one_medicine = _keep_one_medicine(serialized_ops, str(turn.get("message") or ""))
     _drop_product_tags(serialized_ops)
     summary_text = _PRODUCT_ID_TAG.sub("", valid_input.summary)
     for wrong, right in fixed_years.items():
@@ -1189,12 +1272,12 @@ def propose_care_plan_change(
         summary_text = f"Tạo kế hoạch \"{next(op.get('title') for op in serialized_ops if op.get('op') == 'create_plan')}\""[:500]
     dose_note = _label_general_doses(serialized_ops, (current_plan or {}).get("disease_code"), client)
 
-    def _send(ops: List[Dict[str, Any]], key: str):
+    def _send(ops: List[Dict[str, Any]], key: str, text: str):
         return client.create_care_plan_proposal(
             user_id=user_id,
             care_plan_id=valid_input.care_plan_id,
             operations=ops,
-            summary=summary_text,
+            summary=text,
             trace_id=str(turn.get("trace_id") or ""),
             conversation_id=str(turn.get("conversation_id") or ""),
             idempotency_key=_build_idempotency_key(key),
@@ -1202,13 +1285,39 @@ def propose_care_plan_change(
             extra_busy_dates=[d.isoformat() for d in busy_days(message)],
         )
 
-    status_code, data = _send(serialized_ops, "proposal")
+    status_code, data = _send(serialized_ops, "proposal", summary_text)
     skipped_additions = False
+    moved_note = unadded_note = ""
     if status_code == 422 and changes_harvest and any(op.get("op") == "add_step" for op in serialized_ops):
-        # Model hay thêm lại cả loạt lần phun đã có sẵn nên phạm khoảng cách: giữ phần đổi ngày, bỏ phần thêm
-        retry_code, retry_data = _send([op for op in serialized_ops if op.get("op") != "add_step"], "proposal-harvest")
-        if retry_code < 400:
-            status_code, data, skipped_additions = retry_code, retry_data, True
+        refusal = str(data.get("detail") or "")
+        sprays, wants_spray = _added_sprays(serialized_ops), _user_wants_spray(turn)
+        # Web thật 25/12: vườn khác đã phun đúng ngày đó, thẻ âm thầm bỏ lần phun người dùng nhờ. Dời sang ngày trống gần nhất
+        if sprays and wants_spray and _DAY_TAKEN.search(refusal) and not _CANNOT_MOVE.search(refusal):
+            for days in range(1, 6):
+                moved_ops, moved_summary = _move_sprays(serialized_ops, summary_text, days)
+                next_code, next_data = _send(moved_ops, f"proposal-moved-{days}", moved_summary)
+                if next_code < 400:
+                    status_code, data = next_code, next_data
+                    why = "là ngày cô chú bận" if "rơi vào ngày bận" in refusal else "các vườn của cô chú đã có lần phun khác"
+                    moved_note = (f"Ngày {_day_list(sprays)} {why}, nên Lavi xếp lần phun này sang "
+                                  f"{_day_list(_added_sprays(moved_ops))}. Cô chú muốn ngày khác thì nhắn Lavi nhé.")
+                    serialized_ops, summary_text = moved_ops, moved_summary
+                    break
+                if not _DAY_TAKEN.search(str(next_data.get("detail") or "")):
+                    break  # Vướng chuyện khác (thường là không kịp cách ly): dời thêm cũng không được
+        if status_code == 422:
+            # Mô hình hay thêm lại cả loạt lần phun đã có sẵn nên phạm khoảng cách: giữ phần đổi ngày, bỏ phần thêm
+            kept = [op for op in serialized_ops if op.get("op") != "add_step"]
+            kept_summary = _harvest_only_summary(kept, aligned)
+            retry_code, retry_data = _send(kept, "proposal-harvest", kept_summary)
+            if retry_code < 400:
+                status_code, data, skipped_additions = retry_code, retry_data, True
+                serialized_ops, summary_text = kept, kept_summary
+                if sprays and wants_spray:
+                    reason = re.sub(r"^Đề xuất vi phạm quy tắc lịch:\s*", "", refusal).strip().rstrip(".")
+                    unadded_note = (f"Lavi đã soạn thẻ: {kept_summary.rstrip('.')}. Thẻ này CHƯA có lần phun cô chú nhờ, vì: "
+                                    f"{reason or 'lần phun chưa đạt kiểm tra an toàn'}. Cô chú bấm Áp dụng để lưu ngày hái, "
+                                    "rồi nhắn Lavi ngày phun khác nhé.")
 
     if status_code == 404:
         return {
@@ -1250,6 +1359,10 @@ def propose_care_plan_change(
            if waiting_sprays else {}),
         **({"medicine_note": "Thẻ chỉ giữ một lần phun, đã bỏ các lần phun khác. Chỉ nói về lần phun còn trong operations; kiểm tra lại lá rồi mới tính có phun nữa không."}
            if one_medicine else {}),
+        **({"schedule_summary": moved_note,
+            "schedule_instruction": "Lần phun đã được dời ngày. Nói ngày đúng theo operations, không nhắc ngày cũ. Câu giải thích do hệ thống tự ghi thêm, KHÔNG viết lại."}
+           if moved_note else {}),
+        **({"spray_not_added": unadded_note} if unadded_note else {}),
         **({"note": "Các bước thêm mới không hợp lệ nên đã bỏ khỏi đề xuất; chỉ mô tả các thao tác có trong operations."}
            if skipped_additions else {}),
     }
