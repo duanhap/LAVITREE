@@ -174,6 +174,8 @@ export interface TimelineCase {
   approval_id?: string | null;
   plant_name?: string | null;
   disease_name?: string | null;
+  /** Bệnh máy đoán lúc đầu; disease_name có thể đã đổi theo chuyên gia */
+  first_guess?: string | null;
   image_url?: string | null;
   confidence?: number | null;
   is_uncertain?: boolean | null;

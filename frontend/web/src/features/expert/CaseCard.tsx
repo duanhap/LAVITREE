@@ -100,7 +100,9 @@ export const CaseCard: React.FC<Props> = ({ item, myRole, farmerName, active, on
                   <h3 className="break-words font-bold text-foreground">{caseTitle(item)}</h3>
                   {item.confidence != null && (
                     <p className="text-xs text-muted-foreground">
-                      Lavi đoán từ ảnh, độ tin cậy{' '}
+                      {item.first_guess && item.first_guess !== item.disease_name
+                        ? `Lavi đoán lúc đầu: ${item.first_guess}, độ tin cậy `
+                        : 'Lavi đoán từ ảnh, độ tin cậy '}
                       <strong className="text-foreground">{formatConfidence(item.confidence)}</strong>
                       {isPlantDoubt(item.confidence, item.is_uncertain)
                         ? ' (chỉ so trong cây người dùng chọn, ảnh giống cây khác hơn)'

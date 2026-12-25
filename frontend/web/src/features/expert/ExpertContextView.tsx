@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { CalendarDays, ImageIcon, MessageSquareText, Sprout } from 'lucide-react';
-import { formatDate, formatPercent } from '@/lib/format';
+import { formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { isPlantDoubt } from '@/features/diagnose/confidence';
+import { formatConfidence, isPlantDoubt } from '@/features/diagnose/confidence';
 import { plainText } from './plainText';
 import type { ExpertContext, ExpertContextImageCase, ExpertContextTurn } from './types';
 
@@ -45,7 +45,7 @@ export const ImageCaseCard: React.FC<{ image: ExpertContextImageCase }> = ({ ima
           {[image.plant_name, image.disease_name].filter(Boolean).join(' · ')}
         </p>
         <p className="text-muted-foreground">
-          Độ tin cậy <strong className="text-foreground">{formatPercent(image.confidence)}</strong>
+          Độ tin cậy <strong className="text-foreground">{formatConfidence(image.confidence)}</strong>
           {image.diagnosed_at ? ` · khám ${formatDate(image.diagnosed_at)}` : ''}
         </p>
         {image.is_uncertain && (
@@ -55,7 +55,7 @@ export const ImageCaseCard: React.FC<{ image: ExpertContextImageCase }> = ({ ima
         )}
         {others.length > 0 && (
           <p className="break-words text-muted-foreground">
-            Khả năng khác: {others.map((t) => `${t.disease_name || t.class_code} (${formatPercent(t.confidence)})`).join(', ')}
+            Khả năng khác: {others.map((t) => `${t.disease_name || t.class_code} (${formatConfidence(t.confidence)})`).join(', ')}
           </p>
         )}
         {image.notes && <p className="break-words text-muted-foreground">Ghi chú lúc khám: {image.notes}</p>}
