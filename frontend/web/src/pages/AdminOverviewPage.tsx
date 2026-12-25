@@ -139,7 +139,7 @@ export const AdminOverviewPage: React.FC = () => {
                 to="/admin/orders"
                 icon={ShoppingCart}
                 label="Đơn chờ xác nhận"
-                value={todo ? formatCount(todo.pendingOrders) : null}
+                value={todo ? formatCount(todo.pendingOrders ?? 0) : null}
                 loading={todoLoading}
                 attention={(todo?.pendingOrders ?? 0) > 0}
               />
@@ -147,7 +147,7 @@ export const AdminOverviewPage: React.FC = () => {
                 to="/admin/inventory"
                 icon={Package}
                 label={`Thuốc sắp hết (tồn < ${todo?.lowStockThreshold ?? '…'})`}
-                value={todo ? formatCount(todo.lowStockCount) : null}
+                value={todo ? formatCount(todo.lowStockCount ?? 0) : null}
                 loading={todoLoading}
                 attention={(todo?.lowStockCount ?? 0) > 0}
               />

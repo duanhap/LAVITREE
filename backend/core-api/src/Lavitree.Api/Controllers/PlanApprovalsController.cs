@@ -474,7 +474,7 @@ public class PlanApprovalsController : ControllerBase
     /// GET /api/v1/plan-approvals/admin?status=PENDING — Hàng đợi phê duyệt phác đồ AI cho Kỹ sư / Admin (/admin/escalations).
     /// </summary>
     [HttpGet("admin")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> ListAdminPlanApprovals(
         [FromQuery] string? status = null,
         [FromQuery] Guid? id = null,
@@ -536,7 +536,7 @@ public class PlanApprovalsController : ControllerBase
     /// Chỉ cho phép duyệt phiếu đang ở trạng thái PENDING và bảo vệ chống ghi đè đồng thời bằng xmin (NIT-304).
     /// </summary>
     [HttpPatch("{id:guid}/review")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> ReviewPlanApproval(
         Guid id,
         [FromBody] ReviewPlanApprovalDto payload,
@@ -603,7 +603,7 @@ public class PlanApprovalsController : ControllerBase
         {
             Action = targetStatus,
             ActorName = adminName,
-            ActorRole = admin?.Role ?? "ADMIN",
+            ActorRole = admin?.Role ?? UserRoles.Expert,
             Note = !string.IsNullOrWhiteSpace(reviewerNotes)
                 ? reviewerNotes
                 : (targetStatus == "APPROVED" ? "Đã xác nhận phác đồ dự kiến đạt yêu cầu an toàn IPM/PHI." : "Đã điều chỉnh phác đồ chính thức."),

@@ -52,12 +52,7 @@ import { badgeText } from '@/features/diagnose/expertReplies';
 import { useCartCount } from '@/features/orders/useCartCount';
 import { NotificationBell } from '@/features/notifications/NotificationBell';
 
-// UAT2-7: không hiện mã vai trò tiếng Anh (FARMER...) cho người dùng
-const ROLE_LABELS: Record<string, string> = {
-  FARMER: 'Nhà vườn',
-  EXPERT: 'Chuyên gia',
-  ADMIN: 'Quản trị viên',
-};
+import { ROLE_LABELS, WORK_HOME } from '@/lib/roles';
 
 export const AppShell: React.FC = () => {
   const { user, isAuthenticated, logout } = useAuth();
@@ -196,7 +191,7 @@ export const AppShell: React.FC = () => {
                       <p className="text-sm font-semibold leading-none">{user.fullName || 'Người dùng'}</p>
                       <p className="text-xs leading-none text-muted-foreground">{user.email}</p>
                       <span className="inline-block mt-1 px-2 py-0.5 text-[10px] font-semibold bg-secondary text-primary rounded-full w-fit">
-                        {ROLE_LABELS[user.role] ?? user.role}
+                        {ROLE_LABELS[user.role]}
                       </span>
                     </div>
                   </DropdownMenuLabel>
@@ -222,10 +217,10 @@ export const AppShell: React.FC = () => {
                     <Package className="mr-2 h-4 w-4" />
                     <span>Đơn hàng của tôi</span>
                   </DropdownMenuItem>
-                  {user.role === 'ADMIN' && (
-                    <DropdownMenuItem onClick={() => navigate('/admin')}>
+                  {WORK_HOME[user.role] && (
+                    <DropdownMenuItem onClick={() => navigate(WORK_HOME[user.role]!)}>
                       <Shield className="mr-2 h-4 w-4 text-primary" />
-                      <span className="font-medium text-primary">Trang Quản trị</span>
+                      <span className="font-medium text-primary">{user.role === 'ADMIN' ? 'Trang quản trị' : 'Trang chuyên gia'}</span>
                     </DropdownMenuItem>
                   )}
                   <DropdownMenuSeparator />

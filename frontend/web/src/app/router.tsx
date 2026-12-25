@@ -4,7 +4,8 @@ import { AppShell } from './AppShell';
 import { GardenLayout } from '@/features/garden/GardenLayout';
 import type { GardenView } from '@/features/garden/gardenNav';
 import { AuthLayout } from './AuthLayout';
-import { RequireRole } from './RequireRole';
+import { RequireRole, RequireWorkPage } from './RequireRole';
+import { ALL_ROLES } from '@/lib/roles';
 import { NotFoundPage } from './NotFoundPage';
 import { ForbiddenPage } from './ForbiddenPage';
 import { PageSkeleton } from '@/components/common/PageSkeleton';
@@ -28,6 +29,7 @@ const AdminHandbookEditorPage = React.lazy(() => import('@/pages/admin/AdminHand
 const AdminEscalationsPage = React.lazy(() => import('@/pages/admin/AdminEscalationsPage'));
 const AdminInventoryPage = React.lazy(() => import('@/pages/admin/AdminInventoryPage'));
 const AdminProductDetailPage = React.lazy(() => import('@/pages/admin/AdminProductDetailPage'));
+const AdminDosesPage = React.lazy(() => import('@/pages/admin/AdminDosesPage'));
 const AdminOrdersPage = React.lazy(() => import('@/pages/admin/AdminOrdersPage'));
 const AdminObservabilityPage = React.lazy(() => import('@/pages/admin/AdminObservabilityPage'));
 const AdminTraceDetailPage = React.lazy(() => import('@/pages/admin/AdminTraceDetailPage'));
@@ -135,7 +137,7 @@ export const AppRouter: React.FC = () => {
           <Route
             path="/history"
             element={
-              <RequireRole allowedRoles={['FARMER', 'ADMIN']}>
+              <RequireRole allowedRoles={ALL_ROLES}>
                 <Suspense fallback={<PageSkeleton variant="cards" />}>
                   <HistoryPage />
                 </Suspense>
@@ -145,7 +147,7 @@ export const AppRouter: React.FC = () => {
           <Route
             path="/history/:id"
             element={
-              <RequireRole allowedRoles={['FARMER', 'ADMIN']}>
+              <RequireRole allowedRoles={ALL_ROLES}>
                 <Suspense fallback={<PageSkeleton variant="detail" />}>
                   <HistoryPage />
                 </Suspense>
@@ -156,7 +158,7 @@ export const AppRouter: React.FC = () => {
           <Route
             path="/consultations"
             element={
-              <RequireRole allowedRoles={['FARMER', 'ADMIN']}>
+              <RequireRole allowedRoles={ALL_ROLES}>
                 <Suspense fallback={<PageSkeleton variant="cards" />}>
                   <ConsultationsPage />
                 </Suspense>
@@ -207,7 +209,7 @@ export const AppRouter: React.FC = () => {
         <Route
           path="/orders"
           element={
-            <RequireRole allowedRoles={['FARMER', 'ADMIN']}>
+            <RequireRole allowedRoles={ALL_ROLES}>
               <Suspense fallback={<PageSkeleton variant="list" />}>
                 <OrdersPage />
               </Suspense>
@@ -217,7 +219,7 @@ export const AppRouter: React.FC = () => {
         <Route
           path="/orders/:orderId"
           element={
-            <RequireRole allowedRoles={['FARMER', 'ADMIN']}>
+            <RequireRole allowedRoles={ALL_ROLES}>
               <Suspense fallback={<PageSkeleton variant="detail" />}>
                 <OrderDetailPage />
               </Suspense>
@@ -237,11 +239,11 @@ export const AppRouter: React.FC = () => {
       {/* ================= ADMIN ROUTES (ADMINSHELL) ================= */}
       <Route
         element={
-          <RequireRole allowedRoles={['ADMIN']}>
+          <RequireWorkPage>
             <Suspense fallback={<PageSkeleton variant="cards" />}>
               <AdminShell />
             </Suspense>
-          </RequireRole>
+          </RequireWorkPage>
         }
       >
         <Route
@@ -305,6 +307,22 @@ export const AppRouter: React.FC = () => {
         />
         <Route
           path="/admin/inventory/products/:id"
+          element={
+            <Suspense fallback={<PageSkeleton variant="detail" />}>
+              <AdminProductDetailPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/admin/doses"
+          element={
+            <Suspense fallback={<PageSkeleton variant="list" />}>
+              <AdminDosesPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/admin/doses/products/:id"
           element={
             <Suspense fallback={<PageSkeleton variant="detail" />}>
               <AdminProductDetailPage />

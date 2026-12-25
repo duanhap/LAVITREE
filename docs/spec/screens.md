@@ -9,25 +9,27 @@
 
 | Mã | Màn hình | Route | Quyền | Use Case | Sprint / Task |
 |---|---|---|---|---|---|
-| W-01 | Khám lá (tải ảnh + kết quả) | `/` | Guest, FARMER, ADMIN | UC-01, UC-02 | S2 · A02 |
+| W-01 | Khám lá (tải ảnh + kết quả) | `/` | Guest, FARMER, EXPERT, ADMIN | UC-01, UC-02 | S2 · A02 |
 | W-02 | Sổ tay bệnh học (danh sách + lọc) | `/handbook` | Tất cả | UC-03 | S2 · A02 |
 | W-03 | Chi tiết bệnh trong sổ tay | `/handbook/:classCode` | Tất cả | UC-03 | S2 · A02 |
 | W-04 | Trợ lý cây trồng (Chat) | `/chat` | Tất cả (Guest giới hạn lượt) | UC-04, UC-05 | S2 · A04 |
 | W-05 | Đăng nhập | `/login` | Chỉ Guest | — | S2 · A02 |
 | W-06 | Đăng ký | `/register` | Chỉ Guest | — | S2 · A02 |
-| W-07 | Lịch sử chẩn đoán | `/history` | FARMER, ADMIN | UC-06 | S2 · A02 |
+| W-07 | Lịch sử chẩn đoán | `/history` | FARMER, EXPERT, ADMIN | UC-06 | S2 · A02 |
 | W-08 | Chi tiết một lần chẩn đoán | `/history/:id` | Chủ sở hữu, ADMIN | UC-06 | S2 · A02 |
 | W-09 | Cửa hàng vật tư | `/store` | Tất cả (chỉ xem) | UC-08 | S2 · A03 |
 | W-10 | Giỏ hàng & Đặt hàng (COD) | `/checkout` | FARMER | UC-08 | S2 · A03 |
 | W-11 | Đơn hàng của tôi | `/orders` | FARMER | UC-08 | S2 · A03 |
 | W-12 | Theo dõi phục hồi (Ngày 1 vs Ngày 4) | `/history/:id/recovery` | FARMER | UC-07 | S3 (cắt nếu thiếu thời gian) |
 | A-01 | Tổng quan Admin | `/admin` | ADMIN | — | S2 · A03 |
-| A-02 | Quản trị & duyệt tri thức | `/admin/knowledge` | ADMIN | UC-09 | S2 · A03 |
-| A-03 | Ca cần chuyên gia (`requires_expert`) | `/admin/escalations` | ADMIN | UC-05 | S2 · A03 |
+| A-02 | Quản trị & duyệt tri thức | `/admin/knowledge` | EXPERT, ADMIN | UC-09 | S2 · A03 |
+| A-03 | Ca cần chuyên gia (`requires_expert`) | `/admin/escalations` | EXPERT, ADMIN | UC-05 | S2 · A03 |
 | A-04 | Kho thuốc & giá | `/admin/inventory` | ADMIN | UC-11 | S2 · A03 |
 | A-05 | Quản lý đơn hàng | `/admin/orders` | ADMIN | UC-11 | S3 |
 | A-06 | Waterfall Trace của Agent | `/admin/traces`, `/admin/traces/:traceId` | ADMIN | UC-10 | S3 · TASK-11 |
 | A-07 | Quản lý người dùng | `/admin/users` | ADMIN | — | S3 |
+| A-08 | Nhập bài báo, sổ tay bệnh | `/admin/ingest`, `/admin/handbook` | EXPERT, ADMIN | UC-09 | S3 |
+| A-09 | Duyệt liều thuốc | `/admin/doses`, `/admin/doses/products/:id` | EXPERT, ADMIN (ADMIN dùng tab trong Kho thuốc) | UC-09 | Sau phản biện |
 | X-01 | 404 / 403 | `*` | Tất cả | — | S2 · A00 |
 
 > `KnowledgeCollectorPage.tsx` hiện tại là bản demo; logic gọi API được giữ lại, giao diện viết lại thành **A-02** trong khung Admin.
@@ -71,8 +73,9 @@ flowchart LR
 
 - **Thanh điều hướng người dùng** (5 mục, cố định thứ tự): Khám lá · Sổ tay · Trợ lý · Cửa hàng · Tài khoản.
   - Màn hình rộng: thanh ngang trên cùng. Màn hình hẹp (< 768px): thanh tab dưới đáy, giống app.
-  - "Tài khoản" khi chưa đăng nhập → W-05; khi đã đăng nhập → menu (Lịch sử, Đơn hàng, Đăng xuất; ADMIN thấy thêm "Quản trị").
+  - "Tài khoản" khi chưa đăng nhập → W-05; khi đã đăng nhập → menu (Lịch sử, Đơn hàng, Đăng xuất; ADMIN thấy thêm "Trang quản trị", EXPERT thấy thêm "Trang chuyên gia").
 - **Khung Admin**: thanh bên trái (Tổng quan · Tri thức · Ca chuyên gia · Kho thuốc · Đơn hàng · Trace · Người dùng) + nút "Về trang người dùng".
+  - EXPERT chỉ thấy: Ca chuyên gia · Nhập bài báo · Duyệt tri thức · Sổ tay bệnh · Duyệt liều thuốc. Đăng nhập xong vào thẳng Ca chuyên gia; mở trang khác thì về trang 403.
 
 ---
 

@@ -62,9 +62,9 @@ public class ExpertThreadsController : ControllerBase
         && (t.DiagnosisRecord == null || !t.DiagnosisRecord.IsDeleted)
         && (t.PlanApproval == null || !t.PlanApproval.IsDeleted));
 
-    /// <summary>Vai của người gọi trên ca này; null = không được vào. Chủ ca luôn là nông dân, kể cả khi có quyền quản trị.</summary>
+    /// <summary>Vai của người gọi trên ca này; null = không được vào. Chủ ca luôn là nông dân, kể cả khi là chuyên gia hoặc quản trị viên.</summary>
     private string? RoleOn(ExpertThread thread, Guid userId) =>
-        thread.UserId == userId ? ExpertThreadRules.Farmer : User.IsAdmin() ? ExpertThreadRules.Expert : null;
+        thread.UserId == userId ? ExpertThreadRules.Farmer : User.IsExpertOrAdmin() ? ExpertThreadRules.Expert : null;
 
     private async Task<(ExpertThread? Thread, string Role)> LoadAsync(Guid id, CancellationToken ct)
     {
@@ -192,7 +192,7 @@ public class ExpertThreadsController : ControllerBase
 
     /// <summary>GET /api/v1/expert-threads/admin?status=&amp;unread=true — hàng chờ của chuyên gia.</summary>
     [HttpGet("admin")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> ForExpert(
         [FromQuery] string? status = null, [FromQuery] bool unread = false, [FromQuery] string? assigned = null, [FromQuery] string? q = null,
         [FromQuery] int page = 1, [FromQuery(Name = "page_size")] int pageSize = 20, CancellationToken ct = default)
@@ -212,7 +212,7 @@ public class ExpertThreadsController : ControllerBase
     /// trong khối là các vấn đề đã hỏi. Khối hiện đủ mọi ca của người đó khớp bộ lọc.
     /// </summary>
     [HttpGet("farmers")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> Farmers(
         [FromQuery] string? view = null, [FromQuery] string? q = null, [FromQuery] int page = 1,
         [FromQuery(Name = "page_size")] int pageSize = 20, CancellationToken ct = default)
@@ -337,7 +337,7 @@ public class ExpertThreadsController : ControllerBase
         var ownerId = diagnosisId != null
             ? await _db.DiagnosisRecords.Where(r => r.Id == diagnosisId && !r.IsDeleted).Select(r => r.UserId).FirstOrDefaultAsync(ct)
             : await _db.ChatPlanApprovals.Where(a => a.Id == approvalId && !a.IsDeleted).Select(a => (Guid?)a.UserId).FirstOrDefaultAsync(ct);
-        if (ownerId == null || (ownerId != userId && !User.IsAdmin())) return Missing();
+        if (ownerId == null || (ownerId != userId && !User.IsExpertOrAdmin())) return Missing();
 
         var thread = diagnosisId != null
             ? await _threads.ForDiagnosisAsync(diagnosisId.Value, ct)
@@ -356,7 +356,7 @@ public class ExpertThreadsController : ControllerBase
     /// <summary>
     /// GET /api/v1/expert-threads/timeline?farmer_id=&amp;before_id=&amp;after_id=&amp;limit= — mọi ca của MỘT nông dân trong một đoạn chat:
     /// danh sách thẻ ca (tóm tắt ngữ cảnh) và tin nhắn của tất cả các ca, cũ trước mới sau.
-    /// Bỏ trống farmer_id = đoạn chat của chính mình; xem của người khác thì phải là quản trị viên.
+    /// Bỏ trống farmer_id = đoạn chat của chính mình; xem của người khác thì phải là chuyên gia hoặc quản trị viên.
     /// </summary>
     /// <summary>
     /// POST /api/v1/expert-threads/general?farmer_id= — ca "Hỏi chung" của nông dân (chưa có thì tạo).
@@ -369,7 +369,7 @@ public class ExpertThreadsController : ControllerBase
     {
         if (CurrentUserId() is not { } userId) return Unauthorized(new { detail = "Không xác định được tài khoản." });
         var ownerId = farmerId ?? userId;
-        if (ownerId != userId && !User.IsAdmin()) return Missing();
+        if (ownerId != userId && !User.IsExpertOrAdmin()) return Missing();
         if (ownerId != userId && !await _db.Users.AnyAsync(u => u.Id == ownerId && !u.IsDeleted, ct)) return Missing();
 
         // Mỗi nông dân một ca "Hỏi chung" dùng mãi: đã trả lời (đóng) thì nhắn tiếp vẫn vào ca đó, không sinh ca mới
@@ -391,7 +391,7 @@ public class ExpertThreadsController : ControllerBase
     {
         if (CurrentUserId() is not { } userId) return Unauthorized(new { detail = "Không xác định được tài khoản." });
         var ownerId = farmerId ?? userId;
-        if (ownerId != userId && !User.IsAdmin()) return Missing();
+        if (ownerId != userId && !User.IsExpertOrAdmin()) return Missing();
         var role = ownerId == userId ? ExpertThreadRules.Farmer : ExpertThreadRules.Expert;
         var asExpert = role == ExpertThreadRules.Expert;
         var other = asExpert ? ExpertThreadRules.Farmer : ExpertThreadRules.Expert;
@@ -650,7 +650,7 @@ public class ExpertThreadsController : ControllerBase
     /// Lần trả lời đầu vẫn qua /plan-approvals/{id}/review; ca khám ảnh qua /diagnose/{id}/expert-review.
     /// </summary>
     [HttpPost("{id:guid}/conclusion")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     [EnableRateLimiting("expert_message_policy")]
     public async Task<IActionResult> Conclude(Guid id, [FromBody] SendExpertMessageDto dto, CancellationToken ct = default)
     {
@@ -668,7 +668,9 @@ public class ExpertThreadsController : ControllerBase
             var taker = await _db.ExpertThreads.Where(t => t.Id == thread.Id).Select(t => t.AssignedExpertId).FirstOrDefaultAsync(ct);
             if (taker is { } other && other != userId) return await AssignedElsewhereAsync(other, ct);
         }
-        var name = await _db.Users.Where(u => u.Id == userId).Select(u => u.FullName).FirstOrDefaultAsync(ct) ?? "Chuyên gia Lavitree";
+        var actor = await _db.Users.Where(u => u.Id == userId).Select(u => new { u.FullName, u.Role }).FirstOrDefaultAsync(ct);
+        var name = actor?.FullName ?? "Chuyên gia Lavitree";
+        var role = actor?.Role ?? UserRoles.Expert;
         var body = dto.Body!.Trim();
         var message = _threads.Append(thread, userId, name, ExpertThreadRules.Expert, ExpertThreadRules.Conclusion, body, replyToId: dto.ReplyToId);
 
@@ -676,7 +678,7 @@ public class ExpertThreadsController : ControllerBase
         if (thread.PlanApproval != null)
         {
             var audit = PlanApprovalsController.ParseAuditLog(thread.PlanApproval.AuditLogJson);
-            audit.Add(new AuditEntryDto { Action = "FOLLOW_UP_CONCLUSION", ActorName = name, ActorRole = "ADMIN", Note = body, At = message.CreatedAt });
+            audit.Add(new AuditEntryDto { Action = "FOLLOW_UP_CONCLUSION", ActorName = name, ActorRole = role, Note = body, At = message.CreatedAt });
             thread.PlanApproval.AuditLogJson = JsonSerializer.Serialize(audit);
         }
         try
@@ -695,7 +697,7 @@ public class ExpertThreadsController : ControllerBase
     /// (giao diện hỏi lại trước). Một câu UPDATE có điều kiện: hai người bấm cùng lúc thì chỉ một người thắng.
     /// </summary>
     [HttpPost("{id:guid}/claim")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> ClaimCase(Guid id, [FromQuery] bool force = false, CancellationToken ct = default)
     {
         var (thread, role) = await LoadAsync(id, ct);
@@ -721,7 +723,7 @@ public class ExpertThreadsController : ControllerBase
 
     /// <summary>DELETE /api/v1/expert-threads/{id}/claim — trả ca về "chưa ai nhận". Chỉ người đang giữ ca làm được.</summary>
     [HttpDelete("{id:guid}/claim")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> ReleaseCase(Guid id, CancellationToken ct = default)
     {
         var (thread, role) = await LoadAsync(id, ct);

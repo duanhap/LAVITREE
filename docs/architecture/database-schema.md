@@ -216,7 +216,7 @@ Lưu 14 loài cây mục tiêu của Lavitree (Cà chua, Khoai tây, Ngô, Táo,
 | `FullName` | `VARCHAR(100)` | NOT NULL | Họ và tên |
 | `Email` | `VARCHAR(150)` | UNIQUE, NOT NULL | Email đăng nhập |
 | `PasswordHash` | `VARCHAR(255)` | NOT NULL | Mật khẩu mã hóa BCrypt |
-| `Role` | `VARCHAR(50)` | DEFAULT 'FARMER' | 'FARMER' \| 'ADMIN' |
+| `Role` | `VARCHAR(50)` | DEFAULT 'FARMER' | 'FARMER' \| 'EXPERT' \| 'ADMIN' (hằng số `UserRoles`) |
 | `Phone` | `VARCHAR(20)` | NULL | Số điện thoại |
 
 #### 9. `Orders` (Đơn hàng mua thuốc bảo vệ thực vật)
@@ -541,7 +541,7 @@ Một lần nông dân hỏi chuyên gia. Gắn với một ca khám hoặc mộ
 | `CreatedAt` | `DateTime` | Lúc gửi |
 
 #### Bảng `AdminActionLogs`
-Nhật ký thao tác quản trị: `ActorUserId` (ai làm), `Action` (việc gì), `TargetType` và `TargetId` (trên cái gì), `Summary`, `CreatedAt`.
+Nhật ký thao tác quản trị: `ActorUserId` (ai làm), `Action` (việc gì), `TargetType` và `TargetId` (trên cái gì), `Summary`, `CreatedAt`. Dòng do chuyên gia tạo bắt đầu bằng `[Chuyên gia]`.
 
 #### Bảng `VisionInferenceLogs`
 Nhật ký mỗi lần nhận diện: `Outcome`, `Top1ClassCode`, `Confidence`, `EnergyScore`, `VegetationRatio`, `ConfusionGroup`, `ModelVersion`, `InferenceMs`, `TotalMs`, `ImageBytes`, `DiagnosisRecordId`, `ErrorCode`.

@@ -24,6 +24,7 @@ import {
   CartesianGrid,
 } from 'recharts';
 import { toast } from 'sonner';
+import { ROLE_LABELS, normalizeRole } from '@/lib/roles';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -145,7 +146,7 @@ export const AdminUserDetailPage: React.FC = () => {
             <h1 className="text-2xl font-bold text-foreground">{user.full_name || 'Chưa đặt tên'}</h1>
             <Badge variant="outline" className="text-xs">
               <Shield className="w-3 h-3 mr-1" />
-              {user.role}
+              {ROLE_LABELS[normalizeRole(user.role)]}
             </Badge>
             <Badge
               variant="outline"

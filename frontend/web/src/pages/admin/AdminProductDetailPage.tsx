@@ -77,6 +77,7 @@ import {
 } from '@/features/admin/lib/product-research';
 import { useDiseaseOptions } from '@/features/admin/hooks';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
+import { useAuth } from '@/context/AuthContext';
 import { formatVND } from '@/lib/format';
 import { safeHref } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -101,7 +102,11 @@ export const AdminProductDetailPage: React.FC = () => {
     return Number.isFinite(n) && n > 0 ? n : null;
   }, [id]);
 
-  const activeTab = searchParams.get('tab') === 'diseases' ? 'diseases' : 'info';
+  // Chuyên gia chỉ ghi và duyệt liều; giá, tồn kho, gắn bệnh là việc của quản trị viên (máy chủ cũng chặn)
+  const { user } = useAuth();
+  const canManage = user?.role === 'ADMIN';
+  const listPath = canManage ? '/admin/inventory' : '/admin/doses';
+  const activeTab = !canManage || searchParams.get('tab') === 'diseases' ? 'diseases' : 'info';
 
   const [product, setProduct] = useState<ProductDetailResponse | null>(null);
   const [evidences, setEvidences] = useState<ProductEvidenceItem[]>([]);
@@ -309,11 +314,11 @@ export const AdminProductDetailPage: React.FC = () => {
   // Nút quay lại danh sách kho
   const handleBackToInventory = () => {
     if (isDirty) {
-      setPendingNavigationAction(() => () => navigate('/admin/inventory'));
+      setPendingNavigationAction(() => () => navigate(listPath));
       setConfirmDiscardOpen(true);
       return;
     }
-    navigate('/admin/inventory');
+    navigate(listPath);
   };
 
   // Lưu Tab 1 (PATCH /medicines/{id})
@@ -791,8 +796,8 @@ export const AdminProductDetailPage: React.FC = () => {
         <EmptyState
           title="Không tìm thấy sản phẩm"
           description="Sản phẩm bạn đang tìm kiếm không tồn tại, đã bị xóa hoặc đã dừng kinh doanh."
-          actionText="Về kho vật tư & thuốc"
-          actionHref="/admin/inventory"
+          actionText={canManage ? 'Về kho vật tư & thuốc' : 'Về danh sách liều'}
+          actionHref={listPath}
         />
       </div>
     );
@@ -821,38 +826,42 @@ export const AdminProductDetailPage: React.FC = () => {
           className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground font-semibold transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Kho vật tư &amp; thuốc</span>
+          <span>{canManage ? 'Kho vật tư & thuốc' : 'Duyệt liều thuốc'}</span>
         </button>
       </div>
 
-      {/* 2. THANH TAB CHUYỂN ĐỔI */}
-      <div className="sticky top-0 z-10 bg-background/95 backdrop-blur-md border-b border-border flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => handleSelectTab('info')}
-            className={`px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-all ${
-              activeTab === 'info'
-                ? 'border-primary text-primary'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            <span>Thông tin sản phẩm</span>
-          </button>
+      {/* 2. THANH TAB CHUYỂN ĐỔI (chuyên gia chỉ có phần liều nên hiện tên thuốc) */}
+      {!canManage ? (
+        <h1 className="text-xl font-extrabold tracking-tight text-foreground sm:text-2xl">{product.name}</h1>
+      ) : (
+        <div className="sticky top-0 z-10 bg-background/95 backdrop-blur-md border-b border-border flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleSelectTab('info')}
+              className={`px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-all ${
+                activeTab === 'info'
+                  ? 'border-primary text-primary'
+                  : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <span>Thông tin sản phẩm</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => handleSelectTab('diseases')}
-            className={`px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-all flex items-center gap-1.5 ${
-              activeTab === 'diseases'
-                ? 'border-primary text-primary'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            <span>Bệnh điều trị &amp; Liều lượng ({diseaseRows.filter((r) => r.isRecommended && !isHealthyClass(r.modelClass)).length})</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => handleSelectTab('diseases')}
+              className={`px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-all flex items-center gap-1.5 ${
+                activeTab === 'diseases'
+                  ? 'border-primary text-primary'
+                  : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <span>Bệnh điều trị &amp; Liều lượng ({diseaseRows.filter((r) => r.isRecommended && !isHealthyClass(r.modelClass)).length})</span>
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* 3. NỘI DUNG TAB */}
       <div className="pb-16">
@@ -1183,9 +1192,9 @@ export const AdminProductDetailPage: React.FC = () => {
             onSaveCropRule={handleSaveCropRule}
             onVerifyDiseaseRule={handleVerifyDiseaseRule}
             onResetDiseaseRule={handleResetDiseaseRule}
-            onRemoveDisease={handleRemoveDisease}
-            onAddDisease={handleAddDisease}
-            onUnlinkSnippet={handleUnlinkSnippet}
+            onRemoveDisease={canManage ? handleRemoveDisease : undefined}
+            onAddDisease={canManage ? handleAddDisease : undefined}
+            onUnlinkSnippet={canManage ? handleUnlinkSnippet : undefined}
             unlinkingId={unlinkingId}
             availableClasses={availableDiseases}
           />

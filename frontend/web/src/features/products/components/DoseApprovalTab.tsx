@@ -16,7 +16,10 @@ const doseOf = (r: UsageRuleWithProduct) =>
   (r.profile && !isUsageEmpty(r.profile) ? formatUsageProfileSummary(r.profile) : '') || r.dosage_instruction?.trim() || '';
 
 /** Một chỗ duyệt mọi liều theo cây và theo bệnh, thay vì phải mở từng thuốc. Máy chủ ghi ai duyệt, lúc nào. */
-export const DoseApprovalTab: React.FC<{ onPendingChange?: (pending: number) => void }> = ({ onPendingChange }) => {
+export const DoseApprovalTab: React.FC<{ onPendingChange?: (pending: number) => void; productPath?: string }> = ({
+  onPendingChange,
+  productPath = '/admin/inventory/products',
+}) => {
   const [rules, setRules] = useState<UsageRuleWithProduct[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showDone, setShowDone] = useState(false);
@@ -140,7 +143,7 @@ export const DoseApprovalTab: React.FC<{ onPendingChange?: (pending: number) => 
                     </Button>
                   )}
                   <Button asChild size="sm" variant="outline" className="h-9 gap-1.5">
-                    <Link to={`/admin/inventory/products/${r.product_id}`}>
+                    <Link to={`${productPath}/${r.product_id}`}>
                       <Pencil className="h-4 w-4" /> {ready ? 'Sửa liều' : 'Ghi liều'}
                     </Link>
                   </Button>

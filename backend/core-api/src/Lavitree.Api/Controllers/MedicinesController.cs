@@ -937,7 +937,7 @@ public class MedicinesController : ControllerBase
             return NotFound(new { detail = "Không tìm thấy sản phẩm hoặc sản phẩm đã bị xóa." });
         }
 
-        var isAdmin = User.IsAdmin();
+        var isAdmin = User.IsExpertOrAdmin();
         includePending = includePending && isAdmin;
         var detailRules = await LoadUsageRulesAsync(new[] { product.Id }, includePending);
 
@@ -1000,7 +1000,7 @@ public class MedicinesController : ControllerBase
             return NotFound(new { detail = "Không tìm thấy sản phẩm." });
         }
 
-        var isAdmin = User.IsAdmin();
+        var isAdmin = User.IsExpertOrAdmin();
 
         var query = _dbContext.ProductSuggestions
             .Include(ps => ps.KnowledgeSource)
@@ -1137,7 +1137,7 @@ public class MedicinesController : ControllerBase
     /// Danh sách liều theo cây / bệnh của vật tư. Chỉ đọc (TASK-29: không còn tự chép từ JSON sang bảng).
     /// </summary>
     [HttpGet("{id:int}/usage-rules")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> GetUsageRules(int id)
     {
         var exists = await _dbContext.Products.AnyAsync(p => p.Id == id && !p.IsDeleted);
@@ -1166,7 +1166,7 @@ public class MedicinesController : ControllerBase
     /// GET /api/v1/medicines/usage-rules — mọi liều theo cây / bệnh của mọi sản phẩm, để quản trị viên duyệt ở một chỗ.
     /// </summary>
     [HttpGet("usage-rules")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> GetAllUsageRules(CancellationToken cancellationToken)
     {
         var rules = await _dbContext.ProductUsageRules
@@ -1191,7 +1191,7 @@ public class MedicinesController : ControllerBase
     /// Trùng liều đã có → 409 (hãy PATCH dòng đó).
     /// </summary>
     [HttpPost("{id:int}/usage-rules")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> CreateUsageRule(int id, [FromBody] CreateProductUsageRuleDto dto)
     {
         var product = await _dbContext.Products.FirstOrDefaultAsync(p => p.Id == id && !p.IsDeleted);
@@ -1307,7 +1307,7 @@ public class MedicinesController : ControllerBase
     /// Sửa đúng một liều. Mọi lần sửa đặt lại IsVerified = false (phải đối chiếu lại với nhãn).
     /// </summary>
     [HttpPatch("{id:int}/usage-rules/{ruleId:int}")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> UpdateUsageRule(int id, int ruleId, [FromBody] UpdateProductUsageRuleDto dto)
     {
         var rule = await _dbContext.ProductUsageRules
@@ -1369,7 +1369,7 @@ public class MedicinesController : ControllerBase
     /// Xác nhận đã đối chiếu nhãn thuốc / nguồn kỹ thuật cho liều (TASK-22).
     /// </summary>
     [HttpPost("{id:int}/usage-rules/{ruleId:int}/verify")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> VerifyUsageRule(int id, int ruleId, [FromBody] VerifyProductUsageRuleDto dto)
     {
         var rule = await _dbContext.ProductUsageRules
@@ -1399,7 +1399,7 @@ public class MedicinesController : ControllerBase
     /// Xóa mềm đúng một liều. Xóa liều riêng → bệnh quay về liều chung của cây; xóa liều chung → các bệnh dùng phiếu bao bì.
     /// </summary>
     [HttpDelete("{id:int}/usage-rules/{ruleId:int}")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> DeleteUsageRule(int id, int ruleId)
     {
         var rule = await _dbContext.ProductUsageRules

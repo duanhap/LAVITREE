@@ -14,10 +14,16 @@ namespace Lavitree.Api.Security;
 /// BUG-38: JWT sống 7 ngày, nên mỗi lần nhận vé phải xem tài khoản còn tồn tại và còn đúng quyền không.
 /// Kết quả đọc CSDL được nhớ 30 giây để không truy vấn ở mọi request:
 /// xóa tài khoản hoặc hạ quyền thì tối đa 30 giây sau vé cũ bị từ chối.
+/// Đổi vai trò / khóa qua trang quản trị thì gọi <see cref="Forget"/> nên vé cũ hết dùng được ngay.
 /// </summary>
 public static class TokenRevocationCheck
 {
     private static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(30);
+
+    private static string CacheKey(Guid userId) => $"auth:user-role:{userId}";
+
+    /// <summary>Quên vai trò đã nhớ của một tài khoản để lần gọi sau đọc lại từ CSDL.</summary>
+    public static void Forget(IMemoryCache cache, Guid userId) => cache.Remove(CacheKey(userId));
 
     public static async Task ValidateAsync(TokenValidatedContext context)
     {
@@ -31,7 +37,7 @@ public static class TokenRevocationCheck
 
         var services = context.HttpContext.RequestServices;
         var cache = services.GetRequiredService<IMemoryCache>();
-        var cacheKey = $"auth:user-role:{userId}";
+        var cacheKey = CacheKey(userId);
         if (!cache.TryGetValue(cacheKey, out string? currentRole))
         {
             var db = services.GetRequiredService<LavitreeDbContext>();
