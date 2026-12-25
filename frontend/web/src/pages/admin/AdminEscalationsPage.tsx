@@ -30,6 +30,8 @@ import { useAuth } from '@/context/AuthContext';
 import { parseTop3 } from '@/features/expert/top3';
 import { THREADS_CHANGED_EVENT } from '@/features/expert/useUnreadThreads';
 import ExpertThreadsTab from '@/features/admin/escalations/ExpertThreadsTab';
+import { hideMedicineUrls } from '@/features/expert/medicineLinks';
+import { MedicinePicker } from '@/features/expert/MedicinePicker';
 import { plainText } from '@/features/expert/plainText';
 import ExpertVerdictPicker, { type ExpertVerdict, type OtherDisease } from '@/features/admin/escalations/ExpertVerdictPicker';
 
@@ -422,7 +424,7 @@ export const AdminEscalationsPage: React.FC = () => {
                         <div>Độ tin cậy AI: <strong>{formatConfidence(item.confidence)}</strong></div>
                         {item.expertNotes ? (
                           <div className="text-emerald-800 dark:text-emerald-300 font-medium bg-emerald-50 dark:bg-emerald-950/40 p-1.5 rounded border border-emerald-200 dark:border-emerald-800/60 line-clamp-2">
-                            BS: {item.expertNotes}
+                            BS: {hideMedicineUrls(item.expertNotes)}
                           </div>
                         ) : (
                           <div className="text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 p-1.5 rounded border border-amber-200 dark:border-amber-800/60">
@@ -668,8 +670,9 @@ export const AdminEscalationsPage: React.FC = () => {
                   placeholder="Ghi rõ phác đồ xử lý: cách ly, tỉa cành tiêu hủy, loại thuốc sinh học/hóa học nên dùng kèm liều lượng và thời gian phun..."
                   value={expertNoteInput}
                   onChange={(e) => setExpertNoteInput(e.target.value)}
-                  className="text-sm"
+                  className="mb-2 text-sm"
                 />
+                <MedicinePicker value={expertNoteInput} onChange={setExpertNoteInput} />
               </div></>}
               {!hideChat && <ExpertThreadPanel target={{ diagnosisId: selectedEscalation.id }} onStatusChange={onThreadStatus} />}
               </div>

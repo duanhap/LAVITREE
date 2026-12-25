@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Lavitree.Api.Security;
 using Lavitree.Api.Services;
+using Lavitree.Application.DTOs;
 using Lavitree.Domain.Entities;
 using Lavitree.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
@@ -146,6 +147,49 @@ public class AdminUsersController : ControllerBase
             diagnoses,
             orders
         });
+    }
+
+    /// <summary>
+    /// POST /api/v1/admin/users/experts
+    /// Quản trị viên tạo sẵn tài khoản chuyên gia rồi trao cho người đó; trang đăng ký chỉ tạo tài khoản nông dân.
+    /// </summary>
+    [HttpPost("experts")]
+    public async Task<IActionResult> CreateExpert([FromBody] RegisterRequestDto dto, CancellationToken cancellationToken = default)
+    {
+        var email = dto.Email.Trim().ToLowerInvariant();
+        var fullName = dto.FullName.Trim();
+        if (fullName.Length == 0)
+        {
+            return BadRequest(new { detail = "Họ và tên không được để trống." });
+        }
+        // Kể cả tài khoản đã khóa: cột email là duy nhất
+        if (await _dbContext.Users.AnyAsync(u => u.Email == email, cancellationToken))
+        {
+            return Conflict(new { detail = "Email này đã có tài khoản. Muốn người đó làm chuyên gia thì dùng nút Đổi vai trò." });
+        }
+
+        var user = new User
+        {
+            Id = Guid.NewGuid(),
+            Email = email,
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password),
+            FullName = fullName,
+            Phone = string.IsNullOrWhiteSpace(dto.Phone) ? null : dto.Phone.Trim(),
+            Role = UserRoles.Expert,
+            CreatedAt = DateTime.UtcNow
+        };
+        _dbContext.Users.Add(user);
+        AdminAudit.Add(_dbContext, User, AdminActions.UserCreate, "USER", user.Id, $"Tạo tài khoản chuyên gia {email}");
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: "23505" })
+        {
+            return Conflict(new { detail = "Email này đã có tài khoản." });
+        }
+
+        return StatusCode(StatusCodes.Status201Created, new { id = user.Id, email = user.Email, role = user.Role });
     }
 
     public class UpdateRoleDto

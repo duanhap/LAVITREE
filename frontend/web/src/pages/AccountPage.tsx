@@ -130,9 +130,6 @@ export const AccountPage: React.FC = () => {
     { to: '/chat', label: 'Trò chuyện với Lavi', description: 'Hỏi thêm về vườn của bạn', icon: MessageSquare },
     { to: '/store', label: 'Cửa hàng vật tư', description: 'Thuốc và vật tư theo bệnh', icon: ShoppingBag },
   ];
-  if (user.role === 'EXPERT') {
-    menu.push({ to: '/admin/escalations', label: 'Trang chuyên gia', description: 'Trả lời ca, duyệt tri thức và liều thuốc', icon: Shield });
-  }
   if (user.role === 'ADMIN') {
     menu.push({ to: '/admin', label: 'Trang quản trị', description: 'Tri thức, kho, ca cần duyệt', icon: Shield });
   }

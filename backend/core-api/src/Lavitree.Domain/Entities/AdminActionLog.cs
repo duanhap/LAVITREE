@@ -29,6 +29,7 @@ public class AdminActionLog
 public static class AdminActions
 {
     public const string UserRole = "USER_ROLE";
+    public const string UserCreate = "USER_CREATE";
     public const string UserLock = "USER_LOCK";
     public const string UserUnlock = "USER_UNLOCK";
     public const string UserResetPassword = "USER_RESET_PASSWORD";
@@ -38,6 +39,6 @@ public static class AdminActions
 
     public static readonly string[] All =
     {
-        UserRole, UserLock, UserUnlock, UserResetPassword, ProductStock, ProductAllowed, CaseTakeover
+        UserRole, UserCreate, UserLock, UserUnlock, UserResetPassword, ProductStock, ProductAllowed, CaseTakeover
     };
 }

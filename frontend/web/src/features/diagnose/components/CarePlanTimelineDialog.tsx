@@ -1,4 +1,5 @@
 import React from 'react';
+import { hideMedicineUrls } from '@/features/expert/medicineLinks';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -174,7 +175,7 @@ export const CarePlanTimelineDialog: React.FC<CarePlanTimelineDialogProps> = ({
                           ev.subtitle.trim() === ev.recovery_status.trim()
                         ) && (
                         <p className="text-[11px] text-muted-foreground leading-relaxed">
-                          {ev.subtitle}
+                          {hideMedicineUrls(ev.subtitle)}
                         </p>
                       )}
 

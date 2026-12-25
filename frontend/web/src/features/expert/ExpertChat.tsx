@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import CaseCard from './CaseCard';
 import { caseDomId, jumpTo, MessageBubble, QuoteStrip } from './MessageBubble';
+import { MedicinePicker } from './MedicinePicker';
 import { plainText } from './plainText';
 import { TakeoverDialog } from './TakeoverDialog';
 import {
@@ -527,6 +528,7 @@ export const ExpertChat: React.FC<Props> = ({ chat, draftKey, focus, onActiveCas
             >
               <ImagePlus className="h-5 w-5" />
             </Button>
+            {expert && <MedicinePicker compact value={text} maxLength={MAX_LENGTH} onChange={(next) => edit(targetKey, { text: next })} />}
             <Textarea
               ref={input}
               rows={1}

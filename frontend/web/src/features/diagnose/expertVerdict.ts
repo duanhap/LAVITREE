@@ -33,18 +33,20 @@ export function conclusionHeadline(data: Pick<DiagnoseResponse, 'expert_verdict'
 
 /**
  * Mở Lavi với bệnh chuyên gia kết luận và câu nhờ lập kế hoạch soạn sẵn (không tự gửi).
+ * Bệnh chuyên gia tự ghi (chưa có mã) vẫn lập được: kế hoạch mang tên bệnh đó và làm theo lời dặn.
  * null khi chưa rõ bệnh, lá khỏe, hoặc ca đã gắn kế hoạch đúng bệnh.
  */
 export function conclusionPlanUrl(
-  data: Pick<DiagnoseResponse, 'expert_verdict' | 'expert_disease_name' | 'result' | 'care_plan_id' | 'care_plan_outdated'>
+  data: Pick<DiagnoseResponse, 'expert_verdict' | 'expert_disease_name' | 'expert_notes' | 'result' | 'care_plan_id' | 'care_plan_outdated'>
 ): string | null {
-  const classCode = data.result?.class_code;
-  if (!classCode || classCode.endsWith('___healthy') || !(expertConfirmed(data) || expertCorrected(data))) return null;
+  const classCode = data.result?.class_code ?? '';
+  if ((!classCode && !expertCorrected(data)) || classCode.endsWith('___healthy') || !(expertConfirmed(data) || expertCorrected(data))) return null;
   if (data.care_plan_id && !data.care_plan_outdated) return null;
   const disease = (data.result?.disease_name ?? 'bệnh này').replace(/^Bệnh /, 'bệnh ');
   const plant = data.result?.plant_name?.toLowerCase() ?? '';
   // Tên bệnh nhiều khi đã có tên cây ("Bệnh thối đen trên nho"), không lặp lại
   const onPlant = plant && !disease.toLowerCase().includes(plant) ? ` trên cây ${plant}` : '';
-  const message = `Lập kế hoạch chữa ${disease}${onPlant} giúp tôi.`;
-  return `/chat?class_code=${encodeURIComponent(classCode)}&message=${encodeURIComponent(message)}`;
+  const byExpert = data.expert_notes?.trim() ? ' theo lời chuyên gia dặn' : '';
+  const message = `Lập kế hoạch chữa ${disease}${onPlant}${byExpert} giúp tôi.`;
+  return `/chat?${classCode ? `class_code=${encodeURIComponent(classCode)}&` : ''}message=${encodeURIComponent(message)}`;
 }

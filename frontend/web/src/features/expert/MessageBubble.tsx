@@ -2,6 +2,8 @@ import React from 'react';
 import { CheckCheck, Reply } from 'lucide-react';
 import { formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { MedicineLinks } from './MedicineCards';
+import { splitMedicines } from './medicineLinks';
 import { plainText } from './plainText';
 import { formatExpertSenderName, quoteText, type ThreadMessage, type ThreadRole } from './thread';
 
@@ -85,6 +87,8 @@ export const MessageBubble: React.FC<Props> = ({ message, myRole, quoted, about,
     );
   }
   const mine = message.sender_role === myRole;
+  // Chỉ lời chuyên gia mới thành thẻ thuốc
+  const { note, medicines } = message.sender_role === 'EXPERT' ? splitMedicines(message.body ?? '') : { note: message.body ?? '', medicines: [] };
   const conclusion = message.kind === 'CONCLUSION';
   const name = formatExpertSenderName(message.sender_role, message.sender_name, myRole);
   const role = mine ? null : message.sender_role === 'EXPERT' ? 'Chuyên gia' : 'Nông dân';
@@ -125,11 +129,12 @@ export const MessageBubble: React.FC<Props> = ({ message, myRole, quoted, about,
                 onClick={() => void jumpTo(messageDomId(quoted.id))}
               />
             )}
-            {message.body && (
+            {note && (
               <p className="whitespace-pre-wrap break-words leading-relaxed [overflow-wrap:anywhere]">
-                {conclusion ? plainText(message.body) : message.body}
+                {conclusion ? plainText(note) : note}
               </p>
             )}
+            <MedicineLinks medicines={medicines} />
             {message.image_url && (
               <a href={message.image_url} target="_blank" rel="noopener noreferrer" title="Mở ảnh lớn" className="block">
                 <img

@@ -2,6 +2,8 @@ import { useNavigate } from 'react-router-dom';
 import { CalendarPlus, UserCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { formatDate } from '@/lib/format';
+import { MedicineLinks } from '@/features/expert/MedicineCards';
+import { splitMedicines } from '@/features/expert/medicineLinks';
 import { conclusionHeadline, conclusionPlanUrl } from '../expertVerdict';
 import type { DiagnoseResponse } from '../types';
 
@@ -9,6 +11,7 @@ import type { DiagnoseResponse } from '../types';
 export function ExpertConclusionCard({ data }: { data: DiagnoseResponse }) {
   const navigate = useNavigate();
   if (!data.expert_notes && !data.expert_verdict) return null;
+  const { note, medicines } = splitMedicines(data.expert_notes ?? '');
   const planUrl = conclusionPlanUrl(data);
   return (
     <section
@@ -28,7 +31,8 @@ export function ExpertConclusionCard({ data }: { data: DiagnoseResponse }) {
           {data.treatment_guidelines?.length > 0 && ' Hướng dẫn bên dưới đã đổi theo chuyên gia.'}
         </p>
       )}
-      {data.expert_notes && <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">{data.expert_notes}</p>}
+      {note && <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">{note}</p>}
+      <MedicineLinks medicines={medicines} />
       {planUrl && (
         <Button type="button" className="h-11 gap-1.5 px-5 text-sm font-semibold" onClick={() => navigate(planUrl)}>
           <CalendarPlus className="h-4 w-4" /> Lập kế hoạch

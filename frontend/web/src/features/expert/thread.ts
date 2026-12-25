@@ -1,3 +1,4 @@
+import { hideMedicineUrls } from './medicineLinks.ts';
 /** TASK-71 phần 2: trao đổi hai chiều trên một ca. Kiểu dữ liệu và hàm thuần (test bằng node --test). */
 
 import type { ExpertContext } from './types';
@@ -303,7 +304,7 @@ export function defaultCase(cases: ReadonlyArray<TimelineCase>): TimelineCase | 
 }
 
 export function quoteText(m: ThreadMessage): string {
-  const text = m.body.replace(/\s+/g, ' ').trim();
+  const text = hideMedicineUrls(m.body).replace(/\s+/g, ' ').trim();
   return text || (m.image_url ? 'Ảnh' : '');
 }
 
