@@ -81,7 +81,7 @@ public sealed class DiagnosisRepository : IDiagnosisRepository
         var hasFilter = !string.IsNullOrWhiteSpace(predictedClass) || expertDiseaseId.HasValue || !string.IsNullOrWhiteSpace(verdict);
         var query = _dbContext.DiagnosisRecords
             .Where(r => !r.IsDeleted)
-            .Where(r => id != null ? r.Id == id : hasFilter ? r.ExpertVerdict != null : r.RequiresExpert);
+            .Where(r => id != null ? r.Id == id : hasFilter ? r.ExpertVerdict != null : r.RequiresExpert && (r.User == null || r.User.Role != UserRoles.Admin));
         if (!string.IsNullOrWhiteSpace(predictedClass))
         {
             var classCode = predictedClass.Trim();

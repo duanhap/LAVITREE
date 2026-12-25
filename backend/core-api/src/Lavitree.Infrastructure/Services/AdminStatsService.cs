@@ -82,7 +82,7 @@ public class AdminStatsService
                 .Where(s => !s.IsDeleted && !s.KnowledgeSource!.IsDeleted && s.Status == ProductSuggestionStatus.Requested)
                 .Select(s => s.MentionText.Trim().ToLower()).Distinct().CountAsync(ct),
             ProductsNeedingDose = includeShop ? null : (await DoseCoverageQuery.LoadAsync(_db, ct)).Count(p => p.NeedsWork),
-            PendingEscalations = await _db.DiagnosisRecords.AsNoTracking().CountAsync(r => !r.IsDeleted && r.RequiresExpert && r.ExpertReviewedAt == null, ct),
+            PendingEscalations = await _db.DiagnosisRecords.AsNoTracking().CountAsync(r => !r.IsDeleted && r.RequiresExpert && r.ExpertReviewedAt == null && (r.User == null || r.User.Role != UserRoles.Admin), ct),
         };
     }
 
@@ -198,7 +198,7 @@ public class AdminStatsService
             JOIN ""Users"" u ON u.""Id"" = a.uid AND u.""Role"" = 'FARMER' AND NOT u.""IsDeleted""").ToListAsync(ct)).Single();
 
         var pendingEscalations = await _db.DiagnosisRecords.AsNoTracking()
-            .CountAsync(r => !r.IsDeleted && r.RequiresExpert && r.ExpertReviewedAt == null, ct);
+            .CountAsync(r => !r.IsDeleted && r.RequiresExpert && r.ExpertReviewedAt == null && (r.User == null || r.User.Role != UserRoles.Admin), ct);
 
         var pendingKnowledge = await _db.KnowledgeSources.AsNoTracking()
             .CountAsync(s => !s.IsDeleted && !s.IsManualApproved, ct);

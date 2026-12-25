@@ -51,8 +51,9 @@ public class ExpertThreadRulesTests
         var farmer = Guid.NewGuid();
         var threads = new[]
         {
-            new ExpertThread { UserId = admin },
-            new ExpertThread { UserId = farmer },
+            new ExpertThread { UserId = admin, User = new User { Role = "EXPERT" } },
+            new ExpertThread { UserId = farmer, User = new User { Role = "FARMER" } },
+            new ExpertThread { UserId = Guid.NewGuid(), User = new User { Role = "ADMIN" } }, // ca thử của quản trị viên
         }.AsQueryable();
 
         var queue = ExpertThreadRules.ExpertQueueFor(threads, admin).ToList();
