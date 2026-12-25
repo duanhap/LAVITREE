@@ -415,6 +415,7 @@ public class ExpertThreadsController : ControllerBase
                 {
                     Plant = (t.DiagnosisRecord.ExpertVerdict == ExpertVerdicts.Incorrect && t.DiagnosisRecord.ExpertOtherDisease != null) ? t.DiagnosisRecord.ExpertOtherPlant! : (t.DiagnosisRecord.ExpertVerdict == ExpertVerdicts.Incorrect && t.DiagnosisRecord.ExpertDisease != null && t.DiagnosisRecord.ExpertDiseaseId != t.DiagnosisRecord.DiseaseId) ? t.DiagnosisRecord.ExpertDisease!.Plant.Name : t.DiagnosisRecord.Disease.Plant.Name,
                     Disease = (t.DiagnosisRecord.ExpertVerdict == ExpertVerdicts.Incorrect && t.DiagnosisRecord.ExpertOtherDisease != null) ? t.DiagnosisRecord.ExpertOtherDisease! : (t.DiagnosisRecord.ExpertVerdict == ExpertVerdicts.Incorrect && t.DiagnosisRecord.ExpertDisease != null && t.DiagnosisRecord.ExpertDiseaseId != t.DiagnosisRecord.DiseaseId) ? t.DiagnosisRecord.ExpertDisease!.CommonNameVi : t.DiagnosisRecord.Disease.CommonNameVi,
+                    FirstGuess = t.DiagnosisRecord.Disease.CommonNameVi,
                     t.DiagnosisRecord.OriginalImageUrl, t.DiagnosisRecord.Confidence, t.DiagnosisRecord.IsUncertain,
                     t.DiagnosisRecord.Notes, t.DiagnosisRecord.CreatedAt
                 },
@@ -478,6 +479,8 @@ public class ExpertThreadsController : ControllerBase
                 approval_id = r.PlanApprovalId,
                 plant_name = r.Diagnosis?.Plant,
                 disease_name = r.Diagnosis?.Disease,
+                // Bệnh máy đoán lúc đầu; disease_name có thể đã đổi theo chuyên gia
+                first_guess = r.Diagnosis?.FirstGuess,
                 image_url = r.Diagnosis?.OriginalImageUrl,
                 confidence = r.Diagnosis?.Confidence,
                 is_uncertain = r.Diagnosis?.IsUncertain,
