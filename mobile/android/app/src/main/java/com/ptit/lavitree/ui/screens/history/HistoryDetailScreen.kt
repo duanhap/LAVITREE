@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ptit.lavitree.data.model.DiagnosisConstants
+import com.ptit.lavitree.data.model.DiagnosisStatus
 import com.ptit.lavitree.ui.components.CardListSkeleton
 import com.ptit.lavitree.ui.components.ErrorStateView
 import com.ptit.lavitree.ui.components.FormatUtils
@@ -319,16 +320,19 @@ fun HistoryDetailScreen(
                     }
 
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            onClick = { onAskLavi(classCode, cleanDisease) },
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 50.dp)
-                        ) {
-                            Icon(Icons.Default.Forum, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Hỏi Lavi về ca khám này", fontWeight = FontWeight.SemiBold)
+                        // Chưa chắc bệnh thì không mở Lavi với bệnh đang đoán, kẻo Lavi trả lời cách chữa của bệnh sai
+                        if (record.resolveStatus() != DiagnosisStatus.UNCERTAIN) {
+                            Button(
+                                onClick = { onAskLavi(classCode, cleanDisease) },
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 50.dp)
+                            ) {
+                                Icon(Icons.Default.Forum, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Hỏi Lavi về ca khám này", fontWeight = FontWeight.SemiBold)
+                            }
                         }
                         if (classCode.isNotBlank()) {
                             OutlinedButton(

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { getHealthyBanner, severityLabel } from '@/features/diagnose/status';
 import { expertWaitBannerText } from '@/features/expert/thread';
@@ -34,11 +34,13 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import laviWavingImg from '@/assets/brand/lavi-waving-3d.webp';
+import ExpertConclusionCard from '@/features/diagnose/components/ExpertConclusionCard';
+import { useExpertConclusion } from '@/features/diagnose/useExpertConclusion';
 import AskExpertAgain from '@/features/expert/AskExpertAgain';
 import { fetchMyThreads } from '@/features/expert/threadApi';
 import { THREADS_CHANGED_EVENT } from '@/features/expert/useUnreadThreads';
 import { RecoveryLinkCard } from '@/features/diagnose/components/RecoveryLinkCard';
-import { effectiveUncertain, expertConfirmed } from '@/features/diagnose/expertVerdict';
+import { effectiveUncertain, expertConfirmed, expertCorrected } from '@/features/diagnose/expertVerdict';
 import ResultHeader from '@/features/diagnose/components/ResultHeader';
 import ReadAloudButton from '@/features/diagnose/components/ReadAloudButton';
 import { singleClassOf } from '@/features/diagnose/plants';
@@ -60,6 +62,8 @@ export interface HistoryItem {
   expert_reviewed_at?: string | null;
   expert_disease_name?: string | null;
   expert_class_code?: string | null;
+  /** Bệnh Lavi đoán lúc đầu; các trường còn lại theo bệnh đang áp dụng */
+  predicted_disease_name?: string | null;
   recovery_status?: string | null;
   care_plan_id?: string | null;
   care_plan_title?: string | null;
@@ -102,9 +106,12 @@ export const HistoryPage: React.FC = () => {
     setHasExpertReply(false);
   }, [detailData?.diagnosis_id]);
 
-  const fetchHistory = async (targetPage: number) => {
-    setIsLoading(true);
-    setError(null);
+  /** quiet: tải lại ngầm, không che danh sách đang xem và không báo lỗi */
+  const fetchHistory = async (targetPage: number, quiet = false) => {
+    if (!quiet) {
+      setIsLoading(true);
+      setError(null);
+    }
     try {
       const res = await apiClient.get<HistoryResponse>(
         `/diagnose/history?page=${targetPage}&pageSize=${pageSize}`
@@ -113,11 +120,12 @@ export const HistoryPage: React.FC = () => {
       setTotalRecords(res.data.total_records);
       setPage(res.data.page);
     } catch (err: unknown) {
+      if (quiet) return;
       const msg = getErrorMessage(err);
       setError(msg);
       toast.error(msg);
     } finally {
-      setIsLoading(false);
+      if (!quiet) setIsLoading(false);
     }
   };
 
@@ -125,14 +133,45 @@ export const HistoryPage: React.FC = () => {
     fetchHistory(page);
   }, [page]);
 
+  const reloadQuietly = useRef<() => void>(() => undefined);
+  reloadQuietly.current = () => void fetchHistory(page, true);
+
+  // Ca đang mở mà chuyên gia vừa kết luận (hoặc sửa kết luận) thì đổi nội dung tại chỗ
+  useExpertConclusion(
+    isDetailOpen && detailData && (detailData.requires_expert || detailData.expert_reviewed_at) ? detailData.diagnosis_id ?? null : null,
+    detailData?.expert_reviewed_at,
+    (data) => {
+      setDetailData(data);
+      reloadQuietly.current();
+      toast.success('Chuyên gia vừa kết luận ca khám này.');
+    }
+  );
+
   useEffect(() => {
+    let closed: string | null = null;
     const load = () =>
       fetchMyThreads(1, 50)
-        .then((list) => setUnreadCases(new Set(list.items.filter((t) => t.unread > 0 && t.diagnosis_id).map((t) => t.diagnosis_id as string))))
+        .then((list) => {
+          setUnreadCases(new Set(list.items.filter((t) => t.unread > 0 && t.diagnosis_id).map((t) => t.diagnosis_id as string)));
+          // Có ca vừa chốt thì thẻ trong danh sách cũng đổi tên bệnh theo chuyên gia
+          const now = list.items
+            .filter((t) => t.diagnosis_id && t.status === 'CLOSED')
+            .map((t) => `${t.id}:${t.last_activity_at}`)
+            .sort()
+            .join();
+          if (closed !== null && closed !== now) reloadQuietly.current();
+          closed = now;
+        })
         .catch(() => undefined);
     void load();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void load();
+    }, 20_000);
     window.addEventListener(THREADS_CHANGED_EVENT, load);
-    return () => window.removeEventListener(THREADS_CHANGED_EVENT, load);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener(THREADS_CHANGED_EVENT, load);
+    };
   }, []);
 
   // Nếu URL có id (Route W-08), tự động mở modal chi tiết
@@ -286,7 +325,9 @@ export const HistoryPage: React.FC = () => {
                               : 'bg-primary text-white border-0'
                         }`}
                       >
-                        {item.is_uncertain && !item.expert_disease_name
+                        {item.expert_disease_name
+                          ? 'Chuyên gia kết luận'
+                          : item.is_uncertain
                           ? isPlantDoubt(item.confidence, true)
                             ? 'Chưa chắc đúng cây'
                             : `Chưa chắc · ${formatConfidence(item.confidence)}`
@@ -310,7 +351,7 @@ export const HistoryPage: React.FC = () => {
                     )}
                     {item.expert_disease_name && (
                       <p className="text-[11px] text-muted-foreground line-clamp-1">
-                        Chuyên gia đã sửa · Lavi đoán ban đầu: {item.disease_name}
+                        Chuyên gia đã sửa · Lavi đoán ban đầu: {item.predicted_disease_name ?? item.disease_name}
                       </p>
                     )}
                     {item.confusion_group && (
@@ -349,11 +390,11 @@ export const HistoryPage: React.FC = () => {
                         )}
                         {item.expert_notes ? (
                           <Badge className="bg-emerald-100 text-emerald-800 border-emerald-300 text-[10px] font-semibold dark:bg-emerald-950 dark:text-emerald-200">
-                            Bác sĩ đã kết luận
+                            Chuyên gia đã kết luận
                           </Badge>
                         ) : item.requires_expert ? (
                           <Badge className="bg-amber-100 text-amber-800 border-amber-300 text-[10px] font-semibold dark:bg-amber-950 dark:text-amber-200">
-                            Chờ Bác sĩ
+                            Chờ chuyên gia
                           </Badge>
                         ) : null}
                       </div>
@@ -423,9 +464,9 @@ export const HistoryPage: React.FC = () => {
                 <ResultHeader
                   TitleTag={DialogTitle}
                   plantName={detailData.result?.plant_name}
-                  severity={singleClassOf(detailData.result?.class_code) && !expertConfirmed(detailData) ? null : severityLabel(detailData.result?.severity_level, detailData.is_ood, effectiveUncertain(detailData), getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, effectiveUncertain(detailData)))}
+                  severity={singleClassOf(detailData.result?.class_code) && !expertConfirmed(detailData) && !expertCorrected(detailData) ? null : severityLabel(detailData.result?.severity_level, detailData.is_ood, effectiveUncertain(detailData), getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, effectiveUncertain(detailData)))}
                   title={detailData.expert_disease_name || resultTitle(detailData.result?.disease_name, effectiveUncertain(detailData), expertConfirmed(detailData) ? null : detailData.result?.class_code)}
-                  status={
+                  status={expertCorrected(detailData) ? null :
                     <ResultConfidence
                       isOod={detailData.is_ood}
                       isUncertain={effectiveUncertain(detailData)}
@@ -440,19 +481,13 @@ export const HistoryPage: React.FC = () => {
                     ) : null
                   }
                 >
-                {detailData.expert_disease_name && (
-                  <p className="text-xs text-foreground/80 bg-sky-50 border border-sky-200 rounded-md px-2 py-1 dark:bg-sky-950/40 dark:border-sky-800">
-                    <UserCheck className="inline h-3.5 w-3.5 mr-1 -mt-0.5" />
-                    Chuyên gia kết luận là <strong>{detailData.expert_disease_name}</strong>. Lavi đoán ban đầu là{' '}
-                    {detailData.result?.disease_name}, nên hướng dẫn bên dưới là của bệnh Lavi đoán; hãy làm theo ghi chú
-                    của chuyên gia.
-                  </p>
-                )}
                 {/* UAT 22/12: bỏ mã ca (người dùng không cần); giữ mô tả ẩn cho trình đọc màn hình */}
                 <DialogDescription className="sr-only">Chi tiết hồ sơ khám lá</DialogDescription>
                 </ResultHeader>
                 </div>
               </DialogHeader>
+
+              <ExpertConclusionCard data={detailData} />
 
               {/* Như trang chủ: trái là ảnh và tình trạng, phải là việc cần làm. Màn hẹp thì xếp dọc */}
               <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
@@ -467,11 +502,11 @@ export const HistoryPage: React.FC = () => {
                     />
                   )}
 
-                  {!detailData.expert_disease_name && !expertConfirmed(detailData) && (
+                  {!expertCorrected(detailData) && !expertConfirmed(detailData) && (
                     <LimitedPlantNote classCode={detailData.result?.class_code} />
                   )}
 
-                  {expertConfirmed(detailData) && detailData.is_uncertain && (
+                  {expertConfirmed(detailData) && (detailData.predicted_uncertain ?? detailData.is_uncertain) && (
                     <p className="rounded-xl border border-status-ok/30 bg-status-ok-bg/40 p-3 text-xs text-foreground">
                       Máy chưa chắc, nhưng chuyên gia đã xác nhận đúng bệnh. Bạn làm theo hướng dẫn và thuốc gợi ý bên dưới.
                     </p>
@@ -487,6 +522,13 @@ export const HistoryPage: React.FC = () => {
                     <p className="rounded-xl bg-secondary/40 p-3 text-xs text-muted-foreground">
                       <span className="font-semibold text-foreground">Ghi chú của bạn: </span>
                       {detailData.notes}
+                    </p>
+                  )}
+
+                  {detailData.care_plan_outdated && (
+                    <p className="rounded-xl border border-status-confusion/30 bg-status-confusion-bg/30 p-3 text-xs text-foreground">
+                      Kế hoạch “{detailData.care_plan_title}” đang lập cho bệnh Lavi đoán lúc đầu. Bạn nên gắn kế hoạch khác
+                      hoặc sửa lại theo bệnh chuyên gia kết luận.
                     </p>
                   )}
 
@@ -528,26 +570,6 @@ export const HistoryPage: React.FC = () => {
                   )}
                 </div>
                 <div className="min-w-0 space-y-4">
-                  {/* Phản hồi kết luận từ Bác sĩ Cây trồng */}
-                  {detailData.expert_notes && (
-                    <div className="rounded-xl border border-emerald-300 bg-emerald-50/70 p-4 space-y-2 dark:bg-emerald-950/40 dark:border-emerald-800">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-emerald-800 dark:text-emerald-300 text-xs flex items-center gap-1.5">
-                          <Sparkles className="w-4 h-4 text-emerald-600" />
-                          Phác đồ thẩm định từ Bác sĩ Cây trồng
-                        </span>
-                        {detailData.expert_reviewed_at && (
-                          <span className="text-[11px] text-muted-foreground">
-                            {formatDate(detailData.expert_reviewed_at)}
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-emerald-950 dark:text-emerald-100 whitespace-pre-wrap leading-relaxed">
-                        {detailData.expert_notes}
-                      </p>
-                    </div>
-                  )}
-
                   {/* Đang chờ Bác sĩ phản hồi (TASK-74 Mục 7: đổi câu khi chuyên gia đã nhắn) */}
                   {detailData.requires_expert && !detailData.expert_notes && (
                     <div className="rounded-xl border border-amber-300 bg-amber-50/70 p-3 flex items-center gap-2 dark:bg-amber-950/30 dark:border-amber-800">
@@ -561,6 +583,8 @@ export const HistoryPage: React.FC = () => {
                   {/* Trao đổi ở màn Chat với chuyên gia (UAT 21/12: bỏ khung chat nhúng ở đây) */}
                   {detailData.diagnosis_id && (detailData.requires_expert || detailData.expert_notes) && (
                     <AskExpertAgain
+                      key={detailData.expert_reviewed_at ?? 'cho'}
+                      conclusionShown={Boolean(detailData.expert_reviewed_at)}
                       target={{ diagnosisId: detailData.diagnosis_id }}
                       onState={({ hasExpertReply: replied }) => setHasExpertReply(replied)}
                     />
@@ -577,14 +601,13 @@ export const HistoryPage: React.FC = () => {
                   {(detailData.treatment_guidelines ?? []).length === 0 &&
                     !detailData.is_ood &&
                     !getHealthyBanner(detailData.result?.class_code, detailData.result?.disease_name, detailData.is_ood, effectiveUncertain(detailData)) && (
-                      <NoTreatmentGuide />
+                      <NoTreatmentGuide expertConcluded={Boolean(detailData.expert_notes)} uncertain={effectiveUncertain(detailData)} />
                     )}
 
                   {detailData.recommended_products?.length > 0 && (
                     <div className="rounded-xl border border-border bg-card p-4">
                       <RecommendedProducts
                         products={detailData.recommended_products}
-                        isUncertain={effectiveUncertain(detailData)}
                         classCode={detailData.result?.class_code}
                         context="history"
                       />
@@ -622,21 +645,24 @@ export const HistoryPage: React.FC = () => {
                       className="border-amber-300 text-amber-900 hover:bg-amber-50 text-xs font-semibold dark:border-amber-700 dark:text-amber-200"
                     >
                       <UserCheck className="h-3.5 w-3.5 mr-1.5 text-amber-600" />
-                      Nhờ Bác sĩ thẩm định
+                      Nhờ chuyên gia thẩm định
                     </Button>
                   )}
 
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => {
-                      handleCloseDetail();
-                      navigate(`/chat?class_code=${encodeURIComponent(detailData.result?.class_code || '')}`);
-                    }}
-                    className="bg-primary hover:bg-primary-hover text-white text-xs font-semibold"
-                  >
-                    <MessageSquare className="h-3.5 w-3.5 mr-1.5" /> Hỏi Trợ lý về ca bệnh này
-                  </Button>
+                  {/* Chưa chắc bệnh, hoặc bệnh chuyên gia tự nhập mà Lavi chưa có tài liệu, thì không mở Lavi kẻo trả lời cách chữa của bệnh sai */}
+                  {!effectiveUncertain(detailData) && detailData.result?.class_code && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => {
+                        handleCloseDetail();
+                        navigate(`/chat?class_code=${encodeURIComponent(detailData.result?.class_code || '')}`);
+                      }}
+                      className="bg-primary hover:bg-primary-hover text-white text-xs font-semibold"
+                    >
+                      <MessageSquare className="h-3.5 w-3.5 mr-1.5" /> Hỏi Trợ lý về ca bệnh này
+                    </Button>
+                  )}
                 </div>
               </div>
             </div>

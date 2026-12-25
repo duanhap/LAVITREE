@@ -74,11 +74,16 @@ public class PlantScoreDto
 /// <summary>UAT 22/12: 14 cây model nhận biết, theo phần trước "___" của mã lớp.</summary>
 public static class PlantHints
 {
-    public static readonly IReadOnlySet<string> Keys = new HashSet<string>(StringComparer.Ordinal)
+    /// <summary>Mã cây và tên tiếng Việt (cùng danh sách plants.ts trên web).</summary>
+    public static readonly IReadOnlyDictionary<string, string> Names = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        "Apple", "Blueberry", "Cherry_(including_sour)", "Corn_(maize)", "Grape", "Orange", "Peach",
-        "Pepper,_bell", "Potato", "Raspberry", "Soybean", "Squash", "Strawberry", "Tomato",
+        ["Apple"] = "táo", ["Blueberry"] = "việt quất", ["Cherry_(including_sour)"] = "anh đào", ["Corn_(maize)"] = "ngô (bắp)",
+        ["Grape"] = "nho", ["Orange"] = "cam, cây có múi", ["Peach"] = "đào", ["Pepper,_bell"] = "ớt chuông",
+        ["Potato"] = "khoai tây", ["Raspberry"] = "mâm xôi", ["Soybean"] = "đậu nành", ["Squash"] = "bí đỏ, bí ngô",
+        ["Strawberry"] = "dâu tây", ["Tomato"] = "cà chua",
     };
+
+    public static readonly IReadOnlySet<string> Keys = new HashSet<string>(Names.Keys, StringComparer.Ordinal);
 }
 
 /// <summary>TASK-44: GET /health của ai-service.</summary>
@@ -150,6 +155,10 @@ public class DiagnoseResponseDto
     [JsonPropertyName("auto_plant_name")]
     public string? AutoPlantName { get; set; }
 
+    /// <summary>Gemini thấy cây khác kết quả của máy: mã cây, hoặc "other" khi ngoài 14 cây (chỉ có ở lượt khám).</summary>
+    [JsonPropertyName("plant_doubt")]
+    public string? PlantDoubt { get; set; }
+
     /// <summary>Máy phân vân giữa các cây nào, chỉ khi máy tự nhận cây khác cây người dùng chọn.</summary>
     [JsonPropertyName("plant_scores")]
     public List<PlantScoreDto>? PlantScores { get; set; }
@@ -199,6 +208,18 @@ public class DiagnoseResponseDto
 
     [JsonPropertyName("expert_class_code")]
     public string? ExpertClassCode { get; set; }
+
+    /// <summary>Bệnh model đoán lúc đầu; disease_name là bệnh đang áp dụng (theo chuyên gia nếu đã sửa).</summary>
+    [JsonPropertyName("predicted_disease_name")]
+    public string? PredictedDiseaseName { get; set; }
+
+    /// <summary>Model tự báo chưa chắc; is_uncertain thì về false khi chuyên gia đã kết luận.</summary>
+    [JsonPropertyName("predicted_uncertain")]
+    public bool PredictedUncertain { get; set; }
+
+    /// <summary>Kế hoạch đang gắn được lập cho bệnh model đoán sai, cần xem lại.</summary>
+    [JsonPropertyName("care_plan_outdated")]
+    public bool CarePlanOutdated { get; set; }
 
     /// <summary>Kết luận của chuyên gia: CORRECT | INCORRECT | INCONCLUSIVE. CORRECT thì trang không còn ẩn thuốc vì "chưa chắc".</summary>
     [JsonPropertyName("expert_verdict")]
@@ -382,6 +403,10 @@ public class DiagnosisHistoryItemDto
 
     [JsonPropertyName("expert_class_code")]
     public string? ExpertClassCode { get; set; }
+
+    /// <summary>Bệnh model đoán lúc đầu; disease_name là bệnh đang áp dụng (theo chuyên gia nếu đã sửa).</summary>
+    [JsonPropertyName("predicted_disease_name")]
+    public string? PredictedDiseaseName { get; set; }
 
     [JsonPropertyName("recovery_status")]
     public string? RecoveryStatus { get; set; }

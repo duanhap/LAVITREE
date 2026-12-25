@@ -74,6 +74,13 @@ export const THREAD_STATUS_LABEL: Record<ThreadStatus, string> = {
   CLOSED: 'Đã chốt',
 };
 
+/** Tin của phía bên kia mà mình chưa đọc. */
+export function unreadOf(page: Pick<ThreadPage, 'messages' | 'my_role' | 'my_last_read_at'>): ThreadMessage[] {
+  return page.messages.filter(
+    (m) => m.sender_role !== page.my_role && m.kind !== 'REOPENED' && (!page.my_last_read_at || m.created_at > page.my_last_read_at)
+  );
+}
+
 /** Gộp tin theo mã, cũ trước mới sau; tin tải lại thay tin đang có. */
 export function mergeMessages(
   current: ReadonlyArray<ThreadMessage>,
@@ -118,7 +125,7 @@ export function formatExpertSenderName(
 export function expertWaitBannerText(hasExpertReply: boolean): string {
   return hasExpertReply
     ? 'Chuyên gia đang trao đổi với bạn'
-    : 'Ca bệnh đã được chuyển tới Bác sĩ Cây trồng. Đang chờ chuyên gia thẩm định và phản hồi...';
+    : 'Ca bệnh đã được chuyển tới chuyên gia. Đang chờ chuyên gia phản hồi...';
 }
 
 /** TASK-74 (Mục 2): Tin trong ngày chỉ ghi giờ (HH:mm); ngày khác ghi dd/MM HH:mm. */
@@ -167,6 +174,8 @@ export interface TimelineCase {
   approval_id?: string | null;
   plant_name?: string | null;
   disease_name?: string | null;
+  /** Bệnh máy đoán lúc đầu; disease_name có thể đã đổi theo chuyên gia */
+  first_guess?: string | null;
   image_url?: string | null;
   confidence?: number | null;
   is_uncertain?: boolean | null;

@@ -123,6 +123,9 @@ services:
       - Minio__BucketName=${MINIO_BUCKET_NAME:-lavitree-diagnoses}
       - INTERNAL_API_SECRET=${INTERNAL_API_SECRET:?INTERNAL_API_SECRET must be set}
       - RATE_LIMIT_PER_MINUTE=${RATE_LIMIT_PER_MINUTE:-60}
+      # Người dùng không biết cây gì thì nhờ Gemini xem lại cây; false là tắt, khám như cũ
+      - PLANT_CHECK_ENABLED=${PLANT_CHECK_ENABLED:-true}
+      - PLANT_CHECK_TIMEOUT_SECONDS=${PLANT_CHECK_TIMEOUT_SECONDS:-8}
       # TASK-44: giám sát nhận diện ảnh (ngưỡng P95 cảnh báo, số ngày giữ log, gốc link runbook)
       - VISION_SLO_LATENCY_MS=${VISION_SLO_LATENCY_MS:-5000}
       - VISION_LOG_RETENTION_DAYS=${VISION_LOG_RETENTION_DAYS:-90}

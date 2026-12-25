@@ -17,6 +17,7 @@ import com.ptit.lavitree.data.model.ImageContextTopDto
 import com.ptit.lavitree.data.model.TraceStepItem
 import com.ptit.lavitree.data.model.TraceStepType
 import com.ptit.lavitree.data.model.UpsertFarmerProfileRequest
+import com.ptit.lavitree.data.model.PlantChoice
 import com.ptit.lavitree.data.repository.AuthRepository
 import com.ptit.lavitree.data.repository.ChatRepository
 import com.ptit.lavitree.data.repository.DiagnosisRepository
@@ -46,6 +47,11 @@ data class ChatUiState(
     val isAnalyzingAttachment: Boolean = false,
     val attachedPreviewUri: Uri? = null,
     val attachedQualityReport: ImageQualityReport? = null,
+    /** Cây người dùng chọn cho ảnh này; null = chưa chọn */
+    val plantChoice: String? = null,
+    val showUnsupportedPlant: Boolean = false,
+    val isSendingToExpert: Boolean = false,
+    val unsupportedPlantError: String? = null,
     val bannerMessage: String? = null,
     val showGuestLimitLoginCta: Boolean = false,
     // Persistent Chat Sessions (TASK-14)
@@ -72,6 +78,7 @@ class ChatViewModel(
 
     private var activeStreamJob: Job? = null
     private var preparedAttachFile: File? = null
+    private var expertClientId: String = UUID.randomUUID().toString()
     private var lastObservedUserId: String? = null
     private var lastFailedPrompt: String? = null
 
@@ -172,6 +179,7 @@ class ChatViewModel(
                 it.copy(
                     attachedPreviewUri = uri,
                     attachedQualityReport = null,
+                    plantChoice = null,
                     bannerMessage = null
                 )
             }
@@ -206,8 +214,44 @@ class ChatViewModel(
         _uiState.update {
             it.copy(
                 attachedPreviewUri = null,
-                attachedQualityReport = null
+                attachedQualityReport = null,
+                plantChoice = null
             )
+        }
+    }
+
+    fun onPlantChosen(choice: String) {
+        _uiState.update {
+            it.copy(plantChoice = choice, showUnsupportedPlant = choice == PlantChoice.OTHER, unsupportedPlantError = null)
+        }
+        if (choice == PlantChoice.OTHER) expertClientId = UUID.randomUUID().toString()
+    }
+
+    fun dismissUnsupportedPlant() {
+        _uiState.update { it.copy(plantChoice = null, showUnsupportedPlant = false, unsupportedPlantError = null) }
+    }
+
+    fun sendOtherPlantToExpert(plantName: String, notes: String) {
+        val file = preparedAttachFile
+        if (_uiState.value.isSendingToExpert) return
+        if (file == null || !file.exists()) {
+            _uiState.update { it.copy(unsupportedPlantError = "Ảnh chưa sẵn sàng. Bạn thử lại sau vài giây nhé.") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSendingToExpert = true, unsupportedPlantError = null) }
+            val res = diagnosisRepository.askExpertAboutPhoto(file, PlantChoice.expertMessage(plantName, notes), expertClientId)
+            when (res) {
+                is AppResult.Success -> {
+                    clearAttachedImage()
+                    _uiState.update {
+                        it.copy(isSendingToExpert = false, showUnsupportedPlant = false, inputText = "", bannerMessage = "Đã gửi ảnh cho chuyên gia. Bạn xem câu trả lời ở mục Hỏi chuyên gia trên trang web Lavitree.")
+                    }
+                }
+                is AppResult.Error -> _uiState.update {
+                    it.copy(isSendingToExpert = false, unsupportedPlantError = res.message)
+                }
+            }
         }
     }
 
@@ -229,6 +273,16 @@ class ChatViewModel(
         val rawText = state.inputText.trim()
         val attachFile = preparedAttachFile
         if (rawText.isEmpty() && attachFile == null) return
+
+        val plantChoice = state.plantChoice
+        if (attachFile != null && plantChoice == null) {
+            _uiState.update { it.copy(bannerMessage = "Bạn chọn cây trong ảnh trước nhé. Không rõ thì chọn \"Không biết cây gì\".") }
+            return
+        }
+        if (attachFile != null && plantChoice == PlantChoice.OTHER) {
+            _uiState.update { it.copy(showUnsupportedPlant = true) }
+            return
+        }
 
         val messageToSend = rawText.ifEmpty {
             "Lavi giúp mình xem ảnh lá cây này bị bệnh gì và hướng xử lý an toàn nhé."
@@ -257,6 +311,7 @@ class ChatViewModel(
                         isAnalyzingAttachment = true,
                         attachedPreviewUri = null,
                         attachedQualityReport = null,
+                        plantChoice = null,
                         messages = it.messages + ChatMessageItem(
                             id = userMsgId,
                             isUser = true,
@@ -268,7 +323,7 @@ class ChatViewModel(
                 }
 
                 val diagResult = try {
-                    diagnosisRepository.diagnoseLeaf(attachFile, notes = null)
+                    diagnosisRepository.diagnoseLeaf(attachFile, notes = null, plant = PlantChoice.hintOf(plantChoice))
                 } finally {
                     deleteAttachedTempFile()
                 }

@@ -420,6 +420,7 @@ class StreamFilterContext:
     sourced_doses: frozenset
     disease_names: Dict[str, str]
     pack_sizes: Optional["re.Pattern[str]"] = None
+    sourced_waits: frozenset = frozenset()
 
 
 def build_stream_filter_context(
@@ -435,6 +436,7 @@ def build_stream_filter_context(
         blocked_medicines=blocked_medicines,
         allowed_medicines=allowed_medicines,
     )
+    evidence_texts = list(evidence_texts)
     sourced_doses = build_sourced_doses(evidence_texts)
     return StreamFilterContext(
         effective_harvest_days=effective_harvest_days,
@@ -445,6 +447,7 @@ def build_stream_filter_context(
         sourced_doses=frozenset(sourced_doses),
         disease_names=dict(disease_names or {}),
         pack_sizes=build_pack_size_pattern(product_names),
+        sourced_waits=frozenset(build_sourced_waits(evidence_texts)),
     )
 
 
@@ -474,6 +477,52 @@ def rewrite_phi_jargon(text: str) -> str:
     text = re.sub(r"(thời gian cách ly)(\s*\(\s*thời gian cách ly\s*\))", r"\1", text)
     text = re.sub(r"(thời gian cách ly)\s+thời gian cách ly", r"\1", text)
     return re.sub(r"[ \t]{2,}", " ", text)
+
+
+# Web thật 25/12: "thời gian cách ly thường kéo dài từ 7 đến 14 ngày" (không nguồn) và "chưa gọi danh mục thuốc hóa học"
+_DAY_RANGE = r"(\d+)\s*(?:ngày\s*)?(?:đến|tới|-|–)\s*(\d+)\s*(ngày|tuần)"
+_DAY_RANGE_RE = re.compile(_DAY_RANGE, re.IGNORECASE)
+_GENERAL_WAIT_RE = re.compile(
+    r"(?:\s*(?<!\w)(?:thường|thông thường|phổ biến|trung bình|kéo dài|dao động|rơi vào|vào|là|trong|khoảng|từ))+\s*"
+    + _DAY_RANGE
+    + r"(?!\s*(?:nữa|một lần|/\s*lần))(?:\s*,?\s*(?:tùy|tuỳ|theo)(?!\w)[^,.;!?\n]*)?",
+    re.IGNORECASE,
+)
+_WAIT_CUE = re.compile(r"cách ly|ngưng phun|ngừng phun|được hái|mới hái|trước khi (?:hái|thu hoạch)", re.IGNORECASE)
+_SPRAY_GAP = re.compile(r"phun lại|nhắc lại|định kỳ|cách nhau|giữa (?:hai|các|2) lần|(?<!\w)(?:cứ|mỗi)\s+(?:khoảng\s+)?\d", re.IGNORECASE)
+_SYSTEM_WORDS = re.compile(
+    r"(?<!\w)(gọi|truy vấn|truy xuất)\s+(?:được\s+)?(?:công cụ\s+)?(?:tra cứu\s+)?"
+    r"(?:danh mục|kho|cơ sở dữ liệu|dữ liệu)\s+(?:các\s+)?thuốc(?:\s+(?:hóa học|hoá học|bảo vệ thực vật|BVTV))?",
+    re.IGNORECASE,
+)
+
+
+def build_sourced_waits(evidence_texts: Iterable[str]) -> Set[Tuple[str, str, str]]:
+    """Các khoảng ngày ("7-14 ngày") có ghi trong tài liệu đã tra, được phép nhắc lại."""
+    return {(a, b, unit.lower()) for text in evidence_texts for a, b, unit in _DAY_RANGE_RE.findall(text or "")}
+
+
+def plain_farmer_words(text: str, sourced_waits: Iterable[Tuple[str, str, str]] = ()) -> str:
+    """
+    Bỏ khoảng ngày cách ly nói chung chung mà không có nguồn (mỗi thuốc một khác, nông dân dễ hái sớm theo số này),
+    và đổi lời của hệ thống ("chưa gọi danh mục thuốc") thành "chưa tra kho thuốc". Không đụng khoảng cách giữa hai lần phun.
+    """
+    if not text:
+        return text
+    text = _SYSTEM_WORDS.sub("tra kho thuốc", text)
+    known = set(sourced_waits)
+
+    def _label(m: "re.Match[str]") -> str:
+        return m.group(0) if (m.group(1), m.group(2), m.group(3).lower()) in known else " ghi trên nhãn từng loại thuốc"
+
+    def _sentence(m: "re.Match[str]") -> str:
+        sentence = m.group(0)
+        if not _WAIT_CUE.search(sentence) or _SPRAY_GAP.search(sentence):
+            return sentence
+        return _GENERAL_WAIT_RE.sub(_label, sentence)
+
+    return re.sub(r"[^.!?;\n]+", _sentence, text)
+
 
 def filter_stream_segment(segment: str, ctx: StreamFilterContext) -> Tuple[str, str]:
     """
@@ -519,7 +568,7 @@ def filter_stream_segment(segment: str, ctx: StreamFilterContext) -> Tuple[str, 
         return "drop_unsourced_dose", ""
 
     # 5. Đổi mã kỹ thuật (Tomato___Late_blight) sang tên bệnh tiếng Việt, bỏ từ viết tắt "PHI"
-    cleaned = rewrite_phi_jargon(humanize_disease_codes(segment, ctx.disease_names))
+    cleaned = plain_farmer_words(rewrite_phi_jargon(humanize_disease_codes(segment, ctx.disease_names)), ctx.sourced_waits)
     return "emit", cleaned
 
 

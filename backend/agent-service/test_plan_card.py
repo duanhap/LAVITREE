@@ -9,10 +9,12 @@ import test_lavi_dates_harvest as base
 from app.agent.disease_mentions import disease_from_text
 from app.agent.harvest_text import extract_harvest_days_from_text
 from app.agent.plan_card import (
-    CARD_NOT_CHANGED_NOTE, asks_card_change, card_request, correct_false_change, keep_card_steps, keep_card_title, last_card,
+    CARD_NOT_CHANGED_NOTE, asks_card_change, card_request, correct_false_change, corrects_card_place, new_place_line, keep_card_steps, keep_card_title, last_card,
     pending_move_lines, prune_before_spray, remember_card, remember_edit, talk_about_card,
 )
-from app.agent.plan_intent import wants_new_plan
+from app.agent.place_text import place_from_text
+from app.agent.plan_intent import OTHER_PLACE_HINT, answered_plan_request, plan_question_text, wants_new_plan
+from app.agent.react_agent import names_op_place
 from app.agent.resilience import circuit_breaker
 from app.agent.guardrails import strip_unsourced_dosage
 from app.mcp.tools import _align_harvest_step, _drop_misplaced_doses
@@ -254,3 +256,55 @@ def test_spray_dose_is_not_copied_to_fertilizing():
 def test_dose_filter_keeps_the_rest_of_the_sentence(answer, expected):
     out = strip_unsourced_dosage(answer, [])
     assert out.startswith(expected) and "37" not in out and "Đã lược bỏ" in out
+
+
+# Web thật 24/12: thẻ ghi Lâm Đồng, bác nói vườn ở Thái Bình thì Lavi vẫn bảo bấm Áp dụng thẻ cũ
+@pytest.mark.parametrize("text, expected", [
+    ("vườn này của tôi ở Thái Bình thì sao", True),
+    ("tôi ở Thái Bình mà", True),
+    ("vuon nha tui o thai binh", True),
+    ("ruộng nằm tại tỉnh Thái Bình", True),
+    ("Thái Bình có mưa không", False),
+    ("tôi hỏi thời tiết ở Thái Bình", False),
+    ("vườn tôi ở Cần Thơ", False),
+    ("vườn tôi ở Thái Bình thì khi nào phun", False),
+    ("xịt lúc mấy giờ", False),
+])
+def test_recognises_the_real_place(text, expected):
+    assert corrects_card_place(CARD, text) is expected
+
+
+def test_card_without_a_place_takes_the_one_said():
+    assert corrects_card_place({**CARD, "location": None}, "vườn tôi ở Thái Bình")
+
+
+def test_new_place_replaces_the_old_one_in_the_request():
+    text = card_request(CARD, "đổi lịch đó sang Thái Bình nhé")
+    assert "Cần Thơ" not in text and place_from_text(text) == "Thái Bình"
+    assert "Thái Bình" in new_place_line(CARD, "đổi lịch đó sang Thái Bình nhé")
+    assert new_place_line(CARD, "đổi sang ridomil") is None
+    # Chỉ đổi thuốc thì vẫn giữ nơi của thẻ
+    assert place_from_text(card_request(CARD, "đổi sang ridomil")) == "Cần Thơ"
+
+
+def test_unlisted_place_typed_by_the_user_is_kept():
+    args = {"operations": [{"op": "create_plan", "location": "Kỳ Anh"}]}
+    assert names_op_place(args, "đổi lịch sang Kỳ Anh nhé")
+    assert not names_op_place(args, "đổi sang ridomil")
+
+
+@pytest.mark.parametrize("text", ["vườn này của tôi ở Thái Bình thì sao", "đổi lịch đó sang Thái Bình nhé"])
+def test_saying_the_place_remakes_the_card_there(text):
+    conv = f"conv-{uuid.uuid4().hex[:8]}"
+    remember_card(conv, f"user:{base.USER}", [CARD])
+    _, sent, _ = _turn([CREATE, DONE], text, conv)
+    prompt = sent[0][-1]["parts"][0]["text"]
+    assert "SỬA THẺ KẾ HOẠCH" in prompt and "Nơi trồng đúng là Thái Bình" in prompt
+    assert "Vị trí địa lý vườn cây: Thái Bình" in prompt
+
+
+def test_question_says_which_place_is_used_and_accepts_another():
+    asked = plan_question_text(["harvest"], "Lâm Đồng")
+    assert "Lâm Đồng" in asked and OTHER_PLACE_HINT in asked and OTHER_PLACE_HINT not in plan_question_text(["harvest"])
+    history = [{"role": "user", "content": "Lập giúp tôi kế hoạch chăm cây cà chua"}, {"role": "assistant", "content": asked}]
+    assert place_from_text(answered_plan_request(history, "vườn tôi ở Thái Bình")) == "Thái Bình"

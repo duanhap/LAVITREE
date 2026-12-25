@@ -266,6 +266,8 @@ export interface PlanProposalEvent {
   expires_at?: string | null;
   preview_last_safe_spray_date?: string | null;
   idempotent_replay?: boolean;
+  /** Các thẻ cũ bị thẻ này thay: máy chủ đã bỏ, màn hình cũng phải bỏ */
+  superseded_proposal_ids?: string[];
 }
 
 export const CARE_PLAN_DRAG_MIME = 'application/x-lavitree-care-plan';

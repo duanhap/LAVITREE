@@ -346,7 +346,10 @@ public sealed class ChatHistoryService : IChatHistoryService
                 r.HasActivePlan,
                 r.RawRecoveryStatus),
             Notes = r.Notes,
-            RequiresExpert = r.RequiresExpert
+            RequiresExpert = r.RequiresExpert,
+            ExpertConfirmed = r.ExpertConfirmed,
+            FirstGuess = r.FirstGuess,
+            ExpertNotes = r.ExpertNotes
         }).ToList();
 
         return new FarmerDiagnosisHistoryDto { UserId = userId, Total = records.Count, Records = records };

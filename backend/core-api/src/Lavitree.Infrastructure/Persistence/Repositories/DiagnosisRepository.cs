@@ -19,6 +19,7 @@ public sealed class DiagnosisRepository : IDiagnosisRepository
     public Task<DiagnosisRecord?> FindWithDiseaseAndPlanAsync(Guid id, CancellationToken cancellationToken) =>
         _dbContext.DiagnosisRecords
             .Include(r => r.Disease)
+            .Include(r => r.ExpertDisease)
             .Include(r => r.CarePlan)
             .FirstOrDefaultAsync(r => r.Id == id && !r.IsDeleted, cancellationToken);
 
@@ -43,6 +44,7 @@ public sealed class DiagnosisRepository : IDiagnosisRepository
             .Include(r => r.Disease)
                 .ThenInclude(d => d.Plant)
             .Include(r => r.ExpertDisease)
+                .ThenInclude(d => d!.Plant)
             .OrderBy(r => r.CreatedAt)
             .ToListAsync(cancellationToken);
 
@@ -63,6 +65,7 @@ public sealed class DiagnosisRepository : IDiagnosisRepository
             .Include(r => r.Disease)
                 .ThenInclude(d => d.Plant)
             .Include(r => r.ExpertDisease)
+                .ThenInclude(d => d!.Plant)
             .Include(r => r.CarePlan)
             .AsNoTracking()
             .OrderByDescending(r => r.CreatedAt)
@@ -116,8 +119,10 @@ public sealed class DiagnosisRepository : IDiagnosisRepository
                 ExpertReviewedAt = r.ExpertReviewedAt,
                 ExpertVerdict = r.ExpertVerdict,
                 ExpertDiseaseId = r.ExpertDiseaseId,
-                ExpertDiseaseName = r.ExpertDisease != null ? r.ExpertDisease.CommonNameVi : null,
+                ExpertDiseaseName = r.ExpertDisease != null ? r.ExpertDisease.CommonNameVi : r.ExpertOtherDisease,
                 ExpertClassCode = r.ExpertDisease != null ? r.ExpertDisease.ClassCode : null,
+                ExpertOtherDisease = r.ExpertOtherDisease,
+                ExpertOtherPlant = r.ExpertOtherPlant,
                 CreatedAt = r.CreatedAt
             })
             .ToListAsync(cancellationToken);
@@ -135,14 +140,25 @@ public sealed class DiagnosisRepository : IDiagnosisRepository
             .Select(r => new FarmerDiagnosisRow(
                 r.Id,
                 r.CreatedAt,
-                r.Disease.ClassCode,
-                r.Disease.CommonNameVi,
-                r.Disease.Plant.Name,
+                // Chuyên gia đã sửa bệnh thì Lavi tư vấn theo bệnh đó
+                (r.ExpertVerdict == ExpertVerdicts.Incorrect && r.ExpertOtherDisease != null) ? string.Empty
+                    : (r.ExpertVerdict == ExpertVerdicts.Incorrect && r.ExpertDisease != null && r.ExpertDiseaseId != r.DiseaseId) ? r.ExpertDisease!.ClassCode : r.Disease.ClassCode,
+                (r.ExpertVerdict == ExpertVerdicts.Incorrect && r.ExpertOtherDisease != null) ? r.ExpertOtherDisease!
+                    : (r.ExpertVerdict == ExpertVerdicts.Incorrect && r.ExpertDisease != null && r.ExpertDiseaseId != r.DiseaseId) ? r.ExpertDisease!.CommonNameVi : r.Disease.CommonNameVi,
+                (r.ExpertVerdict == ExpertVerdicts.Incorrect && r.ExpertOtherDisease != null) ? r.ExpertOtherPlant ?? string.Empty
+                    : (r.ExpertVerdict == ExpertVerdicts.Incorrect && r.ExpertDisease != null && r.ExpertDiseaseId != r.DiseaseId) ? r.ExpertDisease!.Plant.Name : r.Disease.Plant.Name,
                 Math.Round(r.Confidence, 4),
-                r.IsUncertain,
+                r.IsUncertain && r.ExpertVerdict != ExpertVerdicts.Correct
+                    && !(r.ExpertVerdict == ExpertVerdicts.Incorrect && r.ExpertOtherDisease != null)
+                    && !(r.ExpertVerdict == ExpertVerdicts.Incorrect && r.ExpertDisease != null && r.ExpertDiseaseId != r.DiseaseId),
                 r.CarePlanId.HasValue && (r.CarePlan == null || !r.CarePlan.IsDeleted),
                 r.RecoveryStatus,
                 r.Notes,
-                r.RequiresExpert))
+                r.RequiresExpert,
+                r.ExpertVerdict == ExpertVerdicts.Correct
+                    || (r.ExpertVerdict == ExpertVerdicts.Incorrect && r.ExpertOtherDisease != null)
+                    || (r.ExpertVerdict == ExpertVerdicts.Incorrect && r.ExpertDisease != null && r.ExpertDiseaseId != r.DiseaseId),
+                r.Disease.CommonNameVi,
+                r.ExpertNotes))
             .ToListAsync(cancellationToken);
 }

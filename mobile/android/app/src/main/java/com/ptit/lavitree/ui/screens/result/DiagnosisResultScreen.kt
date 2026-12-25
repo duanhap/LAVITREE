@@ -592,16 +592,19 @@ fun DiagnosisResultScreen(
                         }
                     }
 
-                    Button(
-                        onClick = { onAskLavi(classCode, cleanDiseaseName) },
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 50.dp)
-                    ) {
-                        Icon(Icons.Default.Forum, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Hỏi Lavi về bệnh này", fontWeight = FontWeight.SemiBold)
+                    // Chưa chắc bệnh thì không mở Lavi với bệnh đang đoán, kẻo Lavi trả lời cách chữa của bệnh sai
+                    if (status != DiagnosisStatus.UNCERTAIN) {
+                        Button(
+                            onClick = { onAskLavi(classCode, cleanDiseaseName) },
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp)
+                        ) {
+                            Icon(Icons.Default.Forum, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Hỏi Lavi về bệnh này", fontWeight = FontWeight.SemiBold)
+                        }
                     }
 
                     if (classCode.isNotBlank()) {

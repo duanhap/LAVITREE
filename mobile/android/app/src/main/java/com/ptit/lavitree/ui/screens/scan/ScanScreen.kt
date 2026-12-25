@@ -55,6 +55,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.ptit.lavitree.ui.components.ErrorStateView
+import com.ptit.lavitree.ui.components.PlantPicker
+import com.ptit.lavitree.ui.components.UnsupportedPlantDialog
 import com.ptit.lavitree.ui.theme.LocalLavitreeStatusColors
 import com.ptit.lavitree.viewmodel.DiagnoseViewModel
 
@@ -68,6 +70,8 @@ import com.ptit.lavitree.viewmodel.DiagnoseViewModel
 @Composable
 fun ScanScreen(
     diagnoseViewModel: DiagnoseViewModel,
+    isAuthenticated: Boolean,
+    onNavigateToLogin: () -> Unit,
     onBack: () -> Unit,
     onNavigateToResult: () -> Unit
 ) {
@@ -89,6 +93,21 @@ fun ScanScreen(
     val launchGallery: () -> Unit = {
         photoPickerLauncher.launch(
             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
+    }
+
+    if (state.showUnsupportedPlant) {
+        UnsupportedPlantDialog(
+            isAuthenticated = isAuthenticated,
+            isSending = state.isSendingToExpert,
+            errorMessage = state.unsupportedPlantError,
+            initialNotes = state.notes,
+            onSend = { name, notes -> diagnoseViewModel.sendOtherPlantToExpert(name, notes) },
+            onLogin = {
+                diagnoseViewModel.dismissUnsupportedPlant()
+                onNavigateToLogin()
+            },
+            onDismiss = { diagnoseViewModel.dismissUnsupportedPlant() }
         )
     }
 
@@ -127,6 +146,9 @@ fun ScanScreen(
                     modifier = Modifier.weight(1f)
                 )
 
+                state.otherPlantSentMessage?.let { sent ->
+                    Text(text = sent, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                }
                 val err = localCameraError ?: state.errorMessage
                 if (!err.isNullOrBlank()) {
                     ErrorStateView(message = err)
@@ -254,10 +276,17 @@ fun ScanScreen(
                         }
                     }
 
+                    PlantPicker(
+                        choice = state.plantChoice,
+                        onChoice = { diagnoseViewModel.onPlantChosen(it) },
+                        enabled = !state.isPreparingImage && !state.isAnalyzing
+                    )
+
                     val hasQualityWarning = state.qualityReport?.hasWarning == true
                     Button(
                         onClick = { diagnoseViewModel.analyzeSelectedImage(onNavigateToResult) },
-                        enabled = !state.isPreparingImage && !state.isAnalyzing && state.selectedPreviewUri != null,
+                        enabled = !state.isPreparingImage && !state.isAnalyzing &&
+                            state.selectedPreviewUri != null && state.plantChoice != null,
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()

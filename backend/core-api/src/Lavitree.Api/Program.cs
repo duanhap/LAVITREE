@@ -108,6 +108,9 @@ builder.Services.AddHttpClient<IKnowledgeAgentClient, KnowledgeAgentClient>(clie
     client.Timeout = TimeSpan.FromSeconds(40);
 });
 
+// Ý kiến thứ hai về cây trong ảnh; hạn chờ thật nằm trong PlantCheckService
+builder.Services.AddHttpClient<IPlantCheckService, PlantCheckService>(client => client.BaseAddress = new Uri(agentServiceBaseUrl));
+
 // 3. Register MinIO Object Storage Service
 builder.Services.AddSingleton<IMinioStorageService, MinioStorageService>();
 

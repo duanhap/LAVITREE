@@ -14,6 +14,7 @@ public class DiagnosisServiceTests
     private const string LateBlight = "Tomato___Late_blight";
 
     private readonly FakeAi _ai = new();
+    private readonly FakePlantCheck _plantCheck = new();
     private readonly FakeStorage _storage = new();
     private readonly FakeDiagnoses _diagnoses = new();
     private readonly FakeDiseases _diseases = new();
@@ -23,7 +24,7 @@ public class DiagnosisServiceTests
     private readonly FakeThreads _threads = new();
 
     private DiagnosisService CreateService() => new(
-        _ai, _storage, _diagnoses, _diseases, new FakeSources(), _carePlans, new FakeUsers(), _threads,
+        _ai, _plantCheck, _storage, _diagnoses, _diseases, new FakeSources(), _carePlans, new FakeUsers(), _threads,
         _unitOfWork, _visionLog, NullLogger<DiagnosisService>.Instance);
 
     private static DiagnosisImage Image(string name = "leaf.bmp") =>
@@ -89,6 +90,58 @@ public class DiagnosisServiceTests
         Assert.Equal("INVALID_PLANT", _visionLog.Entries[^1].ErrorCode);
     }
 
+    [Theory]
+    [InlineData("other", "other", "chưa học")]
+    [InlineData("not_plant", "other", "chưa học")]
+    [InlineData("Soybean", "Soybean", "đậu nành")]
+    public async Task Second_opinion_names_another_plant_makes_result_uncertain(string seen, string doubt, string words)
+    {
+        _plantCheck.Answer = seen;
+
+        var result = await Diagnose(Image(), Guid.NewGuid());
+
+        Assert.Equal(1, _plantCheck.Calls);
+        Assert.Equal(doubt, result.Value!.PlantDoubt);
+        Assert.True(result.Value.IsUncertain);
+        Assert.True(result.Value.Result!.IsUncertain);
+        Assert.Equal(LateBlight, result.Value.Result.ClassCode);
+        Assert.Contains(words, result.Value.Warning);
+        Assert.Empty(result.Value.RecommendedProducts);
+        Assert.Empty(result.Value.VerifiedSources);
+        Assert.True(Assert.Single(_diagnoses.Records).IsUncertain);
+        Assert.Equal(VisionOutcomes.Uncertain, _visionLog.Entries[^1].Outcome);
+    }
+
+    [Theory]
+    [InlineData("Tomato")]
+    [InlineData("unsure")]
+    [InlineData("chữ lạ")]
+    [InlineData(null)]
+    public async Task Second_opinion_same_unsure_or_missing_keeps_result(string? seen)
+    {
+        _plantCheck.Answer = seen;
+
+        var result = await Diagnose(Image(), null);
+
+        Assert.Equal(1, _plantCheck.Calls);
+        Assert.Null(result.Value!.PlantDoubt);
+        Assert.False(result.Value.IsUncertain);
+    }
+
+    [Fact]
+    public async Task Photo_is_not_sent_out_when_plant_is_chosen_or_result_is_ood_or_uncertain()
+    {
+        _plantCheck.Answer = "other";
+        await CreateService().DiagnoseAsync(Image(), null, null, null, null, CancellationToken.None, "Tomato");
+        _ai.Response.IsUncertain = true;
+        await Diagnose(Image(), null);
+        _ai.Response.IsUncertain = false;
+        _ai.Response.IsOod = true;
+        await Diagnose(Image(), null);
+
+        Assert.Equal(0, _plantCheck.Calls);
+    }
+
     [Fact]
     public async Task Guest_gets_result_but_nothing_is_stored()
     {
@@ -128,6 +181,29 @@ public class DiagnosisServiceTests
         var result = await Diagnose(Image(), userId: null);
 
         Assert.Equal(1, Assert.Single(result.Value!.RecommendedProducts).Id);
+    }
+
+    [Fact]
+    public async Task Uncertain_result_gives_no_treatment_products_or_sources()
+    {
+        const string handbook = "## 4. Cách xử lý\n\n### Cắt bỏ lá bệnh\n\nNgắt lá bị đốm.\n";
+        _diseases.Disease.HandbookArticle = new() { Status = "PUBLISHED", ContentMarkdown = handbook };
+        _diseases.Disease.DiseaseProducts = new List<DiseaseProduct>
+        {
+            new() { Product = new Product { Id = 1, Name = "Được phép", IsAllowed = true } }
+        };
+        var sure = (await Diagnose(Image(), userId: null)).Value!;
+        Assert.NotEmpty(sure.TreatmentGuidelines);
+        Assert.Single(sure.RecommendedProducts);
+
+        _ai.Response.IsUncertain = true;
+        var unsure = (await Diagnose(Image(), userId: null)).Value!;
+
+        Assert.True(unsure.IsUncertain);
+        Assert.Equal(LateBlight, unsure.Result!.ClassCode); // vẫn cho biết máy đang nghĩ tới bệnh gì
+        Assert.Empty(unsure.TreatmentGuidelines);
+        Assert.Empty(unsure.RecommendedProducts);
+        Assert.Empty(unsure.VerifiedSources);
     }
 
     [Theory]
@@ -215,6 +291,33 @@ public class DiagnosisServiceTests
 
         Assert.Equal(expected, result.Status);
         Assert.Equal(expected == ServiceStatus.Ok ? 1 : 0, _unitOfWork.Saves);
+    }
+
+    [Theory]
+    [InlineData("INCORRECT", null, "Bệnh  ghẻ\nsẹo ", " Bưởi", ServiceStatus.Ok)]
+    [InlineData("INCORRECT", null, "Bệnh ghẻ", " ", ServiceStatus.Invalid)]
+    [InlineData("INCORRECT", null, null, "Bưởi", ServiceStatus.Invalid)]
+    [InlineData("INCORRECT", 8, "Bệnh ghẻ", "Bưởi", ServiceStatus.Invalid)]
+    [InlineData("CORRECT", null, "Bệnh ghẻ", "Bưởi", ServiceStatus.Invalid)]
+    [InlineData(null, null, "Bệnh ghẻ", "Bưởi", ServiceStatus.Invalid)]
+    public async Task Expert_can_type_a_disease_outside_the_catalog(string? verdict, int? id, string? disease, string? plant, ServiceStatus expected)
+    {
+        var record = new DiagnosisRecord { DiseaseId = 7, RequiresExpert = true };
+        _diagnoses.Records.Add(record);
+        _threads.Thread = new ExpertThread { DiagnosisRecordId = record.Id };
+        var dto = new ExpertReviewDto { ExpertNotes = "Cắt cành bệnh", ExpertVerdict = verdict, ExpertDiseaseId = id, ExpertOtherDisease = disease, ExpertOtherPlant = plant };
+
+        var result = await CreateService().ReviewAsync(record.Id, Guid.NewGuid(), dto, CancellationToken.None);
+
+        Assert.Equal(expected, result.Status);
+        if (expected != ServiceStatus.Ok) { Assert.Null(record.ExpertOtherDisease); return; }
+        Assert.Equal(("Bệnh ghẻ sẹo", "Bưởi"), (record.ExpertOtherDisease, record.ExpertOtherPlant));
+        Assert.Contains("Bệnh ghẻ sẹo", Assert.Single(_threads.Appended).Body);
+
+        // Sửa lại thành "Model đúng" thì bỏ bệnh tự nhập
+        await CreateService().ReviewAsync(record.Id, Guid.NewGuid(), new ExpertReviewDto { ExpertNotes = "Xem lại", ExpertVerdict = "CORRECT" }, CancellationToken.None);
+        Assert.Null(record.ExpertOtherDisease);
+        Assert.Null(record.ExpertOtherPlant);
     }
 
     [Fact]
@@ -315,6 +418,18 @@ public class DiagnosisServiceTests
         Assert.Equal("Chuyên gia thử", message.SenderName);
         Assert.Contains("Phun đồng", message.Body);
         Assert.Equal(1, _unitOfWork.Saves);
+    }
+
+    private sealed class FakePlantCheck : IPlantCheckService
+    {
+        public string? Answer { get; set; }
+        public int Calls { get; private set; }
+
+        public Task<string?> IdentifyAsync(byte[] image, string mimeType, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            return Task.FromResult(Answer);
+        }
     }
 
     private sealed class FakeAi : IAiVisionService

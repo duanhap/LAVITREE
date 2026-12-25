@@ -15,7 +15,9 @@ import {
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
+import { toast } from 'sonner';
 import { extractCarePlanError } from './carePlanApi';
+import { notifyCarePlansChanged } from './carePlanEvents';
 import { newPlanView, type ProposalStepView } from './proposalView';
 import { todayIso } from './scheduleText';
 import type {
@@ -192,6 +194,14 @@ export const CarePlanProposalCard: React.FC<CarePlanProposalCardProps> = ({
   const shownSteps = newPlan ? newPlan.steps.slice(0, compact ? COMPACT_STEPS : undefined) : [];
   const moreSteps = newPlan ? newPlan.steps.slice(shownSteps.length) : [];
 
+  /** Thẻ này đã xử lý ở nơi khác (thẻ mới thay, tab khác): nói một câu rồi tải lại cho thẻ biến mất, không để nút bấm mãi vẫn lỗi. */
+  const alreadyHandled = (error: ReturnType<typeof extractCarePlanError>): boolean => {
+    if (error.error_code !== 'PROPOSAL_NOT_PENDING') return false;
+    toast.info(error.detail);
+    notifyCarePlansChanged();
+    return true;
+  };
+
   const handleApplyClick = async () => {
     setBusyAction('apply');
     setErrorDetail(null);
@@ -201,6 +211,7 @@ export const CarePlanProposalCard: React.FC<CarePlanProposalCardProps> = ({
       setLocalStatus('APPLIED');
     } catch (err) {
       const parsed = extractCarePlanError(err);
+      if (alreadyHandled(parsed)) return;
       setErrorDetail(parsed.detail);
       if (parsed.status === 409) {
         setIsConflict(true);
@@ -222,6 +233,7 @@ export const CarePlanProposalCard: React.FC<CarePlanProposalCardProps> = ({
       setLocalStatus('DISMISSED');
     } catch (err) {
       const parsed = extractCarePlanError(err);
+      if (alreadyHandled(parsed)) return;
       setErrorDetail(parsed.detail);
     } finally {
       setBusyAction(null);

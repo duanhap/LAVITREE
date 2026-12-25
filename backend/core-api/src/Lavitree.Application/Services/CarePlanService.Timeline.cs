@@ -26,30 +26,25 @@ public partial class CarePlanService
 
         var diagDtos = diagnoses.Select(r =>
         {
-            var classCode = r.Disease?.ClassCode ?? string.Empty;
+            var disease = DiagnosisService.EffectiveDisease(r);
+            var classCode = disease?.ClassCode ?? string.Empty;
             var isHealthy = classCode.EndsWith("___healthy", StringComparison.OrdinalIgnoreCase);
-            var expertDiseaseName = r.ExpertDisease == null
-                ? null
-                : (!string.IsNullOrWhiteSpace(r.ExpertDisease.CommonNameVi)
-                    ? r.ExpertDisease.CommonNameVi
-                    : r.ExpertDisease.ClassCode);
-
             return new CarePlanTimelineDiagnosisDto
             {
                 Id = r.Id,
                 CreatedAt = r.CreatedAt,
                 OriginalImageUrl = r.OriginalImageUrl,
                 GradcamImageUrl = r.GradCamImageUrl,
-                PlantName = r.Disease?.Plant?.Name ?? "Cây trồng",
-                DiseaseName = r.Disease?.CommonNameVi ?? classCode,
+                PlantName = disease?.Plant?.Name ?? "Cây trồng",
+                DiseaseName = disease?.CommonNameVi ?? classCode,
                 ClassCode = classCode,
                 Confidence = r.Confidence,
-                IsUncertain = r.IsUncertain,
+                IsUncertain = r.IsUncertain && !DiagnosisService.ResolvedByExpert(r),
                 RecoveryStatus = isHealthy ? null : r.RecoveryStatus,
                 Notes = r.Notes,
                 ExpertNotes = r.ExpertNotes,
                 ExpertVerdict = r.ExpertVerdict,
-                ExpertDiseaseName = expertDiseaseName,
+                ExpertDiseaseName = DiagnosisService.ExpertDiseaseLabel(r),
             };
         }).ToList();
 
@@ -73,7 +68,8 @@ public partial class CarePlanService
 
         foreach (var d in diagnoses)
         {
-            var classCode = d.Disease?.ClassCode ?? string.Empty;
+            var disease = DiagnosisService.EffectiveDisease(d);
+            var classCode = disease?.ClassCode ?? string.Empty;
             var isHealthy = classCode.EndsWith("___healthy", StringComparison.OrdinalIgnoreCase);
             events.Add(new CarePlanTimelineEventDto
             {
@@ -81,7 +77,7 @@ public partial class CarePlanService
                 OccurredAt = d.CreatedAt,
                 SortKey = d.CreatedAt,
                 DiagnosisId = d.Id,
-                Title = d.Disease?.CommonNameVi ?? classCode,
+                Title = disease?.CommonNameVi ?? classCode,
                 Subtitle = isHealthy ? "Không phát hiện dấu hiệu bệnh" : d.RecoveryStatus,
                 ImageUrl = d.OriginalImageUrl,
                 GradcamUrl = d.GradCamImageUrl,
@@ -100,7 +96,7 @@ public partial class CarePlanService
                     SortKey = at,
                     DiagnosisId = d.Id,
                     Title = "Kết luận của chuyên gia",
-                    Subtitle = d.ExpertNotes ?? (d.ExpertDisease?.CommonNameVi ?? "Đã xem ca khám"),
+                    Subtitle = d.ExpertNotes ?? (d.ExpertDisease?.CommonNameVi ?? d.ExpertOtherDisease ?? "Đã xem ca khám"),
                     ClassCode = d.ExpertDisease?.ClassCode,
                 });
             }

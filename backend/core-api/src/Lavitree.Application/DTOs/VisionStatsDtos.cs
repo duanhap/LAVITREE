@@ -158,6 +158,15 @@ public class VisionExpertAccuracyDto
     public int WindowHours { get; set; }
     public List<VisionClassAccuracyDto> PerClass { get; set; } = new();
     public List<VisionConfusionDto> Confusions { get; set; } = new();
+    /// <summary>Bệnh chuyên gia tự nhập vì danh mục chưa có, gộp theo tên (không phân biệt hoa thường).</summary>
+    public List<VisionOtherDiseaseDto> OtherDiseases { get; set; } = new();
+}
+
+public class VisionOtherDiseaseDto
+{
+    public string PlantName { get; set; } = string.Empty;
+    public string DiseaseName { get; set; } = string.Empty;
+    public int Count { get; set; }
 }
 
 public class VisionClassAccuracyDto

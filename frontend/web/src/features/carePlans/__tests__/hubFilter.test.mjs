@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   ALL_LOCATIONS, NO_LOCATION, groupLocations, hubFilterKey, loadHubFilter, plansAtLocation,
-  openProposals, rainDisplay, resolveLocation, saveHubFilter, sprayDeadlineSoon,
+  openProposals, rainDisplay, resolveLocation, saveHubFilter, sprayDeadlineSoon, withNewProposal,
 } from '../hubFilter.ts';
 import { chipRain } from '../weather.ts';
 
@@ -87,4 +87,11 @@ test('hạn cuối phun tô đỏ khi còn trong 7 ngày (hoặc đã qua)', () 
   assert.equal(sprayDeadlineSoon('2026-12-22', '2026-12-14'), false);
   assert.equal(sprayDeadlineSoon('2026-12-10', '2026-12-14'), true);
   assert.equal(sprayDeadlineSoon(null, '2026-12-14'), false);
+});
+
+test('thẻ mới thay thẻ cũ thì thẻ cũ biến mất, thẻ không liên quan giữ nguyên', () => {
+  const list = [{ id: 'cu1' }, { id: 'khac' }];
+  assert.deepEqual(withNewProposal(list, { id: 'moi' }, ['cu1']).map((p) => p.id), ['moi', 'khac']);
+  assert.deepEqual(withNewProposal(list, { id: 'khac' }).map((p) => p.id), ['cu1', 'khac']);
+  assert.deepEqual(withNewProposal(list, { id: 'khac' }, ['cu1']).map((p) => p.id), ['khac']);
 });

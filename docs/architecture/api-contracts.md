@@ -195,6 +195,8 @@ Core gọi endpoint này (timeout 3 s) để hiện thẻ trạng thái dịch v
   }
   ```
 
+  > **Khi `is_uncertain: true`** (cả ở `GET /diagnose/history/{id}` khi chuyên gia chưa kết luận): `treatment_guidelines`, `recommended_products` và `verified_sources` luôn là `[]`. Chuyên gia kết luận xong thì hồ sơ trả đủ theo bệnh chuyên gia chọn.
+
 - **Response Body (`200 OK` - Trường hợp ảnh ngoại lai `is_ood = true`)**:
   ```json
   {
@@ -934,8 +936,9 @@ Body giữ nguyên `{ product_id, dosage_instruction?, usage_profile?, source_ur
   ```
 - **TASK-44, kết luận về model (không bắt buộc, client cũ chỉ gửi `expert_notes` vẫn `200`):**
   - `expert_verdict`: `CORRECT` (model đúng) | `INCORRECT` (model sai) | `INCONCLUSIVE` (chưa kết luận được). Không gửi / `null` thì giữ kết luận cũ.
-  - `expert_disease_id`: bệnh đúng theo chuyên gia, **bắt buộc khi `INCORRECT`**.
-  - `400` kèm thông báo tiếng Việt khi: `expert_verdict` lạ; `INCORRECT` thiếu bệnh; mã bệnh không tồn tại; có `expert_disease_id` mà không có `expert_verdict`; `INCORRECT` mà bệnh trùng bệnh model đã đoán.
+  - `expert_disease_id`: bệnh đúng theo chuyên gia. `INCORRECT` cần **một trong hai**: trường này, hoặc cặp bệnh tự nhập bên dưới.
+  - `expert_other_disease` (≤ 150) và `expert_other_plant` (≤ 80): bệnh và cây tự nhập khi danh mục chưa có, phải gửi cả hai. Hồ sơ hiện tên này và lời dặn, `class_code` rỗng, không có thuốc, cách chữa hay nguồn. Không tự thêm vào danh mục bệnh.
+  - `400` kèm thông báo tiếng Việt khi: `expert_verdict` lạ; `INCORRECT` thiếu bệnh; gửi cả bệnh trong danh mục lẫn bệnh tự nhập; bệnh tự nhập thiếu tên cây hoặc tên bệnh, quá dài, hoặc đi với kết luận khác `INCORRECT`; mã bệnh không tồn tại; có `expert_disease_id` mà không có `expert_verdict`; `INCORRECT` mà bệnh trùng bệnh model đã đoán.
 - **Quy tắc Nghiệp vụ & Bảo mật**:
   - Giới hạn độ dài: `expert_notes` không được rỗng và $\le 2000$ ký tự.
   - Tách biệt lưu trữ: Kết luận được ghi vào cột `ExpertNotes` và thời điểm `ExpertReviewedAt`, **tuyệt đối không ghi đè** vào cột `Notes` (câu hỏi ban đầu của nông dân).
@@ -1424,7 +1427,8 @@ Query: `hours` 1–2160 (mặc định 24), `bucket` = `auto` | `5m` | `15m` | `
   "expert_accuracy": { "reviewed": 10, "correct": 8, "incorrect": 2, "inconclusive": 0, "accuracy_pct": 80.0,
                        "low_sample": false, "min_sample": 10, "window_hours": 720,
                        "per_class": [ { "class_code": "...", "disease_name": "...", "cases": 3, "correct": 2, "incorrect": 1, "inconclusive": 0, "accuracy_pct": 66.7 } ],
-                       "confusions": [ { "predicted_class_code": "...", "predicted_name": "...", "expert_disease_id": 12, "expert_class_code": "...", "expert_name": "...", "count": 2 } ] },
+                       "confusions": [ { "predicted_class_code": "...", "predicted_name": "...", "expert_disease_id": 12, "expert_class_code": "...", "expert_name": "...", "count": 2 } ],
+                       "other_diseases": [ { "plant_name": "Bưởi", "disease_name": "Bệnh ghẻ sẹo", "count": 1 } ] },
   "health": { "reachable": true, "model_loaded": true, "model_version": "sha256:9d81e6b2c450", "ood_threshold": 1.8311, "num_classes": 38, "latency_ms": 4, "checked_at": "2026-12-11T16:15:00+07:00" }
 }
 ```
@@ -2034,3 +2038,12 @@ Bắt buộc JWT. Nông dân chỉ xem được ca của mình. Ca của ngườ
 | `POST /{id}/read` | Cả hai | Đánh dấu đã đọc |
 
 `GET /api/v1/medicines/usage-rules` (chỉ Admin) trả mọi liều dùng kèm `product_name`, phục vụ tab Duyệt liều.
+
+### 4.10. `POST /internal/plant-check` (Gemini xem lại cây trong ảnh — Nội bộ)
+Core gọi trong lúc khám (Mục 3.1) khi người dùng **không** chọn cây, ảnh là lá cây và máy đang chắc chắn. Mục đích: ảnh cây ngoài 14 cây không còn bị trả lời chắc chắn.
+- **Header**: `X-Internal-Key`. Nginx chặn `/internal/` từ internet.
+- **Request**: `{ "image_base64": "...", "mime_type": "image/jpeg" }` (jpeg, png, webp; tối đa 10MB; Core đã xóa EXIF/GPS trước khi gửi).
+- **Response `200`**: `{ "choice": "Tomato", "confidence": 0.95 }`. `choice` là một trong 14 mã cây, `other`, `not_plant` hoặc `unsure`. Không có tên bệnh hay thuốc.
+- **Lỗi**: `401` sai khóa, `422` ảnh sai định dạng, `503` Gemini không trả lời sau tối đa hai lượt gọi.
+- **Core dùng thế nào**: `choice` là cây khác, `other` hoặc `not_plant` → `is_uncertain = true`, đổi `warning`, thêm `plant_doubt` (mã cây hoặc `other`), không kèm hướng dẫn và thuốc. Giống cây của máy, `unsure`, lỗi hoặc quá hạn chờ (`PLANT_CHECK_TIMEOUT_SECONDS`, mặc định 8 giây) → giữ nguyên kết quả.
+- **Tắt**: `PLANT_CHECK_ENABLED=false` ở Core.

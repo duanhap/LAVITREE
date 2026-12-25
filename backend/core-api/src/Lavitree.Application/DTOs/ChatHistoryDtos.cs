@@ -157,7 +157,10 @@ public sealed record FarmerDiagnosisRow(
     bool HasActivePlan,
     string? RawRecoveryStatus,
     string? Notes,
-    bool RequiresExpert);
+    bool RequiresExpert,
+    bool ExpertConfirmed = false,
+    string? FirstGuess = null,
+    string? ExpertNotes = null);
 
 public class FarmerDiagnosisRecordDto
 {
@@ -171,6 +174,11 @@ public class FarmerDiagnosisRecordDto
     [JsonPropertyName("recovery_status")] public string? RecoveryStatus { get; set; }
     [JsonPropertyName("notes")] public string? Notes { get; set; }
     [JsonPropertyName("requires_expert")] public bool RequiresExpert { get; set; }
+    /// <summary>Bệnh ở dòng này do chuyên gia kết luận, không còn là phỏng đoán của model.</summary>
+    [JsonPropertyName("expert_confirmed")] public bool ExpertConfirmed { get; set; }
+    /// <summary>Bệnh model đoán lúc đầu; disease_name có thể đã đổi theo chuyên gia.</summary>
+    [JsonPropertyName("first_guess")] public string? FirstGuess { get; set; }
+    [JsonPropertyName("expert_notes")] public string? ExpertNotes { get; set; }
 }
 
 public class FarmerDiagnosisHistoryDto

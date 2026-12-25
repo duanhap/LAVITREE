@@ -16,6 +16,21 @@ export const PLANTS: ReadonlyArray<{ key: string; name: string }> = [
   { key: 'Raspberry', name: 'Mâm xôi' },
 ];
 
+/** Hai lựa chọn không phải tên cây. '' là chưa chọn. */
+export const OTHER_PLANT = 'other';
+export const UNKNOWN_PLANT = 'unknown';
+
+/** Mã cây gửi kèm ảnh; "Không biết", "Cây khác" hoặc chưa chọn thì null. */
+export function plantParam(choice: string | null | undefined): string | null {
+  return PLANTS.some((p) => p.key === choice) ? (choice as string) : null;
+}
+
+/** Tin gửi chuyên gia kèm ảnh cây Lavi chưa học. */
+export function unsupportedPlantMessage(plantName: string, notes: string): string {
+  const name = plantName.trim();
+  return [`Nhờ chuyên gia xem ảnh lá: ${name || 'cây chưa rõ tên'} (Lavi chưa học cây này).`, notes.trim()].filter(Boolean).join('\n');
+}
+
 export function plantKeyOf(classCode: string | null | undefined): string | null {
   const i = (classCode ?? '').indexOf('___');
   return i > 0 ? (classCode as string).slice(0, i) : null;
@@ -27,14 +42,14 @@ export function plantNameOf(key: string | null | undefined): string | null {
 
 /** Chữ người dùng hay gõ cho từng cây. Tên một chữ (nho, táo, cam...) chỉ tính khi đi sau "lá / cây / vườn...". */
 const PLANT_WORDS: ReadonlyArray<[string, string]> = [
-  ['Tomato', 'cà chua'],
+  ['Tomato', 'cà chua(?! thân gỗ)'],
   ['Potato', 'khoai tây'],
   ['Corn_(maize)', 'ngô|bắp(?! cải)'],
   ['Pepper,_bell', 'ớt chuông|ớt'],
   ['Grape', 'nho'],
-  ['Apple', 'táo'],
-  ['Strawberry', 'dâu tây|dâu(?! tằm)'],
-  ['Peach', 'đào'],
+  ['Apple', 'táo(?! ta(?!\\p{L}))(?! tàu)'],
+  ['Strawberry', 'dâu tây|dâu(?! tằm)(?! da)'],
+  ['Peach', 'đào(?! lộn hột)'],
   ['Cherry_(including_sour)', 'anh đào|cherry'],
 ];
 const PLANT_PREFIX = '(?:lá|cây|vườn|ruộng|giàn|quả|trái|gốc|bệnh)';

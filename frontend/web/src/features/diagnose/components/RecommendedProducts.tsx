@@ -1,17 +1,15 @@
 import React, { useState } from 'react';
 import { looksBiological } from '@/lib/medicineType';
 import type { ProductItem } from '../types';
-import { Package, ChevronRight, AlertCircle, Ban, Clock, FlaskConical, Leaf } from 'lucide-react';
+import { Package, ChevronRight, Ban, Clock, FlaskConical, Leaf } from 'lucide-react';
 import { isIncurableDisease } from '../recoveryHelpers';
 import { FARMING_SUPPLY_TYPE, classifyMedicine, effectivePhiDays, phiHeadline, splitByHarvest } from '../harvestRule';
 import { Link } from 'react-router-dom';
-import { Button } from '@/components/ui/button';
 import { formatVND } from '@/lib/format';
 import { safeHref } from '@/lib/utils';
 
 interface RecommendedProductsProps {
   products: ProductItem[];
-  isUncertain: boolean;
   /** B3: số ngày tới lúc hái; null = người dùng chưa biết, undefined = chưa trả lời */
   harvestDays?: number | null;
   /** UAT2 P2: trang Lịch sử không có khung "Bao lâu nữa bạn hái?", nên câu nhắc phải khác */
@@ -80,7 +78,6 @@ const ProductRow: React.FC<{ product: ProductItem; newTab: boolean }> = ({ produ
 
 export const RecommendedProducts: React.FC<RecommendedProductsProps> = ({
   products,
-  isUncertain,
   harvestDays,
   context = 'diagnose',
   classCode,
@@ -112,96 +109,82 @@ export const RecommendedProducts: React.FC<RecommendedProductsProps> = ({
         </span>
       </div>
 
-      {/* Trường hợp Chưa chắc chắn (isUncertain = true): Thu gọn sau dòng cảnh báo */}
-      {isUncertain ? (
-        <div className="rounded-xl border border-status-uncertain/30 bg-status-uncertain-bg/40 p-4 text-center space-y-3">
-          <div className="flex items-center justify-center gap-2 text-status-uncertain text-sm font-medium">
-            <AlertCircle className="h-4 w-4" />
-            <span>Lavi chưa chắc bệnh nên chưa gợi ý thuốc</span>
-          </div>
-          {/* UAT 21/12 (rà UX): kết quả 33% vẫn mở được 8 thuốc kèm giá. Chưa chắc bệnh thì không cho xem thuốc để mua. */}
-          <p className="text-sm text-foreground max-w-md mx-auto">
-            Phun sai thuốc vừa tốn tiền vừa hại cây. Bác chụp lại lá rõ hơn, hoặc nhờ chuyên gia xem. Chuyên gia xác nhận xong, thuốc phù hợp sẽ hiện ở đây.
+      <div className="space-y-3">
+
+        {/* B3: sinh học / vật tư luôn đứng trước; thuốc hóa học theo số ngày tới lúc hái (cùng luật với Lavi) */}
+        {usableCards.length > 0 && (
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {usableCards.map(p => (
+              <ProductRow key={p.id} product={p} newTab={context === 'diagnose'} />
+            ))}
+          </ul>
+        )}
+
+        {usableCards.length === 0 && split.needsDate.length === 0 && (
+          <p className="rounded-xl border border-border bg-muted/40 p-3.5 text-sm text-foreground">
+            Chưa có thuốc nào kịp trước ngày hái. Bạn ngắt bỏ lá bệnh, và hỏi Lavi hoặc chuyên gia trước khi phun bất cứ thứ gì.
           </p>
-        </div>
-      ) : (
-        <div className="space-y-3">
+        )}
 
-          {/* B3: sinh học / vật tư luôn đứng trước; thuốc hóa học theo số ngày tới lúc hái (cùng luật với Lavi) */}
-          {usableCards.length > 0 && (
-            <ul className="grid gap-2 sm:grid-cols-2">
-              {usableCards.map(p => (
-                <ProductRow key={p.id} product={p} newTab={context === 'diagnose'} />
-              ))}
-            </ul>
-          )}
-
-          {usableCards.length === 0 && split.needsDate.length === 0 && (
-            <p className="rounded-xl border border-border bg-muted/40 p-3.5 text-sm text-foreground">
-              Chưa có thuốc nào kịp trước ngày hái. Bạn ngắt bỏ lá bệnh, và hỏi Lavi hoặc chuyên gia trước khi phun bất cứ thứ gì.
+        {split.needsDate.length > 0 && (
+          <div className="rounded-xl border border-status-confusion/30 bg-status-confusion-bg/40 p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-foreground flex items-center gap-1.5">
+                <Clock className="h-4 w-4 text-status-confusion shrink-0" />
+                {phiHeadline(pendingPhis, pendingName, 'dùng')}
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowPendingChemicals(v => !v)}
+                aria-expanded={showPendingChemicals}
+                className="text-xs font-semibold text-primary underline underline-offset-2"
+              >
+                {showPendingChemicals ? 'Thu gọn' : `Xem ${split.needsDate.length} thuốc`}
+              </button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {context === 'history'
+                ? `Lần khám này chưa có ngày hái nên Lavi chưa gợi ý dùng ${pendingName.toLowerCase()}. Hỏi Lavi kèm số ngày còn tới lúc hái để biết thuốc nào dùng được.`
+                : `Chưa biết ngày hái nên Lavi chưa gợi ý dùng ${pendingName.toLowerCase()}. Trả lời "Bao lâu nữa bạn hái?" ở trên để biết thuốc nào dùng được.`}
             </p>
-          )}
-
-          {split.needsDate.length > 0 && (
-            <div className="rounded-xl border border-status-confusion/30 bg-status-confusion-bg/40 p-3.5 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm font-semibold text-foreground flex items-center gap-1.5">
-                  <Clock className="h-4 w-4 text-status-confusion shrink-0" />
-                  {phiHeadline(pendingPhis, pendingName, 'dùng')}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setShowPendingChemicals(v => !v)}
-                  aria-expanded={showPendingChemicals}
-                  className="text-xs font-semibold text-primary underline underline-offset-2"
-                >
-                  {showPendingChemicals ? 'Thu gọn' : `Xem ${split.needsDate.length} thuốc`}
-                </button>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {context === 'history'
-                  ? `Lần khám này chưa có ngày hái nên Lavi chưa gợi ý dùng ${pendingName.toLowerCase()}. Hỏi Lavi kèm số ngày còn tới lúc hái để biết thuốc nào dùng được.`
-                  : `Chưa biết ngày hái nên Lavi chưa gợi ý dùng ${pendingName.toLowerCase()}. Trả lời "Bao lâu nữa bạn hái?" ở trên để biết thuốc nào dùng được.`}
-              </p>
-              {showPendingChemicals && (
-                <ul className="grid gap-2 sm:grid-cols-2">
-                  {split.needsDate.map(p => (
-                    <ProductRow key={p.id} product={p} newTab={context === 'diagnose'} />
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-
-          {split.blocked.length > 0 && (
-            <div className="rounded-xl border border-border bg-muted/40 p-3.5 space-y-2 opacity-90">
-              <p className="text-sm font-semibold text-muted-foreground flex items-center gap-1.5">
-                <Ban className="h-4 w-4 shrink-0" /> Không dùng được vì sắp hái
-              </p>
-              <ul className="space-y-1">
-                {split.blocked.map(p => (
-                  <li key={p.id} className="text-xs text-muted-foreground">
-                    <span className="font-medium line-through decoration-muted-foreground/60">{p.name}</span>
-                    {' '}
-                    ({phiText(p) ? `cần ${phiText(p)}` : 'chưa rõ thời gian cách ly'})
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {supplies.length > 0 && (
-            <div className="space-y-2 pt-1">
-              <p className="text-sm font-semibold text-muted-foreground">Chăm cho cây khỏe lại (không phải thuốc trị bệnh)</p>
+            {showPendingChemicals && (
               <ul className="grid gap-2 sm:grid-cols-2">
-                {supplies.map(p => (
+                {split.needsDate.map(p => (
                   <ProductRow key={p.id} product={p} newTab={context === 'diagnose'} />
                 ))}
               </ul>
-            </div>
-          )}
-        </div>
-      )}
+            )}
+          </div>
+        )}
+
+        {split.blocked.length > 0 && (
+          <div className="rounded-xl border border-border bg-muted/40 p-3.5 space-y-2 opacity-90">
+            <p className="text-sm font-semibold text-muted-foreground flex items-center gap-1.5">
+              <Ban className="h-4 w-4 shrink-0" /> Không dùng được vì sắp hái
+            </p>
+            <ul className="space-y-1">
+              {split.blocked.map(p => (
+                <li key={p.id} className="text-xs text-muted-foreground">
+                  <span className="font-medium line-through decoration-muted-foreground/60">{p.name}</span>
+                  {' '}
+                  ({phiText(p) ? `cần ${phiText(p)}` : 'chưa rõ thời gian cách ly'})
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {supplies.length > 0 && (
+          <div className="space-y-2 pt-1">
+            <p className="text-sm font-semibold text-muted-foreground">Chăm cho cây khỏe lại (không phải thuốc trị bệnh)</p>
+            <ul className="grid gap-2 sm:grid-cols-2">
+              {supplies.map(p => (
+                <ProductRow key={p.id} product={p} newTab={context === 'diagnose'} />
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
     </div>
   );
 };

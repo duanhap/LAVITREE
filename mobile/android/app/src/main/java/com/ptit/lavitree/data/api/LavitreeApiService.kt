@@ -9,6 +9,7 @@ import com.ptit.lavitree.data.model.DiagnosisHistoryPage
 import com.ptit.lavitree.data.model.DiagnosisResponse
 import com.ptit.lavitree.data.model.DiseaseDetailDto
 import com.ptit.lavitree.data.model.DiseaseSummaryDto
+import com.ptit.lavitree.data.model.ExpertThreadRef
 import com.ptit.lavitree.data.model.FarmerProfileDto
 import com.ptit.lavitree.data.model.HandbookArticleResponse
 import com.ptit.lavitree.data.model.KnowledgeImageDto
@@ -61,8 +62,22 @@ interface LavitreeApiService {
     @POST("api/v1/diagnose")
     suspend fun scanLeaf(
         @Part image: MultipartBody.Part,
-        @Part("notes") notes: RequestBody? = null
+        @Part("notes") notes: RequestBody? = null,
+        @Part("plant") plant: RequestBody? = null
     ): Response<DiagnosisResponse>
+
+    /** Ca "Hỏi chung" với chuyên gia của chính mình; chưa có thì máy chủ tạo. */
+    @POST("api/v1/expert-threads/general")
+    suspend fun openGeneralExpertThread(): Response<ExpertThreadRef>
+
+    @Multipart
+    @POST("api/v1/expert-threads/{id}/messages/image")
+    suspend fun sendExpertImage(
+        @Path("id") threadId: String,
+        @Part image: MultipartBody.Part,
+        @Part("body") body: RequestBody,
+        @Part("client_id") clientId: RequestBody
+    ): Response<ResponseBody>
 
     @POST("api/v1/diagnose/{id}/request-expert")
     suspend fun requestExpertReview(

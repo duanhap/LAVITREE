@@ -179,11 +179,12 @@ export function applySseEvent(
             ? data.preview_last_safe_spray_date
             : null,
         idempotent_replay: Boolean(data.idempotent_replay),
+        superseded_proposal_ids: Array.isArray(data.superseded_proposal_ids) ? data.superseded_proposal_ids.map(String) : [],
       };
       const exists = state.planProposals.some((p) => p.proposal_id === item.proposal_id);
       if (exists) return state;
       // Thẻ mới bao trùm thẻ cũ: bỏ thẻ cũ để người dùng không phải đoán bấm thẻ nào
-      const replaced = new Set(Array.isArray(data.superseded_proposal_ids) ? data.superseded_proposal_ids.map(String) : []);
+      const replaced = new Set(item.superseded_proposal_ids);
       return { ...state, planProposals: [...state.planProposals.filter((p) => !replaced.has(p.proposal_id)), item] };
     }
 

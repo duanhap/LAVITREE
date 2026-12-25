@@ -154,6 +154,8 @@ fun LavitreeApp(container: AppContainer) {
                     composable(Routes.SCAN) {
                         ScanScreen(
                             diagnoseViewModel = diagnoseViewModel,
+                            isAuthenticated = authState.isAuthenticated,
+                            onNavigateToLogin = { navController.navigate(Routes.login(Routes.SCAN)) },
                             onBack = { navController.popBackStack() },
                             onNavigateToResult = {
                                 navController.navigate(Routes.RESULT) {

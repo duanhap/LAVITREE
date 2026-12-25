@@ -27,7 +27,7 @@ export function ResultConfidence({
         <span className="text-sm text-muted-foreground">Ảnh giống lá của cây khác hơn</span>
       ) : singleClassOf(classCode) ? null : confidence != null && (
         <span className="text-sm text-muted-foreground">
-          {plantScope ? `Giống nhất trong các bệnh của ${plantScope.toLowerCase()}` : 'Độ tin cậy của mô hình'} <span className="ml-0.5 text-lg font-bold leading-none tabular-nums text-primary">{formatConfidence(confidence)}</span>
+          {plantScope ? `Giống nhất trong các bệnh của ${plantScope.toLowerCase()}` : 'Độ tin cậy của mô hình'} <span className={`ml-0.5 text-lg font-bold leading-none tabular-nums ${isUncertain ? 'text-amber-700 dark:text-amber-300' : 'text-primary'}`}>{formatConfidence(confidence)}</span>
         </span>
       )}
     </div>
