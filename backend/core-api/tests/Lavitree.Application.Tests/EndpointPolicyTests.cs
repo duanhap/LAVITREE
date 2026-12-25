@@ -25,8 +25,7 @@ public class EndpointPolicyTests
         "AdminUsers.GetUsers", "AdminUsers.GetUserActivity", "AdminUsers.CreateExpert", "AdminUsers.UpdateRole", "AdminUsers.UpdateStatus", "AdminUsers.ResetPassword",
         "BannedSubstances.Create", "BannedSubstances.Update", "BannedSubstances.AddDecision", "BannedSubstances.RemoveDecision",
         "BannedSubstances.Delete", "BannedSubstances.Import", "BannedSubstances.ParsePdf",
-        "Knowledge.GetProductSuggestions", "Knowledge.LinkProductSuggestion", "Knowledge.UnlinkProductSuggestion",
-        "Knowledge.DismissProductSuggestion", "Knowledge.DeleteProductSuggestion", "Knowledge.DeleteDismissedProductSuggestions",
+        "Knowledge.DeclineProductForSuggestion",
         "Medicines.CreateMedicine", "Medicines.UpdateMedicine",
         "Orders.GetAllOrdersForAdmin", "Orders.UpdateOrderStatus",
         "VisionStats.GetStats", "VisionStats.GetAlerts",
@@ -38,6 +37,9 @@ public class EndpointPolicyTests
         "Diagnose.ReviewEscalation",
         "ExpertThreads.Conclude", "ExpertThreads.ClaimCase", "ExpertThreads.ReleaseCase",
         "PlanApprovals.ReviewPlanApproval",
+        "Knowledge.LinkProductSuggestion", "Knowledge.UnlinkProductSuggestion", "Knowledge.RequestProductForSuggestion",
+        "Knowledge.DismissProductSuggestion", "Knowledge.DeleteProductSuggestion", "Knowledge.DeleteDismissedProductSuggestions",
+        "Medicines.SetDiseases",
     };
 
     /// <summary>Chuyên gia hoặc quản trị viên.</summary>
@@ -48,6 +50,7 @@ public class EndpointPolicyTests
         "Diseases.UpdatePathogen",
         "ExpertThreads.ForExpert", "ExpertThreads.Farmers",
         "Handbook.GetAdminArticle", "Handbook.SaveAdminArticle", "Handbook.AcknowledgeReview", "Handbook.GetKnowledgeSync", "Handbook.RunKnowledgeSync",
+        "Knowledge.GetProductSuggestions",
         "Knowledge.CreateSource", "Knowledge.ApproveSource", "Knowledge.ApproveBatchSources", "Knowledge.GetArticleByUrl",
         "Knowledge.UpdateArticle", "Knowledge.UpdateSourceUnit", "Knowledge.SplitSourceUnit", "Knowledge.FetchArticleUrl",
         "Knowledge.VerifyQuotes", "Knowledge.IngestArticle", "Knowledge.CommitIngestion", "Knowledge.GetReindexStatus",

@@ -579,7 +579,7 @@ public class KnowledgeController : ControllerBase
             {
                 // Gợi ý vật tư chưa xử lý đi theo bệnh mới của bài
                 var pending = await _dbContext.ProductSuggestions
-                    .Where(p => !p.IsDeleted && p.Status == "PENDING" && changedIds.Contains(p.KnowledgeSourceId))
+                    .Where(p => !p.IsDeleted && ProductSuggestionStatus.Open.Contains(p.Status) && changedIds.Contains(p.KnowledgeSourceId))
                     .ToListAsync();
                 foreach (var p in pending) p.ModelClass = classMeta.ModelClass;
             }
@@ -627,7 +627,7 @@ public class KnowledgeController : ControllerBase
                 source.DiseaseName = classMeta.DiseaseName;
 
                 var pendingSuggestions = await _dbContext.ProductSuggestions
-                    .Where(p => !p.IsDeleted && p.Status == "PENDING" && p.KnowledgeSourceId == source.Id)
+                    .Where(p => !p.IsDeleted && ProductSuggestionStatus.Open.Contains(p.Status) && p.KnowledgeSourceId == source.Id)
                     .ToListAsync();
                 foreach (var p in pendingSuggestions)
                 {
@@ -1777,7 +1777,7 @@ public class KnowledgeController : ControllerBase
 
     // 6.1. GET /api/v1/knowledge/product-suggestions
     [HttpGet("product-suggestions")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> GetProductSuggestions(
         [FromQuery] string? model_class = null,
         [FromQuery] string? kind = null,
@@ -1838,8 +1838,11 @@ public class KnowledgeController : ControllerBase
         }
 
         var list = await query
-            .OrderByDescending(ps => ps.CreatedAt)
-            .Take(200)
+            // Kho vừa trả lời đứng đầu, rồi tới việc còn chờ, để không bị cắt mất khi có nhiều gợi ý đã xong
+            .OrderByDescending(ps => ps.Status == ProductSuggestionStatus.Stocked || ps.Status == ProductSuggestionStatus.Declined)
+            .ThenByDescending(ps => ProductSuggestionStatus.Open.Contains(ps.Status))
+            .ThenByDescending(ps => ps.CreatedAt)
+            .Take(500)
             .ToListAsync(cancellationToken);
 
         var results = list.Select(ps =>
@@ -1870,7 +1873,7 @@ public class KnowledgeController : ControllerBase
 
     // 6.2. POST /api/v1/knowledge/product-suggestions/{id}/link
     [HttpPost("product-suggestions/{id}/link")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOnly)]
     public async Task<IActionResult> LinkProductSuggestion(
         int id,
         [FromBody] LinkProductSuggestionRequestDto dto,
@@ -1895,7 +1898,7 @@ public class KnowledgeController : ControllerBase
                 return NotFound(new { detail = "Không tìm thấy sản phẩm cần gắn kết." });
             }
 
-            if (suggestion.Status != "PENDING")
+            if (!ProductSuggestionStatus.Open.Contains(suggestion.Status) && suggestion.Status != ProductSuggestionStatus.Dismissed)
             {
                 return Conflict(new { detail = "Gợi ý này đã được xử lý trước đó." });
             }
@@ -1910,7 +1913,7 @@ public class KnowledgeController : ControllerBase
             var targetMention = suggestion.MentionText.Trim().ToLower();
             var targetPlant = SuggestionPlantKey(suggestion.ModelClass);
             var sameSuggestions = (await _dbContext.ProductSuggestions
-                .Where(ps => !ps.IsDeleted && ps.Status == "PENDING" && ps.MentionText.Trim().ToLower() == targetMention)
+                .Where(ps => !ps.IsDeleted && ProductSuggestionStatus.Open.Contains(ps.Status) && ps.MentionText.Trim().ToLower() == targetMention)
                 .ToListAsync(cancellationToken))
                 .Where(ps => SuggestionPlantKey(ps.ModelClass) == targetPlant)
                 .ToList();
@@ -2039,7 +2042,7 @@ public class KnowledgeController : ControllerBase
 
     // 6.2b. POST /api/v1/knowledge/product-suggestions/{id:int}/unlink (TASK-21)
     [HttpPost("product-suggestions/{id:int}/unlink")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOnly)]
     public async Task<IActionResult> UnlinkProductSuggestion(
         int id,
         CancellationToken cancellationToken = default)
@@ -2099,7 +2102,7 @@ public class KnowledgeController : ControllerBase
 
     // 6.3. POST /api/v1/knowledge/product-suggestions/{id}/dismiss
     [HttpPost("product-suggestions/{id}/dismiss")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOnly)]
     public async Task<IActionResult> DismissProductSuggestion(
         int id,
         CancellationToken cancellationToken = default)
@@ -2116,7 +2119,7 @@ public class KnowledgeController : ControllerBase
         var targetMention = suggestion.MentionText.Trim().ToLower();
         var targetPlant = SuggestionPlantKey(suggestion.ModelClass);
         var sameSuggestions = (await _dbContext.ProductSuggestions
-            .Where(ps => !ps.IsDeleted && ps.Status == "PENDING" && ps.MentionText.Trim().ToLower() == targetMention)
+            .Where(ps => !ps.IsDeleted && ProductSuggestionStatus.Open.Contains(ps.Status) && ps.MentionText.Trim().ToLower() == targetMention)
             .ToListAsync(cancellationToken))
             .Where(ps => SuggestionPlantKey(ps.ModelClass) == targetPlant)
             .ToList();
@@ -2136,9 +2139,71 @@ public class KnowledgeController : ControllerBase
         return Ok(new { message = $"Đã bỏ qua gợi ý '{suggestion.MentionText}' (áp dụng cho {sameSuggestions.Count} đoạn)." });
     }
 
+    // 6.3b. POST /api/v1/knowledge/product-suggestions/{id}/request-product: chuyên gia nhờ thêm thuốc chưa có vào kho
+    [HttpPost("product-suggestions/{id:int}/request-product")]
+    [Authorize(Policy = AuthPolicies.ExpertOnly)]
+    public async Task<IActionResult> RequestProductForSuggestion(int id, CancellationToken cancellationToken = default)
+    {
+        var group = await SuggestionGroupAsync(id, ProductSuggestionStatus.WaitingForExpert, cancellationToken);
+        if (group == null) return NotFound(new { detail = "Không tìm thấy gợi ý vật tư." });
+        if (group.Count == 0) return Conflict(new { detail = "Gợi ý này đã được xử lý hoặc đã nhờ thêm vào kho." });
+
+        var mention = group[0].MentionText;
+        if (MedicinesController.IsBannedIngredient(mention))
+        {
+            return BadRequest(new { detail = $"'{mention}' chứa hoạt chất cấm, không nhờ thêm vào kho được." });
+        }
+
+        foreach (var s in group)
+        {
+            s.Status = ProductSuggestionStatus.Requested;
+            s.UpdatedAt = DateTime.UtcNow;
+        }
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        return Ok(new { message = $"Đã nhờ quản trị viên thêm '{mention}' vào kho." });
+    }
+
+    // 6.3c. POST /api/v1/knowledge/product-suggestions/{id}/decline-product: quản trị viên không nhập thuốc này
+    [HttpPost("product-suggestions/{id:int}/decline-product")]
+    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    public async Task<IActionResult> DeclineProductForSuggestion(int id, CancellationToken cancellationToken = default)
+    {
+        var group = await SuggestionGroupAsync(id, new[] { ProductSuggestionStatus.Requested }, cancellationToken, anyPlant: true);
+        if (group == null) return NotFound(new { detail = "Không tìm thấy gợi ý vật tư." });
+        if (group.Count == 0) return Conflict(new { detail = "Chuyên gia không còn nhờ thêm thuốc này." });
+
+        foreach (var s in group)
+        {
+            s.Status = ProductSuggestionStatus.Declined;
+            s.UpdatedAt = DateTime.UtcNow;
+        }
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        return Ok(new { message = $"Đã báo chuyên gia là kho không nhập '{group[0].MentionText}'." });
+    }
+
+    /// <summary>
+    /// Các gợi ý cùng tên vật tư với gợi ý này, đang ở một trong các trạng thái đã cho. null = không có gợi ý.
+    /// Việc của chuyên gia tính theo từng cây; việc của kho thì không phân biệt cây (anyPlant).
+    /// </summary>
+    private async Task<List<ProductSuggestion>?> SuggestionGroupAsync(
+        int id, string[] statuses, CancellationToken cancellationToken, bool anyPlant = false)
+    {
+        var suggestion = await _dbContext.ProductSuggestions.FirstOrDefaultAsync(ps => ps.Id == id && !ps.IsDeleted, cancellationToken);
+        if (suggestion == null) return null;
+        if (!statuses.Contains(suggestion.Status)) return new List<ProductSuggestion>();
+
+        var mention = suggestion.MentionText.Trim().ToLower();
+        var plant = SuggestionPlantKey(suggestion.ModelClass);
+        return (await _dbContext.ProductSuggestions
+            .Where(ps => !ps.IsDeleted && statuses.Contains(ps.Status) && ps.MentionText.Trim().ToLower() == mention)
+            .ToListAsync(cancellationToken))
+            .Where(ps => anyPlant || SuggestionPlantKey(ps.ModelClass) == plant)
+            .ToList();
+    }
+
     // 6.4. DELETE /api/v1/knowledge/product-suggestions/{id}
     [HttpDelete("product-suggestions/{id:int}")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOnly)]
     public async Task<IActionResult> DeleteProductSuggestion(
         int id,
         CancellationToken cancellationToken = default)
@@ -2180,7 +2245,7 @@ public class KnowledgeController : ControllerBase
 
     // 6.5. DELETE /api/v1/knowledge/product-suggestions/dismissed
     [HttpDelete("product-suggestions/dismissed")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOnly)]
     public async Task<IActionResult> DeleteDismissedProductSuggestions(CancellationToken cancellationToken = default)
     {
         var targetList = await _dbContext.ProductSuggestions

@@ -131,8 +131,10 @@ public class AdminTodoCountsDto
     public int HandbookNeedsReview { get; set; }
     /// <summary>Liều theo cây / bệnh chưa được duyệt (cùng điều kiện tab Duyệt liều).</summary>
     public int PendingDoseRules { get; set; }
-    /// <summary>Gợi ý vật tư từ bài báo chưa xử lý (cùng số trên tab Gợi ý vật tư).</summary>
-    public int? PendingProductSuggestions { get; set; }
+    /// <summary>Vật tư trong bài báo chờ chuyên gia gắn hoặc bỏ qua.</summary>
+    public int PendingProductSuggestions { get; set; }
+    /// <summary>Thuốc chuyên gia nhờ thêm vào kho; null với người không quản lý kho.</summary>
+    public int? ProductRequests { get; set; }
     /// <summary>Ca khám ảnh cần chuyên gia mà chưa thẩm định.</summary>
     public int PendingEscalations { get; set; }
 }

@@ -26,7 +26,7 @@ export const WORK_HOME: Record<UserRole, string | null> = {
 };
 
 /** Các trang trong khu quản trị mà chuyên gia được mở. Trang mới mặc định chỉ dành cho quản trị viên. */
-const EXPERT_PAGES = ['/admin/escalations', '/admin/ingest', '/admin/knowledge', '/admin/handbook', '/admin/doses', '/admin/diseases', '/admin/images'];
+const EXPERT_PAGES = ['/admin/escalations', '/admin/ingest', '/admin/knowledge', '/admin/handbook', '/admin/doses', '/admin/supplies', '/admin/diseases', '/admin/images'];
 
 export function canOpenWorkPage(role: UserRole, pathname: string): boolean {
   if (role === 'ADMIN') return true;

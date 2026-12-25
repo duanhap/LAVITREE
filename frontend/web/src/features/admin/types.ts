@@ -83,7 +83,7 @@ export interface ProductSuggestionItem {
   disease_name: string;
   mention_text: string;
   kind: string; // CHEMICAL | BIOLOGICAL | SUPPLY | PRACTICE
-  status: string; // PENDING | ADDED | LINKED | DISMISSED
+  status: string; // xem lib/suggestionStatus.ts
   product_id?: number | null;
   product_name?: string | null;
   evidence_text?: string;
