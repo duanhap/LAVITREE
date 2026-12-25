@@ -2057,6 +2057,7 @@ class ReActAgent:
         collected_plan_proposals: List[Dict[str, Any]] = []
         context["shown_proposals"] = collected_plan_proposals
         moved_note = ""
+        spray_not_added = ""
         waiting_sprays: List[str] = []
         # UAT Gemini P0-1: gom ảnh mẫu theo từng bệnh đã tra, chọn sau vòng lặp theo bệnh của kết luận cuối
         images_by_code: Dict[str, List[Dict[str, Any]]] = {}
@@ -2833,6 +2834,7 @@ class ReActAgent:
                             }
                             waiting_sprays = list(tool_data.get("sprays_waiting_harvest") or [])
                             moved_note = str(tool_data.get("schedule_summary") or "")
+                            spray_not_added = str(tool_data.get("spray_not_added") or "")
                             replaced = set(tool_data.get("superseded_proposal_ids") or [])
                             if replaced:
                                 proposal_ev["superseded_proposal_ids"] = sorted(replaced)
@@ -2983,6 +2985,10 @@ class ReActAgent:
         # Sau mọi bộ lọc: câu này nêu tên thuốc nên đặt sớm hơn sẽ bị gỡ
         if waiting_sprays and collected_plan_proposals:
             final_answer_text = f"{final_answer_text.rstrip()}\n\n{waiting_spray_note(waiting_sprays)}"
+
+        # Thẻ đã bỏ lần phun người dùng nhờ: mô hình vẫn hay nói "đã thêm", nên thay cả câu trả lời
+        if spray_not_added and collected_plan_proposals:
+            final_answer_text = spray_not_added
 
         # UAT Gemini P0-1/P0-2: bệnh của kết luận cuối quyết định ảnh mẫu và bộ nhớ phiên
         concluded_disease = (
