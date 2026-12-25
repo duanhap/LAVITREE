@@ -1,9 +1,9 @@
 import React, { useId, useMemo, useState } from 'react';
-import { CheckCircle2, CircleHelp, Search, XCircle } from 'lucide-react';
+import { CheckCircle2, CircleHelp, PencilLine, Search, XCircle } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { useDiseaseOptions } from '@/features/admin/hooks/useDiseaseOptions';
-import { searchDiseases } from '@/features/admin/vision/visionUtils';
+import { catalogMatch, searchDiseases } from '@/features/admin/vision/visionUtils';
 
 export type ExpertVerdict = 'CORRECT' | 'INCORRECT' | 'INCONCLUSIVE';
 
@@ -31,6 +31,12 @@ const OPTIONS: Array<{ value: ExpertVerdict; label: string; hint: string; icon: 
   },
 ];
 
+/** Bệnh tự nhập khi danh mục chưa có. */
+export interface OtherDisease {
+  plant: string;
+  disease: string;
+}
+
 interface ExpertVerdictPickerProps {
   /** Mã lớp model đã đoán (bị loại khỏi danh sách "bệnh đúng"). */
   predictedClassCode: string;
@@ -39,6 +45,9 @@ interface ExpertVerdictPickerProps {
   diseaseId: number | null;
   onVerdictChange: (v: ExpertVerdict | null) => void;
   onDiseaseChange: (id: number | null) => void;
+  /** Khác null: đang tự nhập bệnh ngoài danh mục. */
+  other: OtherDisease | null;
+  onOtherChange: (other: OtherDisease | null) => void;
   /** Lỗi hiển thị dưới ô chọn bệnh (ví dụ chưa chọn bệnh khi Model sai). */
   diseaseError?: string | null;
 }
@@ -54,6 +63,8 @@ export const ExpertVerdictPicker: React.FC<ExpertVerdictPickerProps> = ({
   diseaseId,
   onVerdictChange,
   onDiseaseChange,
+  other,
+  onOtherChange,
   diseaseError,
 }) => {
   const { diseases, loading } = useDiseaseOptions();
@@ -62,6 +73,7 @@ export const ExpertVerdictPicker: React.FC<ExpertVerdictPickerProps> = ({
   const listId = useId();
   const matches = useMemo(() => searchDiseases(diseases, query, predictedClassCode, 40), [diseases, query, predictedClassCode]);
   const selected = diseases.find((d) => d.id === diseaseId) ?? null;
+  const inCatalog = useMemo(() => (other ? catalogMatch(diseases, other, predictedClassCode) : null), [diseases, other, predictedClassCode]);
 
   return (
     <fieldset className="space-y-2">
@@ -97,9 +109,55 @@ export const ExpertVerdictPicker: React.FC<ExpertVerdictPickerProps> = ({
 
       {verdict === 'INCORRECT' && (
         <div className="space-y-1.5 rounded-lg border border-border bg-muted/30 p-2.5">
-          <label htmlFor={`${listId}-search`} className="block font-semibold">
+          <label htmlFor={other ? `${listId}-plant` : `${listId}-search`} className="block font-semibold">
             Bệnh đúng theo chuyên gia *
           </label>
+          {other && (
+            <div className="space-y-2">
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Input
+                  id={`${listId}-plant`}
+                  value={other.plant}
+                  maxLength={80}
+                  onChange={(e) => onOtherChange({ ...other, plant: e.target.value })}
+                  placeholder="Tên cây, ví dụ: Bưởi"
+                  aria-label="Tên cây"
+                  className="h-9 text-xs"
+                  autoComplete="off"
+                />
+                <Input
+                  value={other.disease}
+                  maxLength={150}
+                  onChange={(e) => onOtherChange({ ...other, disease: e.target.value })}
+                  placeholder="Tên bệnh, ví dụ: Bệnh ghẻ sẹo"
+                  aria-label="Tên bệnh"
+                  className="h-9 text-xs"
+                  autoComplete="off"
+                />
+              </div>
+              {inCatalog && (
+                <p className="text-[11px] text-foreground">
+                  Danh mục đã có bệnh này.{' '}
+                  <button
+                    type="button"
+                    className="font-semibold text-primary hover:underline"
+                    onClick={() => {
+                      onOtherChange(null);
+                      onDiseaseChange(inCatalog.id);
+                    }}
+                  >
+                    Chọn {inCatalog.commonNameVi} · {inCatalog.plantName}
+                  </button>
+                </p>
+              )}
+              <p className="text-[11px] text-muted-foreground">
+                Nông dân sẽ thấy tên bệnh này và lời dặn của bạn. Hệ thống chưa có thuốc hay cách chữa cho bệnh này, nên hãy ghi rõ cách xử lý bên dưới.
+              </p>
+              <button type="button" className="text-[11px] font-semibold text-primary hover:underline" onClick={() => onOtherChange(null)}>
+                Quay lại danh sách bệnh
+              </button>
+            </div>
+          )}
           {selected && (
             <div className="flex items-center justify-between gap-2 rounded-md border border-primary/40 bg-card px-2 py-1.5">
               <span className="min-w-0 truncate">
@@ -110,7 +168,7 @@ export const ExpertVerdictPicker: React.FC<ExpertVerdictPickerProps> = ({
               </button>
             </div>
           )}
-          {!selected && (
+          {!selected && !other && (
             <>
               <div className="relative">
                 <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
@@ -143,6 +201,16 @@ export const ExpertVerdictPicker: React.FC<ExpertVerdictPickerProps> = ({
                   </li>
                 ))}
               </ul>
+              <button
+                type="button"
+                className="flex min-h-9 w-full items-center gap-1.5 rounded-md border border-dashed border-border bg-card px-2 py-1.5 text-left font-semibold text-primary hover:bg-muted/60"
+                onClick={() => {
+                  onOtherChange({ plant: '', disease: query.trim() });
+                  setQuery('');
+                }}
+              >
+                <PencilLine className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> Bệnh khác, không có trong danh sách
+              </button>
             </>
           )}
           {diseaseError && (

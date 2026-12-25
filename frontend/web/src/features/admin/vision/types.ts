@@ -113,6 +113,13 @@ export interface VisionConfusion {
   count: number;
 }
 
+/** Bệnh chuyên gia tự nhập vì danh mục chưa có. */
+export interface VisionOtherDisease {
+  plant_name: string;
+  disease_name: string;
+  count: number;
+}
+
 export interface VisionExpertAccuracy {
   reviewed: number;
   correct: number;
@@ -125,6 +132,7 @@ export interface VisionExpertAccuracy {
   window_hours: number;
   per_class: VisionClassAccuracy[];
   confusions: VisionConfusion[];
+  other_diseases?: VisionOtherDisease[];
 }
 
 export interface VisionHealth {

@@ -193,6 +193,22 @@ export function searchDiseases<T extends DiseaseLike>(list: ReadonlyArray<T>, qu
   return out;
 }
 
+/** Bệnh tự nhập thật ra đã có trong danh mục: cùng tên bệnh và cùng cây (bỏ dấu, bỏ chữ "bệnh" đầu và phần trong ngoặc). */
+export function catalogMatch<T extends DiseaseLike>(list: ReadonlyArray<T>, other: { plant: string; disease: string }, excludeClassCode?: string): T | null {
+  const plain = (s: string) => normalizeVi(s).replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+  const name = (s: string) => plain(s).replace(/^benh /, '');
+  const plant = plain(other.plant);
+  const disease = name(other.disease);
+  if (!plant || !disease) return null;
+  return (
+    list.find((d) => {
+      if (d.classCode === excludeClassCode || plain(d.plantName) !== plant) return false;
+      const known = name(d.commonNameVi);
+      return known === disease || known === `${disease} ${plant}` || known === `${disease} tren ${plant}`;
+    }) ?? null
+  );
+}
+
 /**
  * Nhãn lớp trên trục: tên ngắn; tên nào trùng (ví dụ "Cây khỏe mạnh" của nhiều cây) thì thêm tên cây
  * (bỏ phần tiếng Anh trong ngoặc) để phân biệt.

@@ -13,6 +13,7 @@ import {
   formatSignedConfidence,
   healthView,
   shortClassName,
+  catalogMatch,
 } from '../visionUtils.ts';
 
 const ACC = (o) => ({ reviewed: 0, correct: 0, incorrect: 0, inconclusive: 0, accuracy_pct: null, low_sample: true, min_sample: 10, per_class: [], confusions: [], ...o });
@@ -153,4 +154,16 @@ test('expertWindowLabel: nhãn cửa sổ độ chính xác dùng chung cho th�
   assert.equal(expertWindowLabel({ window_hours: 2160 }), '90 ngày');
   assert.equal(expertWindowLabel({ window_hours: 30 }), '30 giờ');
   assert.equal(expertWindowLabel(undefined), '30 ngày');
+});
+
+test('catalogMatch: nhận ra bệnh tự nhập đã có trong danh mục', () => {
+  const list = [
+    { id: 1, commonNameVi: 'Bệnh thối đen trên nho', plantName: 'Nho', classCode: 'Grape___Black_rot' },
+    { id: 2, commonNameVi: 'Bệnh mốc sương (Late blight)', plantName: 'Cà chua', classCode: 'Tomato___Late_blight' },
+  ];
+  assert.equal(catalogMatch(list, { plant: 'nho', disease: 'thoi den' })?.id, 1);
+  assert.equal(catalogMatch(list, { plant: 'Cà chua', disease: 'Bệnh mốc sương' })?.id, 2);
+  assert.equal(catalogMatch(list, { plant: 'Khoai tây', disease: 'Bệnh mốc sương' }), null);
+  assert.equal(catalogMatch(list, { plant: 'Bưởi', disease: 'Bệnh ghẻ sẹo' }), null);
+  assert.equal(catalogMatch(list, { plant: '', disease: 'thối đen' }), null);
 });

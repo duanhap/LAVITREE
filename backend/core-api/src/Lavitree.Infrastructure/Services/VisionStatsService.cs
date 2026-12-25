@@ -440,7 +440,20 @@ public class VisionStatsService
             ORDER BY 6 DESC, 1, 4
             LIMIT {ConfusionLimit}").ToListAsync(ct);
 
+        var others = await _db.Database.SqlQuery<OtherDiseaseRow>($@"
+            SELECT MIN(COALESCE(r.""ExpertOtherPlant"", '')) AS ""PlantName"", MIN(r.""ExpertOtherDisease"") AS ""DiseaseName"", COUNT(*)::int AS ""Count""
+            FROM ""DiagnosisRecords"" r
+            WHERE NOT r.""IsDeleted"" AND r.""ExpertVerdict"" = 'INCORRECT' AND r.""ExpertOtherDisease"" IS NOT NULL
+              AND r.""ExpertReviewedAt"" >= {fromUtc} AND r.""ExpertReviewedAt"" < {toUtc}
+            GROUP BY LOWER(COALESCE(r.""ExpertOtherPlant"", '')), LOWER(r.""ExpertOtherDisease"")
+            ORDER BY 3 DESC, 1, 2
+            LIMIT {ConfusionLimit}").ToListAsync(ct);
+
         var acc = BuildAccuracy(perClass, confusions);
+        acc.OtherDiseases = others.Select(o => new VisionOtherDiseaseDto
+        {
+            PlantName = o.PlantName, DiseaseName = o.DiseaseName, Count = o.Count,
+        }).ToList();
         acc.WindowHours = (int)Math.Round((toUtc - fromUtc).TotalHours);
         return acc;
     }
@@ -821,6 +834,13 @@ public class VisionStatsService
         public int Correct { get; set; }
         public int Incorrect { get; set; }
         public int Inconclusive { get; set; }
+    }
+
+    private sealed class OtherDiseaseRow
+    {
+        public string PlantName { get; set; } = string.Empty;
+        public string DiseaseName { get; set; } = string.Empty;
+        public int Count { get; set; }
     }
 
     private sealed class ConfusionRow

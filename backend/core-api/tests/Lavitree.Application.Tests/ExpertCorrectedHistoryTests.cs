@@ -87,6 +87,33 @@ public class ExpertCorrectedHistoryTests
         Assert.True(data.CarePlanOutdated);
     }
 
+    /// <summary>Bệnh chuyên gia tự nhập: đổi tên cây và bệnh, không đưa thuốc, cách chữa hay nguồn của bệnh máy đoán.</summary>
+    [Fact]
+    public async Task Typed_disease_shows_its_name_without_any_guide()
+    {
+        var sources = new List<string>();
+        var record = Record(ExpertVerdicts.Incorrect, null);
+        record.ExpertOtherDisease = "Bệnh ghẻ sẹo";
+        record.ExpertOtherPlant = "Bưởi";
+        var service = Service(record, sources);
+
+        var data = (await service.GetHistoryDetailAsync(record.Id, User, false, null, default)).Value!;
+        Assert.Equal(("Bưởi", "Bệnh ghẻ sẹo", ""), (data.Result!.PlantName, data.Result.DiseaseName, data.Result.ClassCode));
+        Assert.Equal("Bệnh ghẻ sẹo", data.ExpertDiseaseName);
+        Assert.Null(data.ExpertClassCode);
+        Assert.Equal("", data.Result.SeverityLevel);
+        Assert.False(data.IsUncertain);
+        Assert.Null(data.Warning);
+        Assert.Empty(data.TreatmentGuidelines);
+        Assert.Empty(data.RecommendedProducts);
+        Assert.Empty(sources);
+        Assert.True(data.CarePlanOutdated);
+
+        var item = Assert.Single((await service.GetHistoryAsync(User, 1, 9, default)).Items);
+        Assert.Equal(("Bưởi", "Bệnh ghẻ sẹo", "", false), (item.PlantName, item.ExpertDiseaseName, item.ClassCode, item.IsUncertain));
+        Assert.Equal(ServiceStatus.Ok, (await service.UpdateRecoveryAsync(record.Id, User, new() { RecoveryStatus = "Đã đỡ" }, default)).Status);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData(ExpertVerdicts.Inconclusive)]

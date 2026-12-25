@@ -46,9 +46,16 @@ public class ExpertReviewDto
     [JsonPropertyName("expert_verdict")]
     public string? ExpertVerdict { get; set; }
 
-    /// <summary>TASK-44: bệnh đúng theo chuyên gia, bắt buộc khi expert_verdict = INCORRECT.</summary>
+    /// <summary>TASK-44: bệnh đúng theo chuyên gia. expert_verdict = INCORRECT thì cần trường này hoặc expert_other_disease.</summary>
     [JsonPropertyName("expert_disease_id")]
     public int? ExpertDiseaseId { get; set; }
+
+    /// <summary>Bệnh tự nhập khi danh mục chưa có, đi cùng expert_other_plant.</summary>
+    [JsonPropertyName("expert_other_disease")]
+    public string? ExpertOtherDisease { get; set; }
+
+    [JsonPropertyName("expert_other_plant")]
+    public string? ExpertOtherPlant { get; set; }
 
     /// <summary>Đã xác nhận nhận lại ca đang do chuyên gia khác giữ.</summary>
     [JsonPropertyName("take_over")]
@@ -79,6 +86,12 @@ public class ExpertReviewResultDto
 
     [JsonPropertyName("expert_disease_id")]
     public int? ExpertDiseaseId { get; set; }
+
+    [JsonPropertyName("expert_other_disease")]
+    public string? ExpertOtherDisease { get; set; }
+
+    [JsonPropertyName("expert_other_plant")]
+    public string? ExpertOtherPlant { get; set; }
 }
 
 /// <summary>Một ca trong danh sách chờ chuyên gia thẩm định.</summary>
@@ -104,6 +117,8 @@ public class EscalationItemDto
     public int? ExpertDiseaseId { get; set; }
     public string? ExpertDiseaseName { get; set; }
     public string? ExpertClassCode { get; set; }
+    public string? ExpertOtherDisease { get; set; }
+    public string? ExpertOtherPlant { get; set; }
     public DateTime CreatedAt { get; set; }
 }
 

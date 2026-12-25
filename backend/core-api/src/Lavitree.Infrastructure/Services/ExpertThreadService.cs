@@ -114,7 +114,7 @@ public class ExpertThreadService : IExpertThreadService
         if (r.ExpertReviewedAt is { } at && !string.IsNullOrWhiteSpace(r.ExpertNotes))
         {
             AddPastConclusion(thread, at, null, "Chuyên gia Lavitree",
-                ExpertThreadRules.DiagnosisConclusionText(r.ExpertVerdict, r.ExpertDisease?.CommonNameVi, r.ExpertNotes));
+                ExpertThreadRules.DiagnosisConclusionText(r.ExpertVerdict, r.ExpertDisease?.CommonNameVi ?? r.ExpertOtherDisease, r.ExpertNotes));
         }
         return thread;
     }

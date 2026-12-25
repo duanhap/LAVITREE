@@ -119,8 +119,10 @@ public sealed class DiagnosisRepository : IDiagnosisRepository
                 ExpertReviewedAt = r.ExpertReviewedAt,
                 ExpertVerdict = r.ExpertVerdict,
                 ExpertDiseaseId = r.ExpertDiseaseId,
-                ExpertDiseaseName = r.ExpertDisease != null ? r.ExpertDisease.CommonNameVi : null,
+                ExpertDiseaseName = r.ExpertDisease != null ? r.ExpertDisease.CommonNameVi : r.ExpertOtherDisease,
                 ExpertClassCode = r.ExpertDisease != null ? r.ExpertDisease.ClassCode : null,
+                ExpertOtherDisease = r.ExpertOtherDisease,
+                ExpertOtherPlant = r.ExpertOtherPlant,
                 CreatedAt = r.CreatedAt
             })
             .ToListAsync(cancellationToken);
@@ -139,17 +141,22 @@ public sealed class DiagnosisRepository : IDiagnosisRepository
                 r.Id,
                 r.CreatedAt,
                 // Chuyên gia đã sửa bệnh thì Lavi tư vấn theo bệnh đó
-                (r.ExpertVerdict == ExpertVerdicts.Incorrect && r.ExpertDisease != null && r.ExpertDiseaseId != r.DiseaseId) ? r.ExpertDisease!.ClassCode : r.Disease.ClassCode,
-                (r.ExpertVerdict == ExpertVerdicts.Incorrect && r.ExpertDisease != null && r.ExpertDiseaseId != r.DiseaseId) ? r.ExpertDisease!.CommonNameVi : r.Disease.CommonNameVi,
-                (r.ExpertVerdict == ExpertVerdicts.Incorrect && r.ExpertDisease != null && r.ExpertDiseaseId != r.DiseaseId) ? r.ExpertDisease!.Plant.Name : r.Disease.Plant.Name,
+                (r.ExpertVerdict == ExpertVerdicts.Incorrect && r.ExpertOtherDisease != null) ? string.Empty
+                    : (r.ExpertVerdict == ExpertVerdicts.Incorrect && r.ExpertDisease != null && r.ExpertDiseaseId != r.DiseaseId) ? r.ExpertDisease!.ClassCode : r.Disease.ClassCode,
+                (r.ExpertVerdict == ExpertVerdicts.Incorrect && r.ExpertOtherDisease != null) ? r.ExpertOtherDisease!
+                    : (r.ExpertVerdict == ExpertVerdicts.Incorrect && r.ExpertDisease != null && r.ExpertDiseaseId != r.DiseaseId) ? r.ExpertDisease!.CommonNameVi : r.Disease.CommonNameVi,
+                (r.ExpertVerdict == ExpertVerdicts.Incorrect && r.ExpertOtherDisease != null) ? r.ExpertOtherPlant ?? string.Empty
+                    : (r.ExpertVerdict == ExpertVerdicts.Incorrect && r.ExpertDisease != null && r.ExpertDiseaseId != r.DiseaseId) ? r.ExpertDisease!.Plant.Name : r.Disease.Plant.Name,
                 Math.Round(r.Confidence, 4),
                 r.IsUncertain && r.ExpertVerdict != ExpertVerdicts.Correct
+                    && !(r.ExpertVerdict == ExpertVerdicts.Incorrect && r.ExpertOtherDisease != null)
                     && !(r.ExpertVerdict == ExpertVerdicts.Incorrect && r.ExpertDisease != null && r.ExpertDiseaseId != r.DiseaseId),
                 r.CarePlanId.HasValue && (r.CarePlan == null || !r.CarePlan.IsDeleted),
                 r.RecoveryStatus,
                 r.Notes,
                 r.RequiresExpert,
                 r.ExpertVerdict == ExpertVerdicts.Correct
+                    || (r.ExpertVerdict == ExpertVerdicts.Incorrect && r.ExpertOtherDisease != null)
                     || (r.ExpertVerdict == ExpertVerdicts.Incorrect && r.ExpertDisease != null && r.ExpertDiseaseId != r.DiseaseId)))
             .ToListAsync(cancellationToken);
 }
