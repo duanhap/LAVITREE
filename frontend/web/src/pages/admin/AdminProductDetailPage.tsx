@@ -104,7 +104,9 @@ export const AdminProductDetailPage: React.FC = () => {
   const queryClient = useQueryClient();
   const canLink = user?.role === 'EXPERT';
   const listPath = canManage ? '/admin/inventory' : '/admin/doses';
-  const activeTab = !canManage || searchParams.get('tab') === 'diseases' ? 'diseases' : 'info';
+  // Quản trị viên vào thẳng tab Thông tin; chuyên gia vào thẳng tab Liều, tab Thông tin chỉ để xem
+  const urlTab = searchParams.get('tab');
+  const activeTab = canManage ? (urlTab === 'diseases' ? 'diseases' : 'info') : urlTab === 'info' ? 'info' : 'diseases';
 
   const [product, setProduct] = useState<ProductDetailResponse | null>(null);
   const [evidences, setEvidences] = useState<ProductEvidenceItem[]>([]);
@@ -700,7 +702,7 @@ export const AdminProductDetailPage: React.FC = () => {
     if (!text) {
       return (
         <div className="p-4 rounded-xl border border-dashed border-border bg-muted/20 text-center text-xs text-muted-foreground italic">
-          Chưa có mô tả chi tiết cho sản phẩm này. Bấm "Chỉnh sửa thông tin" để cập nhật.
+          Chưa có mô tả chi tiết cho sản phẩm này.{canManage && ' Bấm "Chỉnh sửa thông tin" để cập nhật.'}
         </div>
       );
     }
@@ -802,57 +804,41 @@ export const AdminProductDetailPage: React.FC = () => {
         </button>
       </div>
 
-      {/* 2. THANH TAB CHUYỂN ĐỔI (chuyên gia chỉ có phần liều nên hiện tên thuốc) */}
-      {!canManage ? (
-        <div>
-          <h1 className="text-xl font-extrabold tracking-tight text-foreground sm:text-2xl">{product.name}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {[
-              product.medicine_type,
-              product.active_ingredient,
-              product.phi_days != null ? `Cách ly ${product.phi_days} ngày` : null,
-              product.is_allowed ? null : 'Dừng lưu hành',
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </p>
-        </div>
-      ) : (
-        <div className="sticky top-0 z-10 bg-background/95 backdrop-blur-md border-b border-border flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => handleSelectTab('info')}
-              className={`px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-all ${
-                activeTab === 'info'
-                  ? 'border-primary text-primary'
-                  : 'border-transparent text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <span>Thông tin sản phẩm</span>
-            </button>
+      {/* 2. THANH TAB CHUYỂN ĐỔI */}
+      <div className="sticky top-0 z-10 bg-background/95 backdrop-blur-md border-b border-border flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => handleSelectTab('info')}
+            className={`px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-all ${
+              activeTab === 'info'
+                ? 'border-primary text-primary'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <span>Thông tin sản phẩm</span>
+          </button>
 
-            <button
-              type="button"
-              onClick={() => handleSelectTab('diseases')}
-              className={`px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-all flex items-center gap-1.5 ${
-                activeTab === 'diseases'
-                  ? 'border-primary text-primary'
-                  : 'border-transparent text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <span>Bệnh điều trị &amp; Liều lượng ({diseaseRows.filter((r) => r.isRecommended && !isHealthyClass(r.modelClass)).length})</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => handleSelectTab('diseases')}
+            className={`px-4 py-2.5 text-xs sm:text-sm font-bold border-b-2 transition-all flex items-center gap-1.5 ${
+              activeTab === 'diseases'
+                ? 'border-primary text-primary'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <span>Bệnh điều trị &amp; Liều lượng ({diseaseRows.filter((r) => r.isRecommended && !isHealthyClass(r.modelClass)).length})</span>
+          </button>
         </div>
-      )}
+      </div>
 
       {/* 3. NỘI DUNG TAB */}
       <div className="pb-16">
-        {activeTab === 'info' ? (
+        {activeTab === 'info' && (
           <div className="space-y-6">
             {/* VIEW MODE: XEM CHI TIẾT SẠCH SẼ ĐẸP MẮT */}
-            {!isEditingInfo ? (
+            {!canManage || !isEditingInfo ? (
               <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 space-y-6 shadow-xs">
                 {/* Header View Mode có thông tin sản phẩm và nút Edit & Trợ lý AI */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border/60">
@@ -878,35 +864,37 @@ export const AdminProductDetailPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => {
-                        const { description } = splitDescriptionDosage(product.dosage_instruction || '');
-                        setFormData({
-                          name: product.name || '',
-                          medicine_type: product.medicine_type || 'Hóa học',
-                          active_ingredient: product.active_ingredient || '',
-                          price: product.price ?? 0,
-                          unit: product.unit || 'Chai',
-                          stock_quantity: product.stock_quantity ?? 0,
-                          phi_days: product.phi_days === null || product.phi_days === undefined ? '' : product.phi_days,
-                          availability: product.availability || 'IN_STOCK',
-                          description,
-                          image_url: product.image_url || '',
-                          info_source_url: product.info_source_url || '',
-                          is_allowed: product.is_allowed ?? false,
-                          target_diseases: product.target_diseases || [],
-                        });
-                        setIsEditingInfo(true);
-                      }}
-                      className="h-8 text-xs font-semibold gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                      <span>Chỉnh sửa thông tin</span>
-                    </Button>
-                  </div>
+                  {canManage && (
+                    <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => {
+                          const { description } = splitDescriptionDosage(product.dosage_instruction || '');
+                          setFormData({
+                            name: product.name || '',
+                            medicine_type: product.medicine_type || 'Hóa học',
+                            active_ingredient: product.active_ingredient || '',
+                            price: product.price ?? 0,
+                            unit: product.unit || 'Chai',
+                            stock_quantity: product.stock_quantity ?? 0,
+                            phi_days: product.phi_days === null || product.phi_days === undefined ? '' : product.phi_days,
+                            availability: product.availability || 'IN_STOCK',
+                            description,
+                            image_url: product.image_url || '',
+                            info_source_url: product.info_source_url || '',
+                            is_allowed: product.is_allowed ?? false,
+                            target_diseases: product.target_diseases || [],
+                          });
+                          setIsEditingInfo(true);
+                        }}
+                        className="h-8 text-xs font-semibold gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        <span>Chỉnh sửa thông tin</span>
+                      </Button>
+                    </div>
+                  )}
                 </div>
 
                 {/* Bố cục 2 cột gọn gàng */}
@@ -1032,7 +1020,8 @@ export const AdminProductDetailPage: React.FC = () => {
                   {renderFormattedDescription(productDescription)}
                 </div>
 
-                {packageDose}
+                {/* Chuyên gia ghi liều chung ở tab Liều nên không lặp lại ở đây */}
+                {canManage && packageDose}
               </div>
             ) : (
               /* EDIT MODE: HIỆN FORM CHỈNH SỬA VỚI NÚT LƯU & HỦY */
@@ -1098,9 +1087,26 @@ export const AdminProductDetailPage: React.FC = () => {
               </div>
             )}
           </div>
-        ) : (
-          /* TAB 2: BỆNH ĐIỀU TRỊ & LIỀU LƯỢNG */
-          <div className="space-y-5">
+        )}
+
+        {/* TAB 2: BỆNH ĐIỀU TRỊ & LIỀU LƯỢNG. Với chuyên gia chỉ ẩn khi sang tab Thông tin, để liều đang ghi dở không mất */}
+        {(canLink || activeTab === 'diseases') && (
+          <div className={activeTab === 'diseases' ? 'space-y-5' : 'hidden'}>
+          {!canManage && (
+            <div>
+              <h1 className="text-xl font-extrabold tracking-tight text-foreground sm:text-2xl">{product.name}</h1>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {[
+                  product.medicine_type,
+                  product.active_ingredient,
+                  product.phi_days != null ? `Cách ly ${product.phi_days} ngày` : null,
+                  product.is_allowed ? null : 'Dừng lưu hành',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            </div>
+          )}
           {canLink && packageDose}
           <DiseaseEvidenceList
             rows={diseaseRows}
