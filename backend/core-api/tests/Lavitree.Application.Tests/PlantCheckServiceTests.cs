@@ -65,11 +65,11 @@ public class PlantCheckServiceTests
     }
 
     [Theory]
-    [InlineData(null, 5)]
-    [InlineData("8", 8)]
-    [InlineData("0", 5)]
-    [InlineData("99", 5)]
-    [InlineData("abc", 5)]
+    [InlineData(null, 8)]
+    [InlineData("5", 5)]
+    [InlineData("0", 8)]
+    [InlineData("99", 8)]
+    [InlineData("abc", 8)]
     public void Timeout_from_setting(string? value, int seconds) =>
         Assert.Equal(TimeSpan.FromSeconds(seconds), PlantCheckService.TimeoutFrom(value));
 }

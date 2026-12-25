@@ -10,7 +10,7 @@ namespace Lavitree.Infrastructure.Services;
 public sealed class PlantCheckService : IPlantCheckService
 {
     /// <summary>Quá mức này thì trả kết quả như cũ. Đo 25/12: ban đêm 90% dưới 2,9 giây, giờ cao điểm có lúc 6 đến 8 giây.</summary>
-    public const int DefaultTimeoutSeconds = 5;
+    public const int DefaultTimeoutSeconds = 8;
 
     private readonly HttpClient _httpClient;
     private readonly IConfiguration _configuration;

@@ -2043,5 +2043,5 @@ Core gọi trong lúc khám (Mục 3.1) khi người dùng **không** chọn câ
 - **Request**: `{ "image_base64": "...", "mime_type": "image/jpeg" }` (jpeg, png, webp; tối đa 10MB; Core đã xóa EXIF/GPS trước khi gửi).
 - **Response `200`**: `{ "choice": "Tomato", "confidence": 0.95 }`. `choice` là một trong 14 mã cây, `other`, `not_plant` hoặc `unsure`. Không có tên bệnh hay thuốc.
 - **Lỗi**: `401` sai khóa, `422` ảnh sai định dạng, `503` Gemini không trả lời sau tối đa hai lượt gọi.
-- **Core dùng thế nào**: `choice` là cây khác, `other` hoặc `not_plant` → `is_uncertain = true`, đổi `warning`, thêm `plant_doubt` (mã cây hoặc `other`), không kèm hướng dẫn và thuốc. Giống cây của máy, `unsure`, lỗi hoặc quá hạn chờ (`PLANT_CHECK_TIMEOUT_SECONDS`, mặc định 5 giây) → giữ nguyên kết quả.
+- **Core dùng thế nào**: `choice` là cây khác, `other` hoặc `not_plant` → `is_uncertain = true`, đổi `warning`, thêm `plant_doubt` (mã cây hoặc `other`), không kèm hướng dẫn và thuốc. Giống cây của máy, `unsure`, lỗi hoặc quá hạn chờ (`PLANT_CHECK_TIMEOUT_SECONDS`, mặc định 8 giây) → giữ nguyên kết quả.
 - **Tắt**: `PLANT_CHECK_ENABLED=false` ở Core.
