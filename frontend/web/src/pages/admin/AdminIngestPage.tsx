@@ -1857,6 +1857,10 @@ export const AdminIngestPage: React.FC = () => {
           ? `Tách thành công ${finalParagraphs.length} đoạn. AI đã gợi ý nhãn và thông tin bài.`
           : `Tách thành công ${finalParagraphs.length} đoạn, nhưng AI đang quá tải nên chưa gợi ý nhãn. Bạn tự chọn đoạn và nhãn, hoặc bấm Tách đoạn lại sau ít phút.`
       );
+      const dropped = res.data.rewritten_dropped_count ?? 0;
+      if (dropped > 0) {
+        toast.warning(`Đã bỏ ${dropped} đoạn vì AI viết khác chữ trong bài. Cần phần đó thì bấm tách lại.`, { duration: 10000 });
+      }
     } catch (err) {
       toast.error(getErrorMessage(err));
     } finally {

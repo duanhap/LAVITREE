@@ -28,6 +28,26 @@ public static class KnowledgeTextRules
         return normalized.Trim();
     }
 
+    /// <summary>
+    /// Đoạn AI cắt có đúng là chữ của bài không. So từng dòng theo dãy từ và số (bỏ dấu câu, gạch đầu dòng, số thứ tự đầu dòng);
+    /// cho phép thiếu phần trong ngoặc vì trang gốc hay chèn số trích dẫn hoặc "(Hình 1)" giữa câu. Đổi, thêm hay bớt từ khác thì không đạt.
+    /// </summary>
+    public static bool IsVerbatimOf(string articleText, string segmentText)
+    {
+        var article = WordRun(articleText);
+        var articleNoParens = WordRun(DropParens(articleText));
+        return segmentText.Split('\n')
+            .Select(line => Regex.Replace(line.Trim(), @"^(?:\[(?:Hỏi|Đáp|Trả lời)\]:?\s*|[^\p{L}\p{N}]*\d+(?:\.\d+)*[.)]\s+)", ""))
+            .Where(line => line.Any(char.IsLetterOrDigit))
+            .All(line => article.Contains(WordRun(line), StringComparison.Ordinal)
+                || articleNoParens.Contains(WordRun(DropParens(line)), StringComparison.Ordinal));
+    }
+
+    private static string DropParens(string text) => Regex.Replace(text, @"\([^()]*\)|\[[^\[\]]*\]", " ");
+
+    private static string WordRun(string text) => " " + string.Join(' ',
+        Regex.Matches(text.Normalize(System.Text.NormalizationForm.FormKC).ToLowerInvariant(), @"\p{L}[\p{L}\p{M}]*|\p{N}+").Select(m => m.Value)) + " ";
+
     public static string ContentTypeForUnit(string unitType) => unitType switch
     {
         "SYMPTOMS" => "Triệu chứng",

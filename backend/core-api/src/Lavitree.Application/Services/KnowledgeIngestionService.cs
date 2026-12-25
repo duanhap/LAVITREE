@@ -66,9 +66,13 @@ public sealed class KnowledgeIngestionService : IKnowledgeIngestionService
         bool aiAvailable;
         AgentSuggestedMetadata? agentMetadata;
 
-        if (segmentation.Segments != null && segmentation.Segments.Count > 0)
+        // AI chỉ được chỉ chỗ cắt, không được viết lại: đoạn nào khác chữ trong bài thì bỏ, không để lưu thành "nguyên văn"
+        var segments = segmentation.Segments ?? new List<ParagraphDto>();
+        var verbatimSegments = segments.Where(s => IsVerbatimOf(dto.ArticleText, s.Text)).ToList();
+
+        if (verbatimSegments.Count > 0)
         {
-            validParagraphs = segmentation.Segments;
+            validParagraphs = verbatimSegments;
             agentMetadata = segmentation.Metadata;
             aiAvailable = true;
         }
@@ -144,7 +148,8 @@ public sealed class KnowledgeIngestionService : IKnowledgeIngestionService
             ArticleLength = dto.ArticleText.Length,
             Paragraphs = validParagraphs,
             SuggestedMetadata = suggestedMetadataDto,
-            AiSuggestionAvailable = aiAvailable
+            AiSuggestionAvailable = aiAvailable,
+            RewrittenDroppedCount = verbatimSegments.Count > 0 ? segments.Count - verbatimSegments.Count : 0
         });
     }
 
