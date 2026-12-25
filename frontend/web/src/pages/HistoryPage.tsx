@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { getHealthyBanner, severityLabel } from '@/features/diagnose/status';
 import { expertWaitBannerText } from '@/features/expert/thread';
@@ -34,6 +34,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import laviWavingImg from '@/assets/brand/lavi-waving-3d.webp';
+import ExpertConclusionCard from '@/features/diagnose/components/ExpertConclusionCard';
+import { useExpertConclusion } from '@/features/diagnose/useExpertConclusion';
 import AskExpertAgain from '@/features/expert/AskExpertAgain';
 import { fetchMyThreads } from '@/features/expert/threadApi';
 import { THREADS_CHANGED_EVENT } from '@/features/expert/useUnreadThreads';
@@ -104,9 +106,12 @@ export const HistoryPage: React.FC = () => {
     setHasExpertReply(false);
   }, [detailData?.diagnosis_id]);
 
-  const fetchHistory = async (targetPage: number) => {
-    setIsLoading(true);
-    setError(null);
+  /** quiet: tải lại ngầm, không che danh sách đang xem và không báo lỗi */
+  const fetchHistory = async (targetPage: number, quiet = false) => {
+    if (!quiet) {
+      setIsLoading(true);
+      setError(null);
+    }
     try {
       const res = await apiClient.get<HistoryResponse>(
         `/diagnose/history?page=${targetPage}&pageSize=${pageSize}`
@@ -115,11 +120,12 @@ export const HistoryPage: React.FC = () => {
       setTotalRecords(res.data.total_records);
       setPage(res.data.page);
     } catch (err: unknown) {
+      if (quiet) return;
       const msg = getErrorMessage(err);
       setError(msg);
       toast.error(msg);
     } finally {
-      setIsLoading(false);
+      if (!quiet) setIsLoading(false);
     }
   };
 
@@ -127,14 +133,45 @@ export const HistoryPage: React.FC = () => {
     fetchHistory(page);
   }, [page]);
 
+  const reloadQuietly = useRef<() => void>(() => undefined);
+  reloadQuietly.current = () => void fetchHistory(page, true);
+
+  // Ca đang mở mà chuyên gia vừa kết luận (hoặc sửa kết luận) thì đổi nội dung tại chỗ
+  useExpertConclusion(
+    isDetailOpen && detailData && (detailData.requires_expert || detailData.expert_reviewed_at) ? detailData.diagnosis_id ?? null : null,
+    detailData?.expert_reviewed_at,
+    (data) => {
+      setDetailData(data);
+      reloadQuietly.current();
+      toast.success('Chuyên gia vừa kết luận ca khám này.');
+    }
+  );
+
   useEffect(() => {
+    let closed: string | null = null;
     const load = () =>
       fetchMyThreads(1, 50)
-        .then((list) => setUnreadCases(new Set(list.items.filter((t) => t.unread > 0 && t.diagnosis_id).map((t) => t.diagnosis_id as string))))
+        .then((list) => {
+          setUnreadCases(new Set(list.items.filter((t) => t.unread > 0 && t.diagnosis_id).map((t) => t.diagnosis_id as string)));
+          // Có ca vừa chốt thì thẻ trong danh sách cũng đổi tên bệnh theo chuyên gia
+          const now = list.items
+            .filter((t) => t.diagnosis_id && t.status === 'CLOSED')
+            .map((t) => `${t.id}:${t.last_activity_at}`)
+            .sort()
+            .join();
+          if (closed !== null && closed !== now) reloadQuietly.current();
+          closed = now;
+        })
         .catch(() => undefined);
     void load();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void load();
+    }, 20_000);
     window.addEventListener(THREADS_CHANGED_EVENT, load);
-    return () => window.removeEventListener(THREADS_CHANGED_EVENT, load);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener(THREADS_CHANGED_EVENT, load);
+    };
   }, []);
 
   // Nếu URL có id (Route W-08), tự động mở modal chi tiết
@@ -444,18 +481,13 @@ export const HistoryPage: React.FC = () => {
                     ) : null
                   }
                 >
-                {detailData.expert_disease_name && (
-                  <p className="text-xs text-foreground/80 bg-sky-50 border border-sky-200 rounded-md px-2 py-1 dark:bg-sky-950/40 dark:border-sky-800">
-                    <UserCheck className="inline h-3.5 w-3.5 mr-1 -mt-0.5" />
-                    Chuyên gia kết luận là <strong>{detailData.expert_disease_name}</strong>.
-                    {detailData.treatment_guidelines?.length > 0 && ' Hướng dẫn bên dưới là của bệnh này.'} Lavi đoán ban đầu: {detailData.predicted_disease_name ?? 'bệnh khác'}.
-                  </p>
-                )}
                 {/* UAT 22/12: bỏ mã ca (người dùng không cần); giữ mô tả ẩn cho trình đọc màn hình */}
                 <DialogDescription className="sr-only">Chi tiết hồ sơ khám lá</DialogDescription>
                 </ResultHeader>
                 </div>
               </DialogHeader>
+
+              <ExpertConclusionCard data={detailData} />
 
               {/* Như trang chủ: trái là ảnh và tình trạng, phải là việc cần làm. Màn hẹp thì xếp dọc */}
               <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
@@ -538,26 +570,6 @@ export const HistoryPage: React.FC = () => {
                   )}
                 </div>
                 <div className="min-w-0 space-y-4">
-                  {/* Phản hồi kết luận từ Bác sĩ Cây trồng */}
-                  {detailData.expert_notes && (
-                    <div className="rounded-xl border border-emerald-300 bg-emerald-50/70 p-4 space-y-2 dark:bg-emerald-950/40 dark:border-emerald-800">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-emerald-800 dark:text-emerald-300 text-xs flex items-center gap-1.5">
-                          <Sparkles className="w-4 h-4 text-emerald-600" />
-                          Phác đồ thẩm định từ Bác sĩ Cây trồng
-                        </span>
-                        {detailData.expert_reviewed_at && (
-                          <span className="text-[11px] text-muted-foreground">
-                            {formatDate(detailData.expert_reviewed_at)}
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-emerald-950 dark:text-emerald-100 whitespace-pre-wrap leading-relaxed">
-                        {detailData.expert_notes}
-                      </p>
-                    </div>
-                  )}
-
                   {/* Đang chờ Bác sĩ phản hồi (TASK-74 Mục 7: đổi câu khi chuyên gia đã nhắn) */}
                   {detailData.requires_expert && !detailData.expert_notes && (
                     <div className="rounded-xl border border-amber-300 bg-amber-50/70 p-3 flex items-center gap-2 dark:bg-amber-950/30 dark:border-amber-800">
@@ -571,6 +583,8 @@ export const HistoryPage: React.FC = () => {
                   {/* Trao đổi ở màn Chat với chuyên gia (UAT 21/12: bỏ khung chat nhúng ở đây) */}
                   {detailData.diagnosis_id && (detailData.requires_expert || detailData.expert_notes) && (
                     <AskExpertAgain
+                      key={detailData.expert_reviewed_at ?? 'cho'}
+                      conclusionShown={Boolean(detailData.expert_reviewed_at)}
                       target={{ diagnosisId: detailData.diagnosis_id }}
                       onState={({ hasExpertReply: replied }) => setHasExpertReply(replied)}
                     />

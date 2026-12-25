@@ -19,6 +19,7 @@ import DiseaseCompare from '@/features/diagnose/components/DiseaseCompare';
 import PlantDoubtCard from '@/features/diagnose/components/PlantDoubtCard';
 import PlantRecheck from '@/features/diagnose/components/PlantRecheck';
 import { OTHER_PLANT, plantNameOf, plantParam } from '@/features/diagnose/plants';
+import { useExpertConclusion } from '@/features/diagnose/useExpertConclusion';
 import PlantPicker from '@/features/diagnose/components/PlantPicker';
 import UnsupportedPlantDialog from '@/features/diagnose/components/UnsupportedPlantDialog';
 import LeafCropper, { autoCropFile } from '@/features/diagnose/components/LeafCropper';
@@ -250,6 +251,16 @@ export const DiagnosePage: React.FC = () => {
   };
 
   const handleExpertReview = () => setExpertOpen(true);
+
+  // Đã gửi chuyên gia mà còn để mở trang này: có kết luận thì sang hồ sơ ca khám (bệnh, cách chữa, thuốc theo chuyên gia)
+  useExpertConclusion(
+    isAuthenticated && expertSent && !expertOpen ? diagnoseData?.diagnosis_id ?? null : null,
+    diagnoseData?.expert_reviewed_at,
+    (data) => {
+      toast.success('Chuyên gia vừa kết luận ca khám này.');
+      navigate(`/history/${data.diagnosis_id}`);
+    }
+  );
 
   const handleDiagnose = async (plantOverride?: string) => {
     const chosenPlant = plantOverride ?? plant;
