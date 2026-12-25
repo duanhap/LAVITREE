@@ -324,6 +324,17 @@ def verify_phi_safety(
 # TOOL 5: lookup_farmer_history (TASK-14 Episodic & Profile LTM - Read-Only)
 # ==============================================================================
 
+_EXPERT_MEDICINE = re.compile(r"^[ \t]*Thuốc tham khảo: .+$", re.MULTILINE)
+
+
+def _expert_notes_for_model(notes: Any) -> Optional[str]:
+    """Rút gọn lời dặn còn 600 chữ, nhưng luôn giữ các dòng thuốc chuyên gia gắn (chúng nằm ở cuối nên cắt thẳng sẽ mất)."""
+    text = str(notes or "").strip()
+    medicines = [re.sub(r"\s*\(https?://\S+\)\s*$", "", line).strip()[:200] for line in _EXPERT_MEDICINE.findall(text)][:5]
+    body = _EXPERT_MEDICINE.sub("", text).strip()[:600]
+    return "\n".join(part for part in [body, *medicines] if part) or None
+
+
 def lookup_farmer_history(
     limit: int = 5,
     include_profile: bool = True
@@ -365,7 +376,7 @@ def lookup_farmer_history(
             requires_expert=bool(item.get("requires_expert", False)),
             expert_confirmed=bool(item.get("expert_confirmed", False)),
             first_guess=item.get("first_guess"),
-            expert_notes=(str(item.get("expert_notes") or "").strip()[:600] or None),
+            expert_notes=_expert_notes_for_model(item.get("expert_notes")),
         )
         for item in raw_records
     ]

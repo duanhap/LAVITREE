@@ -275,9 +275,9 @@ def _asks_weather(message: Optional[str]) -> bool:
 
 # Hỏi về một lần khám đã qua: chuyên gia kết luận gì, lúc đầu máy đoán gì. Không tính "ca" trong câu không dấu ("ca chua nay").
 _ASKS_PAST_EXAM = re.compile(
-    r"chuyên gia (?:\w+ ){0,2}(?:kết luận|nói|bảo|trả lời|sửa|chẩn đoán|dặn)|kết luận của chuyên gia|(?:lần|ca) khám|"
+    r"chuyên gia (?:\w+ ){0,2}(?:kết luận|nói|bảo|trả lời|sửa|chẩn đoán|dặn|gợi ý|kê|gắn|khuyên)|kết luận của chuyên gia|(?:lần|ca) khám|"
     r"(?<!\w)ca (?:bệnh )?(?:\w+ ){0,2}(?:này|đó|trước|vừa rồi)(?!\w)|(?:lúc|ban) đầu (?:\w+ ){0,3}đoán|"
-    r"chuyen gia (?:\w+ ){0,2}(?:ket luan|noi|bao|tra loi|chan doan|dan)|lan kham|luc dau (?:\w+ ){0,3}doan",
+    r"chuyen gia (?:\w+ ){0,2}(?:ket luan|noi|bao|tra loi|chan doan|dan|goi y|ke|gan|khuyen)|lan kham|luc dau (?:\w+ ){0,3}doan",
     re.IGNORECASE,
 )
 
@@ -294,6 +294,9 @@ def _prefetched_history_prompt(tool_data: Dict[str, Any]) -> str:
         "disease_name là bệnh đang dùng cho ca đó; expert_confirmed true nghĩa là chuyên gia đã kết luận, false là mới chỉ máy đoán. "
         "first_guess là bệnh máy đoán lúc đầu; expert_notes là lời chuyên gia dặn. Tìm ca khớp cây hoặc bệnh đang hỏi rồi trả lời thẳng: "
         "chuyên gia kết luận gì, lúc đầu máy đoán gì (chỉ khi khác nhau hoặc được hỏi), chuyên gia dặn gì. "
+        "Dòng 'Thuốc tham khảo' trong expert_notes là thuốc chuyên gia gắn cho ca đó: được nhắc đúng tên và nói rõ là chuyên gia gợi ý. "
+        "Liều chỉ lấy từ lời chuyên gia dặn hoặc dữ liệu kho; không có thì bảo người dùng đọc nhãn và hỏi lại chuyên gia, KHÔNG tự đưa liều. "
+        "Số ngày cách ly dài hơn số ngày còn lại tới lúc hái thì nói chưa được phun. "
         "Không có ca khớp thì nói chưa thấy trong các lần khám gần đây, KHÔNG đoán. KHÔNG gọi lại lookup_farmer_history."
     )
 

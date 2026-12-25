@@ -64,3 +64,20 @@ def test_only_plan_of_another_crop_is_not_attached():
         assert "KẾ HOẠCH CHĂM VƯỜN ĐANG CHỌN" not in care._prompt(message, f"ca-nho-{len(message)}", disease_code=GRAPE)
     kept = care._prompt("vườn cà chua của tôi có bị lây không", "ca-nho-kept", disease_code=GRAPE)
     assert "KẾ HOẠCH CHĂM VƯỜN ĐANG CHỌN" in kept
+
+
+@pytest.mark.parametrize("message,expected", [
+    ("thuốc chuyên gia gợi ý mua ở đâu", True), ("chuyên gia khuyên dùng thuốc gì", True), ("chuyên gia kê thuốc nào", True),
+    ("có chuyên gia nào không", False),
+])
+def test_asking_about_the_expert_medicine(message, expected):
+    assert _asks_past_exam(message) is expected
+
+
+def test_long_notes_keep_the_attached_medicines():
+    from app.mcp.tools import _expert_notes_for_model
+
+    line = "Thuốc tham khảo: Ridomil Gold (dạng bột), cách ly 7 ngày"
+    kept = _expert_notes_for_model("a" * 900 + f"\n\n{line} (https://lavitree.io.vn/store/12)")
+    assert kept == "a" * 600 + "\n" + line
+    assert _expert_notes_for_model("  Bác cắt lá  ") == "Bác cắt lá" and _expert_notes_for_model(None) is None
