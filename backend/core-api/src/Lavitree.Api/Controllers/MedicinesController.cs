@@ -418,6 +418,11 @@ public class MedicinesController : ControllerBase
         [JsonPropertyName("active_ingredient")]
         public string? ActiveIngredient { get; set; }
 
+        /// <summary>Phần mô tả của thuốc. Liều bao bì nằm chung cột và do chuyên gia sửa.</summary>
+        [JsonPropertyName("description")]
+        public string? Description { get; set; }
+
+        /// <summary>Không nhận nữa: liều do chuyên gia ghi. Gửi lên thì báo lỗi rõ.</summary>
         [JsonPropertyName("dosage_instruction")]
         public string? DosageInstruction { get; set; }
 
@@ -479,6 +484,10 @@ public class MedicinesController : ControllerBase
         {
             return BadRequest(new { detail = ExpertLinksDiseases });
         }
+        if (dto.UsageProfile != null)
+        {
+            return BadRequest(new { detail = ExpertSetsDose });
+        }
 
         var medicineType = dto.MedicineType?.Trim() ?? string.Empty;
         if (!ValidMedicineTypes.Contains(medicineType))
@@ -525,12 +534,6 @@ public class MedicinesController : ControllerBase
             phiDays = dto.PhiDays.Value;
         }
 
-        var usageProfile = PrepareUsageProfile(dto.UsageProfile, out var usageError);
-        if (usageError != null)
-        {
-            return BadRequest(new { detail = usageError });
-        }
-
         var product = new Lavitree.Domain.Entities.Product
         {
             Name = dto.Name.Trim(),
@@ -539,14 +542,14 @@ public class MedicinesController : ControllerBase
             Price = dto.Price,
             Unit = string.IsNullOrWhiteSpace(dto.Unit) ? "Chai" : dto.Unit.Trim(),
             ImageUrl = string.IsNullOrWhiteSpace(dto.ImageUrl) ? null : dto.ImageUrl.Trim(),
-            DosageInstruction = string.IsNullOrWhiteSpace(dto.DosageInstruction)
-                ? (isFarmingSupply ? "Sử dụng theo hướng dẫn nhà sản xuất" : "Pha theo hướng dẫn trên bao bì")
-                : dto.DosageInstruction.Trim(),
+            // Chỉ nhận phần mô tả; liều do chuyên gia ghi sau
+            DosageInstruction = ProductText.Combine(
+                ProductText.Split(dto.DosageInstruction).Description,
+                isFarmingSupply ? "Sử dụng theo hướng dẫn nhà sản xuất" : "Pha theo hướng dẫn trên bao bì"),
             PhiDays = phiDays,
             StockQuantity = dto.StockQuantity,
             Availability = availability,
             InfoSourceUrl = infoSourceUrl,
-            UsageProfile = usageProfile,
             IsAllowed = !isBanned && dto.IsAllowed,
             RainResistant = false,
             CreatedAt = DateTime.UtcNow,
@@ -605,6 +608,10 @@ public class MedicinesController : ControllerBase
         {
             return BadRequest(new { detail = ExpertLinksDiseases });
         }
+        if (dto.UsageProfile != null || dto.DosageInstruction != null)
+        {
+            return BadRequest(new { detail = ExpertSetsDose });
+        }
 
         var product = await _dbContext.Products.FirstOrDefaultAsync(p => p.Id == id && !p.IsDeleted);
         if (product == null)
@@ -623,9 +630,10 @@ public class MedicinesController : ControllerBase
             product.ActiveIngredient = active.Length > 0 ? active : null;
         }
 
-        if (dto.DosageInstruction != null)
+        if (dto.Description != null)
         {
-            product.DosageInstruction = dto.DosageInstruction.Trim();
+            // Mô tả và liều bao bì nằm chung một cột: chỉ thay phần mô tả, giữ nguyên liều chuyên gia đã ghi
+            product.DosageInstruction = ProductText.Combine(dto.Description, ProductText.Split(product.DosageInstruction).Dosage);
         }
 
         var isBanned = IsBannedIngredient(product.Name) || IsBannedIngredient(product.ActiveIngredient);
@@ -725,16 +733,6 @@ public class MedicinesController : ControllerBase
             }
         }
 
-        if (dto.UsageProfile != null)
-        {
-            var usageProfile = PrepareUsageProfile(dto.UsageProfile, out var usageError);
-            if (usageError != null)
-            {
-                return BadRequest(new { detail = usageError });
-            }
-            product.UsageProfile = usageProfile;
-        }
-
         // Đổi vật tư thành thuốc mà chưa có PHI: báo lỗi rõ thay vì để CHECK constraint ném 500
         if (product.MedicineType != FarmingSupplyType && !product.PhiDays.HasValue)
         {
@@ -811,6 +809,38 @@ public class MedicinesController : ControllerBase
     }
 
     private const string ExpertLinksDiseases = "Gắn thuốc với bệnh và ghi liều theo cây là việc của chuyên gia.";
+    private const string ExpertSetsDose = "Ghi và sửa liều là việc của chuyên gia. Hãy tải lại trang nếu vẫn thấy ô liều.";
+
+    /// <summary>
+    /// PUT /api/v1/medicines/{id}/package-dose: chuyên gia ghi liều chung của sản phẩm (theo nhãn, bao bì). Để trống cả hai = xóa.
+    /// Lavi đọc ngay liều này khi cây chưa có liều riêng, nên phải có con số mới cho lưu.
+    /// </summary>
+    [HttpPut("{id:int}/package-dose")]
+    [Authorize(Policy = AuthPolicies.ExpertOnly)]
+    public async Task<IActionResult> SetPackageDose(int id, [FromBody] SetPackageDoseDto dto)
+    {
+        var product = await _dbContext.Products.FirstOrDefaultAsync(p => p.Id == id && !p.IsDeleted);
+        if (product == null) return NotFound(new { detail = "Không tìm thấy sản phẩm." });
+
+        var profile = PrepareUsageProfile(dto.UsageProfile, out var usageError);
+        if (usageError != null) return BadRequest(new { detail = usageError });
+
+        var text = (dto.DosageInstruction ?? string.Empty).Trim();
+        var clearing = profile == null && text.Length == 0;
+        if (!clearing && profile?.HasDose != true) return BadRequest(new { detail = UsageProfile.MissingDoseMessage });
+
+        product.DosageInstruction = ProductText.Combine(ProductText.Split(product.DosageInstruction).Description, text);
+        product.UsageProfile = profile;
+        product.UpdatedAt = DateTime.UtcNow;
+        AdminAudit.Add(_dbContext, User, clearing ? AdminActions.DoseDelete : AdminActions.DoseSave, "PRODUCT", product.Id,
+            clearing ? $"Xóa liều chung của {product.Name}" : $"Ghi liều chung của {product.Name}: {UsageRuleResolver.DoseSummary(profile)}");
+        await _dbContext.SaveChangesAsync();
+        return Ok(new { dosage_instruction = product.DosageInstruction, usage_profile = product.UsageProfile });
+    }
+
+    /// <summary>Tên liều dùng trong nhật ký: thuốc, cây và bệnh (nếu là liều riêng).</summary>
+    private static string RuleLabel(string product, string? plant, string? disease) =>
+        $"{product}, {plant}" + (disease == null ? string.Empty : $", {disease}");
 
     /// <summary>
     /// PUT /api/v1/medicines/{id}/diseases: chuyên gia chọn thuốc này trị những bệnh nào (thay toàn bộ danh sách).
@@ -1098,27 +1128,12 @@ public class MedicinesController : ControllerBase
     }
 
     /// <summary>
-    /// GET /api/v1/medicines/usage-rules — mọi liều theo cây / bệnh của mọi sản phẩm, để quản trị viên duyệt ở một chỗ.
+    /// GET /api/v1/medicines/doses: tình trạng liều của mọi sản phẩm, để chuyên gia biết thuốc nào còn thiếu liều.
     /// </summary>
-    [HttpGet("usage-rules")]
-    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
-    public async Task<IActionResult> GetAllUsageRules(CancellationToken cancellationToken)
-    {
-        var rules = await _dbContext.ProductUsageRules
-            .AsNoTracking()
-            .Include(r => r.Product)
-            .Include(r => r.Plant)
-            .Include(r => r.Disease)
-            .Where(r => !r.IsDeleted && !r.Product.IsDeleted)
-            .OrderBy(r => r.Product.Name).ThenBy(r => r.Plant!.Name).ThenBy(r => r.Id)
-            .ToListAsync(cancellationToken);
-        return Ok(rules.Select(r =>
-        {
-            var dto = ToRuleDto(r);
-            dto.ProductName = r.Product.Name;
-            return dto;
-        }));
-    }
+    [HttpGet("doses")]
+    [Authorize(Policy = AuthPolicies.ExpertOnly)]
+    public async Task<IActionResult> GetDoseCoverage(CancellationToken cancellationToken) =>
+        Ok(await DoseCoverageQuery.LoadAsync(_dbContext, cancellationToken));
 
     /// <summary>
     /// POST /api/v1/medicines/{id:int}/usage-rules
@@ -1126,7 +1141,7 @@ public class MedicinesController : ControllerBase
     /// Trùng liều đã có → 409 (hãy PATCH dòng đó).
     /// </summary>
     [HttpPost("{id:int}/usage-rules")]
-    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
+    [Authorize(Policy = AuthPolicies.ExpertOnly)]
     public async Task<IActionResult> CreateUsageRule(int id, [FromBody] CreateProductUsageRuleDto dto)
     {
         var product = await _dbContext.Products.FirstOrDefaultAsync(p => p.Id == id && !p.IsDeleted);
@@ -1186,6 +1201,10 @@ public class MedicinesController : ControllerBase
         {
             return BadRequest(new { detail = "Phiếu cách dùng không hợp lệ: " + string.Join(" ", errors) });
         }
+        if (!profile.HasDose)
+        {
+            return BadRequest(new { detail = UsageProfile.MissingDoseMessage });
+        }
         var sourceUrl = string.IsNullOrWhiteSpace(dto.SourceUrl) ? null : dto.SourceUrl.Trim();
         if (sourceUrl != null && !IsHttpUrl(sourceUrl))
         {
@@ -1217,11 +1236,15 @@ public class MedicinesController : ControllerBase
             Profile = profile,
             ActionGroup = string.IsNullOrWhiteSpace(dto.ActionGroup) ? null : dto.ActionGroup.Trim(),
             SourceUrl = sourceUrl,
-            IsVerified = false,
+            IsVerified = true, // chuyên gia lưu là dùng, không còn bước duyệt riêng
+            VerifiedBy = CurrentActor(),
+            VerifiedAt = now,
             CreatedAt = now,
             UpdatedAt = now
         };
         _dbContext.ProductUsageRules.Add(newRule);
+        AdminAudit.Add(_dbContext, User, AdminActions.DoseSave, "PRODUCT", product.Id,
+            $"Ghi liều {RuleLabel(product.Name, plant.Name, disease?.CommonNameVi)}: {UsageRuleResolver.DoseSummary(profile)}");
 
         try
         {
@@ -1239,13 +1262,14 @@ public class MedicinesController : ControllerBase
 
     /// <summary>
     /// PATCH /api/v1/medicines/{id:int}/usage-rules/{ruleId:int}
-    /// Sửa đúng một liều. Mọi lần sửa đặt lại IsVerified = false (phải đối chiếu lại với nhãn).
+    /// Sửa đúng một liều. Chuyên gia lưu là dùng ngay; liều cũ chưa duyệt cũng được bật khi chuyên gia lưu lại.
     /// </summary>
     [HttpPatch("{id:int}/usage-rules/{ruleId:int}")]
-    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
+    [Authorize(Policy = AuthPolicies.ExpertOnly)]
     public async Task<IActionResult> UpdateUsageRule(int id, int ruleId, [FromBody] UpdateProductUsageRuleDto dto)
     {
         var rule = await _dbContext.ProductUsageRules
+            .Include(r => r.Product)
             .Include(r => r.Plant)
             .Include(r => r.Disease)
             .FirstOrDefaultAsync(r => r.Id == ruleId && r.ProductId == id && !r.IsDeleted);
@@ -1272,6 +1296,10 @@ public class MedicinesController : ControllerBase
         {
             return BadRequest(new { detail = "Liều trống. Hãy xóa liều nếu muốn quay về liều chung." });
         }
+        if (!nextProfile.HasDose)
+        {
+            return BadRequest(new { detail = UsageProfile.MissingDoseMessage });
+        }
 
         if (dto.SourceUrl != null)
         {
@@ -1290,40 +1318,12 @@ public class MedicinesController : ControllerBase
 
         rule.DosageInstruction = nextText;
         rule.Profile = nextProfile;
-        rule.IsVerified = false;
-        rule.VerifiedBy = null;
-        rule.VerifiedAt = null;
+        rule.IsVerified = true;
+        rule.VerifiedBy = CurrentActor();
+        rule.VerifiedAt = DateTime.UtcNow;
         rule.UpdatedAt = DateTime.UtcNow;
-
-        await _dbContext.SaveChangesAsync();
-        return Ok(ToRuleDto(rule));
-    }
-
-    /// <summary>
-    /// POST /api/v1/medicines/{id:int}/usage-rules/{ruleId:int}/verify
-    /// Xác nhận đã đối chiếu nhãn thuốc / nguồn kỹ thuật cho liều (TASK-22).
-    /// </summary>
-    [HttpPost("{id:int}/usage-rules/{ruleId:int}/verify")]
-    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
-    public async Task<IActionResult> VerifyUsageRule(int id, int ruleId, [FromBody] VerifyProductUsageRuleDto dto)
-    {
-        var rule = await _dbContext.ProductUsageRules
-            .Include(r => r.Plant)
-            .Include(r => r.Disease)
-            .FirstOrDefaultAsync(r => r.Id == ruleId && r.ProductId == id && !r.IsDeleted);
-        if (rule == null)
-        {
-            return NotFound(new { detail = "Không tìm thấy liều cần xác nhận." });
-        }
-        if (dto.Verified && rule.Profile?.HasDose != true)
-        {
-            return BadRequest(new { detail = "Phiếu này thiếu liều. Hãy ghi liều theo nhãn rồi mới duyệt." });
-        }
-
-        rule.IsVerified = dto.Verified;
-        rule.VerifiedBy = dto.Verified ? CurrentActor() : null;
-        rule.VerifiedAt = dto.Verified ? DateTime.UtcNow : null;
-        rule.UpdatedAt = DateTime.UtcNow;
+        AdminAudit.Add(_dbContext, User, AdminActions.DoseSave, "PRODUCT", id,
+            $"Sửa liều {RuleLabel(rule.Product.Name, rule.Plant.Name, rule.Disease?.CommonNameVi)}: {UsageRuleResolver.DoseSummary(nextProfile)}");
 
         await _dbContext.SaveChangesAsync();
         return Ok(ToRuleDto(rule));
@@ -1334,10 +1334,13 @@ public class MedicinesController : ControllerBase
     /// Xóa mềm đúng một liều. Xóa liều riêng → bệnh quay về liều chung của cây; xóa liều chung → các bệnh dùng phiếu bao bì.
     /// </summary>
     [HttpDelete("{id:int}/usage-rules/{ruleId:int}")]
-    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
+    [Authorize(Policy = AuthPolicies.ExpertOnly)]
     public async Task<IActionResult> DeleteUsageRule(int id, int ruleId)
     {
         var rule = await _dbContext.ProductUsageRules
+            .Include(r => r.Product)
+            .Include(r => r.Plant)
+            .Include(r => r.Disease)
             .FirstOrDefaultAsync(r => r.Id == ruleId && r.ProductId == id && !r.IsDeleted);
         if (rule == null)
         {
@@ -1346,6 +1349,8 @@ public class MedicinesController : ControllerBase
 
         rule.IsDeleted = true;
         rule.UpdatedAt = DateTime.UtcNow;
+        AdminAudit.Add(_dbContext, User, AdminActions.DoseDelete, "PRODUCT", id,
+            $"Xóa liều {RuleLabel(rule.Product.Name, rule.Plant.Name, rule.Disease?.CommonNameVi)}");
         await _dbContext.SaveChangesAsync();
         return NoContent();
     }

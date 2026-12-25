@@ -11,7 +11,8 @@ test('quản trị viên chỉ thêm vào kho hoặc báo không nhập, và ch�
 test('chuyên gia gắn, nhờ thêm, bỏ qua nhưng không tạo thuốc trong kho', () => {
   assert.deepEqual(suggestionActions('EXPERT', 'PENDING', 'CHEMICAL'), ['link', 'request', 'dismiss', 'delete']);
   assert.deepEqual(suggestionActions('EXPERT', 'PENDING', 'PRACTICE'), ['link', 'request', 'practice', 'dismiss', 'delete']);
-  for (const s of ['REQUESTED', 'STOCKED', 'DECLINED']) assert.deepEqual(suggestionActions('EXPERT', s, 'CHEMICAL'), ['link', 'dismiss', 'delete'], s);
+  assert.deepEqual(suggestionActions('EXPERT', 'DECLINED', 'CHEMICAL'), ['link', 'request', 'dismiss', 'delete']);
+  for (const s of ['REQUESTED', 'STOCKED']) assert.deepEqual(suggestionActions('EXPERT', s, 'CHEMICAL'), ['link', 'dismiss', 'delete'], s);
   for (const s of ['LINKED', 'ADDED']) assert.deepEqual(suggestionActions('EXPERT', s, 'CHEMICAL'), ['unlink'], s);
   for (const s of ALL) for (const a of ['stock', 'decline']) assert.ok(!suggestionActions('EXPERT', s, 'CHEMICAL').includes(a));
 });

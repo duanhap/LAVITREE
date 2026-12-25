@@ -81,7 +81,7 @@ public class AdminStatsService
             ProductRequests = !includeShop ? null : await _db.ProductSuggestions.AsNoTracking()
                 .Where(s => !s.IsDeleted && !s.KnowledgeSource!.IsDeleted && s.Status == ProductSuggestionStatus.Requested)
                 .Select(s => s.MentionText.Trim().ToLower()).Distinct().CountAsync(ct),
-            PendingDoseRules = await _db.ProductUsageRules.AsNoTracking().CountAsync(r => !r.IsDeleted && !r.Product.IsDeleted && !r.IsVerified, ct),
+            ProductsNeedingDose = includeShop ? null : (await DoseCoverageQuery.LoadAsync(_db, ct)).Count(p => p.NeedsWork),
             PendingEscalations = await _db.DiagnosisRecords.AsNoTracking().CountAsync(r => !r.IsDeleted && r.RequiresExpert && r.ExpertReviewedAt == null, ct),
         };
     }

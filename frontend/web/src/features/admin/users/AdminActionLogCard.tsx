@@ -29,6 +29,8 @@ const ACTION_LABELS: Record<string, string> = {
   USER_RESET_PASSWORD: 'Đặt lại mật khẩu',
   PRODUCT_STOCK: 'Sửa tồn kho',
   PRODUCT_ALLOWED: 'Lưu hành thuốc',
+  DOSE_SAVE: 'Ghi liều',
+  DOSE_DELETE: 'Xóa liều',
   CASE_TAKEOVER: 'Nhận lại ca',
 };
 

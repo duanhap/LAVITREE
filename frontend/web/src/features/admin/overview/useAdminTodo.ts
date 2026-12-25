@@ -8,7 +8,8 @@ export interface AdminTodoCounts {
   lowStockThreshold: number;
   pendingKnowledgeSources: number;
   handbookNeedsReview: number;
-  pendingDoseRules: number;
+  /** null với quản trị viên: ghi liều là việc của chuyên gia. */
+  productsNeedingDose: number | null;
   pendingProductSuggestions: number;
   productRequests: number | null;
   pendingEscalations: number;

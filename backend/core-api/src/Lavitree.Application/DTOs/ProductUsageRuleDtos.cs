@@ -15,10 +15,6 @@ public class ProductUsageRuleDto
     [JsonPropertyName("product_id")]
     public int ProductId { get; set; }
 
-    /// <summary>Chỉ có ở danh sách duyệt liều của mọi sản phẩm.</summary>
-    [JsonPropertyName("product_name")]
-    public string? ProductName { get; set; }
-
     /// <summary>"plant" = liều chung của cây; "disease" = liều riêng cho bệnh.</summary>
     [JsonPropertyName("scope")]
     public string Scope { get; set; } = "plant";
@@ -111,10 +107,14 @@ public class UpdateProductUsageRuleDto
     public string? SourceUrl { get; set; }
 }
 
-public class VerifyProductUsageRuleDto
+/// <summary>Liều chung của sản phẩm theo nhãn, bao bì. Để trống cả hai = xóa.</summary>
+public class SetPackageDoseDto
 {
-    [JsonPropertyName("verified")]
-    public bool Verified { get; set; }
+    [JsonPropertyName("dosage_instruction")]
+    public string? DosageInstruction { get; set; }
+
+    [JsonPropertyName("usage_profile")]
+    public UsageProfile? UsageProfile { get; set; }
 }
 
 /// <summary>

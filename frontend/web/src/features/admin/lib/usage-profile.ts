@@ -203,17 +203,21 @@ export const isUsageEmpty = (p: UsageProfile | null | undefined): boolean => {
   return Object.values(rest).every((v) => v === null || v === undefined || (Array.isArray(v) && v.length === 0));
 };
 
-/** Phiếu có ghi liều thật (khớp UsageProfile.HasDose ở Core). Không có thì không được duyệt. */
+export const MISSING_DOSE_MESSAGE = 'Thiếu liều: hãy ghi lượng thuốc kèm đơn vị (g, ml...), liều theo diện tích, hoặc liều bằng chữ có con số.';
+/** Chuyên gia lưu là dùng, không còn bước duyệt: nhắc ngay cạnh nút Lưu. */
+export const SAVE_DOSE_REMINDER = 'Lưu là nông dân thấy ngay. Hãy so với nhãn thuốc trước.';
+
+/** Phiếu có ghi liều thật (khớp UsageProfile.HasDose ở Core). Không có thì không cho lưu. */
 export const hasDose = (p: UsageProfile | null | undefined): boolean =>
   Boolean(
     p &&
       (((p.dose_amount ?? 0) > 0 && p.dose_unit?.trim()) ||
         (p.dose_per_area?.min ?? 0) > 0 ||
         (p.dose_per_area?.max ?? 0) > 0 ||
-        p.dose_text?.trim())
+        /\d/.test(p.dose_text ?? ''))
   );
 
-/** Những gì còn thiếu để xếp lịch, dù liều đã duyệt. Rỗng là đủ. */
+/** Những gì còn thiếu để xếp lịch, dù đã có liều. Rỗng là đủ. */
 export const missingForSchedule = (p: UsageProfile | null | undefined): string[] => [
   ...(p?.interval_days?.min || p?.interval_days?.max ? [] : ['khoảng cách giữa hai lần']),
   ...(p?.max_applications_per_season || p?.no_season_limit ? [] : ['số lần phun tối đa mỗi vụ']),

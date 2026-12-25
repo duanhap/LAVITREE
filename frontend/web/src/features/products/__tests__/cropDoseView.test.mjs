@@ -2,13 +2,21 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cropDoseHeadline, cropDoseState, doseChips } from '../cropDoseView.ts';
 
-test('tình trạng liều rõ ràng: riêng đã duyệt, chờ duyệt, chưa có số, chỉ có liều chung', () => {
+test('tình trạng liều rõ ràng: có liều riêng, cần xem lại, chưa có số, chỉ có liều chung', () => {
   assert.equal(cropDoseState({ is_verified: true, hasNumbers: true }, true), 'verified');
   assert.equal(cropDoseState({ is_verified: false, hasNumbers: true }, true), 'pending');
   assert.equal(cropDoseState({ is_verified: true, hasNumbers: false }, false), 'no-numbers');
   assert.equal(cropDoseState(null, true), 'general-only');
   assert.equal(cropDoseState(null, false), 'none');
   assert.match(cropDoseHeadline('general-only', 'Cà chua').hint, /Dùng liều chung/);
+});
+
+test('không còn bước duyệt; người chỉ xem không bị nhắc bấm nút', () => {
+  for (const s of ['verified', 'pending', 'no-numbers', 'general-only', 'none']) {
+    const { title, hint } = cropDoseHeadline(s, 'Ngô');
+    assert.doesNotMatch(title + hint, /duyệt/i, s);
+    assert.doesNotMatch(cropDoseHeadline(s, 'Ngô', true).hint, /Bấm/, s);
+  }
 });
 
 test('ô số gọn, thiếu thì bỏ', () => {

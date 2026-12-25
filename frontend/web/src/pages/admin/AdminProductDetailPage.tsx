@@ -46,7 +46,7 @@ import {
   getUsageRules,
   createUsageRule,
   updateUsageRule,
-  verifyUsageRule,
+  setPackageDose,
   deleteUsageRule,
 } from '@/features/products/api';
 import { groupProductEvidence, isHealthyClass } from '@/features/products/groupEvidence';
@@ -58,16 +58,10 @@ import type {
 } from '@/features/products/types';
 import {
   splitDescriptionDosage,
-  combineDescriptionDosage,
-  formatUsageText,
-  formatUsageProfileSummary,
   emptyUsageProfile,
-  isUsageEmpty,
-  validateUsageProfile,
-  USAGE_PROFILE_VERSION,
   type UsageProfile,
 } from '@/features/admin/lib/usage-profile';
-import { UsageProfileEditor } from '@/features/admin/components/UsageProfileEditor';
+import { PackageDoseCard } from '@/features/products/components/PackageDoseCard';
 import {
   buildGoogleQueries,
   buildProductResearchPrompt,
@@ -82,6 +76,7 @@ import { useAuth } from '@/context/AuthContext';
 import { formatVND } from '@/lib/format';
 import { safeHref } from '@/lib/utils';
 import { toast } from 'sonner';
+import { useQueryClient } from '@tanstack/react-query';
 
 /** Máy chủ trả 409 STOCK_CHANGED khi tồn kho đã đổi từ lúc mở form; trả về số tồn mới nhất. */
 function stockChangedLatest(err: unknown): number | null {
@@ -106,6 +101,7 @@ export const AdminProductDetailPage: React.FC = () => {
   // Quản trị viên lo giá, tồn kho; gắn thuốc với bệnh là việc của chuyên gia (máy chủ cũng chặn)
   const { user } = useAuth();
   const canManage = user?.role === 'ADMIN';
+  const queryClient = useQueryClient();
   const canLink = user?.role === 'EXPERT';
   const listPath = canManage ? '/admin/inventory' : '/admin/doses';
   const activeTab = !canManage || searchParams.get('tab') === 'diseases' ? 'diseases' : 'info';
@@ -156,7 +152,7 @@ export const AdminProductDetailPage: React.FC = () => {
   const [aiSourceLinks, setAiSourceLinks] = useState<string[]>([]);
   const [aiNotes, setAiNotes] = useState<Array<{ title: string; text: string }>>([]);
 
-  // TASK-30: phiếu liều chung của sản phẩm (Tầng 3) để sửa ở tab Thông tin; bỏ bản xem plant_rules / disease_rules (chỉ đọc)
+  // Phiếu liều chung của sản phẩm: bỏ bản xem plant_rules / disease_rules (chỉ đọc)
   const toPackageUsage = (u?: UsageProfile | null): UsageProfile => {
     if (!u) return emptyUsageProfile();
     const { plant_rules: _p, disease_rules: _d, ...flat } = u;
@@ -224,11 +220,9 @@ export const AdminProductDetailPage: React.FC = () => {
         );
       }
 
-      const { description, dosage } = splitDescriptionDosage(p.dosage_instruction || '');
+      const { description } = splitDescriptionDosage(p.dosage_instruction || '');
 
       const initialData: ProductFormData = {
-        dosage_instruction: dosage,
-        usage_profile: toPackageUsage(p.usage_profile),
         name: p.name || '',
         medicine_type: p.medicine_type || 'Hóa học',
         active_ingredient: p.active_ingredient || '',
@@ -265,6 +259,11 @@ export const AdminProductDetailPage: React.FC = () => {
     setInitialFormData((prev) => (prev ? { ...prev, target_diseases: codes } : prev));
   }, [product?.target_diseases]);
 
+  // Ghi, xóa liều hoặc đổi bệnh xong thì số việc trên menu cũng đổi theo
+  useEffect(() => {
+    if (canLink && product) void queryClient.invalidateQueries({ queryKey: ['admin', 'stats', 'todo'] });
+  }, [canLink, product, usageRules, queryClient]);
+
   // So sánh xem Tab 1 có thay đổi chưa lưu không
   const isDirty = useMemo(() => {
     if (!initialFormData || !isEditingInfo) return false;
@@ -280,9 +279,7 @@ export const AdminProductDetailPage: React.FC = () => {
       formData.image_url !== initialFormData.image_url ||
       formData.info_source_url !== initialFormData.info_source_url ||
       formData.is_allowed !== initialFormData.is_allowed ||
-      (formData.target_diseases ?? []).join() !== (initialFormData.target_diseases ?? []).join() ||
-      (formData.dosage_instruction ?? '') !== (initialFormData.dosage_instruction ?? '') ||
-      JSON.stringify(formData.usage_profile ?? null) !== JSON.stringify(initialFormData.usage_profile ?? null)
+      (formData.target_diseases ?? []).join() !== (initialFormData.target_diseases ?? []).join()
     );
   }, [formData, initialFormData, isEditingInfo]);
 
@@ -339,23 +336,6 @@ export const AdminProductDetailPage: React.FC = () => {
 
     setIsSaving(true);
     try {
-      // TASK-30: "Hướng dẫn sử dụng" + phiếu liều chung của sản phẩm sửa được ở tab này
-      const usageError = validateUsageProfile(formData.usage_profile, formData.medicine_type === 'Vật tư canh tác');
-      if (usageError) {
-        toast.error(`Phiếu liều chung: ${usageError}`);
-        setIsSaving(false);
-        return;
-      }
-      const combinedDosage = combineDescriptionDosage(
-        formData.description,
-        formData.dosage_instruction ?? productDosage
-      );
-      // Phiếu trống gửi {} để xóa phiếu (PATCH: null = giữ nguyên)
-      const flatUsage = toPackageUsage(formData.usage_profile);
-      const usagePayload = isUsageEmpty(flatUsage)
-        ? {}
-        : { ...flatUsage, plant_rules: undefined, disease_rules: undefined, version: USAGE_PROFILE_VERSION };
-
       const isBanned =
         isIngredientBanned(formData.name) ||
         (formData.medicine_type !== 'Vật tư canh tác' && isIngredientBanned(formData.active_ingredient));
@@ -369,8 +349,7 @@ export const AdminProductDetailPage: React.FC = () => {
         unit: formData.unit?.trim() || 'Chai',
         phi_days: formData.medicine_type === 'Vật tư canh tác' ? null : Number(formData.phi_days),
         availability: formData.availability,
-        dosage_instruction: combinedDosage,
-        usage_profile: usagePayload,
+        description: formData.description.trim(),
         image_url: formData.image_url.trim(),
         info_source_url: formData.info_source_url.trim(),
         is_allowed: isBanned ? false : formData.is_allowed,
@@ -493,19 +472,15 @@ export const AdminProductDetailPage: React.FC = () => {
     }
   };
 
-  // Xác nhận đối chiếu với nhãn thuốc cho quy tắc bệnh (TASK-22)
-  const handleVerifyDiseaseRule = async (ruleId: number, verified: boolean) => {
+  // Chuyên gia ghi liều chung của sản phẩm (theo nhãn, bao bì)
+  const handleSavePackageDose = async (dosage: string, profile: UsageProfile | null) => {
     if (!productId) return;
     try {
-      const updated = await verifyUsageRule(productId, ruleId, verified);
-      setUsageRules((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
-      toast.success(
-        verified
-          ? 'Đã xác nhận đối chiếu phiếu cách dùng với nhãn thuốc/nguồn.'
-          : 'Đã hủy xác nhận đối chiếu.'
-      );
+      await setPackageDose(productId, dosage, profile);
+      setProduct(await getProduct(productId, true));
+      toast.success(profile ? 'Đã lưu liều chung của sản phẩm.' : 'Đã xóa liều chung của sản phẩm.');
     } catch (err: unknown) {
-      toast.error('Lỗi khi cập nhật đối chiếu: ' + getErrorMessage(err));
+      toast.error('Lỗi khi lưu liều chung: ' + getErrorMessage(err));
       throw err;
     }
   };
@@ -700,16 +675,6 @@ export const AdminProductDetailPage: React.FC = () => {
       if (data.info_source_url || data.source_url)
         next.info_source_url = String(data.info_source_url || data.source_url).trim();
       if (data.description) next.description = String(data.description).trim();
-      // TASK-30: phiếu cách dùng AI trả về → phiếu liều chung của sản phẩm (Admin xem / sửa trước khi lưu)
-      if (parsed.usage && !isUsageEmpty(parsed.usage)) {
-        next.usage_profile = { ...toPackageUsage(parsed.usage) };
-        const isSupply = next.medicine_type === 'Vật tư canh tác';
-        const composed = formatUsageText(parsed.usage, isSupply || next.phi_days === '' ? null : Number(next.phi_days), isSupply);
-        if (composed) next.dosage_instruction = composed;
-      } else if (data.dosage_instruction) {
-        next.dosage_instruction = String(data.dosage_instruction).trim();
-      }
-
       if (parsed.imageCandidates && parsed.imageCandidates.length > 0) {
         setAiImageCandidates(parsed.imageCandidates);
         if (!next.image_url) next.image_url = parsed.imageCandidates[0];
@@ -813,6 +778,16 @@ export const AdminProductDetailPage: React.FC = () => {
     );
   }
 
+  const packageDose = (
+    <PackageDoseCard
+      profile={toPackageUsage(product.usage_profile)}
+      dosage={productDosage}
+      isSupply={product.medicine_type === 'Vật tư canh tác'}
+      phiDays={product.phi_days ?? null}
+      onSave={canLink ? handleSavePackageDose : undefined}
+    />
+  );
+
   return (
     <div className="container mx-auto px-4 py-6 md:py-8 max-w-6xl space-y-6">
       {/* 1. THANH ĐẦU TRANG */}
@@ -823,13 +798,25 @@ export const AdminProductDetailPage: React.FC = () => {
           className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground font-semibold transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
-          <span>{canManage ? 'Kho vật tư & thuốc' : 'Duyệt liều thuốc'}</span>
+          <span>{canManage ? 'Kho vật tư & thuốc' : 'Quản lý liều sản phẩm'}</span>
         </button>
       </div>
 
       {/* 2. THANH TAB CHUYỂN ĐỔI (chuyên gia chỉ có phần liều nên hiện tên thuốc) */}
       {!canManage ? (
-        <h1 className="text-xl font-extrabold tracking-tight text-foreground sm:text-2xl">{product.name}</h1>
+        <div>
+          <h1 className="text-xl font-extrabold tracking-tight text-foreground sm:text-2xl">{product.name}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {[
+              product.medicine_type,
+              product.active_ingredient,
+              product.phi_days != null ? `Cách ly ${product.phi_days} ngày` : null,
+              product.is_allowed ? null : 'Dừng lưu hành',
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+        </div>
       ) : (
         <div className="sticky top-0 z-10 bg-background/95 backdrop-blur-md border-b border-border flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -896,10 +883,8 @@ export const AdminProductDetailPage: React.FC = () => {
                       type="button"
                       size="sm"
                       onClick={() => {
-                        const { description, dosage } = splitDescriptionDosage(product.dosage_instruction || '');
+                        const { description } = splitDescriptionDosage(product.dosage_instruction || '');
                         setFormData({
-                          dosage_instruction: dosage,
-                          usage_profile: toPackageUsage(product.usage_profile),
                           name: product.name || '',
                           medicine_type: product.medicine_type || 'Hóa học',
                           active_ingredient: product.active_ingredient || '',
@@ -1047,24 +1032,7 @@ export const AdminProductDetailPage: React.FC = () => {
                   {renderFormattedDescription(productDescription)}
                 </div>
 
-                {/* TASK-30: liều chung của sản phẩm (Tầng 3) */}
-                <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-1.5">
-                  <h4 className="font-bold text-foreground text-sm">Liều chung của sản phẩm (theo nhãn / bao bì)</h4>
-                  <p className="text-xs text-foreground/90 whitespace-pre-line">
-                    {productDosage?.trim() || 'Chưa có.'}
-                  </p>
-                  {/^Trên cây\s/i.test(productDosage?.trim() || '') && (
-                    <p className="text-[11px] text-amber-700 dark:text-amber-400">
-                      Chưa có liều bao bì: câu trên là liều của một cây (chép từ gợi ý) nên Lavi không đọc. Điền liều bao bì ở "Chỉnh sửa thông tin" nếu có nhãn của hãng.
-                    </p>
-                  )}
-                  <p className="text-[11px] text-muted-foreground">
-                    {product.usage_profile && !isUsageEmpty(product.usage_profile)
-                      ? `Phiếu: ${formatUsageProfileSummary(product.usage_profile)}`
-                      : 'Chưa có phiếu liều chung.'}{' '}
-                    Liều theo từng cây ở tab Bệnh điều trị &amp; Liều lượng.
-                  </p>
-                </div>
+                {packageDose}
               </div>
             ) : (
               /* EDIT MODE: HIỆN FORM CHỈNH SỬA VỚI NÚT LƯU & HỦY */
@@ -1127,49 +1095,13 @@ export const AdminProductDetailPage: React.FC = () => {
                   googleQueries={googleQueries}
                 />
 
-                {/* TASK-30: LIỀU CHUNG CỦA SẢN PHẨM (Tầng 3 - theo nhãn / bao bì) */}
-                <div className="rounded-xl border border-border bg-card p-4 space-y-3">
-                  <div>
-                    <h4 className="font-bold text-sm text-foreground">Liều chung của sản phẩm (theo nhãn / bao bì)</h4>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
-                      Dùng khi cây chưa có liều riêng. Liều theo từng cây đặt ở tab <strong>Bệnh điều trị &amp; Liều lượng</strong>. Để trống nếu chưa có nguồn.
-                    </p>
-                  </div>
-                  <UsageProfileEditor
-                    value={formData.usage_profile ?? emptyUsageProfile()}
-                    onChange={(next) => setFormData({ ...formData, usage_profile: next })}
-                    isSupply={formData.medicine_type === 'Vật tư canh tác'}
-                    onCompose={() => {
-                      const isSupply = formData.medicine_type === 'Vật tư canh tác';
-                      const text = formatUsageText(
-                        formData.usage_profile ?? emptyUsageProfile(),
-                        isSupply || formData.phi_days === '' ? null : Number(formData.phi_days),
-                        isSupply
-                      );
-                      if (text) {
-                        setFormData({ ...formData, dosage_instruction: text });
-                        toast.success('Đã ghép phiếu vào ô Hướng dẫn sử dụng.');
-                      }
-                    }}
-                  />
-                  <div>
-                    <label className="font-semibold block mb-1 text-xs">Hướng dẫn sử dụng / Liều lượng</label>
-                    <Textarea
-                      value={formData.dosage_instruction ?? ''}
-                      onChange={(e) => setFormData({ ...formData, dosage_instruction: e.target.value })}
-                      rows={Math.min(9, Math.max(2, (formData.dosage_instruction ?? '').split('\n').length + 1))}
-                      className="text-xs"
-                    />
-                    <p className="text-[10px] text-muted-foreground mt-0.5">
-                      Trợ lý Lavi đọc nguyên văn ô này; con số liều lượng phải có ở đây thì Lavi mới được nói.
-                    </p>
-                  </div>
-                </div>
               </div>
             )}
           </div>
         ) : (
           /* TAB 2: BỆNH ĐIỀU TRỊ & LIỀU LƯỢNG */
+          <div className="space-y-5">
+          {canLink && packageDose}
           <DiseaseEvidenceList
             rows={diseaseRows}
             mode="admin"
@@ -1183,16 +1115,16 @@ export const AdminProductDetailPage: React.FC = () => {
             phiDays={product.phi_days}
             medicineType={product.medicine_type}
             activeIngredient={product.active_ingredient}
-            onSaveDiseaseRule={handleSaveDiseaseRule}
-            onSaveCropRule={handleSaveCropRule}
-            onVerifyDiseaseRule={handleVerifyDiseaseRule}
-            onResetDiseaseRule={handleResetDiseaseRule}
+            onSaveDiseaseRule={canLink ? handleSaveDiseaseRule : undefined}
+            onSaveCropRule={canLink ? handleSaveCropRule : undefined}
+            onResetDiseaseRule={canLink ? handleResetDiseaseRule : undefined}
             onRemoveDisease={canLink ? handleRemoveDisease : undefined}
             onAddDisease={canLink ? handleAddDisease : undefined}
             onUnlinkSnippet={canLink ? handleUnlinkSnippet : undefined}
             unlinkingId={unlinkingId}
             availableClasses={availableDiseases}
           />
+          </div>
         )}
       </div>
 

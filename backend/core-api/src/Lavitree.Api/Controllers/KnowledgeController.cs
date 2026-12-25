@@ -21,6 +21,7 @@ using Microsoft.Extensions.Logging;
 using System.Collections.Concurrent;
 using System.Web;
 using Lavitree.Api.Security;
+using Lavitree.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 using Lavitree.Application.DTOs;
@@ -1980,6 +1981,10 @@ public class KnowledgeController : ControllerBase
                 {
                     return BadRequest(new { detail = "Phiếu cách dùng không hợp lệ: " + string.Join(" ", profileErrors) });
                 }
+                if ((ruleText != null || !ruleProfile.IsEmpty) && !ruleProfile.HasDose)
+                {
+                    return BadRequest(new { detail = UsageProfile.MissingDoseMessage + " Hoặc để trống phần liều, gắn trước rồi ghi sau." });
+                }
 
                 if (targetDisease != null && (ruleText != null || !ruleProfile.IsEmpty))
                 {
@@ -1998,6 +2003,9 @@ public class KnowledgeController : ControllerBase
                     var overrideRule = relatedRules.FirstOrDefault(r => r.DiseaseId == targetDisease.Id);
                     var plantRule = relatedRules.FirstOrDefault(r => r.DiseaseId == null);
                     var now = DateTime.UtcNow;
+                    // Chuyên gia lưu là dùng, không còn bước duyệt riêng
+                    var savedBy = User.FindFirst(ClaimTypes.Email)?.Value ?? User.FindFirst("email")?.Value ?? "expert";
+                    var doseLog = $"{product.Name}, {targetDisease.CommonNameVi}: {UsageRuleResolver.DoseSummary(ruleProfile)}";
 
                     if (overrideRule != null)
                     {
@@ -2006,10 +2014,11 @@ public class KnowledgeController : ControllerBase
                             overrideRule.DosageInstruction = ruleText;
                             overrideRule.Profile = ruleProfile;
                             overrideRule.SourceUrl = ruleSource ?? overrideRule.SourceUrl;
-                            overrideRule.IsVerified = false;
-                            overrideRule.VerifiedBy = null;
-                            overrideRule.VerifiedAt = null;
+                            overrideRule.IsVerified = true;
+                            overrideRule.VerifiedBy = savedBy;
+                            overrideRule.VerifiedAt = now;
                             overrideRule.UpdatedAt = now;
+                            AdminAudit.Add(_dbContext, User, AdminActions.DoseSave, "PRODUCT", product.Id, $"Sửa liều {doseLog}");
                         }
                     }
                     else if (plantRule == null || !UsageRuleResolver.SameContent(plantRule, ruleText, ruleProfile))
@@ -2022,10 +2031,13 @@ public class KnowledgeController : ControllerBase
                             DosageInstruction = ruleText,
                             Profile = ruleProfile,
                             SourceUrl = ruleSource,
-                            IsVerified = false,
+                            IsVerified = true,
+                            VerifiedBy = savedBy,
+                            VerifiedAt = now,
                             CreatedAt = now,
                             UpdatedAt = now
                         });
+                        AdminAudit.Add(_dbContext, User, AdminActions.DoseSave, "PRODUCT", product.Id, $"Ghi liều {doseLog}");
                     }
                 }
             }

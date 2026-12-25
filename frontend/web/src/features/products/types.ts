@@ -102,9 +102,15 @@ export interface ProductUsageRuleItem {
   updated_at: string | null;
 }
 
-/** Một dòng trong danh sách duyệt liều của mọi sản phẩm. */
-export interface UsageRuleWithProduct extends ProductUsageRuleItem {
-  product_name: string;
+/** Một thuốc trong trang Quản lý liều: mỗi cây một tình trạng. */
+export interface ProductDoseCoverage {
+  id: number;
+  name: string;
+  medicine_type: string;
+  active_ingredient: string | null;
+  is_allowed: boolean;
+  plants: Array<{ plant_name: string; state: 'ok' | 'review' | 'missing' }>;
+  needs_work: boolean;
 }
 
 /** Có class_code = liều riêng cho bệnh; không có = liều chung cho cây (cần plant_name hoặc plant_id). */

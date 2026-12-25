@@ -1,14 +1,15 @@
 import apiClient from '@/lib/api-client';
+import type { UsageProfile } from '@/features/admin/lib/usage-profile';
 import type {
   ProductDetailResponse,
   ProductEvidenceItem,
   ProductUsageRuleItem,
   CreateUsageRulePayload,
   UpdateUsageRulePayload,
-  UsageRuleWithProduct,
+  ProductDoseCoverage,
 } from './types';
 
-/** `includePending`: trang quản trị lấy cả liều chưa duyệt; Core chỉ cho quản trị viên. */
+/** `includePending`: trang quản trị lấy cả liều cũ cần xem lại; Core chỉ cho chuyên gia và quản trị viên. */
 export async function getProduct(id: number, includePending = false): Promise<ProductDetailResponse> {
   const res = await apiClient.get<ProductDetailResponse>(`/medicines/${id}`, { params: { includePending: includePending || undefined } });
   return res.data;
@@ -53,9 +54,14 @@ export async function getUsageRules(productId: number): Promise<ProductUsageRule
   return res.data;
 }
 
-/** Liều theo cây / bệnh của mọi sản phẩm (trang Duyệt liều). */
-export async function getAllUsageRules(): Promise<UsageRuleWithProduct[]> {
-  return (await apiClient.get<UsageRuleWithProduct[]>('/medicines/usage-rules')).data;
+/** Tình trạng liều của mọi sản phẩm (trang Quản lý liều sản phẩm). */
+export async function getDoseCoverage(): Promise<ProductDoseCoverage[]> {
+  return (await apiClient.get<ProductDoseCoverage[]>('/medicines/doses')).data;
+}
+
+/** Chuyên gia ghi liều chung của sản phẩm theo nhãn, bao bì. Cả hai trống = xóa. */
+export async function setPackageDose(id: number, dosage: string, profile: UsageProfile | null): Promise<void> {
+  await apiClient.put(`/medicines/${id}/package-dose`, { dosage_instruction: dosage, usage_profile: profile });
 }
 
 export async function createUsageRule(
@@ -77,18 +83,6 @@ export async function updateUsageRule(
   const res = await apiClient.patch<ProductUsageRuleItem>(
     `/medicines/${productId}/usage-rules/${ruleId}`,
     payload
-  );
-  return res.data;
-}
-
-export async function verifyUsageRule(
-  productId: number,
-  ruleId: number,
-  verified: boolean
-): Promise<ProductUsageRuleItem> {
-  const res = await apiClient.post<ProductUsageRuleItem>(
-    `/medicines/${productId}/usage-rules/${ruleId}/verify`,
-    { verified }
   );
   return res.data;
 }

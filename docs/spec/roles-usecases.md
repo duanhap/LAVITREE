@@ -59,7 +59,7 @@ graph TD
 - **Phạm vi quyền**:
   - Nhận ca, nhắn tin và kết luận ca khám ảnh; duyệt, sửa hoặc từ chối câu trả lời của Lavi mà nông dân gửi.
   - Nhập bài báo, duyệt đoạn tri thức và ảnh triệu chứng, biên tập sổ tay bệnh.
-  - Ghi và duyệt liều thuốc theo cây, theo bệnh.
+  - Ghi liều thuốc: liều chung theo bao bì, liều theo cây, theo bệnh. Lưu là dùng, không có bước duyệt riêng.
   - ❌ *Không có quyền*: xem tài khoản, đổi vai trò (kể cả của mình), đơn hàng, giá và tồn kho, danh mục chất cấm, thống kê, giám sát AI.
 
 #### 🛠️ 4. Quản Trị Viên (Admin - Role: `ADMIN`)
@@ -105,7 +105,7 @@ Bảng phân quyền chi tiết cho toàn bộ các tính năng của hệ thố
 | **Quản Trị & Giám Sát** | Thêm, sửa, xóa nguồn tri thức (112 bài) | ❌ | ❌ | ✅ | ✅ | JWT role `EXPERT` hoặc `ADMIN` |
 | | Quản lý kho thuốc, giá và đơn hàng | ❌ | ❌ | ❌ | ✅ | Cập nhật kho Hà Nội, Cần Thơ... |
 | | Trả lời ca bệnh chuyển giao (Human Support)| ❌ | ❌ | ✅ | ✅ | Nhắn trực tiếp vào chat nông dân |
-| | Duyệt liều thuốc theo cây, theo bệnh | ❌ | ❌ | ✅ | ✅ | Policy `ExpertOrAdmin` |
+| | Ghi, sửa, xóa liều thuốc | ❌ | ❌ | ✅ | ❌ (chỉ xem) | Policy `ExpertOnly` |
 | | Xem Waterfall Trace & Đo đạc Agent | ❌ | ❌ | ❌ | ✅ | Xuất file `trace_waterfall.json` |
 | | Quản lý tài khoản người dùng | ❌ | ❌ | ❌ | ✅ | Xem danh sách, kích hoạt, khóa |
 
