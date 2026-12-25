@@ -84,6 +84,14 @@ def own_place_from_text(text: str) -> Optional[str]:
     return m.group(1) if m else None
 
 
+def drop_places(text: str) -> str:
+    """Bỏ các tên tỉnh, thành (kèm chữ "ở") khỏi câu, gõ có dấu hay không dấu đều bỏ."""
+    for name in places_in_text(text):
+        both = "|".join(r"\s+".join(map(re.escape, form.split())) for form in (name, _fold(name)))
+        text = re.sub(rf"(?:,\s*)?(?:(?<!\w)(?:ở|tại|o|tai)\s+)?(?:(?:tỉnh|tp|thành phố|tinh|thanh pho)\.?\s+)?(?<!\w)(?:{both})(?!\w)", "", text, flags=re.IGNORECASE)
+    return " ".join(text.split())
+
+
 _PLACE_CLAUSE = re.compile(r"(?:^|[,.])\s*ở\s+(?!(?:vườn|nhà|đây|đó|trên|dưới|ngoài|trong|chỗ|quê|lô)(?!\w))([^,.?!\n]{2,40}?)\s*(?=[,.]|$)", re.IGNORECASE)
 
 

@@ -3,8 +3,8 @@ import re
 from typing import Any, Dict, List, Optional, Sequence
 
 from app.agent.busy_text import split_busy
-from app.agent.harvest_text import harvest_is_unknown, mark_harvest_reply, says_harvest
-from app.agent.place_text import place_from_text
+from app.agent.harvest_text import drop_harvest_time, extract_harvest_days_from_text, harvest_is_unknown, mark_harvest_reply, says_harvest
+from app.agent.place_text import drop_places, own_place_from_text, place_from_reply, place_from_text
 from app.agent.plan_autoattach import fold_text, names_a_crop
 
 PLAN_TOOLS = frozenset({"propose_care_plan_change", "suggest_care_schedule", "edit_care_plan"})
@@ -317,7 +317,7 @@ def answered_plan_request(history: Optional[Sequence[Dict[str, Any]]], reply: st
         return None
     short_crop = _QUESTIONS["crop"] in asked and len(text.split()) <= 8
     said_place = (_QUESTIONS["place"] in asked or OTHER_PLACE_HINT in asked) and (
-        place_from_text(reply) or re.match(r"(?:o|chua noi noi) \w", text))
+        own_place_from_text(reply) or re.match(r"(?:o|chua noi noi) \w", text))
     if not (short_crop or said_place or _REPLY.search(text) or _MEDICINE_SAID.search(text)):
         return None
     typed_plain = reply.isascii()
@@ -332,5 +332,14 @@ def answered_plan_request(history: Optional[Sequence[Dict[str, Any]]], reply: st
         elif re.search(r"(?<!\w)(?:co|u|uh|ok|oke|duoc)(?!\w)", tail):
             reply += ", có phun thuốc"
     request = str(turns[-2].get("content") or "").strip().rstrip(".")
+    # Web thật 25/12: nhờ lập ở Đà Nẵng, Lavi đang hỏi thì báo "vườn này ở Hưng Yên". Ghép cả hai tên thì không biết lấy
+    # nơi nào nên thẻ vẫn ghi Đà Nẵng. Điều nói sau thay điều nói trước, ngày hái cũng vậy.
+    place = own_place_from_text(reply)
+    if place:
+        request = drop_places(request)
+        if not place_from_text(reply) and not place_from_reply(reply):
+            reply += f", ở {place}"
+    if extract_harvest_days_from_text(reply) is not None or harvest_is_unknown(reply):
+        request = drop_harvest_time(request)
     # Cả hai câu gõ không dấu thì giữ không dấu, vì chỗ đọc tên bệnh và ngày hái xét câu có dấu / không dấu riêng
     return f"{request}. {fold_text(reply) if request.isascii() and typed_plain else reply}"

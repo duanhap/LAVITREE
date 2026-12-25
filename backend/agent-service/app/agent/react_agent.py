@@ -1185,7 +1185,7 @@ class ReActAgent:
         else:
             effective_location = location or plan_location or session_ctx.get("location")
         # UAT 20/12 lỗi 6: người dùng nói rõ nơi trồng ("ở Đà Lạt") thì nơi đó thắng địa điểm của kế hoạch tự gắn.
-        text_place = place_from_text(message)
+        text_place = place_from_text(message) or (place_from_reply(message) if plan_request else None)
         if text_place and (care_plan is None or auto_attached) and not same_place(text_place, effective_location):
             logger.info(f"[ReActAgent] User named place {text_place}; overriding location {effective_location}.")
             effective_location = text_place
