@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Optional
 
 from app.agent.busy_text import busy_days
 from app.agent.harvest_text import _fold_vi, harvest_is_unknown, named_harvest_month
+from app.agent.place_text import place_from_text, same_place
 from app.agent.plan_autoattach import fold_text
 from app.agent.plan_intent import MEDICINE_NOT_CHOSEN, names_task_days
 from app.agent.vn_dates import extract_start_date_from_text, today_vn
@@ -678,6 +679,13 @@ def _check_plan_subject(operations: List[Dict[str, Any]]) -> Optional[str]:
     return None
 
 
+def _drop_plant_as_place(operations: List[Dict[str, Any]]) -> None:
+    """Chưa biết vườn ở đâu, mô hình điền tên cây vào nơi trồng ("Nơi trồng: Cam / Cây có múi", web thật 25/12)."""
+    for op in operations:
+        if op.get("location") and same_place(op["location"], op.get("plant_name")) and not place_from_text(op["location"]):
+            op.pop("location")
+
+
 def _fill_missing_harvest_date(operations: List[Dict[str, Any]], days: Optional[int]) -> None:
     """
     Người dùng nói ngày thu hoạch ngay trong câu nhưng model quên ghi: điền giúp, vì thiếu ngày này thì
@@ -689,12 +697,13 @@ def _fill_missing_harvest_date(operations: List[Dict[str, Any]], days: Optional[
     creates[0]["harvest_date"] = (today_vn() + timedelta(days=days)).isoformat()
 
 
-def _fix_last_year_dates(operations: List[Dict[str, Any]]) -> None:
+def _fix_last_year_dates(operations: List[Dict[str, Any]]) -> Dict[str, str]:
     """
     UAT 23/12: cuối năm, mô hình viết "22/01/2026" cho ngày hái tháng sau (đúng ra là 2027). Ngày đã qua hơn một tháng
     mà cộng một năm thì rơi vào nửa năm tới thì chắc là viết nhầm năm. Ngày vừa qua (việc trễ) thì giữ nguyên.
     """
     today = today_vn()
+    changed: Dict[str, str] = {}  # để sửa cả câu tóm tắt trên thẻ (web thật 25/12: thẻ ghi 24/01/2026, ngày thật là 2027)
     for op in operations:
         for item, field in [(op, "harvest_date"), (op, "scheduled_date"), *((s, "scheduled_date") for s in op.get("steps") or [])]:
             given = _iso_date(item.get(field)) if item.get(field) else None
@@ -707,6 +716,9 @@ def _fix_last_year_dates(operations: List[Dict[str, Any]]) -> None:
                 pass
             if 0 <= (fixed - today).days <= 183:
                 item[field] = fixed.isoformat()
+                changed[f"{given:%d/%m/%Y}"] = f"{fixed:%d/%m/%Y}"
+                changed[given.isoformat()] = fixed.isoformat()
+    return changed
 
 
 def _drop_guessed_harvest_steps(operations: List[Dict[str, Any]]) -> bool:
@@ -729,6 +741,74 @@ _AFTER_SPRAY = re.compile(r"\s*sau (?:khi |lần |đợt )?phun(?: thuốc)?(?!\
 _NO_WAIT_SPRAY = re.compile(r"trichoderma|bacillus|sinh học|vi sinh|nước sạch|nước vôi", re.IGNORECASE)
 
 
+def _all_medicines(client: Any) -> Dict[int, Any]:
+    try:
+        return {m.id: m for m in client.search_medicines().items}
+    except ConnectionError:
+        return {}  # Không đọc được kho thì coi như mọi thuốc đều cần cách ly
+
+
+def _needs_no_wait(step: Dict[str, Any], medicines: Dict[int, Any]) -> bool:
+    """Lần phun dùng được cả khi chưa biết ngày hái: thuốc sinh học không cần cách ly."""
+    if step.get("product_id"):
+        medicine = medicines.get(step["product_id"])
+        return medicine is not None and bool(pre_filter_medicines([medicine.model_dump()], None)[0])
+    return bool(_NO_WAIT_SPRAY.search(str(step.get("title") or "")))
+
+
+def _spray_into_plan_without_harvest(
+    operations: List[Dict[str, Any]], plan_id: str, plan: Optional[Dict[str, Any]], turn: Dict[str, Any], user_id: str, client: Any,
+) -> Optional[str]:
+    """
+    Kế hoạch đã lưu mà chưa có ngày hái: không thêm lần phun cần cách ly, không đổi lần phun sang thuốc cần cách ly.
+    Người dùng nói ngày hái ngay trong câu thì ghi luôn ngày đó để Core kiểm tra. Trả câu cần hỏi, None khi không vướng.
+    """
+    sprays = [op for op in operations
+              if (op.get("op") == "add_step" and op.get("step_type") == "SPRAY")
+              or (op.get("op") == "update_step" and (op.get("product_id") or op.get("step_type") == "SPRAY"))]
+    if not sprays or any(op.get("op") == "update_plan" and op.get("harvest_date") for op in operations):
+        return None
+    plan = plan or client.fetch_farmer_care_plan(user_id, plan_id)
+    if not plan or plan.get("harvest_date"):
+        return None  # Không đọc được kế hoạch thì để Core trả lỗi như cũ
+    medicines = _all_medicines(client)
+    waiting = [op for op in sprays if not _needs_no_wait(op, medicines)]
+    if not waiting:
+        return None
+    days = turn.get("message_harvest_days")
+    if days is not None:
+        operations.insert(0, {"op": "update_plan", "harvest_date": (today_vn() + timedelta(days=int(days))).isoformat()})
+        return None
+    names = [medicines[op["product_id"]].name if op.get("product_id") in medicines else str(op.get("title") or "thuốc") for op in waiting]
+    return (
+        f"Kế hoạch chưa có ngày hái nên chưa thêm được {', '.join(dict.fromkeys(names))}: không biết có kịp hết thời gian cách ly không. "
+        "KHÔNG gọi lại để thêm thuốc này. Nói rõ lý do đó, hỏi khoảng bao lâu nữa thì hái, và nói khi biết ngày hái Lavi thêm ngay. "
+        "Cần xử lý sớm thì gợi ý thuốc sinh học không cần cách ly."
+    )
+
+
+def _pending_spray_left_out(operations: List[Dict[str, Any]], turn: Dict[str, Any]) -> Optional[str]:
+    """Vừa biết ngày hái mà đề xuất quên lần phun đang chờ: trả lại cho mô hình đúng một lần mỗi lượt."""
+    shared = turn.get("shared") or {}
+    pending = shared.get("pending_spray")
+    if not pending or not any(op.get("op") == "update_plan" and op.get("harvest_date") for op in operations):
+        return None
+    sprays = [op for op in operations if op.get("op") == "add_step" and op.get("step_type") == "SPRAY"]
+    if sprays:
+        if pending.get("follows_expert"):
+            for op in sprays:
+                op["dosage_text"] = DOSE_NOT_GIVEN  # Bệnh do chuyên gia kết luận: chưa có liều được duyệt
+        return None
+    if shared.get("asked_pending_spray"):
+        return None
+    shared["asked_pending_spray"] = True
+    return (
+        f"Đề xuất còn thiếu lần phun đang chờ ngày hái: \"{pending['text']}\". Giờ đã biết ngày hái: gọi lại với cả update_plan "
+        "(harvest_date) và add_step step_type SPRAY kèm product_id (tra query_pesticide_store nếu chưa có), ngày phun từ mai trở đi. "
+        "Thuốc không kịp hết thời gian cách ly thì chỉ gửi update_plan, và nói rõ là KHÔNG thêm lần phun."
+    )
+
+
 def _drop_sprays_without_harvest(operations: List[Dict[str, Any]], turn: Dict[str, Any], user_id: str, client: Any) -> List[str]:
     """
     Chưa biết ngày hái thì không biết thuốc có kịp hết thời gian cách ly: thẻ tạo kế hoạch bỏ lần phun, chỉ giữ thuốc sinh học
@@ -744,10 +824,7 @@ def _drop_sprays_without_harvest(operations: List[Dict[str, Any]], turn: Dict[st
         for op in creates:
             op["harvest_date"] = (today_vn() + timedelta(days=int(days))).isoformat()
         return []
-    try:
-        medicines = {m.id: m for m in client.search_medicines().items}
-    except ConnectionError:
-        medicines = {}  # Không đọc được kho thì coi như mọi thuốc đều cần cách ly
+    medicines = _all_medicines(client)
     dropped: List[str] = []
     message = str(turn.get("message") or "")
     # Mô hình có lúc tự bỏ lần phun: vẫn nhắc thuốc chuyên gia đã gắn, để báo ngày hái là có lại
@@ -759,13 +836,7 @@ def _drop_sprays_without_harvest(operations: List[Dict[str, Any]], turn: Dict[st
         kept = []
         for step in op["steps"]:
             medicine = medicines.get(step.get("product_id"))
-            if step.get("step_type") != "SPRAY":
-                safe = True
-            elif step.get("product_id"):
-                safe = medicine is not None and bool(pre_filter_medicines([medicine.model_dump()], None)[0])
-            else:
-                safe = bool(_NO_WAIT_SPRAY.search(str(step.get("title") or "")))
-            if safe:
+            if step.get("step_type") != "SPRAY" or _needs_no_wait(step, medicines):
                 kept.append(step)
             else:
                 name = medicine.name if medicine else str(step.get("title") or "")
@@ -1068,7 +1139,8 @@ def propose_care_plan_change(
     missing_steps = _ask_for_steps_once(serialized_ops, turn)
     if missing_steps:
         return {"status": "VALIDATION_ERROR", "error_code": "PLAN_STEPS_REQUIRED", "detail": missing_steps}
-    _fix_last_year_dates(serialized_ops)
+    fixed_years = _fix_last_year_dates(serialized_ops)
+    _drop_plant_as_place(serialized_ops)
     _fill_missing_harvest_date(serialized_ops, turn.get("message_harvest_days"))
     guessed_month = _use_first_day_of_named_month(serialized_ops, str(turn.get("message") or ""))
     no_harvest_date = _drop_guessed_harvest_steps(serialized_ops)
@@ -1078,6 +1150,8 @@ def propose_care_plan_change(
     client = CoreApiClient()
     _drop_product_tags(serialized_ops)
     summary_text = _PRODUCT_ID_TAG.sub("", valid_input.summary)
+    for wrong, right in fixed_years.items():
+        summary_text = summary_text.replace(wrong, right)
     changes_harvest = bool(valid_input.care_plan_id) and any(
         op.get("op") == "update_plan" and op.get("harvest_date") for op in serialized_ops
     )
@@ -1095,6 +1169,13 @@ def propose_care_plan_change(
             if aligned:
                 summary_text = f"{summary_text.rstrip('. ')}. Kèm theo: {'; '.join(aligned)}."[:500]
 
+    if valid_input.care_plan_id:
+        question = _spray_into_plan_without_harvest(serialized_ops, valid_input.care_plan_id, current_plan, turn, user_id, client)
+        if question:
+            return {"status": "VALIDATION_ERROR", "error_code": "HARVEST_DATE_REQUIRED", "detail": question}
+        lost_spray = _pending_spray_left_out(serialized_ops, turn)
+        if lost_spray:
+            return {"status": "VALIDATION_ERROR", "error_code": "SPRAY_STEP_REQUIRED", "detail": lost_spray}
     _add_missing_expert_care(serialized_ops, message, user_id, client)
     _keep_expert_doses_only(serialized_ops, message, user_id, client)
     waiting_sprays = _drop_sprays_without_harvest(serialized_ops, turn, user_id, client)
