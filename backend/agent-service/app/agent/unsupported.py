@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, Optional
 
-from app.agent.disease_mentions import mentioned_suffixes
+from app.agent.disease_mentions import disease_from_text, mentioned_suffixes
 from app.agent.expert_review import KIND_TREATMENT, REASON_NO_SOURCES
 from app.agent.guardrails import (
     CHEMICAL_PESTICIDES_PHI,
@@ -83,7 +83,7 @@ def unsupported_subject(message: Optional[str]) -> Optional[str]:
 
     if plant and not listed_plant and (asks or disease):
         return f"bệnh {disease} trên cây {plant}" if disease else f"bệnh trên cây {plant}"
-    if disease and not mentioned_suffixes(message):
+    if disease and not mentioned_suffixes(message) and not disease_from_text(message):
         return f"bệnh {disease}"
     return None
 

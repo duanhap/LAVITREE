@@ -1228,8 +1228,6 @@ class ReActAgent:
         # Không gán mã, nếu không Lavi sẽ lấy sổ tay và thuốc của ngô / cà chua để trả lời cho lúa / sầu riêng.
         if text_disease and names_unlisted_plant(text_disease, message):
             text_disease = None
-        if unsure_before and not text_disease:
-            text_disease = unsure_photo.named_by_user(message)
         if text_disease and unsure_before:
             unsure_photo.remember(conv_id, owner_id, None)
             unsure_before = None

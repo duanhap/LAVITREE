@@ -20,7 +20,7 @@ _PLANT_ALIASES = {
     "maize": "corn", "corn": "corn", "ngo": "corn",
     "pepper": "pepper", "capsicum": "pepper", "bell": "pepper",
     "tomato": "tomato", "potato": "potato", "apple": "apple", "grape": "grape",
-    "peach": "peach", "cherry": "cherry", "squash": "squash", "strawberry": "strawberry",
+    "peach": "peach", "cherry": "cherry", "squash": "squash", "pumpkin": "squash", "zucchini": "squash", "strawberry": "strawberry",
     "blueberry": "blueberry", "raspberry": "raspberry", "soybean": "soybean",
 }
 

@@ -15,6 +15,8 @@ import re
 import unicodedata
 from typing import Dict, List, Optional, Tuple
 
+from app.agent.crop_diseases import crop_diseases_named
+
 # Tên bệnh (đã chuẩn hóa chữ thường) -> hậu tố mã bệnh. Tên dài đặt trước để "mốc sương" không bị
 # "mốc lá" bắt nhầm.
 _DISEASE_NAMES: List[Tuple[str, str]] = [
@@ -141,6 +143,12 @@ def disease_from_text(text: Optional[str], current_code: Optional[str] = None) -
     Cây lấy từ câu; câu không nói cây thì lấy cây của bệnh đang theo dõi (current_code).
     """
     suffixes = mentioned_suffixes(text)
+    crops, by_crop = crop_diseases_named(text, current_code)
+    if by_crop:
+        # Nêu nhiều cây hoặc nhiều bệnh thì là mơ hồ. "Gỉ sắt" nằm trong cả hai bảng nên không tính là bệnh thứ hai
+        code = next(iter(by_crop))
+        same = {code.split("___", 1)[1]} | ({"Common_rust_"} if code == "Apple___Cedar_apple_rust" else set())
+        return code if len(by_crop) == 1 and len(crops) <= 1 and set(suffixes) <= same else None
     plain = _plain_sentences(text)
     if not suffixes and plain:
         # Câu nhờ gõ không dấu ghép với câu trả lời có dấu từ hộp chọn: đọc riêng phần không dấu
@@ -149,7 +157,9 @@ def disease_from_text(text: Optional[str], current_code: Optional[str] = None) -
         return None
     candidates = _CODES_BY_SUFFIX.get(suffixes[0], [])
     if len(candidates) == 1:
-        return candidates[0]
+        # "Táo bị đốm vòng": tên này trong danh mục chỉ có ở cây khác thì không gán
+        other_crop = crops and not _norm(text).isascii() and candidates[0].split("___", 1)[0] not in crops
+        return None if other_crop else candidates[0]
     prefix = _plant_prefix(_norm(text))
     if prefix is None and current_code and "___" in current_code:
         prefix = current_code.split("___", 1)[0]
