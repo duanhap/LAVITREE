@@ -31,7 +31,7 @@ import { parseTop3 } from '@/features/expert/top3';
 import { THREADS_CHANGED_EVENT } from '@/features/expert/useUnreadThreads';
 import ExpertThreadsTab from '@/features/admin/escalations/ExpertThreadsTab';
 import { plainText } from '@/features/expert/plainText';
-import ExpertVerdictPicker, { type ExpertVerdict } from '@/features/admin/escalations/ExpertVerdictPicker';
+import ExpertVerdictPicker, { type ExpertVerdict, type OtherDisease } from '@/features/admin/escalations/ExpertVerdictPicker';
 
 const VERDICT_BADGE: Record<ExpertVerdict, { label: string; className: string }> = {
   CORRECT: { label: 'Model đúng', className: 'border-status-ok/40 bg-status-ok-bg text-status-ok' },
@@ -74,6 +74,7 @@ export const AdminEscalationsPage: React.FC = () => {
   const [reviewSubmitting, setReviewSubmitting] = useState<boolean>(false);
   const [verdictInput, setVerdictInput] = useState<ExpertVerdict | null>(null);
   const [verdictDiseaseId, setVerdictDiseaseId] = useState<number | null>(null);
+  const [verdictOther, setVerdictOther] = useState<OtherDisease | null>(null);
   const [verdictError, setVerdictError] = useState<string | null>(null);
 
   // Tab 2: Phác đồ AI Lavi chờ duyệt (TASK-36 / DAY27 HITL)
@@ -139,7 +140,12 @@ export const AdminEscalationsPage: React.FC = () => {
       toast.error('Vui lòng nhập kết luận và hướng dẫn điều trị của chuyên gia.');
       return;
     }
-    if (verdictInput === 'INCORRECT' && !verdictDiseaseId) {
+    const other = verdictInput === 'INCORRECT' ? verdictOther : null;
+    if (other && !(other.plant.trim() && other.disease.trim())) {
+      setVerdictError('Vui lòng nhập đủ tên cây và tên bệnh.');
+      return;
+    }
+    if (verdictInput === 'INCORRECT' && !other && !verdictDiseaseId) {
       setVerdictError('Model sai: vui lòng chọn bệnh đúng.');
       return;
     }
@@ -151,7 +157,11 @@ export const AdminEscalationsPage: React.FC = () => {
         expert_notes: expertNoteInput.trim(),
         // Không chọn kết luận thì không gửi: backend giữ kết luận cũ (client cũ vẫn chạy như trước).
         ...(verdictInput
-          ? { expert_verdict: verdictInput, expert_disease_id: verdictInput === 'INCORRECT' ? verdictDiseaseId : null }
+          ? {
+              expert_verdict: verdictInput,
+              expert_disease_id: verdictInput === 'INCORRECT' && !other ? verdictDiseaseId : null,
+              ...(other ? { expert_other_disease: other.disease.trim(), expert_other_plant: other.plant.trim() } : {}),
+            }
           : {}),
         ...(takeOver ? { take_over: true } : {}),
       });
@@ -170,6 +180,8 @@ export const AdminEscalationsPage: React.FC = () => {
         )
       );
 
+      // Tên bệnh chuyên gia vừa chọn hoặc tự nhập do máy chủ ghép, tải lại cho đúng
+      void fetchEscalations();
       setSelectedEscalation(null);
       setExpertNoteInput('');
       window.dispatchEvent(new Event(THREADS_CHANGED_EVENT));
@@ -190,6 +202,7 @@ export const AdminEscalationsPage: React.FC = () => {
     setExpertNoteInput(item.expertNotes || '');
     setVerdictInput(item.expertVerdict ?? null);
     setVerdictDiseaseId(item.expertDiseaseId ?? null);
+    setVerdictOther(item.expertOtherDisease ? { plant: item.expertOtherPlant ?? '', disease: item.expertOtherDisease } : null);
     setVerdictError(null);
   };
 
@@ -578,7 +591,9 @@ export const AdminEscalationsPage: React.FC = () => {
           // Đang viết dở thì hỏi trước khi đóng, tránh mất kết luận vì lỡ bấm ra ngoài hoặc Esc
           const dirty =
             expertNoteInput.trim() !== (selectedEscalation?.expertNotes ?? '').trim() ||
-            (verdictInput ?? null) !== (selectedEscalation?.expertVerdict ?? null);
+            (verdictInput ?? null) !== (selectedEscalation?.expertVerdict ?? null) ||
+            (verdictOther?.disease ?? '') !== (selectedEscalation?.expertOtherDisease ?? '') ||
+            (verdictOther?.plant ?? '') !== (selectedEscalation?.expertOtherPlant ?? '');
           if (dirty && !window.confirm('Bỏ phần kết luận đang viết dở?')) return;
           setSelectedEscalation(null);
         }}
@@ -625,7 +640,16 @@ export const AdminEscalationsPage: React.FC = () => {
                 onVerdictChange={(v) => {
                   setVerdictInput(v);
                   setVerdictError(null);
-                  if (v !== 'INCORRECT') setVerdictDiseaseId(null);
+                  if (v !== 'INCORRECT') {
+                    setVerdictDiseaseId(null);
+                    setVerdictOther(null);
+                  }
+                }}
+                other={verdictOther}
+                onOtherChange={(next) => {
+                  setVerdictOther(next);
+                  if (next) setVerdictDiseaseId(null);
+                  setVerdictError(null);
                 }}
                 onDiseaseChange={(id) => {
                   setVerdictDiseaseId(id);

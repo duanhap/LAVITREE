@@ -594,6 +594,8 @@ public class LavitreeDbContext : DbContext
         modelBuilder.Entity<DiagnosisRecord>(entity =>
         {
             entity.Property(e => e.ExpertVerdict).HasMaxLength(16);
+            entity.Property(e => e.ExpertOtherDisease).HasMaxLength(150);
+            entity.Property(e => e.ExpertOtherPlant).HasMaxLength(80);
             entity.ToTable(t => t.HasCheckConstraint("CK_DiagnosisRecords_ExpertVerdict",
                 "\"ExpertVerdict\" IS NULL OR \"ExpertVerdict\" IN ('CORRECT', 'INCORRECT', 'INCONCLUSIVE')"));
             // Giữ nguyên quan hệ cũ (bệnh model dự đoán); khai báo rõ vì nay có 2 FK cùng tới Diseases

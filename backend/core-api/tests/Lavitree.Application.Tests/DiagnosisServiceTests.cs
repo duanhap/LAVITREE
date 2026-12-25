@@ -293,6 +293,33 @@ public class DiagnosisServiceTests
         Assert.Equal(expected == ServiceStatus.Ok ? 1 : 0, _unitOfWork.Saves);
     }
 
+    [Theory]
+    [InlineData("INCORRECT", null, "Bệnh  ghẻ\nsẹo ", " Bưởi", ServiceStatus.Ok)]
+    [InlineData("INCORRECT", null, "Bệnh ghẻ", " ", ServiceStatus.Invalid)]
+    [InlineData("INCORRECT", null, null, "Bưởi", ServiceStatus.Invalid)]
+    [InlineData("INCORRECT", 8, "Bệnh ghẻ", "Bưởi", ServiceStatus.Invalid)]
+    [InlineData("CORRECT", null, "Bệnh ghẻ", "Bưởi", ServiceStatus.Invalid)]
+    [InlineData(null, null, "Bệnh ghẻ", "Bưởi", ServiceStatus.Invalid)]
+    public async Task Expert_can_type_a_disease_outside_the_catalog(string? verdict, int? id, string? disease, string? plant, ServiceStatus expected)
+    {
+        var record = new DiagnosisRecord { DiseaseId = 7, RequiresExpert = true };
+        _diagnoses.Records.Add(record);
+        _threads.Thread = new ExpertThread { DiagnosisRecordId = record.Id };
+        var dto = new ExpertReviewDto { ExpertNotes = "Cắt cành bệnh", ExpertVerdict = verdict, ExpertDiseaseId = id, ExpertOtherDisease = disease, ExpertOtherPlant = plant };
+
+        var result = await CreateService().ReviewAsync(record.Id, Guid.NewGuid(), dto, CancellationToken.None);
+
+        Assert.Equal(expected, result.Status);
+        if (expected != ServiceStatus.Ok) { Assert.Null(record.ExpertOtherDisease); return; }
+        Assert.Equal(("Bệnh ghẻ sẹo", "Bưởi"), (record.ExpertOtherDisease, record.ExpertOtherPlant));
+        Assert.Contains("Bệnh ghẻ sẹo", Assert.Single(_threads.Appended).Body);
+
+        // Sửa lại thành "Model đúng" thì bỏ bệnh tự nhập
+        await CreateService().ReviewAsync(record.Id, Guid.NewGuid(), new ExpertReviewDto { ExpertNotes = "Xem lại", ExpertVerdict = "CORRECT" }, CancellationToken.None);
+        Assert.Null(record.ExpertOtherDisease);
+        Assert.Null(record.ExpertOtherPlant);
+    }
+
     [Fact]
     public async Task Diagnosis_is_attached_to_the_farmers_plan_for_the_same_plant()
     {

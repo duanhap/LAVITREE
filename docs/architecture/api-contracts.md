@@ -936,8 +936,9 @@ Body giữ nguyên `{ product_id, dosage_instruction?, usage_profile?, source_ur
   ```
 - **TASK-44, kết luận về model (không bắt buộc, client cũ chỉ gửi `expert_notes` vẫn `200`):**
   - `expert_verdict`: `CORRECT` (model đúng) | `INCORRECT` (model sai) | `INCONCLUSIVE` (chưa kết luận được). Không gửi / `null` thì giữ kết luận cũ.
-  - `expert_disease_id`: bệnh đúng theo chuyên gia, **bắt buộc khi `INCORRECT`**.
-  - `400` kèm thông báo tiếng Việt khi: `expert_verdict` lạ; `INCORRECT` thiếu bệnh; mã bệnh không tồn tại; có `expert_disease_id` mà không có `expert_verdict`; `INCORRECT` mà bệnh trùng bệnh model đã đoán.
+  - `expert_disease_id`: bệnh đúng theo chuyên gia. `INCORRECT` cần **một trong hai**: trường này, hoặc cặp bệnh tự nhập bên dưới.
+  - `expert_other_disease` (≤ 150) và `expert_other_plant` (≤ 80): bệnh và cây tự nhập khi danh mục chưa có, phải gửi cả hai. Hồ sơ hiện tên này và lời dặn, `class_code` rỗng, không có thuốc, cách chữa hay nguồn. Không tự thêm vào danh mục bệnh.
+  - `400` kèm thông báo tiếng Việt khi: `expert_verdict` lạ; `INCORRECT` thiếu bệnh; gửi cả bệnh trong danh mục lẫn bệnh tự nhập; bệnh tự nhập thiếu tên cây hoặc tên bệnh, quá dài, hoặc đi với kết luận khác `INCORRECT`; mã bệnh không tồn tại; có `expert_disease_id` mà không có `expert_verdict`; `INCORRECT` mà bệnh trùng bệnh model đã đoán.
 - **Quy tắc Nghiệp vụ & Bảo mật**:
   - Giới hạn độ dài: `expert_notes` không được rỗng và $\le 2000$ ký tự.
   - Tách biệt lưu trữ: Kết luận được ghi vào cột `ExpertNotes` và thời điểm `ExpertReviewedAt`, **tuyệt đối không ghi đè** vào cột `Notes` (câu hỏi ban đầu của nông dân).
@@ -1426,7 +1427,8 @@ Query: `hours` 1–2160 (mặc định 24), `bucket` = `auto` | `5m` | `15m` | `
   "expert_accuracy": { "reviewed": 10, "correct": 8, "incorrect": 2, "inconclusive": 0, "accuracy_pct": 80.0,
                        "low_sample": false, "min_sample": 10, "window_hours": 720,
                        "per_class": [ { "class_code": "...", "disease_name": "...", "cases": 3, "correct": 2, "incorrect": 1, "inconclusive": 0, "accuracy_pct": 66.7 } ],
-                       "confusions": [ { "predicted_class_code": "...", "predicted_name": "...", "expert_disease_id": 12, "expert_class_code": "...", "expert_name": "...", "count": 2 } ] },
+                       "confusions": [ { "predicted_class_code": "...", "predicted_name": "...", "expert_disease_id": 12, "expert_class_code": "...", "expert_name": "...", "count": 2 } ],
+                       "other_diseases": [ { "plant_name": "Bưởi", "disease_name": "Bệnh ghẻ sẹo", "count": 1 } ] },
   "health": { "reachable": true, "model_loaded": true, "model_version": "sha256:9d81e6b2c450", "ood_threshold": 1.8311, "num_classes": 38, "latency_ms": 4, "checked_at": "2026-12-11T16:15:00+07:00" }
 }
 ```

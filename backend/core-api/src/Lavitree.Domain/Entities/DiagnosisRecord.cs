@@ -34,7 +34,10 @@ public class DiagnosisRecord : BaseEntity
     // TASK-44: kết luận của chuyên gia về dự đoán của model, để đo độ chính xác ngoài đồng.
     /// <summary>CORRECT | INCORRECT | INCONCLUSIVE (xem ExpertVerdicts). null = chưa kết luận.</summary>
     public string? ExpertVerdict { get; set; }
-    /// <summary>Bệnh đúng theo chuyên gia. Bắt buộc khi ExpertVerdict = INCORRECT.</summary>
+    /// <summary>Bệnh đúng theo chuyên gia. Khi ExpertVerdict = INCORRECT thì có cột này hoặc ExpertOtherDisease.</summary>
     public int? ExpertDiseaseId { get; set; }
     public Disease? ExpertDisease { get; set; }
+    /// <summary>Bệnh và cây chuyên gia tự nhập vì danh mục chưa có. Chỉ là chữ, không có thuốc hay cách chữa đi kèm.</summary>
+    public string? ExpertOtherDisease { get; set; }
+    public string? ExpertOtherPlant { get; set; }
 }

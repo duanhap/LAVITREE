@@ -795,6 +795,14 @@ namespace Lavitree.Infrastructure.Migrations
                     b.Property<string>("ExpertNotes")
                         .HasColumnType("text");
 
+                    b.Property<string>("ExpertOtherDisease")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("ExpertOtherPlant")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
                     b.Property<DateTime?>("ExpertReviewedAt")
                         .HasColumnType("timestamp with time zone");
 

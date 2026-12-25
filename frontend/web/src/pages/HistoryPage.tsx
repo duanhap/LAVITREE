@@ -649,8 +649,8 @@ export const HistoryPage: React.FC = () => {
                     </Button>
                   )}
 
-                  {/* Chưa chắc bệnh thì không mở Lavi với bệnh đang đoán, kẻo Lavi trả lời cách chữa của bệnh sai */}
-                  {!effectiveUncertain(detailData) && (
+                  {/* Chưa chắc bệnh, hoặc bệnh chuyên gia tự nhập mà Lavi chưa có tài liệu, thì không mở Lavi kẻo trả lời cách chữa của bệnh sai */}
+                  {!effectiveUncertain(detailData) && detailData.result?.class_code && (
                     <Button
                       type="button"
                       size="sm"

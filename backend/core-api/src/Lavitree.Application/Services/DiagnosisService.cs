@@ -550,7 +550,7 @@ public sealed class DiagnosisService : IDiagnosisService
             ExpertNotes = r.ExpertNotes,
             ExpertReviewedAt = r.ExpertReviewedAt,
             ExpertDiseaseName = ExpertDiseaseLabel(r),
-            ExpertClassCode = ExpertDiseaseLabel(r) is null ? null : r.ExpertDisease!.ClassCode,
+            ExpertClassCode = ExpertDiseaseLabel(r) is null ? null : r.ExpertDisease?.ClassCode,
             RecoveryStatus = NormalizeDisplayRecoveryStatus(r, EffectiveDisease(r)?.ClassCode),
             CarePlanId = r.CarePlan != null && !r.CarePlan.IsDeleted ? r.CarePlanId : null,
             CarePlanTitle = r.CarePlan != null && !r.CarePlan.IsDeleted ? r.CarePlan.Title : null,
@@ -620,9 +620,10 @@ public sealed class DiagnosisService : IDiagnosisService
         }
 
         // Chuyên gia kết luận bệnh khác thì cây, cách xử lý, thuốc và nguồn đều theo bệnh đó, không theo bệnh model đoán
-        var expertClass = ExpertDiseaseLabel(record) is null ? null : record.ExpertDisease!.ClassCode;
+        // Bệnh chuyên gia tự nhập thì không có mã: EffectiveDisease chỉ mang tên, nên không kéo theo thuốc hay cách chữa nào
+        var expertClass = ExpertDiseaseLabel(record) is null ? null : record.ExpertDisease?.ClassCode;
         var disease = expertClass is null
-            ? record.Disease
+            ? EffectiveDisease(record)
             : await _diseases.GetWithTreatmentAsync(expertClass, cancellationToken) ?? record.ExpertDisease;
         var resolved = ResolvedByExpert(record);
         var isUncertain = record.IsUncertain && !resolved;
@@ -637,11 +638,12 @@ public sealed class DiagnosisService : IDiagnosisService
         var recommendedProducts = MapAllowedProducts(guideDisease, harvestDaysLeft);
 
         // Trích xuất tài liệu khuyến nông đối chứng
-        var verifiedSources = isUncertain
+        var verifiedSources = isUncertain || classCode.Length == 0
             ? new List<VerifiedSourceDto>()
             : await _knowledgeSources.GetApprovedSourcesAsync(classCode, MaxVerifiedSources, cancellationToken);
 
-        var severityLevel = SeverityText(
+        // Không tự đặt mức nặng nhẹ cho bệnh hệ thống chưa biết
+        var severityLevel = OtherDiseaseLabel(record) != null ? string.Empty : SeverityText(
             classCode.EndsWith("___healthy", StringComparison.OrdinalIgnoreCase),
             disease?.SeverityLevel,
             isUncertain);
@@ -707,14 +709,14 @@ public sealed class DiagnosisService : IDiagnosisService
             Notes = record.Notes,
             CarePlanId = record.CarePlan != null && !record.CarePlan.IsDeleted ? record.CarePlanId : null,
             CarePlanTitle = record.CarePlan != null && !record.CarePlan.IsDeleted ? record.CarePlan.Title : null,
-            CarePlanOutdated = expertClass != null && record.CarePlan != null && !record.CarePlan.IsDeleted
+            CarePlanOutdated = ExpertDiseaseLabel(record) != null && record.CarePlan != null && !record.CarePlan.IsDeleted
                 && string.Equals(record.CarePlan.DiseaseCode, predictedClass, StringComparison.OrdinalIgnoreCase),
             RecoveryStatus = NormalizeDisplayRecoveryStatus(record, classCode),
             RequiresExpert = record.RequiresExpert,
             ExpertNotes = record.ExpertNotes,
             ExpertReviewedAt = record.ExpertReviewedAt,
             ExpertDiseaseName = ExpertDiseaseLabel(record),
-            ExpertClassCode = ExpertDiseaseLabel(record) is null ? null : record.ExpertDisease!.ClassCode,
+            ExpertClassCode = expertClass,
             ExpertVerdict = record.ExpertVerdict,
             Result = new DiagnoseResultDataDto
             {
@@ -905,6 +907,8 @@ public sealed class DiagnosisService : IDiagnosisService
         // TASK-44: kết luận Đúng/Sai (không bắt buộc, để client cũ chỉ gửi expert_notes vẫn chạy)
         string? verdict = null;
         int? expertDiseaseId = null;
+        var otherDisease = OneLine(dto.ExpertOtherDisease);
+        var otherPlant = OneLine(dto.ExpertOtherPlant);
         if (!string.IsNullOrWhiteSpace(dto.ExpertVerdict))
         {
             verdict = dto.ExpertVerdict.Trim().ToUpperInvariant();
@@ -912,7 +916,26 @@ public sealed class DiagnosisService : IDiagnosisService
             {
                 return ServiceResult<ExpertReviewResultDto>.Fail(ServiceStatus.Invalid, "Kết luận không hợp lệ. Chọn Model đúng (CORRECT), Model sai (INCORRECT) hoặc Chưa kết luận được (INCONCLUSIVE).");
             }
-            if (verdict == ExpertVerdicts.Incorrect)
+            if (verdict != ExpertVerdicts.Incorrect && (otherDisease != null || otherPlant != null))
+            {
+                return ServiceResult<ExpertReviewResultDto>.Fail(ServiceStatus.Invalid, "Chỉ nhập bệnh khác khi kết luận \"Model sai\".");
+            }
+            if (verdict == ExpertVerdicts.Incorrect && (otherDisease != null || otherPlant != null))
+            {
+                if (dto.ExpertDiseaseId != null)
+                {
+                    return ServiceResult<ExpertReviewResultDto>.Fail(ServiceStatus.Invalid, "Chọn bệnh trong danh mục hoặc tự nhập bệnh khác, không gửi cả hai.");
+                }
+                if (otherDisease == null || otherPlant == null)
+                {
+                    return ServiceResult<ExpertReviewResultDto>.Fail(ServiceStatus.Invalid, "Bệnh không có trong danh mục: vui lòng nhập đủ tên cây và tên bệnh.");
+                }
+                if (otherDisease.Length > 150 || otherPlant.Length > 80)
+                {
+                    return ServiceResult<ExpertReviewResultDto>.Fail(ServiceStatus.Invalid, "Tên bệnh tối đa 150 ký tự, tên cây tối đa 80 ký tự.");
+                }
+            }
+            else if (verdict == ExpertVerdicts.Incorrect)
             {
                 if (dto.ExpertDiseaseId is null)
                 {
@@ -926,7 +949,7 @@ public sealed class DiagnosisService : IDiagnosisService
                 expertDiseaseId = dto.ExpertDiseaseId;
             }
         }
-        else if (dto.ExpertDiseaseId.HasValue)
+        else if (dto.ExpertDiseaseId.HasValue || otherDisease != null || otherPlant != null)
         {
             return ServiceResult<ExpertReviewResultDto>.Fail(ServiceStatus.Invalid, "Chỉ chọn bệnh đúng khi kết luận \"Model sai\".");
         }
@@ -965,13 +988,15 @@ public sealed class DiagnosisService : IDiagnosisService
             // Client cũ không gửi verdict thì giữ nguyên kết luận đã có
             record.ExpertVerdict = verdict;
             record.ExpertDiseaseId = expertDiseaseId;
+            record.ExpertOtherDisease = otherDisease;
+            record.ExpertOtherPlant = otherPlant;
         }
 
         if (thread != null && reviewerId is { } expertId)
         {
             var expertName = await _users.GetFullNameAsync(expertId, cancellationToken);
             var diseaseName = record.ExpertDiseaseId == null
-                ? null
+                ? record.ExpertOtherDisease
                 : await _diseases.GetNameByIdAsync(record.ExpertDiseaseId.Value, cancellationToken);
             _expertThreads.Append(thread, expertId, expertName ?? "Chuyên gia Lavitree", ExpertThreadRules.Expert, ExpertThreadRules.Conclusion,
                 ExpertThreadRules.DiagnosisConclusionText(record.ExpertVerdict, diseaseName, record.ExpertNotes));
@@ -986,9 +1011,15 @@ public sealed class DiagnosisService : IDiagnosisService
             ExpertNotes = record.ExpertNotes,
             ExpertReviewedAt = record.ExpertReviewedAt,
             ExpertVerdict = record.ExpertVerdict,
-            ExpertDiseaseId = record.ExpertDiseaseId
+            ExpertDiseaseId = record.ExpertDiseaseId,
+            ExpertOtherDisease = record.ExpertOtherDisease,
+            ExpertOtherPlant = record.ExpertOtherPlant
         });
     }
+
+    /// <summary>Tên tự nhập: gộp khoảng trắng và xuống dòng, trống thì null.</summary>
+    private static string? OneLine(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     private static string? Truncate(string? value, int max) =>
         value == null ? null : (value.Length <= max ? value : value[..max]);
@@ -1058,6 +1089,7 @@ public sealed class DiagnosisService : IDiagnosisService
     /// </summary>
     public static string? ExpertDiseaseLabel(DiagnosisRecord record)
     {
+        if (OtherDiseaseLabel(record) is { } other) return other;
         if (record.ExpertDisease is null || record.ExpertVerdict != ExpertVerdicts.Incorrect) return null;
         if (record.ExpertDiseaseId == record.DiseaseId) return null;
         var name = record.ExpertDisease.CommonNameVi;
@@ -1065,8 +1097,20 @@ public sealed class DiagnosisService : IDiagnosisService
     }
 
     /// <summary>Bệnh dùng để hiển thị và hướng dẫn: bệnh chuyên gia chọn nếu đã sửa, còn lại là bệnh model đoán.</summary>
-    public static Disease? EffectiveDisease(DiagnosisRecord record) =>
-        ExpertDiseaseLabel(record) is null ? record.Disease : record.ExpertDisease;
+    public static Disease? EffectiveDisease(DiagnosisRecord record)
+    {
+        // Bệnh tự nhập: dựng tạm để lấy tên, không mã lớp, không thuốc, không bài Sổ tay (không lưu vào CSDL)
+        if (OtherDiseaseLabel(record) is { } other)
+        {
+            return new Disease { ClassCode = string.Empty, CommonNameVi = other, Plant = new PlantCategory { Name = record.ExpertOtherPlant ?? string.Empty } };
+        }
+        return ExpertDiseaseLabel(record) is null ? record.Disease : record.ExpertDisease;
+    }
+
+    /// <summary>Tên bệnh chuyên gia tự nhập vì danh mục chưa có; null nếu không phải trường hợp này.</summary>
+    public static string? OtherDiseaseLabel(DiagnosisRecord record) =>
+        record.ExpertVerdict == ExpertVerdicts.Incorrect && !string.IsNullOrWhiteSpace(record.ExpertOtherDisease)
+            ? record.ExpertOtherDisease : null;
 
     /// <summary>Chuyên gia đã xác nhận đúng hoặc đã chọn bệnh khác: không còn coi là "chưa chắc" nữa.</summary>
     public static bool ResolvedByExpert(DiagnosisRecord record) =>

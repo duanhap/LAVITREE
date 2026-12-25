@@ -691,6 +691,7 @@ export const ConfusionTable: React.FC<ChartBaseProps> = ({ data, loading, error,
   const acc = data?.expert_accuracy;
   const view = accuracyView(acc);
   const items = acc?.confusions ?? [];
+  const others = acc?.other_diseases ?? [];
   const max = Math.max(1, ...items.map((c) => c.count));
   return (
     <ChartCard
@@ -701,12 +702,12 @@ export const ConfusionTable: React.FC<ChartBaseProps> = ({ data, loading, error,
       loading={loading}
       error={error}
       onRetry={onRetry}
-      isEmpty={!loading && !error && items.length === 0}
+      isEmpty={!loading && !error && items.length === 0 && others.length === 0}
       emptyText={view.empty ? EXPERT_EMPTY_TEXT : `Chưa có ca nào chuyên gia kết luận Model sai trong ${expertWindowLabel(acc)} qua`}
       height={150}
     >
       {view.lowSample && view.note && <LowSampleNote text={view.note} />}
-      <ol className="divide-y divide-border rounded-lg border border-border">
+      {items.length > 0 && <ol className="divide-y divide-border rounded-lg border border-border">
         {items.map((c) => (
           <li key={`${c.predicted_class_code}->${c.expert_disease_id}`}>
             <Link
@@ -731,7 +732,22 @@ export const ConfusionTable: React.FC<ChartBaseProps> = ({ data, loading, error,
             </Link>
           </li>
         ))}
-      </ol>
+      </ol>}
+      {others.length > 0 && (
+        <div className={cn(items.length > 0 && 'mt-3')}>
+          <p className="mb-1.5 text-xs font-semibold text-foreground">Bệnh chưa có trong danh mục (chuyên gia tự nhập)</p>
+          <ul className="divide-y divide-border rounded-lg border border-border">
+            {others.map((o) => (
+              <li key={`${o.plant_name}|${o.disease_name}`} className="flex items-center justify-between gap-3 px-3 py-2 text-xs">
+                <span className="min-w-0 break-words font-medium text-foreground">
+                  {o.disease_name} <span className="text-muted-foreground">· {o.plant_name}</span>
+                </span>
+                <span className="shrink-0 font-semibold tabular-nums text-foreground">{o.count} ca</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </ChartCard>
   );
 };

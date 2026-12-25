@@ -141,7 +141,9 @@ public class ExpertThreadsController : ControllerBase
                 diagnosis_id = r.Thread.DiagnosisRecordId,
                 approval_id = r.Thread.PlanApprovalId,
                 title = r.Thread.DiagnosisRecord != null
-                    ? ((r.Thread.DiagnosisRecord.ExpertVerdict == ExpertVerdicts.Incorrect && r.Thread.DiagnosisRecord.ExpertDisease != null && r.Thread.DiagnosisRecord.ExpertDiseaseId != r.Thread.DiagnosisRecord.DiseaseId)
+                    ? ((r.Thread.DiagnosisRecord.ExpertVerdict == ExpertVerdicts.Incorrect && r.Thread.DiagnosisRecord.ExpertOtherDisease != null)
+                        ? r.Thread.DiagnosisRecord.ExpertOtherPlant + " · " + r.Thread.DiagnosisRecord.ExpertOtherDisease
+                        : (r.Thread.DiagnosisRecord.ExpertVerdict == ExpertVerdicts.Incorrect && r.Thread.DiagnosisRecord.ExpertDisease != null && r.Thread.DiagnosisRecord.ExpertDiseaseId != r.Thread.DiagnosisRecord.DiseaseId)
                         ? r.Thread.DiagnosisRecord.ExpertDisease!.Plant.Name + " · " + r.Thread.DiagnosisRecord.ExpertDisease.CommonNameVi
                         : r.Thread.DiagnosisRecord.Disease.Plant.Name + " · " + r.Thread.DiagnosisRecord.Disease.CommonNameVi)
                     : r.Thread.PlanApproval != null ? r.Thread.PlanApproval.UserQuestion
@@ -272,7 +274,9 @@ public class ExpertThreadsController : ControllerBase
                     assigned_expert_id = t.AssignedExpertId,
                     assigned_expert_name = t.AssignedExpert != null ? t.AssignedExpert.FullName : null,
                     title = t.DiagnosisRecord != null
-                        ? ((t.DiagnosisRecord.ExpertVerdict == ExpertVerdicts.Incorrect && t.DiagnosisRecord.ExpertDisease != null && t.DiagnosisRecord.ExpertDiseaseId != t.DiagnosisRecord.DiseaseId)
+                        ? ((t.DiagnosisRecord.ExpertVerdict == ExpertVerdicts.Incorrect && t.DiagnosisRecord.ExpertOtherDisease != null)
+                        ? t.DiagnosisRecord.ExpertOtherPlant + " · " + t.DiagnosisRecord.ExpertOtherDisease
+                        : (t.DiagnosisRecord.ExpertVerdict == ExpertVerdicts.Incorrect && t.DiagnosisRecord.ExpertDisease != null && t.DiagnosisRecord.ExpertDiseaseId != t.DiagnosisRecord.DiseaseId)
                         ? t.DiagnosisRecord.ExpertDisease!.Plant.Name + " · " + t.DiagnosisRecord.ExpertDisease.CommonNameVi
                         : t.DiagnosisRecord.Disease.Plant.Name + " · " + t.DiagnosisRecord.Disease.CommonNameVi)
                         : t.PlanApproval != null ? t.PlanApproval.UserQuestion
@@ -305,6 +309,7 @@ public class ExpertThreadsController : ControllerBase
             EF.Functions.ILike(t.User.FullName, like)
             || (t.User.Phone != null && EF.Functions.ILike(t.User.Phone, like))
             || (t.DiagnosisRecord != null && (EF.Functions.ILike(t.DiagnosisRecord.Disease.CommonNameVi, like)
+                || (t.DiagnosisRecord.ExpertOtherDisease != null && EF.Functions.ILike(t.DiagnosisRecord.ExpertOtherDisease, like))
                 || (t.DiagnosisRecord.ExpertDisease != null && EF.Functions.ILike(t.DiagnosisRecord.ExpertDisease.CommonNameVi, like))))
             || (t.PlanApproval != null && EF.Functions.ILike(t.PlanApproval.UserQuestion, like)));
     }
@@ -408,8 +413,8 @@ public class ExpertThreadsController : ControllerBase
                 t.DiagnosisRecordId,
                 Diagnosis = t.DiagnosisRecord == null ? null : new
                 {
-                    Plant = (t.DiagnosisRecord.ExpertVerdict == ExpertVerdicts.Incorrect && t.DiagnosisRecord.ExpertDisease != null && t.DiagnosisRecord.ExpertDiseaseId != t.DiagnosisRecord.DiseaseId) ? t.DiagnosisRecord.ExpertDisease!.Plant.Name : t.DiagnosisRecord.Disease.Plant.Name,
-                    Disease = (t.DiagnosisRecord.ExpertVerdict == ExpertVerdicts.Incorrect && t.DiagnosisRecord.ExpertDisease != null && t.DiagnosisRecord.ExpertDiseaseId != t.DiagnosisRecord.DiseaseId) ? t.DiagnosisRecord.ExpertDisease!.CommonNameVi : t.DiagnosisRecord.Disease.CommonNameVi,
+                    Plant = (t.DiagnosisRecord.ExpertVerdict == ExpertVerdicts.Incorrect && t.DiagnosisRecord.ExpertOtherDisease != null) ? t.DiagnosisRecord.ExpertOtherPlant! : (t.DiagnosisRecord.ExpertVerdict == ExpertVerdicts.Incorrect && t.DiagnosisRecord.ExpertDisease != null && t.DiagnosisRecord.ExpertDiseaseId != t.DiagnosisRecord.DiseaseId) ? t.DiagnosisRecord.ExpertDisease!.Plant.Name : t.DiagnosisRecord.Disease.Plant.Name,
+                    Disease = (t.DiagnosisRecord.ExpertVerdict == ExpertVerdicts.Incorrect && t.DiagnosisRecord.ExpertOtherDisease != null) ? t.DiagnosisRecord.ExpertOtherDisease! : (t.DiagnosisRecord.ExpertVerdict == ExpertVerdicts.Incorrect && t.DiagnosisRecord.ExpertDisease != null && t.DiagnosisRecord.ExpertDiseaseId != t.DiagnosisRecord.DiseaseId) ? t.DiagnosisRecord.ExpertDisease!.CommonNameVi : t.DiagnosisRecord.Disease.CommonNameVi,
                     t.DiagnosisRecord.OriginalImageUrl, t.DiagnosisRecord.Confidence, t.DiagnosisRecord.IsUncertain,
                     t.DiagnosisRecord.Notes, t.DiagnosisRecord.CreatedAt
                 },

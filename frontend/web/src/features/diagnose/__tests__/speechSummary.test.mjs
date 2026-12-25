@@ -120,5 +120,8 @@ test('chuyên gia đã sửa bệnh: đọc theo chuyên gia, không đọc % ha
   assert.doesNotMatch(text, /phần trăm|Lavi đoán|chụp lại/);
   assert.match(text, /lời dặn của chuyên gia/);
   assert.match(text, /Cắt bỏ lá bệnh/);
+  const noGuide = buildDiagnosisSpeech({ ...base, treatment_guidelines: [], expert_verdict: 'INCORRECT', expert_disease_name: 'Bệnh ghẻ sẹo', expert_notes: 'Cắt lá bệnh.' }, null);
+  assert.match(noGuide, /làm theo lời dặn của chuyên gia/);
+  assert.doesNotMatch(noGuide, /nên nhờ chuyên gia/);
   assert.match(buildDiagnosisSpeech({ ...base, expert_verdict: 'INCORRECT', expert_disease_name: 'Khỏe' }, 'healthy'), /Chuyên gia kết luận lá Cà chua này khỏe/);
 });

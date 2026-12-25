@@ -96,7 +96,7 @@ public partial class CarePlanService
                     SortKey = at,
                     DiagnosisId = d.Id,
                     Title = "Kết luận của chuyên gia",
-                    Subtitle = d.ExpertNotes ?? (d.ExpertDisease?.CommonNameVi ?? "Đã xem ca khám"),
+                    Subtitle = d.ExpertNotes ?? (d.ExpertDisease?.CommonNameVi ?? d.ExpertOtherDisease ?? "Đã xem ca khám"),
                     ClassCode = d.ExpertDisease?.ClassCode,
                 });
             }
