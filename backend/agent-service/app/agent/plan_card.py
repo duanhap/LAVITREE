@@ -182,6 +182,19 @@ def corrects_card_place(card: Dict[str, Any], message: str) -> bool:
     return any(text[m.end():].startswith(fold_text(place)) for m in _OWN_PLACE.finditer(text))
 
 
+def corrects_card_harvest(card: Dict[str, Any], message: str, today: date) -> bool:
+    """
+    Thẻ vừa soạn xong mà người dùng báo ngày hái khác: soạn lại thẻ. Web thật 25/12: nhắn "5 ngày nữa hái" thì Lavi vừa nói
+    "thẻ chưa đổi" vừa nói "đã bỏ lần phun khỏi thẻ", còn thẻ cũ vẫn có thuốc cách ly 7 ngày.
+    """
+    days = extract_harvest_days_from_text(message)
+    if days is None or days == card_harvest_days(card, today) or len(message) > 80:
+        return False
+    text = fold_text(message)
+    return "?" not in message and not _ONLY_ASKING.search(text) and not re.search(
+        r"(?<!\w)(?:khong|ko|hong|duoc|phun|xit|thuoc|benh|bi|gi|sao)(?!\w)", text)
+
+
 def card_request(card: Dict[str, Any], message: str) -> str:
     """Câu nhờ đủ ý để cả lượt đọc đúng cây, bệnh, nơi trồng, ngày hái của thẻ, không lẫn sang vườn khác."""
     parts = [f"Lập lại kế hoạch chăm {card.get('plant_name') or 'cây'}"]
@@ -192,6 +205,9 @@ def card_request(card: Dict[str, Any], message: str) -> str:
     if card.get("location") and not place_from_text(message):
         parts.append(f"ở {card['location']}")
     text = " ".join(parts)
+    if "chuyen gia" in fold_text(json.dumps(card, ensure_ascii=False, default=str)):
+        # Thẻ theo lời chuyên gia thì soạn lại vẫn theo lời đó: giữ tên bệnh, việc chuyên gia dặn và luật về liều
+        text += f" ({card.get('title')}) theo lời chuyên gia dặn"
     if card.get("harvest_date") and extract_harvest_days_from_text(message) is None:
         try:
             text += f", thu hoạch ngày {date.fromisoformat(str(card['harvest_date'])[:10]):%d/%m/%Y}"

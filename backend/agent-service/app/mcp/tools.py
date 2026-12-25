@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Optional
 
 from app.agent.busy_text import busy_days
 from app.agent.harvest_text import _fold_vi, named_harvest_month
+from app.agent.plan_autoattach import fold_text
 from app.agent.plan_intent import names_task_days
 from app.agent.vn_dates import extract_start_date_from_text, today_vn
 from app.agent.guardrails import find_banned_substances
@@ -344,6 +345,45 @@ def _drop_product_tags(operations: List[Dict[str, Any]]) -> None:
 
 DOSE_NOT_GIVEN = "Theo nhãn, hỏi lại chuyên gia"
 _FOLLOWS_EXPERT = re.compile(r"lời chuyên gia dặn|loi chuyen gia dan", re.IGNORECASE)
+
+
+_PRUNE_WORDS = re.compile(r"(?<!\w)(?:tỉa|cắt|dọn|gom|ngắt|nhổ|đốt|tiêu hủy|tiêu huỷ)(?!\w)", re.IGNORECASE)
+_NEGATED = re.compile(r"(?<!\w)(?:không|đừng|chưa|khỏi)(?!\w)", re.IGNORECASE)
+
+
+def _add_missing_expert_care(operations: List[Dict[str, Any]], message: str, user_id: str, client: Any) -> None:
+    """
+    Chuyên gia dặn tỉa cành, dọn lá mà thẻ chỉ có phun và kiểm tra thì thêm lại việc đó, chép nguyên lời chuyên gia.
+    Web thật 25/12: cùng một câu hỏi, lúc có lúc không có việc tỉa cành dù đã dặn mô hình không bỏ việc nào.
+    """
+    if not _FOLLOWS_EXPERT.search(message):
+        return
+    for op in operations:
+        steps = op.get("steps") or []
+        if op.get("op") != "create_plan" or not steps or any(s.get("step_type") == "CULTURAL" for s in steps):
+            continue
+        asked = fold_text(message)
+        record = next(
+            (r for r in client.fetch_farmer_diagnosis_history(user_id=user_id, limit=10) or []
+             if r.get("expert_confirmed") and _short_disease(r.get("disease_name")) and _short_disease(r.get("disease_name")) in asked),
+            None,
+        )
+        body = _EXPERT_MEDICINE.sub("", str((record or {}).get("expert_notes") or ""))
+        sentence = next(
+            (s.strip() for s in re.split(r"(?<=[.!?;])\s+|\n+", body) if _PRUNE_WORDS.search(s) and not _NEGATED.search(s)), None)
+        days = [str(s.get("scheduled_date")) for s in steps if s.get("scheduled_date")]
+        if sentence and days:
+            has_branch = re.search(r"(?<!\w)cành(?!\w)", sentence, re.IGNORECASE)
+            op["steps"] = [
+                {"step_type": "CULTURAL", "title": "Tỉa cành bệnh, dọn sạch vườn" if has_branch else "Dọn lá, cây bệnh",
+                 "scheduled_date": min(days), "status": "TODO", "notes": sentence[:300]},
+                *({k: v for k, v in s.items() if k != "step_order"} for s in steps),
+            ]
+
+
+def _short_disease(name: Any) -> str:
+    """"Bệnh mốc sương (Late blight)" -> "moc suong" để so với câu người dùng."""
+    return re.sub(r"^benh ", "", fold_text(re.sub(r"\(.*?\)", " ", str(name or "")))).strip()
 
 
 def _keep_expert_doses_only(operations: List[Dict[str, Any]], message: str, user_id: str, client: Any) -> None:
@@ -991,6 +1031,7 @@ def propose_care_plan_change(
             if aligned:
                 summary_text = f"{summary_text.rstrip('. ')}. Kèm theo: {'; '.join(aligned)}."[:500]
 
+    _add_missing_expert_care(serialized_ops, message, user_id, client)
     _keep_expert_doses_only(serialized_ops, message, user_id, client)
     dose_note = _label_general_doses(serialized_ops, (current_plan or {}).get("disease_code"), client)
 

@@ -202,7 +202,25 @@ def message_mentions_other_crop(plant_name_or_code: Optional[str], message: str)
     return any(
         _crop_in_message(accented, crop, norm, folded, has_diacritics)
         for accented, crop in _KNOWN_CROP_PAIRS
-    )
+    ) or _mentions_unlisted_plant(plant_label, norm if has_diacritics else folded, has_diacritics)
+
+
+def _mentions_unlisted_plant(plant_label: str, text: str, has_diacritics: bool) -> bool:
+    """
+    Cây ngoài danh mục cũng là cây khác. Web thật 25/12: hỏi ca bưởi mà Lavi lấy ngày hái của vườn cà chua,
+    rồi soạn kế hoạch có phun thuốc cho bưởi mà không hỏi ngày hái.
+    """
+    hit = (_UNLISTED_PLANTS if has_diacritics else _UNLISTED_PLANTS_FOLDED).search(_PLANT_LEFTOVERS.sub(" ", text))
+    if hit is None:
+        return False
+    # Kế hoạch cho bưởi, quýt, chanh được ghi vào loài "Cam / Cây có múi"
+    return not ("co mui" in fold_text(plant_label) and re.search(r"(?<!\w)(?:buoi|quyt|chanh)(?!\w)", fold_text(hit.group(0))))
+
+
+def names_any_plant(message: str) -> bool:
+    """True nếu câu chat có tên cây, trong hay ngoài danh mục."""
+    norm, folded, has_diacritics = _prepare_message(message)
+    return names_a_crop(message) or _mentions_unlisted_plant("", norm if has_diacritics else folded, has_diacritics)
 
 
 def is_other_crop(plant_name: Optional[str], disease_code: Optional[str]) -> bool:
@@ -231,6 +249,13 @@ _UNLISTED_PLANTS = re.compile(
     r"|(?:cây|vườn|ruộng|lá|quả|trái|gốc|củ) (?:điều(?! trị| kiện| chỉnh| hòa)|nhãn(?! thuốc| mác)|vải|hành|lạc|"
     r"mít|ổi|chanh|tỏi|sắn|mía|mai))(?!\w)"
 )
+# Gõ không dấu: chỉ tính khi đi sau chữ cây / vườn / ruộng. Bỏ "tỏi, ổi, vải, nhãn, chè, sắn" vì trùng "vườn tôi", "cây vài lá"...
+_UNLISTED_PLANTS_FOLDED = re.compile(
+    r"(?<!\w)(?:cay|vuon|ruong) (?:buoi(?! sang| trua| chieu| toi| nay)|quyt|chuoi|chom chom|mang cut|dua luoi|rau muong|rau cai|khoai mi|khoai lang|cao su|"
+    r"du du|hoa lan|hoa cuc|ca tim|dau phong|dau xanh|mit|chanh|mia)(?!\w)"
+)
+# "Vỏ chuối ủ phân", "bánh dầu đậu phộng" là đồ bón, không phải cây đang hỏi
+_PLANT_LEFTOVERS = re.compile(r"(?<!\w)(?:vỏ|bã|xác|bánh dầu|khô dầu|vo|xac|banh dau|kho dau) (?:quả |trái )?\w+(?: \w+)?")
 
 
 def names_unlisted_plant(disease_code: Optional[str], message: str) -> bool:
