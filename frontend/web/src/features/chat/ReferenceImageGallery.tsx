@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { ExternalLink, Image as ImageIcon, BookOpen, X, ZoomIn } from 'lucide-react';
+import { ExternalLink, Image as ImageIcon, BookOpen, ZoomIn } from 'lucide-react';
 import { ReferenceImage } from './types';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { ImageViewer } from '@/components/ImageViewer';
 import { Link } from 'react-router-dom';
 
 interface ReferenceImageGalleryProps {
@@ -10,7 +10,7 @@ interface ReferenceImageGalleryProps {
 }
 
 export const ReferenceImageGallery: React.FC<ReferenceImageGalleryProps> = ({ images, diseaseCode }) => {
-  const [activeImage, setActiveImage] = useState<ReferenceImage | null>(null);
+  const [active, setActive] = useState<number | null>(null);
   const [failedUrls, setFailedUrls] = useState<Set<string>>(new Set());
 
   const validImages = images.filter((img) => img.image_url && !failedUrls.has(img.image_url));
@@ -55,7 +55,7 @@ export const ReferenceImageGallery: React.FC<ReferenceImageGalleryProps> = ({ im
           >
             <div
               className="relative aspect-4/3 w-full overflow-hidden bg-zinc-100 dark:bg-zinc-800 cursor-pointer"
-              onClick={() => setActiveImage(img)}
+              onClick={() => setActive(idx)}
             >
               <img
                 src={img.image_url}
@@ -98,47 +98,7 @@ export const ReferenceImageGallery: React.FC<ReferenceImageGalleryProps> = ({ im
         ))}
       </div>
 
-      {/* Lightbox Modal phóng to ảnh */}
-      <Dialog open={!!activeImage} onOpenChange={(open) => !open && setActiveImage(null)}>
-        <DialogContent className="max-w-2xl p-0 overflow-hidden bg-card border-border shadow-2xl">
-          <DialogHeader className="p-4 pb-2 border-b border-border">
-            <DialogTitle className="text-sm font-semibold flex items-center gap-2">
-              <ImageIcon className="w-4 h-4 text-emerald-600" />
-              <span>{activeImage?.caption || 'Ảnh mẫu triệu chứng bệnh'}</span>
-            </DialogTitle>
-          </DialogHeader>
-
-          {activeImage && (
-            <div className="p-4 space-y-3">
-              <div className="relative max-h-[60vh] flex items-center justify-center bg-black/5 dark:bg-black/40 rounded-lg overflow-hidden">
-                <img
-                  src={activeImage.image_url}
-                  alt={activeImage.caption}
-                  className="max-h-[60vh] w-auto max-w-full object-contain"
-                />
-              </div>
-
-              <div className="flex items-center justify-between text-xs text-muted-foreground pt-1">
-                <div>
-                  {activeImage.credit && <span className="font-medium text-foreground">Bản quyền: {activeImage.credit}</span>}
-                  {activeImage.license_note && <span className="ml-1.5">({activeImage.license_note})</span>}
-                </div>
-                {activeImage.source_url && (
-                  <a
-                    href={activeImage.source_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-primary hover:underline font-semibold"
-                  >
-                    <span>Xem bài báo nguồn</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                )}
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      <ImageViewer images={validImages} index={active} onIndexChange={setActive} title="Ảnh mẫu triệu chứng" />
     </div>
   );
 };

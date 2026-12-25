@@ -81,8 +81,38 @@ PLAN_LOGIN_NOTE = "**Lavi chưa tạo kế hoạch** vì bạn chưa đăng nh�
 FORCE_PLAN_TOOL_FROM_STEP = 3
 
 
+_TONES = str.maketrans("", "", "wjfz")
+
+
+def fix_plan_typo(message: str) -> str:
+    """
+    Bộ gõ kẹt dấu: "ké hoawjch", "kees hoachj" là "kế hoạch". Web thật 25/12: không nhận ra câu nhờ nên Lavi không hỏi
+    ngày hái, nơi trồng mà mượn nơi của vườn khác.
+    """
+    def pair(m: "re.Match[str]") -> str:
+        first, second = (fold_text(w).translate(_TONES) for w in m.groups())
+        if first.rstrip("sx") not in ("ke", "kee") or second[:1] != "h":
+            return m.group(0)
+        near = second.rstrip("sxr") in ("hoach", "hoahc", "haoch", "hoch", "hach", "hoac", "hoachh", "hoaach")
+        # "kể hoặc", "kê hoặc" là chữ thật
+        return "kế hoạch" if near and fold_text(m.group(2)) != "hoac" else m.group(0)
+
+    return re.sub(r"(?<!\w)(k\w{1,3})\s+(h\w{3,7})(?!\w)", pair, message or "", flags=re.IGNORECASE)
+
+
+_BARE_POTATO = re.compile(
+    r"(?<!\w)khoai(?!\w)(?!\s+(?:tây|tay|lang|mì|mi|môn|mon|sọ|so|từ|tu|mỡ|mo|sáp|sap|nướng|nuong)(?!\w))", re.IGNORECASE)
+
+
+def name_the_potato(message: str, disease_code: Optional[str]) -> str:
+    """Đang nói bệnh khoai tây mà gõ "vườn khoai này": không ghi đủ tên thì Lavi lấy kế hoạch cà chua ra trả lời (25/12)."""
+    if not str(disease_code or "").startswith("Potato"):
+        return message
+    return _BARE_POTATO.sub("khoai tay" if message.isascii() else "khoai tây", message)
+
+
 def wants_new_plan(message: str) -> bool:
-    text = message or ""
+    text = fix_plan_typo(message or "")
     return bool(_CREATE_PLAN.search(text)) and not _NOT_A_REQUEST.search(text)
 
 

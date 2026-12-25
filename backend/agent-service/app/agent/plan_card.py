@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional, Tuple, Sequence
 
 from app.agent.harvest_text import extract_harvest_days_from_text
 from app.agent.plan_intent import MEDICINE_NOT_CHOSEN
-from app.agent.place_text import place_from_text, same_place
+from app.agent.place_text import own_place_from_text, place_from_text, same_place
 from app.agent.plan_autoattach import fold_text
 
 _MAX_CARDS = 500
@@ -42,10 +42,11 @@ _MOVE = re.compile(
 # Hỏi ý kiến chứ chưa nhờ đổi
 _ONLY_ASKING = re.compile(r"(?<!\w)(?:co nen|vi sao|tai sao|sao phai|khi nao|bao lau|the nao|cach nao|bao gio)(?!\w)")
 _CLAIMS_CHANGE = re.compile(
-    r"(?<!\w)(?:đã|vừa)\s+(?:cập nhật|đổi|chuyển|thay|sửa|điều chỉnh|thêm|bỏ|dời)(?!\w)[^.!?\n]{0,120}?(?<!\w)(?:kế hoạch|thẻ|lịch)(?!\w)"
-    r"|(?<!\w)(?:kế hoạch|thẻ|lịch)(?!\w)[^.!?\n]{0,40}?(?<!\w)đã được\s+(?:cập nhật|đổi|chuyển|thay|sửa|điều chỉnh)(?!\w)",
+    r"(?<!\w)(?:đã|vừa)\s+(?:tự động\s+)?(?:cập nhật|đổi|chuyển|thay|sửa|điều chỉnh|thêm|bỏ|dời)(?!\w)[^.!?\n]{0,120}?(?<!\w)(?:kế hoạch|thẻ|lịch|vị trí|địa điểm|nơi trồng)(?!\w)"
+    r"|(?<!\w)(?:kế hoạch|thẻ|lịch)(?!\w)[^.!?\n]{0,160}?(?<!\w)đã được\s+(?:tự động\s+)?(?:cập nhật|đổi|chuyển|thay|sửa|điều chỉnh)(?!\w)",
     re.IGNORECASE,
 )
+_PRESS_APPLY = re.compile(r"(?<!\w)bấm\W+(?:vào\W+)?(?:nút\W+)?áp dụng(?!\w)", re.IGNORECASE)
 CARD_NOT_CHANGED_NOTE = (
     "**Thẻ kế hoạch chưa đổi.** Bạn nhắn rõ điều muốn đổi, ví dụ \"đổi sang thuốc ...\" hoặc \"đổi ngày hái\", Lavi soạn lại thẻ cho bạn xem."
 )
@@ -175,7 +176,22 @@ def asks_card_change(message: str) -> bool:
 
 
 # "vườn này của tôi ở Thái Bình thì sao", "tôi ở Thái Bình mà": nói nơi trồng, khác với "Thái Bình có mưa không"
-_OWN_PLACE = re.compile(r"(?<!\w)(?:vuon|ruong|ray|nha|dat|trong|day|toi|tui|minh|em|bac|chu|co)(?: (?!(?:hoi|thoi|xem|mua|ban|gia|nghe|di|ve|biet)(?!\w))\w+){0,4}? (?:o|tai|duoi|tren|ngoai|la) (?:tinh |huyen |xa |thanh pho )?")
+_OWN_PLACE = re.compile(r"(?<!\w)(?:vuon|vuong|ruong|ray|nha|dat|trong|day|toi|tui|minh|em|bac|chu|co)(?: (?!(?:hoi|thoi|xem|mua|ban|gia|nghe|di|ve|biet)(?!\w))\w+){0,4}? (?:o|tai|duoi|tren|ngoai|la) (?:tinh |huyen |xa |thanh pho )?")
+
+
+# Câu chỉ có nơi trồng và mấy chữ đệm: "Hưng Yên mới đúng", "sai rồi, ở Hưng Yên nhé"
+_PLACE_FILLER = frozenset(
+    "nhung ma a ah nhe nha nhen vuon vuong ruong ray dat nay cua toi tui minh em bac chu co con o tai la thi sai nham roi dung moi phai khong ko "
+    "doi sua chuyen tu sang qua thanh dia diem noi trong cho the ke hoach lai giup ban lavi oi vua dang tinh huyen xa pho nho kia do ho voi chu thoi".split()
+)
+
+
+def _only_names_place(text: str, place: str, old_place: Any) -> bool:
+    for name in (place, *re.split(r"[,;-]", str(old_place or ""))):
+        if name.strip():
+            text = text.replace(fold_text(name), " ")
+    rest = re.sub(r"[^a-z0-9 ]", " ", text).split()
+    return len(rest) <= 14 and all(word in _PLACE_FILLER for word in rest)
 
 
 def corrects_card_place(card: Dict[str, Any], message: str) -> bool:
@@ -183,10 +199,12 @@ def corrects_card_place(card: Dict[str, Any], message: str) -> bool:
     Người dùng nói vườn trong thẻ nằm ở nơi khác nơi thẻ đang ghi. Web thật 24/12: thẻ ghi Lâm Đồng, bác nói "vườn này của tôi ở
     Thái Bình thì sao", Lavi xem mưa Thái Bình nhưng vẫn bảo bấm Áp dụng thẻ Lâm Đồng.
     """
-    place = place_from_text(message)
+    place = own_place_from_text(message)
     text = fold_text(message)
     if not place or same_place(place, card.get("location")) or _ONLY_ASKING.search(text):
         return False
+    if "?" not in message and _only_names_place(text, place, card.get("location")):
+        return True
     return any(text[m.end():].startswith(fold_text(place)) for m in _OWN_PLACE.finditer(text))
 
 
@@ -234,7 +252,7 @@ def card_request(card: Dict[str, Any], message: str) -> str:
     if disease:
         parts.append(f"bị {disease[:1].lower()}{disease[1:]}")
     # Câu nhờ nêu nơi mới thì bỏ nơi cũ của thẻ: có cả hai tên thì không biết lấy nơi nào, Lavi lại xem mưa ở nơi cũ
-    if card.get("location") and not place_from_text(message):
+    if card.get("location") and not own_place_from_text(message):
         parts.append(f"ở {card['location']}")
     text = " ".join(parts)
     if card.get("follows_expert") or "chuyen gia" in fold_text(json.dumps(card, ensure_ascii=False, default=str)):
@@ -275,7 +293,7 @@ def card_context(card: Dict[str, Any], message: str) -> str:
 
 
 def new_place_line(card: Dict[str, Any], message: str) -> Optional[str]:
-    place = place_from_text(message)
+    place = own_place_from_text(message)
     if not place or same_place(place, card.get("location")):
         return None
     return (
@@ -322,7 +340,8 @@ _DROPS_CARE = re.compile(r"(?<!\w)(?:bo|xoa|bot|chi giu|chi can)(?!\w)(?!(?: bot
 def keep_card_steps(fn_args: Dict[str, Any], card: Dict[str, Any], message: str, today: date) -> Dict[str, Any]:
     """
     Nhờ đổi thuốc mà mô hình chỉ gửi lại các lần phun thì vườn mất việc cắt lá, thoát nước, kiểm tra lại (web thật 23/12).
-    Việc không phải phun, không phải thu hoạch mà thẻ mới thiếu thì lấy lại từ thẻ cũ. Lần phun thì theo thẻ mới.
+    Việc không phải phun, không phải thu hoạch mà thẻ mới thiếu thì lấy lại từ thẻ cũ. Lần phun thì theo thẻ mới, trừ khi họ chỉ đổi
+    nơi trồng: thuốc đã chọn phải còn nguyên, Core tự dời ngày phun theo mưa ở nơi mới.
     """
     ops = fn_args.get("operations") or []
     creates = [op for op in ops if isinstance(op, dict) and op.get("op") == "create_plan"]
@@ -332,7 +351,8 @@ def keep_card_steps(fn_args: Dict[str, Any], card: Dict[str, Any], message: str,
     titles = {fold_text(str(s.get("title") or "")) for s in new_steps}
     last_day = str(creates[0].get("harvest_date") or card.get("harvest_date") or "9999-12-31")[:10]
     lost = []
-    for kind in ("CULTURAL", "FERTILIZE", "RECHECK", "NOTE"):
+    only_place = corrects_card_place(card, message) and not re.search(r"(?<!\w)(?:thuoc|phun|xit)(?!\w)", fold_text(message))
+    for kind in ("CULTURAL", "FERTILIZE", "RECHECK", "NOTE", *(("SPRAY",) if only_place else ())):
         old = [s for s in card.get("steps") or [] if s.get("step_type") == kind]
         # Mô hình có thể đổi tên hoặc dời ngày một việc: chỉ bù đúng số việc còn thiếu của loại đó
         short = len(old) - sum((s.get("step_type") or "CULTURAL") == kind for s in new_steps)
@@ -357,7 +377,7 @@ def correct_false_change(answer: str) -> str:
         return answer
     lines = []
     for line in answer.splitlines():
-        kept = [s for s in re.split(r"(?<=[.!?])\s+", line) if not _CLAIMS_CHANGE.search(s)]
+        kept = [s for s in re.split(r"(?<=[.!?])\s+", line) if not _CLAIMS_CHANGE.search(s) and not _PRESS_APPLY.search(s)]
         lines.append(" ".join(kept) if len(kept) else "")
     rest = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
     return f"{CARD_NOT_CHANGED_NOTE}\n\n{rest}".strip()

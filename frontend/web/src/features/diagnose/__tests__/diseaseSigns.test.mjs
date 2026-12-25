@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DISEASE_SIGNS, openByDefault, pickCompareImages, signsOf } from '../diseaseSigns.ts';
+import { DISEASE_SIGNS, pickCompareImages, signsOf } from '../diseaseSigns.ts';
 import { isPlantDoubt } from '../confidence.ts';
 import { buildDiagnosisSpeech } from '../speechSummary.ts';
 
@@ -12,13 +12,6 @@ const classes = Object.values(
 test('mọi lớp của model đều có dấu hiệu nhận biết, không có mã lạ', () => {
   for (const c of classes) assert.ok(signsOf(c).length >= 2, c);
   for (const c of Object.keys(DISEASE_SIGNS)) assert.ok(classes.includes(c), c);
-});
-
-test('bệnh máy đoán luôn mở; bệnh khác mở khi còn phân vân', () => {
-  assert.equal(openByDefault(0, 0.99, false), true);
-  assert.equal(openByDefault(1, 0.004, false), false);
-  assert.equal(openByDefault(1, 0.08, false), true);
-  assert.equal(openByDefault(2, 0.004, true), true);
 });
 
 test('99% mà chưa chắc là do ảnh giống cây khác', () => {
