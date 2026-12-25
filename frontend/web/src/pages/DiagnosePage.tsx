@@ -1356,18 +1356,17 @@ export const DiagnosePage: React.FC = () => {
                       </Button>
 
                       <div className="flex flex-wrap items-center gap-2">
-                        {(diagnoseData.is_uncertain || limitedPlant) && (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            onClick={handleExpertReview}
-                            disabled={expertSent}
-                            className="border-primary/40 text-primary hover:bg-primary/5 text-xs font-semibold h-10 px-4"
-                          >
-                            <UserCheck className="h-3.5 w-3.5 mr-1.5" />
-                            {expertSent ? 'Đã gửi cho chuyên gia' : 'Nhờ chuyên gia thẩm định'}
-                          </Button>
-                        )}
+                        {/* Luôn có nút này: máy chắc vẫn có thể sai, và câu nhắc "dễ nhầm" hay "Sổ tay chưa có cách xử lý" đều bảo bấm vào đây */}
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={handleExpertReview}
+                          disabled={expertSent}
+                          className="border-primary/40 text-primary hover:bg-primary/5 text-xs font-semibold h-10 px-4"
+                        >
+                          <UserCheck className="h-3.5 w-3.5 mr-1.5" />
+                          {expertSent ? 'Đã gửi cho chuyên gia' : 'Nhờ chuyên gia thẩm định'}
+                        </Button>
 
                         {/* Chưa chắc bệnh thì không mở Lavi với bệnh đang đoán, kẻo Lavi trả lời cách chữa của bệnh sai */}
                         {!diagnoseData.is_uncertain && (

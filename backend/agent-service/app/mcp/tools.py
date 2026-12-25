@@ -364,6 +364,8 @@ def lookup_farmer_history(
             notes=item.get("notes"),
             requires_expert=bool(item.get("requires_expert", False)),
             expert_confirmed=bool(item.get("expert_confirmed", False)),
+            first_guess=item.get("first_guess"),
+            expert_notes=(str(item.get("expert_notes") or "").strip()[:600] or None),
         )
         for item in raw_records
     ]

@@ -390,11 +390,11 @@ export const HistoryPage: React.FC = () => {
                         )}
                         {item.expert_notes ? (
                           <Badge className="bg-emerald-100 text-emerald-800 border-emerald-300 text-[10px] font-semibold dark:bg-emerald-950 dark:text-emerald-200">
-                            Bác sĩ đã kết luận
+                            Chuyên gia đã kết luận
                           </Badge>
                         ) : item.requires_expert ? (
                           <Badge className="bg-amber-100 text-amber-800 border-amber-300 text-[10px] font-semibold dark:bg-amber-950 dark:text-amber-200">
-                            Chờ Bác sĩ
+                            Chờ chuyên gia
                           </Badge>
                         ) : null}
                       </div>
@@ -645,7 +645,7 @@ export const HistoryPage: React.FC = () => {
                       className="border-amber-300 text-amber-900 hover:bg-amber-50 text-xs font-semibold dark:border-amber-700 dark:text-amber-200"
                     >
                       <UserCheck className="h-3.5 w-3.5 mr-1.5 text-amber-600" />
-                      Nhờ Bác sĩ thẩm định
+                      Nhờ chuyên gia thẩm định
                     </Button>
                   )}
 

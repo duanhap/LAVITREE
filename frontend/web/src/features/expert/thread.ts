@@ -125,7 +125,7 @@ export function formatExpertSenderName(
 export function expertWaitBannerText(hasExpertReply: boolean): string {
   return hasExpertReply
     ? 'Chuyên gia đang trao đổi với bạn'
-    : 'Ca bệnh đã được chuyển tới Bác sĩ Cây trồng. Đang chờ chuyên gia thẩm định và phản hồi...';
+    : 'Ca bệnh đã được chuyển tới chuyên gia. Đang chờ chuyên gia phản hồi...';
 }
 
 /** TASK-74 (Mục 2): Tin trong ngày chỉ ghi giờ (HH:mm); ngày khác ghi dd/MM HH:mm. */
