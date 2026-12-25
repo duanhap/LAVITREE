@@ -7,14 +7,15 @@
 
 ## 1. DANH SÁCH TÁC NHÂN HỆ THỐNG (SYSTEM ACTORS)
 
-Hệ thống Lavitree phục vụ 3 nhóm người dùng chính và 3 tác nhân hệ thống ngoại vi:
+Hệ thống Lavitree phục vụ 4 nhóm người dùng và 3 tác nhân hệ thống ngoại vi:
 
 ```mermaid
 graph TD
     subgraph TacNhanNguoiDung["Tác Nhân Con Người (User Actors)"]
         Guest["Khách Vãng Lai<br/>(Guest / Anonymous)"]
         Farmer["Nông Dân / Chủ Vườn<br/>(Farmer - Role: FARMER)"]
-        Admin["Quản Trị Viên & Chuyên Gia<br/>(Admin & Agri-Specialist - Role: ADMIN)"]
+        Expert["Chuyên Gia<br/>(Agri-Specialist - Role: EXPERT)"]
+        Admin["Quản Trị Viên<br/>(Admin - Role: ADMIN)"]
     end
 
     subgraph TacNhanHeThong["Tác Nhân Hệ Thống Ngoại Vi (External Systems)"]
@@ -24,7 +25,8 @@ graph TD
     end
 
     Guest -->|Kế thừa & Nâng cấp| Farmer
-    Farmer -->|Cấp quyền vận hành| Admin
+    Admin -->|Gán vai trò| Expert
+    Admin -->|Quản lý tài khoản| Farmer
 ```
 
 ### 1.1. Tác nhân Con người (Human Actors)
@@ -52,15 +54,23 @@ graph TD
   - Xác nhận đơn thuốc khuyến nghị và đặt mua vật tư trực tiếp từ Lavitree Store (thanh toán COD hoặc VietQR).
   - Yêu cầu chuyển giao ca bệnh (Escalation) sang Kỹ sư Nông nghiệp Lavitree khi điểm tin cậy thấp hoặc nghi ngờ bệnh lạ.
 
-#### 👨‍⚕️ 3. Quản Trị Viên & Kỹ Sư Nông Nghiệp (Admin & Agricultural Specialist - Role: `ADMIN`)
-- **Mô tả**: Nhóm chuyên môn phụ trách vận hành kỹ thuật, kiểm duyệt tri thức nông học, quản trị kho hàng và tiếp nhận xử lý các ca bệnh dã ngoại phức tạp.
-- **Quyết định thiết kế**: Để tinh gọn bộ máy và tối ưu hóa thời gian thực hiện đồ án cho nhóm 2 người, hệ thống gộp vai trò *Kỹ sư Nông nghiệp* vào vai trò *Quản trị viên* (sử dụng chung vai trò `ADMIN` trong bảng `Users`).
+#### 👨‍⚕️ 3. Chuyên Gia (Agricultural Specialist - Role: `EXPERT`)
+- **Mô tả**: Người có chuyên môn nông nghiệp, xem các ca nông dân gửi lên và chịu trách nhiệm về nội dung kiến thức. Tài khoản do quản trị viên gán vai trò, không tự đăng ký được.
 - **Phạm vi quyền**:
-  - Quản lý danh mục người dùng, phân quyền và khóa tài khoản vi phạm.
-  - Cổng Quản trị Tri thức (Knowledge Management): Thêm mới, chỉnh sửa, phê duyệt và cập nhật danh mục 112 tài liệu khuyến nông, đơn thuốc BVTV và thời gian cách ly (PHI).
-  - Cổng Quản lý Kho vật tư Lavitree Store: Cập nhật thuốc, tồn kho theo chi nhánh (Hà Nội, Lâm Đồng, Cần Thơ), giá niêm yết và trạng thái đơn hàng.
-  - Màn hình Giám sát Vết thực thi (Agent Observability Waterfall Chart): Theo dõi trực tiếp chu trình ReAct, latency từng bước, token tiêu thụ và xuất file `trace_waterfall.json`.
-  - Tiếp nhận và phản hồi trực tiếp các ca bệnh chuyển giao (Human-in-the-loop Escalation) trong cùng một khung chat với nông dân.
+  - Nhận ca, nhắn tin và kết luận ca khám ảnh; duyệt, sửa hoặc từ chối câu trả lời của Lavi mà nông dân gửi.
+  - Nhập bài báo, duyệt đoạn tri thức và ảnh triệu chứng, biên tập sổ tay bệnh.
+  - Ghi và duyệt liều thuốc theo cây, theo bệnh.
+  - ❌ *Không có quyền*: xem tài khoản, đổi vai trò (kể cả của mình), đơn hàng, giá và tồn kho, danh mục chất cấm, thống kê, giám sát AI.
+
+#### 🛠️ 4. Quản Trị Viên (Admin - Role: `ADMIN`)
+- **Mô tả**: Người vận hành hệ thống.
+- **Phạm vi quyền**:
+  - Quản lý tài khoản: đổi vai trò (nông dân, chuyên gia, quản trị viên), khóa, đặt lại mật khẩu. Không tự hạ quyền chính mình được.
+  - Quản lý kho thuốc, giá, tồn kho, đơn hàng và danh mục chất cấm.
+  - Xem thống kê, nhật ký thao tác và giám sát AI (Waterfall Trace, xuất `trace_waterfall.json`).
+  - Làm thay được việc của chuyên gia khi cần. Nhật ký ghi đúng vai trò của người làm.
+
+> **Quyết định thiết kế (12/2026)**: trước đây hai vai trò gộp chung vào `ADMIN`. Sau buổi phản biện, `EXPERT` được tách riêng theo nguyên tắc ít quyền nhất: người trả lời chuyên môn không cần thấy đơn hàng hay tài khoản. Quyền kiểm tra ở máy chủ bằng hai policy `AdminOnly` và `ExpertOrAdmin`.
 
 ### 1.2. Tác nhân Hệ thống Ngoại Vi (External System Actors)
 
@@ -74,29 +84,30 @@ graph TD
 
 Bảng phân quyền chi tiết cho toàn bộ các tính năng của hệ thống Lavitree:
 
-| Phân Hệ | Chức Năng Cụ Thể | Khách Vãng Lai | Nông Dân (`FARMER`) | Quản Trị & Kỹ Sư (`ADMIN`) | Ghi Chú Kỹ Thuật |
-|---|---|:---:|:---:|:---:|---|
-| **Chẩn Đoán & AI Vision** | Chụp/Tải ảnh lá & Nhận kết quả | ✅ | ✅ | ✅ | Lưu MinIO, `UserId` có thể null |
-| | Xem bản đồ nhiệt Grad-CAM | ✅ | ✅ | ✅ | Overlay Jet trên lớp `layer4[-1]` |
-| | Nhận diện OOD & Cảnh báo bất định | ✅ | ✅ | ✅ | Tự động gắn cờ `is_ood` / `is_uncertain` / lớp dễ nhầm |
-| | Xem hướng dẫn xử lý chuẩn IPM | ✅ | ✅ | ✅ | Trích xuất từ PostgreSQL |
-| **Sổ Tay Bệnh Cây** | Tra cứu 14 loài cây & 40 lớp bệnh | ✅ | ✅ | ✅ | Hỗ trợ tìm kiếm & lọc Offline |
-| | Xem chi tiết triệu chứng & nguồn trích dẫn | ✅ | ✅ | ✅ | Hiển thị link gốc bài báo khoa học |
-| **Lịch Sử & Vườn Cây** | Lưu trữ lịch sử chẩn đoán | ❌ | ✅ | ✅ | Khách chỉ lưu tạm Session |
-| | Theo dõi tiến trình hồi phục (Day 1 vs 4) | ❌ | ✅ | ✅ | So sánh tiến triển đốm bệnh |
-| | Lập kế hoạch chăm sóc cây khỏe | ❌ | ✅ | ✅ | Nhắc lịch tưới, bón phân theo tuổi |
-| **Trợ Lý Agri-Agent** | Trò chuyện tư vấn nông nghiệp (ReAct) | ✅ *(Giới hạn 3-5 lượt)* | ✅ *(Không giới hạn)* | ✅ | Rate limit theo IP đối với Khách |
-| | Kê đơn thuốc nháp `[DRAFT_RECOMMENDATION]` | ❌ | ✅ | ✅ | Chỉ tạo đơn khi có xác nhận |
-| | Rào chắn an toàn (PHI, chống độc hại) | ✅ | ✅ | ✅ | Kiểm tra bắt buộc trong code Tool |
-| | Yêu cầu chuyển ca cho Kỹ sư con người | ❌ | ✅ | ❌ | Gửi thông báo đến Dashboard Admin |
-| **Vật Tư Lavitree Store** | Xem danh mục vật tư & giá niêm yết | ✅ | ✅ | ✅ | Công khai danh mục thuốc hợp pháp |
-| | Đặt mua vật tư điều trị bệnh | ❌ | ✅ | ❌ | Sinh đơn hàng trong bảng `Orders` |
-| | Tra cứu trạng thái đơn hàng của mình | ❌ | ✅ | ❌ | Theo dõi qua mã đơn |
-| **Quản Trị & Giám Sát** | Thêm, sửa, xóa nguồn tri thức (112 bài) | ❌ | ❌ | ✅ | Yêu cầu Admin API Key / JWT |
-| | Quản lý kho thuốc, giá và đơn hàng | ❌ | ❌ | ✅ | Cập nhật kho Hà Nội, Cần Thơ... |
-| | Trả lời ca bệnh chuyển giao (Human Support)| ❌ | ❌ | ✅ | Nhắn trực tiếp vào chat nông dân |
-| | Xem Waterfall Trace & Đo đạc Agent | ❌ | ❌ | ✅ | Xuất file `trace_waterfall.json` |
-| | Quản lý tài khoản người dùng | ❌ | ❌ | ✅ | Xem danh sách, kích hoạt, khóa |
+| Phân Hệ | Chức Năng Cụ Thể | Khách Vãng Lai | Nông Dân (`FARMER`) | Chuyên Gia (`EXPERT`) | Quản Trị (`ADMIN`) | Ghi Chú Kỹ Thuật |
+|---|---|:---:|:---:|:---:|:---:|---|
+| **Chẩn Đoán & AI Vision** | Chụp/Tải ảnh lá & Nhận kết quả | ✅ | ✅ | ✅ | ✅ | Lưu MinIO, `UserId` có thể null |
+| | Xem bản đồ nhiệt Grad-CAM | ✅ | ✅ | ✅ | ✅ | Overlay Jet trên lớp `layer4[-1]` |
+| | Nhận diện OOD & Cảnh báo bất định | ✅ | ✅ | ✅ | ✅ | Tự động gắn cờ `is_ood` / `is_uncertain` / lớp dễ nhầm |
+| | Xem hướng dẫn xử lý chuẩn IPM | ✅ | ✅ | ✅ | ✅ | Trích xuất từ PostgreSQL |
+| **Sổ Tay Bệnh Cây** | Tra cứu 14 loài cây & 40 lớp bệnh | ✅ | ✅ | ✅ | ✅ | Hỗ trợ tìm kiếm & lọc Offline |
+| | Xem chi tiết triệu chứng & nguồn trích dẫn | ✅ | ✅ | ✅ | ✅ | Hiển thị link gốc bài báo khoa học |
+| **Lịch Sử & Vườn Cây** | Lưu trữ lịch sử chẩn đoán | ❌ | ✅ | ✅ | ✅ | Khách chỉ lưu tạm Session |
+| | Theo dõi tiến trình hồi phục (Day 1 vs 4) | ❌ | ✅ | ✅ | ✅ | So sánh tiến triển đốm bệnh |
+| | Lập kế hoạch chăm sóc cây khỏe | ❌ | ✅ | ✅ | ✅ | Nhắc lịch tưới, bón phân theo tuổi |
+| **Trợ Lý Agri-Agent** | Trò chuyện tư vấn nông nghiệp (ReAct) | ✅ *(Giới hạn 3-5 lượt)* | ✅ *(Không giới hạn)* | ✅ | ✅ | Rate limit theo IP đối với Khách |
+| | Kê đơn thuốc nháp `[DRAFT_RECOMMENDATION]` | ❌ | ✅ | ✅ | ✅ | Chỉ tạo đơn khi có xác nhận |
+| | Rào chắn an toàn (PHI, chống độc hại) | ✅ | ✅ | ✅ | ✅ | Kiểm tra bắt buộc trong code Tool |
+| | Yêu cầu chuyển ca cho Kỹ sư con người | ❌ | ✅ | ✅ | ✅ | Gửi thông báo đến Dashboard Admin |
+| **Vật Tư Lavitree Store** | Xem danh mục vật tư & giá niêm yết | ✅ | ✅ | ✅ | ✅ | Công khai danh mục thuốc hợp pháp |
+| | Đặt mua vật tư điều trị bệnh | ❌ | ✅ | ✅ | ✅ | Sinh đơn hàng trong bảng `Orders` |
+| | Tra cứu trạng thái đơn hàng của mình | ❌ | ✅ | ✅ | ✅ | Theo dõi qua mã đơn |
+| **Quản Trị & Giám Sát** | Thêm, sửa, xóa nguồn tri thức (112 bài) | ❌ | ❌ | ✅ | ✅ | JWT role `EXPERT` hoặc `ADMIN` |
+| | Quản lý kho thuốc, giá và đơn hàng | ❌ | ❌ | ❌ | ✅ | Cập nhật kho Hà Nội, Cần Thơ... |
+| | Trả lời ca bệnh chuyển giao (Human Support)| ❌ | ❌ | ✅ | ✅ | Nhắn trực tiếp vào chat nông dân |
+| | Duyệt liều thuốc theo cây, theo bệnh | ❌ | ❌ | ✅ | ✅ | Policy `ExpertOrAdmin` |
+| | Xem Waterfall Trace & Đo đạc Agent | ❌ | ❌ | ❌ | ✅ | Xuất file `trace_waterfall.json` |
+| | Quản lý tài khoản người dùng | ❌ | ❌ | ❌ | ✅ | Xem danh sách, kích hoạt, khóa |
 
 ---
 
@@ -180,13 +191,13 @@ flowchart TD
 
 #### 📝 UC-09: Quản lý & Thẩm định Tri thức Khuyến nông (Admin Portal)
 - **Mã ca sử dụng**: `UC-09`
-- **Tác nhân chính**: Quản trị viên & Kỹ sư Nông nghiệp (`ADMIN`).
+- **Tác nhân chính**: Chuyên gia (`EXPERT`), quản trị viên (`ADMIN`).
 - **Tác nhân hỗ trợ**: Core API (.NET 8), PostgreSQL Supabase.
-- **Điều kiện tiên quyết**: Yêu cầu xác thực quyền Admin (Sprint 1: Header `X-Admin-Key`; Sprint 2-3: JWT Token Role `ADMIN`).
+- **Điều kiện tiên quyết**: Đăng nhập bằng tài khoản `EXPERT` hoặc `ADMIN` (JWT). Khóa `X-Admin-Key` của Sprint 1 đã bỏ.
 - **Luồng sự kiện chính**:
-  1. Admin truy cập Cổng quản trị tri thức.
+  1. Người dùng (chuyên gia hoặc quản trị viên) mở trang tri thức.
   2. Hệ thống tải danh mục 112 bài báo khoa học và các phác đồ IPM từ CSDL.
-  3. Admin thực hiện các thao tác:
+  3. Người dùng thực hiện các thao tác:
      - Xem chi tiết nguồn tài liệu, đối chiếu tên miền chính thống (`.gov.vn`, `.edu`).
      - Thêm nguồn tài liệu mới cho các lớp bệnh.
      - Chỉnh sửa thông tin hoạt chất, nồng độ pha bình và thời gian cách ly (PHI) theo Thông tư mới nhất của Bộ NN&PTNT.
@@ -209,7 +220,7 @@ timeline
              : Khóa tạm Admin API bằng X-Admin-Key
              : Khép kín mạng Docker nội bộ
     Sprint 2 : Xác thực JWT Role-Based
-             : Phân quyền Claims FARMER & ADMIN
+             : Phân quyền Claims FARMER & ADMIN (EXPERT tách riêng 12/2026)
              : Guardrail chống Prompt Injection
              : Rate Limiting chống cạn tiền API
     Sprint 3 : Giao diện Đăng ký / Đăng nhập
@@ -233,5 +244,5 @@ timeline
    - Đặt bộ chốt chặn PHI và quyền hạn trong mã nguồn Tool của Agent.
 3. **Sprint 3 (Trải nghiệm Người dùng & Đóng gói)**:
    - Hoàn thiện giao diện Web Portal (React Vite) và Mobile App (Jetpack Compose) có màn hình Đăng ký / Đăng nhập.
-   - Tích hợp Guards bảo vệ router trên giao diện Web (chỉ Admin mới vào được `/admin`).
+   - Tích hợp Guards bảo vệ router trên giao diện Web (`ADMIN` vào được mọi trang `/admin`, `EXPERT` chỉ vào các trang chuyên gia).
    - Đóng gói container Docker phục vụ buổi bảo vệ đồ án.
