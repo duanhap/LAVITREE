@@ -1,6 +1,7 @@
 import React, { Component, type ReactNode, type ErrorInfo } from 'react';
 import { Link } from 'react-router-dom';
 import { ErrorState } from './ErrorState';
+import { claimAutoReload, isChunkLoadError } from '@/lib/chunkReload';
 
 export interface ErrorBoundaryProps {
   children: ReactNode;
@@ -31,6 +32,13 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error('[ErrorBoundary]', error, info.componentStack);
+    let storage: Storage;
+    try {
+      storage = window.sessionStorage;
+    } catch {
+      return; // Trình duyệt chặn bộ nhớ: để người dùng tự bấm "Tải lại trang"
+    }
+    if (claimAutoReload(error, { storage, online: navigator.onLine, pathname: window.location.pathname })) window.location.reload();
   }
 
   componentDidUpdate(prevProps: ErrorBoundaryProps): void {
@@ -40,17 +48,6 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         error: null,
       });
     }
-  }
-
-  private isChunkLoadError(error: Error | null): boolean {
-    if (!error) return false;
-    if (error.name === 'ChunkLoadError') return true;
-    const msg = error.message?.toLowerCase() || '';
-    return (
-      msg.includes('failed to fetch dynamically imported module') ||
-      msg.includes('importing a module script failed') ||
-      msg.includes('error loading dynamically imported module')
-    );
   }
 
   private handleRetry = (): void => {
@@ -66,7 +63,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         return this.props.fallback;
       }
 
-      const isChunkError = this.isChunkLoadError(this.state.error);
+      const isChunkError = isChunkLoadError(this.state.error);
 
       if (isChunkError) {
         return (
