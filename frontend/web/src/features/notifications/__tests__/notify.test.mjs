@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildGroups, gardenNoticeItems, orderChanges, planItems, totalCount, unseenCount } from '../notify.ts';
+import { buildGroups, expertItems, gardenNoticeItems, orderChanges, planItems, totalCount, unseenCount } from '../notify.ts';
 
 const plans = [
   { id: 'p1', title: 'Vườn cà chua', steps: [
@@ -54,4 +54,18 @@ test('chuông chỉ đếm việc chưa thấy; tin chuyên gia đếm theo ca c
   assert.equal(unseenCount(groups, 2, new Set()), 4);
   assert.equal(unseenCount(groups, 2, new Set(['step-1', 'step-2'])), 2);
   assert.equal(unseenCount(groups, 0, new Set(['step-1'])), 1);
+});
+
+test('ca khám đã có kết luận dẫn thẳng tới hồ sơ, tin thường dẫn tới đoạn chat', () => {
+  const threads = [
+    { id: 't1', title: 'Nho · Thối đen', status: 'CLOSED', unread: 1, diagnosis_id: 'd1', last_message: { kind: 'CONCLUSION' } },
+    { id: 't2', title: 'Cà chua · Mốc sương', status: 'DISCUSSING', unread: 2, diagnosis_id: 'd2', last_message: { kind: 'TEXT' } },
+    { id: 't3', title: 'Hỏi chung', status: 'CLOSED', unread: 1, diagnosis_id: null, last_message: { kind: 'CONCLUSION' } },
+    { id: 't4', title: 'Đã đọc', status: 'CLOSED', unread: 0, diagnosis_id: 'd4', last_message: { kind: 'CONCLUSION' } },
+  ];
+  assert.deepEqual(expertItems(threads, 3).map((x) => x.to), ['/history/d1', '/consultations?thread=t2', '/consultations?thread=t3']);
+  assert.match(expertItems(threads, 3)[0].text, /đã trả lời ca Nho/);
+  assert.equal(expertItems(threads, 5).at(-1).text, 'Còn 2 ca khác có tin mới');
+  // Chưa tải được danh sách ca thì vẫn báo như cũ
+  assert.deepEqual(expertItems([], 2).map((x) => x.to), ['/consultations']);
 });

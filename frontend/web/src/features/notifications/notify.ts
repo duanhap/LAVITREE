@@ -107,14 +107,48 @@ export function seenFrom(orders: ReadonlyArray<NotifyOrder>): SeenOrders {
   return Object.fromEntries(orders.map((o) => [o.order_id, o.order_status]));
 }
 
-export function buildGroups(plan: NotifyItem[], expertUnread: number, orders: NotifyItem[]): NotifyGroup[] {
+/** Phần của một ca chuyên gia mà chuông cần (khớp ThreadListItem). */
+export interface NotifyThread {
+  id: string;
+  title: string;
+  status: string;
+  unread: number;
+  diagnosis_id?: string | null;
+  last_message?: { kind: string } | null;
+}
+
+/** Mỗi ca có tin mới một dòng: có kết luận cho ca khám ảnh thì vào thẳng hồ sơ ca khám, còn lại vào đúng đoạn chat. */
+export function expertItems(threads: ReadonlyArray<NotifyThread>, expertUnread: number, max = 5): NotifyItem[] {
+  const rows = threads
+    .filter((t) => t.unread > 0)
+    .slice(0, max)
+    .map((t): NotifyItem => {
+      const concluded = Boolean(t.diagnosis_id) && t.status === 'CLOSED' && t.last_message?.kind === 'CONCLUSION';
+      return {
+        key: `expert-${t.id}`,
+        text: concluded ? `Chuyên gia đã trả lời ca ${t.title}` : `Chuyên gia nhắn: ${t.title}`,
+        sub: concluded ? 'Bấm để xem kết luận trong hồ sơ khám' : 'Bấm để đọc và trả lời',
+        to: concluded ? `/history/${encodeURIComponent(t.diagnosis_id as string)}` : `/consultations?thread=${encodeURIComponent(t.id)}`,
+        urgent: true,
+      };
+    });
+  const left = expertUnread - rows.length;
+  if (left > 0)
+    rows.push({
+      key: 'expert',
+      text: rows.length ? `Còn ${left} ca khác có tin mới` : `Chuyên gia có tin mới ở ${left} ca`,
+      sub: 'Câu trả lời hoặc kết luận',
+      to: '/consultations',
+      urgent: true,
+    });
+  return rows;
+}
+
+export function buildGroups(plan: NotifyItem[], expertUnread: number, orders: NotifyItem[], threads: ReadonlyArray<NotifyThread> = []): NotifyGroup[] {
   const groups: NotifyGroup[] = [];
   if (plan.length) groups.push({ name: 'Kế hoạch', items: plan });
   if (expertUnread > 0)
-    groups.push({
-      name: 'Chuyên gia',
-      items: [{ key: 'expert', text: `Chuyên gia có tin mới ở ${expertUnread} ca`, sub: 'Câu trả lời hoặc kết luận', to: '/consultations', urgent: true }],
-    });
+    groups.push({ name: 'Chuyên gia', items: expertItems(threads, expertUnread) });
   if (orders.length) groups.push({ name: 'Đơn hàng', items: orders });
   return groups;
 }

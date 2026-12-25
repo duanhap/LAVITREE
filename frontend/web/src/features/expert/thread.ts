@@ -74,6 +74,13 @@ export const THREAD_STATUS_LABEL: Record<ThreadStatus, string> = {
   CLOSED: 'Đã chốt',
 };
 
+/** Tin của phía bên kia mà mình chưa đọc. */
+export function unreadOf(page: Pick<ThreadPage, 'messages' | 'my_role' | 'my_last_read_at'>): ThreadMessage[] {
+  return page.messages.filter(
+    (m) => m.sender_role !== page.my_role && m.kind !== 'REOPENED' && (!page.my_last_read_at || m.created_at > page.my_last_read_at)
+  );
+}
+
 /** Gộp tin theo mã, cũ trước mới sau; tin tải lại thay tin đang có. */
 export function mergeMessages(
   current: ReadonlyArray<ThreadMessage>,

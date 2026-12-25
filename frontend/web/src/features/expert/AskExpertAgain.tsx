@@ -5,8 +5,9 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { getErrorMessage } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
-import type { ThreadPage } from './thread';
-import { fetchThreadByCase, type ThreadCase } from './threadApi';
+import { unreadOf, type ThreadPage } from './thread';
+import { fetchThreadByCase, markThreadRead, type ThreadCase } from './threadApi';
+import { THREADS_CHANGED_EVENT } from './useUnreadThreads';
 
 export interface AskExpertState {
   status: ThreadPage['status'];
@@ -18,7 +19,12 @@ export interface AskExpertState {
  * nhắn ở đây làm chuyên gia khó biết đang hỏi về ca nào (UAT 21/12). Chỉ còn trạng thái + nút sang màn
  * "Chat với chuyên gia", ô nhập đã gắn sẵn ca này.
  */
-export const AskExpertAgain: React.FC<{ target: ThreadCase; onState?: (s: AskExpertState) => void }> = ({ target, onState }) => {
+export const AskExpertAgain: React.FC<{
+  target: ThreadCase;
+  onState?: (s: AskExpertState) => void;
+  /** Trang đang hiện sẵn kết luận: nếu tin mới chỉ là kết luận thì coi như đã đọc, chuông hết báo. */
+  conclusionShown?: boolean;
+}> = ({ target, onState, conclusionShown }) => {
   const navigate = useNavigate();
   const [thread, setThread] = useState<ThreadPage | null>(null);
   const [going, setGoing] = useState(false);
@@ -40,11 +46,17 @@ export const AskExpertAgain: React.FC<{ target: ThreadCase; onState?: (s: AskExp
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  const unread = thread
-    ? thread.messages.filter(
-        (m) => m.sender_role !== thread.my_role && m.kind !== 'REOPENED' && (!thread.my_last_read_at || m.created_at > thread.my_last_read_at)
-      ).length
-    : 0;
+  const unreadMessages = thread ? unreadOf(thread) : [];
+  const unread = unreadMessages.length;
+  const seenConclusionId =
+    conclusionShown && unread > 0 && unreadMessages.every((m) => m.kind === 'CONCLUSION') ? unreadMessages[unread - 1].id : null;
+  const threadId = thread?.id;
+  useEffect(() => {
+    if (!threadId || seenConclusionId === null) return;
+    markThreadRead(threadId, seenConclusionId)
+      .then(() => window.dispatchEvent(new Event(THREADS_CHANGED_EVENT)))
+      .catch(() => undefined);
+  }, [threadId, seenConclusionId]);
   const label = !thread ? null : thread.status === 'CLOSED' ? 'Đã có kết luận' : thread.status === 'WAITING' ? 'Đang chờ chuyên gia' : 'Đang trao đổi';
 
   const go = async () => {
@@ -74,7 +86,7 @@ export const AskExpertAgain: React.FC<{ target: ThreadCase; onState?: (s: AskExp
           {label}
         </span>
       )}
-      {unread > 0 && <span className="rounded-full bg-red-600 px-2 text-xs font-bold leading-6 text-white">{unread} tin mới</span>}
+      {unread > 0 && seenConclusionId === null && <span className="rounded-full bg-red-600 px-2 text-xs font-bold leading-6 text-white">{unread} tin mới</span>}
     </div>
   );
 };

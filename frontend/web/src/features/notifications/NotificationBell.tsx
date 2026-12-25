@@ -17,6 +17,7 @@ import { fetchCarePlanProposals, fetchCarePlans } from '@/features/carePlans/car
 import { isRainRecheck } from '@/features/carePlans/rainRecheck';
 import { todayIso } from '@/features/carePlans/scheduleText';
 import { getOrderStatusMeta } from '@/features/orders/status';
+import { fetchMyThreads } from '@/features/expert/threadApi';
 import { useUnreadThreads } from '@/features/expert/useUnreadThreads';
 import { CARE_PLANS_CHANGED_EVENT } from '@/features/carePlans/carePlanEvents';
 import { openProposals } from '@/features/carePlans/hubFilter';
@@ -62,6 +63,14 @@ export const NotificationBell: React.FC<{ userId: string; compact?: boolean }> =
     refetchInterval: POLL_MS,
     staleTime: 30_000,
   });
+  // Chỉ hỏi chi tiết khi có tin mới, để dòng thông báo dẫn thẳng tới đúng ca
+  const threadsQ = useQuery({
+    queryKey: ['notify-threads', userId, expertUnread],
+    queryFn: async () => (await fetchMyThreads(1, 10)).items,
+    enabled: expertUnread > 0,
+    refetchInterval: POLL_MS,
+    staleTime: 15_000,
+  });
   const [seen, setSeen] = useState<SeenOrders | null>(() => readSeen(userId));
   const orders = useMemo(() => ordersQ.data ?? [], [ordersQ.data]);
 
@@ -95,7 +104,7 @@ export const NotificationBell: React.FC<{ userId: string; compact?: boolean }> =
   const shownPlans = plansQ.data ?? [];
   const shownProposals = openProposals(proposalsQ.data ?? [], shownPlans).filter((x) => !isRainRecheck(x));
   const planNotices = [...gardenNoticeItems(shownPlans, shownProposals, today), ...planItems(shownPlans, today)];
-  const groups = buildGroups(planNotices, expertUnread, orderChanges(orders, seen, label));
+  const groups = buildGroups(planNotices, expertUnread, orderChanges(orders, seen, label), threadsQ.data);
   const total = unseenCount(groups, expertUnread, seenNotices);
 
   /** Mở chuông = đã thấy mọi việc đang có. Chỉ giữ khóa còn hiện, để bộ nhớ không phình. */
