@@ -41,14 +41,28 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { useAuth } from '@/context/AuthContext';
+import { ALL_ROLES, ROLE_LABELS, normalizeRole, type UserRole } from '@/lib/roles';
 import { AdminActionLogCard } from '@/features/admin/users/AdminActionLogCard';
+
+/** Một câu cho quản trị viên biết mỗi vai trò làm được gì trước khi đổi. */
+const ROLE_HELP: Record<UserRole, string> = {
+  FARMER: 'Khám lá, hỏi Lavi, lập kế hoạch và mua hàng.',
+  EXPERT: 'Trả lời ca của nông dân, duyệt tri thức, sổ tay và liều thuốc. Thấy tên và số điện thoại người gửi ca.',
+  ADMIN: 'Toàn quyền: tài khoản, đơn hàng, kho thuốc và đổi vai trò người khác. Chỉ chọn khi chắc chắn đây là người trong nhóm.',
+};
+
+const ROLE_BADGE: Record<UserRole, string> = {
+  FARMER: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300',
+  EXPERT: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300',
+  ADMIN: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300',
+};
 
 interface AdminUserItem {
   id: string;
   full_name: string;
   email: string;
   phone?: string | null;
-  role: 'FARMER' | 'ADMIN' | string;
+  role: string;
   is_active: boolean;
   created_at: string;
   diagnosis_count: number;
@@ -149,20 +163,21 @@ export const AdminUsersPage: React.FC = () => {
   const kpi = useMemo(() => {
     const total = users.length;
     const farmers = users.filter((u) => u.role === 'FARMER').length;
+    const experts = users.filter((u) => u.role === 'EXPERT').length;
     const admins = users.filter((u) => u.role === 'ADMIN').length;
     const locked = users.filter((u) => !u.is_active).length;
-    return { total, farmers, admins, locked };
+    return { total, farmers, experts, admins, locked };
   }, [users]);
 
   // Đổi quyền / khóa tài khoản luôn hỏi lại: bấm nhầm có thể trao toàn quyền cho người lạ
-  const [pendingAction, setPendingAction] = useState<{ kind: 'role' | 'status'; user: AdminUserItem } | null>(null);
+  const [pendingAction, setPendingAction] = useState<{ kind: 'role'; user: AdminUserItem; role: UserRole } | { kind: 'status'; user: AdminUserItem } | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const queryClient = useQueryClient();
   const confirmPendingAction = async () => {
     if (!pendingAction) return;
     setActionBusy(true);
     try {
-      if (pendingAction.kind === 'role') await handleToggleRole(pendingAction.user);
+      if (pendingAction.kind === 'role') await handleChangeRole(pendingAction.user, pendingAction.role);
       else await handleToggleStatus(pendingAction.user);
     } finally {
       setActionBusy(false);
@@ -182,12 +197,11 @@ export const AdminUsersPage: React.FC = () => {
     }
   };
 
-  const handleToggleRole = async (u: AdminUserItem) => {
-    const nextRole = u.role === 'ADMIN' ? 'FARMER' : 'ADMIN';
+  const handleChangeRole = async (u: AdminUserItem, nextRole: UserRole) => {
     try {
       await apiClient.patch(`/admin/users/${u.id}/role`, { role: nextRole });
       setUsers((prev) => prev.map((it) => (it.id === u.id ? { ...it, role: nextRole } : it)));
-      toast.success(`Đã chuyển ${u.email} sang ${nextRole === 'ADMIN' ? 'quản trị viên' : 'nông dân'}.`);
+      toast.success(`Đã chuyển ${u.email} sang ${ROLE_LABELS[nextRole].toLowerCase()}. Người này cần đăng nhập lại.`);
     } catch (err) {
       toast.error(getErrorMessage(err));
     }
@@ -238,23 +252,27 @@ export const AdminUsersPage: React.FC = () => {
             <span>Quản lý tài khoản người dùng</span>
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Quản lý danh sách nông dân &amp; quản trị viên, phân quyền, khóa/mở khóa và xem lịch sử hoạt động.
+            Đổi vai trò, khóa hoặc mở khóa tài khoản và xem lịch sử hoạt động.
           </p>
         </div>
       </div>
 
       {/* KPI */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         <Card className="p-4 border-border bg-card">
           <div className="text-xs text-muted-foreground">Tổng tài khoản</div>
           <div className="text-2xl font-bold text-foreground mt-1">{kpi.total}</div>
         </Card>
         <Card className="p-4 border-border bg-card">
-          <div className="text-xs text-muted-foreground">Nông dân (FARMER)</div>
+          <div className="text-xs text-muted-foreground">Nông dân</div>
           <div className="text-2xl font-bold text-emerald-700 dark:text-emerald-400 mt-1">{kpi.farmers}</div>
         </Card>
         <Card className="p-4 border-border bg-card">
-          <div className="text-xs text-muted-foreground">Quản trị viên (ADMIN)</div>
+          <div className="text-xs text-muted-foreground">Chuyên gia</div>
+          <div className="text-2xl font-bold text-amber-700 dark:text-amber-400 mt-1">{kpi.experts}</div>
+        </Card>
+        <Card className="p-4 border-border bg-card">
+          <div className="text-xs text-muted-foreground">Quản trị viên</div>
           <div className="text-2xl font-bold text-blue-700 dark:text-blue-400 mt-1">{kpi.admins}</div>
         </Card>
         <Card className="p-4 border-border bg-card">
@@ -281,8 +299,11 @@ export const AdminUsersPage: React.FC = () => {
             className="h-9 px-2.5 bg-background border border-border rounded-lg text-xs"
           >
             <option value="ALL">Tất cả vai trò</option>
-            <option value="FARMER">Nông dân (FARMER)</option>
-            <option value="ADMIN">Quản trị (ADMIN)</option>
+            {ALL_ROLES.map((r) => (
+              <option key={r} value={r}>
+                {ROLE_LABELS[r]}
+              </option>
+            ))}
           </select>
           <select
             value={statusFilter}
@@ -353,15 +374,8 @@ export const AdminUsersPage: React.FC = () => {
                         {u.phone && <div className="text-[11px] text-muted-foreground">{u.phone}</div>}
                       </td>
                       <td className="p-3">
-                        <Badge
-                          variant="outline"
-                          className={
-                            u.role === 'ADMIN'
-                              ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300'
-                              : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300'
-                          }
-                        >
-                          {u.role}
+                        <Badge variant="outline" className={ROLE_BADGE[normalizeRole(u.role)]}>
+                          {ROLE_LABELS[normalizeRole(u.role)]}
                         </Badge>
                       </td>
                       <td className="p-3">
@@ -398,9 +412,9 @@ export const AdminUsersPage: React.FC = () => {
                             variant="ghost"
                             disabled={isSelf}
                             className="h-7 px-2 text-xs gap-1"
-                            onClick={() => setPendingAction({ kind: 'role', user: u })}
-                            title={u.role === 'ADMIN' ? 'Hạ xuống nông dân' : 'Nâng lên quản trị viên'}
-                            aria-label={`${u.role === 'ADMIN' ? 'Hạ xuống nông dân' : 'Nâng lên quản trị viên'}: ${u.email}`}
+                            onClick={() => setPendingAction({ kind: 'role', user: u, role: normalizeRole(u.role) })}
+                            title="Đổi vai trò"
+                            aria-label={`Đổi vai trò: ${u.email}`}
                           >
                             <Shield className="w-3.5 h-3.5" />
                           </Button>
@@ -503,9 +517,7 @@ export const AdminUsersPage: React.FC = () => {
           <DialogHeader>
             <DialogTitle className="text-base font-bold">
               {pendingAction?.kind === 'role'
-                ? pendingAction.user.role === 'ADMIN'
-                  ? 'Hạ quyền xuống nông dân?'
-                  : 'Nâng lên quản trị viên?'
+                ? 'Đổi vai trò'
                 : pendingAction?.user.is_active
                   ? 'Khóa tài khoản này?'
                   : 'Mở khóa tài khoản này?'}
@@ -515,14 +527,38 @@ export const AdminUsersPage: React.FC = () => {
                 {pendingAction?.user.full_name || pendingAction?.user.email} ({pendingAction?.user.email})
               </span>
               {pendingAction?.kind === 'role'
-                ? pendingAction.user.role === 'ADMIN'
-                  ? 'Người này sẽ mất quyền vào trang quản trị ngay lần tải trang tới.'
-                  : 'Người này sẽ có TOÀN QUYỀN quản trị: xem SĐT, địa chỉ nông dân, sửa kho thuốc, đổi quyền và khóa người khác. Chỉ nâng khi chắc chắn đây là người trong nhóm.'
+                ? 'Đổi xong, người này phải đăng nhập lại.'
                 : pendingAction?.user.is_active
                   ? 'Người này sẽ không đăng nhập và dùng web được nữa cho tới khi mở khóa.'
                   : 'Người này sẽ đăng nhập và dùng web lại được.'}
             </DialogDescription>
           </DialogHeader>
+          {pendingAction?.kind === 'role' && (
+            <fieldset className="space-y-2" disabled={actionBusy}>
+              <legend className="sr-only">Chọn vai trò</legend>
+              {ALL_ROLES.map((r) => (
+                <label
+                  key={r}
+                  className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm ${
+                    pendingAction.role === r ? 'border-primary bg-primary/5' : 'border-border'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="role"
+                    value={r}
+                    checked={pendingAction.role === r}
+                    onChange={() => setPendingAction({ ...pendingAction, role: r })}
+                    className="mt-1"
+                  />
+                  <span>
+                    <span className="block font-semibold text-foreground">{ROLE_LABELS[r]}</span>
+                    <span className="block text-xs text-muted-foreground">{ROLE_HELP[r]}</span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          )}
           <DialogFooter className="gap-2">
             <Button variant="outline" size="sm" onClick={() => setPendingAction(null)} disabled={actionBusy} className="text-xs">
               Hủy
@@ -530,17 +566,15 @@ export const AdminUsersPage: React.FC = () => {
             <Button
               size="sm"
               onClick={() => void confirmPendingAction()}
-              disabled={actionBusy}
+              disabled={actionBusy || (pendingAction?.kind === 'role' && pendingAction.role === pendingAction.user.role)}
               className={
-                pendingAction?.kind === 'role' && pendingAction.user.role !== 'ADMIN'
+                pendingAction?.kind === 'role' && pendingAction.role === 'ADMIN'
                   ? 'text-xs bg-rose-600 hover:bg-rose-700 text-white'
                   : 'text-xs'
               }
             >
               {pendingAction?.kind === 'role'
-                ? pendingAction.user.role === 'ADMIN'
-                  ? 'Hạ quyền'
-                  : 'Nâng quyền'
+                ? 'Đổi vai trò'
                 : pendingAction?.user.is_active
                   ? 'Khóa tài khoản'
                   : 'Mở khóa'}

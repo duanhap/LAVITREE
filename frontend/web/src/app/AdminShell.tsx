@@ -12,6 +12,7 @@ import {
   ArrowLeft,
   Menu,
   ShieldAlert,
+  Pill,
   LogOut,
   FileText,
   BookOpen,
@@ -22,6 +23,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useCurrentUser } from './RequireRole';
+import { ROLE_LABELS, canOpenWorkPage } from '@/lib/roles';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import logoImg from '@/assets/brand/lavitree-logo-64.webp';
@@ -30,13 +32,15 @@ import { useAdminTheme } from './useAdminTheme';
 import { AiAlertDot } from '@/features/admin/monitoring/AiAlertDot';
 import { useAdminTodo, type AdminTodoCounts } from '@/features/admin/overview/useAdminTodo';
 
-type BadgeKey = 'expert' | 'orders' | 'stock' | 'knowledge' | 'handbook';
+type BadgeKey = 'expert' | 'orders' | 'stock' | 'doses' | 'knowledge' | 'handbook';
 
 interface AdminNavItem {
   name: string;
   to: string;
   icon: React.ElementType;
   badge?: BadgeKey;
+  /** Quản trị viên đã có mục này trong Kho thuốc nên không hiện hai lần. */
+  expertOnly?: boolean;
 }
 
 interface AdminNavGroup {
@@ -61,6 +65,7 @@ const adminNavGroups: AdminNavGroup[] = [
       { name: 'Nhập bài báo', to: '/admin/ingest', icon: FileText },
       { name: 'Duyệt tri thức', to: '/admin/knowledge', icon: Database, badge: 'knowledge' },
       { name: 'Sổ tay bệnh', to: '/admin/handbook', icon: BookOpen, badge: 'handbook' },
+      { name: 'Duyệt liều thuốc', to: '/admin/doses', icon: Pill, badge: 'doses', expertOnly: true },
     ],
   },
   {
@@ -83,11 +88,12 @@ const BADGE_STYLE: Record<BadgeKey, { tone: 'red' | 'amber'; label: (n: number, 
     tone: 'amber',
     label: (n, todo) =>
       todo
-        ? [todo.pendingDoseRules > 0 && `${todo.pendingDoseRules} liều chờ duyệt`, todo.lowStockCount > 0 && `${todo.lowStockCount} thuốc sắp hết hàng`]
+        ? [todo.pendingDoseRules > 0 && `${todo.pendingDoseRules} liều chờ duyệt`, (todo.lowStockCount ?? 0) > 0 && `${todo.lowStockCount} thuốc sắp hết hàng`]
             .filter(Boolean)
             .join(', ')
         : `${n} việc ở kho thuốc`,
   },
+  doses: { tone: 'amber', label: (n) => `${n} liều chờ duyệt` },
   knowledge: { tone: 'amber', label: (n) => `${n} đoạn tri thức chờ duyệt` },
   handbook: { tone: 'amber', label: (n) => `${n} bài sổ tay cần rà soát` },
 };
@@ -100,14 +106,20 @@ export const AdminShell: React.FC = () => {
     if (key === 'expert') return expertUnread;
     if (!todo) return 0;
     return {
-      orders: todo.pendingOrders,
+      orders: todo.pendingOrders ?? 0,
       // Liều chờ duyệt quyết định lịch phun của nông dân nên tính chung vào số của Kho thuốc
-      stock: todo.lowStockCount + (todo.pendingDoseRules ?? 0),
+      stock: (todo.lowStockCount ?? 0) + (todo.pendingDoseRules ?? 0),
+      doses: todo.pendingDoseRules ?? 0,
       knowledge: todo.pendingKnowledgeSources,
       handbook: todo.handbookNeedsReview,
     }[key];
   };
   const { user } = useCurrentUser();
+  const role = user?.role ?? 'FARMER';
+  const isAdmin = role === 'ADMIN';
+  const navGroups = adminNavGroups
+    .map((g) => ({ ...g, items: g.items.filter((it) => canOpenWorkPage(role, it.to) && !(it.expertOnly && isAdmin)) }))
+    .filter((g) => g.items.length > 0);
   const navigate = useNavigate();
   const location = useLocation();
   const fullBleed = location.pathname.startsWith('/admin/escalations');
@@ -150,10 +162,10 @@ export const AdminShell: React.FC = () => {
                 <div className="flex items-center space-x-1.5">
                   <span className="font-bold text-base text-primary tracking-tight">Lavitree</span>
                   <span className="px-1.5 py-0.2 text-[9px] font-bold bg-secondary text-primary rounded uppercase">
-                    Admin
+                    {isAdmin ? 'Admin' : ROLE_LABELS[role]}
                   </span>
                 </div>
-                <span className="text-[11px] text-muted-foreground truncate">Quản trị vận hành</span>
+                <span className="text-[11px] text-muted-foreground truncate">{isAdmin ? 'Quản trị vận hành' : 'Trang làm việc'}</span>
               </div>
             )}
           </div>
@@ -172,8 +184,8 @@ export const AdminShell: React.FC = () => {
         </div>
 
         {/* Nav List */}
-        <nav className="flex-1 px-2 py-3 overflow-y-auto" aria-label="Menu quản trị">
-          {adminNavGroups.map((group, gi) => (
+        <nav className="flex-1 px-2 py-3 overflow-y-auto" aria-label={isAdmin ? 'Menu quản trị' : 'Menu chuyên gia'}>
+          {navGroups.map((group, gi) => (
             <div key={group.title ?? gi} className={cn('space-y-1', gi > 0 && (isMini ? 'mt-2 border-t border-border pt-2' : 'mt-4'))}>
               {group.title && !isMini && (
                 <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">
@@ -252,9 +264,9 @@ export const AdminShell: React.FC = () => {
             {!isMini && (
               <div className="flex flex-col min-w-0 pr-2">
                 <span className="text-xs font-semibold truncate text-foreground">
-                  {user?.fullName || user?.email || 'Quản trị viên'}
+                  {user?.fullName || user?.email || ROLE_LABELS[role]}
                 </span>
-                <span className="text-[10px] text-muted-foreground">Admin Portal</span>
+                <span className="text-[10px] text-muted-foreground">{ROLE_LABELS[role]}</span>
               </div>
             )}
             <Button
@@ -315,13 +327,13 @@ export const AdminShell: React.FC = () => {
               </SheetTrigger>
               <SheetContent side="left" className="p-0 w-72">
                 <SheetHeader className="sr-only">
-                  <SheetTitle>Admin Navigation Menu</SheetTitle>
+                  <SheetTitle>{isAdmin ? 'Menu quản trị' : 'Menu chuyên gia'}</SheetTitle>
                 </SheetHeader>
                 <SidebarContent isMobile />
               </SheetContent>
             </Sheet>
 
-            <span className="font-bold text-base text-primary">Lavitree Admin</span>
+            <span className="font-bold text-base text-primary">Lavitree {isAdmin ? 'Admin' : ROLE_LABELS[role]}</span>
           </div>
 
           <div className="flex items-center gap-1">

@@ -1,15 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
 
-/** GET /api/v1/admin/stats/todo: số việc đang chờ, không theo kỳ thống kê. */
+/** GET /api/v1/admin/stats/todo: số việc đang chờ, không theo kỳ thống kê. Chuyên gia nhận null ở số về đơn hàng và kho. */
 export interface AdminTodoCounts {
-  pendingOrders: number;
-  lowStockCount: number;
+  pendingOrders: number | null;
+  lowStockCount: number | null;
   lowStockThreshold: number;
   pendingKnowledgeSources: number;
   handbookNeedsReview: number;
   pendingDoseRules: number;
-  pendingProductSuggestions: number;
+  pendingProductSuggestions: number | null;
   pendingEscalations: number;
 }
 

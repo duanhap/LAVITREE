@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { formatDate } from '@/lib/format';
+import { ROLE_LABELS } from '@/lib/roles';
 import { useAuth } from '@/context/AuthContext';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -129,6 +130,9 @@ export const AccountPage: React.FC = () => {
     { to: '/chat', label: 'Trò chuyện với Lavi', description: 'Hỏi thêm về vườn của bạn', icon: MessageSquare },
     { to: '/store', label: 'Cửa hàng vật tư', description: 'Thuốc và vật tư theo bệnh', icon: ShoppingBag },
   ];
+  if (user.role === 'EXPERT') {
+    menu.push({ to: '/admin/escalations', label: 'Trang chuyên gia', description: 'Trả lời ca, duyệt tri thức và liều thuốc', icon: Shield });
+  }
   if (user.role === 'ADMIN') {
     menu.push({ to: '/admin', label: 'Trang quản trị', description: 'Tri thức, kho, ca cần duyệt', icon: Shield });
   }
@@ -164,7 +168,7 @@ export const AccountPage: React.FC = () => {
               <div className="flex flex-wrap items-center gap-2">
                 <p className="truncate font-semibold text-foreground">{fullName}</p>
                 <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold text-primary">
-                  {user.role === 'ADMIN' ? 'Quản trị viên' : 'Nhà nông'}
+                  {ROLE_LABELS[user.role]}
                 </span>
               </div>
               <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">

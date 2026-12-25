@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import { sanitizeInternalRedirect } from '@/lib/safe-redirect';
+import { pathAfterLogin } from '@/lib/roles';
 import { getErrorMessage, getValidationErrors } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,7 +20,7 @@ const SUPPORT_EMAIL = 'support@lavitree.io.vn';
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { login, isAuthenticated } = useAuth();
+  const { login, isAuthenticated, user: currentUser } = useAuth();
 
   const nextUrl = sanitizeInternalRedirect(searchParams.get('next'), '/');
 
@@ -31,10 +32,10 @@ export const LoginPage: React.FC = () => {
 
   // Nếu người dùng đã đăng nhập, tự động chuyển về trang đích
   React.useEffect(() => {
-    if (isAuthenticated) {
-      navigate(nextUrl, { replace: true });
+    if (isAuthenticated && currentUser) {
+      navigate(pathAfterLogin(currentUser.role, nextUrl), { replace: true });
     }
-  }, [isAuthenticated, navigate, nextUrl]);
+  }, [isAuthenticated, currentUser, navigate, nextUrl]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,7 +61,7 @@ export const LoginPage: React.FC = () => {
       toast.success(`Chào mừng bạn trở lại, ${user.fullName}!`, {
         icon: <CheckCircle2 className="h-5 w-5 text-status-ok" />,
       });
-      navigate(nextUrl, { replace: true });
+      navigate(pathAfterLogin(user.role, nextUrl), { replace: true });
     } catch (err: unknown) {
       const vErrors = getValidationErrors(err);
       if (Object.keys(vErrors).length > 0) {

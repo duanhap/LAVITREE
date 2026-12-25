@@ -1,5 +1,6 @@
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
+import { WORK_HOME, canOpenWorkPage } from '@/lib/roles';
 import { useAuth, type UserRole, type CurrentUser } from '@/context/AuthContext';
 
 export type { UserRole, CurrentUser };
@@ -47,6 +48,18 @@ export const RequireRole: React.FC<RequireRoleProps> = ({ allowedRoles, children
   }
 
   return <>{children}</>;
+};
+
+/** Khu /admin: quản trị viên mở được hết, chuyên gia chỉ mở được trang của mình (lib/roles). */
+export const RequireWorkPage: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user } = useAuth();
+  const { pathname } = useLocation();
+  const isRoot = pathname.replace(/\/+$/, '') === '/admin';
+  return (
+    <RequireRole allowedRoles={['EXPERT', 'ADMIN']}>
+      {user && !canOpenWorkPage(user.role, pathname) ? <Navigate to={(isRoot && WORK_HOME[user.role]) || '/403'} replace /> : children}
+    </RequireRole>
+  );
 };
 
 export default RequireRole;

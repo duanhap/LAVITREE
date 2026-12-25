@@ -404,16 +404,19 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
     );
   }, [unassignedClasses, diseaseSearchTerm]);
 
+  // Gắn / gỡ bệnh và bài báo là việc của kho (quản trị viên); chuyên gia chỉ ghi và duyệt liều
+  const canLink = mode === 'admin' && !!onAddDisease;
+
   // Khung trang lúc trống (hộp "Thêm bệnh" ở cuối trang vẫn phải được vẽ ra, nếu không nút bấm không có tác dụng)
   const emptyView = (
       <div className="py-8">
         <EmptyState
           title="Thuốc này chưa gắn với bệnh hại nào"
           description="Hãy thêm các bệnh hại mà thuốc này đặc trị để thiết lập liều lượng riêng và cho phép Lavi tư vấn tới nông dân."
-          actionText={mode === 'admin' ? '+ Thêm bệnh cho thuốc này' : undefined}
-          onAction={mode === 'admin' ? () => setAddDiseaseModalOpen(true) : undefined}
+          actionText={canLink ? '+ Thêm bệnh cho thuốc này' : undefined}
+          onAction={canLink ? () => setAddDiseaseModalOpen(true) : undefined}
         />
-        {mode === 'admin' && (
+        {canLink && (
           <div className="text-center mt-3">
             <Link
               to={`/admin/inventory?tab=suggestions&search=${encodeURIComponent(productName)}`}
@@ -966,7 +969,7 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
                                   <FileText className="w-3.5 h-3.5 text-primary" />
                                   <span>Tài liệu tham khảo cho {row.diseaseName} ({row.articles.length} bài)</span>
                                 </div>
-                                {mode === 'admin' && (
+                                {canLink && (
                                   <Link
                                     to={`/admin/inventory?tab=suggestions&search=${encodeURIComponent(productName)}`}
                                     className="text-primary hover:underline text-[11px]"

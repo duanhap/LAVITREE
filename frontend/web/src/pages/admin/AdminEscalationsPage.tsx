@@ -133,6 +133,7 @@ export const AdminEscalationsPage: React.FC = () => {
   const [canAct, setCanAct] = useState(false);
   const [hideChat, setHideChat] = useState(false);
   const { user } = useAuth();
+  const isAdmin = user?.role === 'ADMIN';
   const onThreadStatus = useCallback((info: { canAct: boolean }) => setCanAct(info.canAct), []);
 
   const handleSaveExpertReview = async (takeOver = false) => {
@@ -717,7 +718,7 @@ export const AdminEscalationsPage: React.FC = () => {
               {selectedPlan?.harvest_days_left === null || selectedPlan?.harvest_days_left === undefined
                 ? 'Chưa rõ'
                 : `${selectedPlan.harvest_days_left} ngày`}
-              {selectedPlan?.trace_id && (
+              {isAdmin && selectedPlan?.trace_id && (
                 <>
                   {' · Trace: '}
                   <Link

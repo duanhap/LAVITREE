@@ -33,7 +33,7 @@ const ACTION_LABELS: Record<string, string> = {
 
 const PAGE_SIZE = 10;
 
-/** Nhật ký thao tác nhạy cảm của admin: ai làm gì, lúc nào. Chỉ đọc. */
+/** Nhật ký thao tác nhạy cảm của quản trị viên và chuyên gia: ai làm gì, lúc nào. Chỉ đọc. */
 export const AdminActionLogCard: React.FC = () => {
   const [page, setPage] = useState(1);
   const [action, setAction] = useState('');
@@ -54,7 +54,7 @@ export const AdminActionLogCard: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-2 text-sm font-bold">
-            <History className="h-4 w-4" aria-hidden="true" /> Nhật ký thao tác admin
+            <History className="h-4 w-4" aria-hidden="true" /> Nhật ký thao tác
           </h2>
           <p className="text-xs text-muted-foreground">
             Ghi lại đổi quyền, khóa tài khoản, đặt lại mật khẩu, sửa tồn kho, bật/dừng lưu hành và nhận lại ca.

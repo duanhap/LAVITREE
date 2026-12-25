@@ -1,9 +1,10 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { mergeGuestCartInto } from '@/features/orders/cartMerge';
 import apiClient, { TOKEN_STORAGE_KEY } from '@/lib/api-client';
+import { normalizeRole, type UserRole } from '@/lib/roles';
 import { clearAccountChatStorage } from '@/features/chat/chatStorage';
 
-export type UserRole = 'ADMIN' | 'FARMER';
+export type { UserRole };
 
 export interface CurrentUser {
   id: string;
@@ -78,11 +79,10 @@ export function parseJwtPayload(token: string): CurrentUser | null {
       return null;
     }
 
-    const rawRole: string =
+    const rawRole: unknown =
       payload['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] ||
-      payload.role ||
-      'FARMER';
-    const role: UserRole = rawRole.toUpperCase() === 'ADMIN' ? 'ADMIN' : 'FARMER';
+      payload.role;
+    const role: UserRole = normalizeRole(rawRole);
 
     const email: string =
       payload['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress'] ||
@@ -131,7 +131,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (storedUser) {
             try {
               const u = JSON.parse(storedUser);
-              return { ...parsed, ...u };
+              // Vai trò luôn lấy từ vé; hồ sơ lưu của tài khoản khác thì bỏ qua
+              if (u?.id === parsed.id) return { ...parsed, ...u, role: parsed.role };
             } catch {
               // ignore
             }
@@ -197,7 +198,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const res = await apiClient.post<AuthResponseData>('/auth/login', { email, password });
     const authData = res.data;
     const newToken = authData.token;
-    const role: UserRole = authData.user.role.toUpperCase() === 'ADMIN' ? 'ADMIN' : 'FARMER';
+    const role: UserRole = normalizeRole(authData.user.role);
 
     const currentUser: CurrentUser = {
       id: authData.user.id,
@@ -236,7 +237,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
     const authData = res.data;
     const newToken = authData.token;
-    const role: UserRole = authData.user.role.toUpperCase() === 'ADMIN' ? 'ADMIN' : 'FARMER';
+    const role: UserRole = normalizeRole(authData.user.role);
 
     const currentUser: CurrentUser = {
       id: authData.user.id,
