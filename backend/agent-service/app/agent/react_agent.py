@@ -138,6 +138,17 @@ from app.agent.response_cache import (
     is_eligible_for_cache,
     response_cache,
 )
+from app.agent.garbled_text import (
+    MAX_REWRITES,
+    REWRITE_NOTE,
+    GarbledTextError,
+    drop_garbled_segments,
+    has_garbled_args,
+    is_garbled,
+    known_letters,
+    must_rewrite,
+    repair,
+)
 from app.agent.gemini_client import can_retry_midstream, gemini_client, upstream_error_code
 from app.agent.trace_logger import trace_logger, clean_payload_for_client
 from app.agent.trace_explain import build_thought, clean_model_thought, describe_action, summarize_observation
@@ -2403,6 +2414,9 @@ class ReActAgent:
                 "total_tokens": None,
             }
 
+            # Không tính lịch sử chat: câu trả lời vỡ chữ cũ nằm trong đó
+            letters = known_letters([message, *_collect_evidence_texts(collected_citations, allowed_medicines, [])])
+            rewrites = 0
             if real_streaming:
                 evidence_before_turn = _collect_evidence_texts(collected_citations, allowed_medicines, history)
                 filter_ctx = build_stream_filter_context(
@@ -2474,7 +2488,7 @@ class ReActAgent:
                         for chunk in gemini_client.stream_react_turn(
                             contents=contents,
                             tools_declarations=tools_decl,
-                            system_instruction=context["system_prompt"],
+                            system_instruction=f"{context['system_prompt']}\n\n{REWRITE_NOTE}" if rewrites else context["system_prompt"],
                             **turn_options
                         ):
                             got_chunk = True
@@ -2494,6 +2508,8 @@ class ReActAgent:
                                 collected_parts.append(part)
                                 if getattr(part, "function_call", None):
                                     function_calls.append(part.function_call)
+                                    if rewrites < MAX_REWRITES and has_garbled_args([part.function_call], letters):
+                                        raise GarbledTextError
                                     if turn_emitted_delta:
                                         yield ("answer_reset", {"step": current_iteration, "reason": "tool_call"})
                                         turn_emitted_delta = False
@@ -2503,14 +2519,31 @@ class ReActAgent:
                                         seg_buffer = ""
                                 elif getattr(part, "text", None):
                                     text_parts.append(part.text)
+                                    if rewrites < MAX_REWRITES and must_rewrite("".join(text_parts), letters, partial=True):
+                                        raise GarbledTextError
                                     if not function_calls:
-                                        seg_buffer += part.text
+                                        seg_buffer = repair(seg_buffer + part.text)
                                         ready_segs, seg_buffer = split_stream_ready_segments(seg_buffer, flush=False)
                                         for seg in ready_segs:
+                                            if is_garbled(seg, letters):
+                                                continue
                                             decision, out_seg = filter_stream_segment(seg, filter_ctx)
                                             if decision == "emit" and out_seg:
                                                 for ev in _emit_segment_events(out_seg):
                                                     yield ev
+                    except GarbledTextError:
+                        rewrites += 1
+                        logger.warning(f"[ReActAgent] Garbled letters in Gemini output; rewriting the turn ({rewrites}/{MAX_REWRITES}).")
+                        if turn_emitted_delta:
+                            yield ("answer_reset", {"step": current_iteration, "reason": "garbled_text"})
+                            streamed_deltas.clear()
+                            first_text_delta_time = None
+                        raw_contents, collected_parts, function_calls, text_parts = [], [], [], []
+                        usage = dict.fromkeys(usage)
+                        seg_buffer = ""
+                        hitl_tag_emitted = False
+                        turn_emitted_delta = False
+                        continue
                     except Exception as e:
                         logger.error(f"[ReActAgent] Upstream Gemini stream failed during ReAct turn: {e}")
                         if turn_emitted_delta:
@@ -2559,6 +2592,8 @@ class ReActAgent:
                 elif not function_calls and seg_buffer:
                     tail_segs, _ = split_stream_ready_segments(seg_buffer, flush=True)
                     for tail_idx, seg in enumerate(tail_segs):
+                        if is_garbled(seg, letters):
+                            continue
                         decision, out_seg = filter_stream_segment(seg, filter_ctx)
                         if decision == "emit" and out_seg:
                             if tail_idx == len(tail_segs) - 1:
@@ -2567,43 +2602,56 @@ class ReActAgent:
                                 for ev in _emit_segment_events(out_seg):
                                     yield ev
             else:
-                try:
-                    response = gemini_client.call_react_turn(
-                        contents=contents,
-                        tools_declarations=tools_decl,
-                        system_instruction=context["system_prompt"],
-                        **turn_options
-                    )
-                except Exception as e:
-                    logger.error(f"[ReActAgent] Upstream Gemini call failed during ReAct turn: {e}")
-                    circuit_breaker.record_failure(e)
-                    # Tự động hạ cấp sang Offline IPM Cache ngay lập tức
-                    return (yield from self._offline_events(
-                        context, steps, "Lỗi kết nối AI upstream. Tự động hạ cấp phác đồ IPM cục bộ.",
-                        error_code=upstream_error_code(e)
-                    ))
-
-                call_duration = (time.perf_counter() - call_start) * 1000.0
-                usage = _extract_usage_details(response)
-                model_version = getattr(response, "model_version", None)
-
-                candidates = getattr(response, "candidates", None) or []
-                if not candidates or not candidates[0].content or not getattr(candidates[0].content, "parts", None):
-                    logger.warning("[ReActAgent] Empty candidate content received from Gemini.")
-                    if not steps:
-                        # Gemini vẫn phản hồi (không phải sự cố hạ tầng) nhưng chưa có thông tin gì để tổng hợp
-                        circuit_breaker.record_success()
+                empty_reply = False
+                while True:
+                    try:
+                        response = gemini_client.call_react_turn(
+                            contents=contents,
+                            tools_declarations=tools_decl,
+                            system_instruction=f"{context['system_prompt']}\n\n{REWRITE_NOTE}" if rewrites else context["system_prompt"],
+                            **turn_options
+                        )
+                    except Exception as e:
+                        logger.error(f"[ReActAgent] Upstream Gemini call failed during ReAct turn: {e}")
+                        circuit_breaker.record_failure(e)
+                        # Tự động hạ cấp sang Offline IPM Cache ngay lập tức
                         return (yield from self._offline_events(
-                            context, steps, "Trợ lý AI không trả về nội dung. Tự động hạ cấp phác đồ IPM cục bộ."
+                            context, steps, "Lỗi kết nối AI upstream. Tự động hạ cấp phác đồ IPM cục bộ.",
+                            error_code=upstream_error_code(e)
                         ))
-                    break
 
-                candidate_content = candidates[0].content
-                for part in candidate_content.parts:
-                    if getattr(part, "function_call", None):
-                        function_calls.append(part.function_call)
-                    elif getattr(part, "text", None):
-                        text_parts.append(part.text)
+                    call_duration = (time.perf_counter() - call_start) * 1000.0
+                    usage = _extract_usage_details(response)
+                    model_version = getattr(response, "model_version", None)
+
+                    candidates = getattr(response, "candidates", None) or []
+                    if not candidates or not candidates[0].content or not getattr(candidates[0].content, "parts", None):
+                        logger.warning("[ReActAgent] Empty candidate content received from Gemini.")
+                        if not steps:
+                            # Gemini vẫn phản hồi (không phải sự cố hạ tầng) nhưng chưa có thông tin gì để tổng hợp
+                            circuit_breaker.record_success()
+                            return (yield from self._offline_events(
+                                context, steps, "Trợ lý AI không trả về nội dung. Tự động hạ cấp phác đồ IPM cục bộ."
+                            ))
+                        empty_reply = True
+                        break
+
+                    candidate_content = candidates[0].content
+                    for part in candidate_content.parts:
+                        if getattr(part, "function_call", None):
+                            function_calls.append(part.function_call)
+                        elif getattr(part, "text", None):
+                            text_parts.append(part.text)
+                    if rewrites < MAX_REWRITES and (
+                        must_rewrite("".join(text_parts), letters) or has_garbled_args(function_calls, letters)
+                    ):
+                        rewrites += 1
+                        logger.warning(f"[ReActAgent] Garbled letters in Gemini output; rewriting the turn ({rewrites}/{MAX_REWRITES}).")
+                        function_calls, text_parts = [], []
+                        continue
+                    break
+                if empty_reply:
+                    break
 
             in_t = usage["input_tokens"]
             out_t = usage["output_tokens"]
@@ -2632,6 +2680,8 @@ class ReActAgent:
                 "total_tokens": tot_t,
                 "tools": [],
             }
+            if rewrites:
+                turn_record["garbled_rewrites"] = rewrites
             # Trace phải ghi đúng model đã viết câu trả lời khi model chính hỏng
             if isinstance(model_version, str) and gemini_client.is_fallback_version(model_version):
                 turn_record["fallback_model"] = gemini_client.fallback_model
@@ -2948,7 +2998,7 @@ class ReActAgent:
                     contents.append({"role": "user", "parts": [{"text": CREATE_PLAN_REMINDER}]})
                     continue
                 # Các part là những đoạn liên tiếp của một văn bản, có thể bị cắt ngay giữa từ
-                final_answer_text = "".join(text_parts).strip()
+                final_answer_text = drop_garbled_segments("".join(text_parts), letters).strip()
                 steps.append(AgentStep(
                     step_order=len(steps) + 1,
                     type="final_answer",
