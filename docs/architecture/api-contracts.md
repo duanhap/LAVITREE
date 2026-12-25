@@ -13,9 +13,13 @@
   - `422 Unprocessable Entity`: Ảnh không thể giải mã thành bitmap tensor.
   - `500 Internal Server Error`: Lỗi máy chủ (có log trace nội bộ).
 - **Xác thực API quản trị (BUG-18, BUG-38)**:
-  - Chỉ nhận `Authorization: Bearer <JWT>` của tài khoản role `ADMIN` (policy `AdminOnly`). Khóa dùng chung `X-Admin-Key` đã bỏ, gửi lên bị bỏ qua.
-  - Không token, token sai hoặc hết hạn → `401 { "detail": "..." }`. Có token nhưng không phải Admin → `403 { "detail": "..." }`.
-  - JWT chỉ nhận thuật toán `HS256`. Mỗi request kiểm tra tài khoản còn tồn tại và role trong token còn khớp CSDL (đệm 30 giây). Xóa tài khoản hoặc đổi quyền thì token cũ bị từ chối trong tối đa 30 giây.
+  - Ba role: `FARMER` (nông dân), `EXPERT` (chuyên gia), `ADMIN` (quản trị viên). Role lạ chỉ như người đã đăng nhập.
+  - Hai policy, đều nhận `Authorization: Bearer <JWT>`:
+    - `ExpertOrAdmin` (role `EXPERT` hoặc `ADMIN`): ca chuyên gia (`/diagnose/escalations`, `/diagnose/{id}/expert-review`, các API của chuyên gia trong `/expert-threads`), duyệt phác đồ, tri thức và ảnh triệu chứng, sổ tay, tác nhân bệnh, liều thuốc (`/medicines/**/usage-rules`), `/admin/stats/todo`.
+    - `AdminOnly` (chỉ role `ADMIN`): tài khoản và đổi role, đơn hàng, kho thuốc, gợi ý vật tư, danh mục chất cấm, thống kê, nhật ký thao tác, giám sát.
+  - Bảng quyền đầy đủ của từng API: `backend/core-api/tests/Lavitree.Application.Tests/EndpointPolicyTests.cs`. Khóa dùng chung `X-Admin-Key` đã bỏ, gửi lên bị bỏ qua.
+  - Không token, token sai hoặc hết hạn → `401 { "detail": "..." }`. Có token nhưng không đủ quyền → `403 { "detail": "..." }`.
+  - JWT chỉ nhận thuật toán `HS256`. Mỗi request kiểm tra tài khoản còn tồn tại và role trong token còn khớp CSDL (đệm 30 giây). Đổi role hoặc khóa tài khoản qua trang quản trị thì token cũ bị từ chối ngay, người đó phải đăng nhập lại; sửa thẳng CSDL thì tối đa 30 giây.
 - **Lỗi không lường trước (BUG-47)**: Production trả `500` dạng ProblemDetails `{ "type", "title", "status", "traceId" }`, không kèm stack trace; dùng `traceId` để tra log.
 - **Kiểm tra sống (BUG-48)**: `GET /health` (Core, không qua `/api`) → `200 {"status":"ok","database":"ok"}` hoặc `503 {"status":"degraded","database":"unreachable"}`. Workflow deploy chờ `/health` trả 200.
 - **Cấu trúc JSON phản hồi tiêu chuẩn**:
@@ -315,9 +319,9 @@ Core gọi endpoint này (timeout 3 s) để hiện thẻ trạng thái dịch v
 
 ### 3.3. `GET /api/v1/knowledge/sources` (Kho tri thức bài báo kiểm chứng)
 *Khớp với KnowledgeController.cs hiện có trong backend/core-api*
-- **Query Params** (BUG-31): `modelClass` (string, optional), `search` (string, optional), `isApproved` (bool, chỉ Admin), `page` (int ≥ 1, optional), `pageSize` (1–200, mặc định 50 khi có `page`).
+- **Query Params** (BUG-31): `modelClass` (string, optional), `search` (string, optional), `isApproved` (bool, chuyên gia và Admin), `page` (int ≥ 1, optional), `pageSize` (1–200, mặc định 50 khi có `page`).
   - Có `page`: trả đúng trang, thứ tự cố định (mới nhất trước, cùng thời điểm thì theo `id`). Sai giá trị → `400`.
-  - Không có `page`: Admin nhận đủ (trang Duyệt tri thức dùng); khách / nông dân tối đa 500 dòng mới nhất.
+  - Không có `page`: chuyên gia và Admin nhận đủ (trang Duyệt tri thức dùng); khách / nông dân tối đa 500 dòng mới nhất.
   - Header `X-Total-Count`: tổng số dòng khớp bộ lọc (trước khi cắt trang). Rate limit `public_api_policy`.
 - **Response Body (`200 OK`)**:
   ```json
@@ -441,7 +445,7 @@ Core gọi endpoint này (timeout 3 s) để hiện thẻ trạng thái dịch v
 - **Headers**: Không bắt buộc (cho phép ẩn danh; nếu có `Admin_JWT` thì xem được sản phẩm bị ẩn / dừng lưu hành / `NOT_SOLD`).
 - **Quy tắc Nghiệp vụ**:
   - Người dùng ẩn danh/nông dân chỉ xem được sản phẩm `is_allowed = true` và `availability != NOT_SOLD`. Trả về `404 Not Found` nếu sản phẩm bị dừng bán hoặc không tìm thấy.
-  - Quản trị viên (`ADMIN`) xem được toàn bộ thông số, bao gồm `target_diseases` (danh sách `class_code`) và mảng đối tượng `diseases` (`class_code`, `plant_name`, `disease_name`).
+  - Chuyên gia (`EXPERT`) và quản trị viên (`ADMIN`) xem được toàn bộ thông số, bao gồm `target_diseases` (danh sách `class_code`) và mảng đối tượng `diseases` (`class_code`, `plant_name`, `disease_name`).
 - **Response Body (`200 OK`)**:
   ```json
   {
@@ -478,7 +482,7 @@ Core gọi endpoint này (timeout 3 s) để hiện thẻ trạng thái dịch v
 - **Quy tắc Nghiệp vụ**:
   - Truy xuất các đoạn trích từ bảng `ProductSuggestions` liên kết với `ProductId = id` và có `KnowledgeSource` tương ứng.
   - Nông dân chỉ thấy các đoạn trích từ bài viết đã được Admin duyệt (`KnowledgeSource.IsApproved = true`).
-  - Quản trị viên (`ADMIN`) thấy cả đoạn trích chưa duyệt (kèm trường `is_approved = false` để hiển thị nhãn cảnh báo).
+  - Chuyên gia (`EXPERT`) và quản trị viên (`ADMIN`) thấy cả đoạn trích chưa duyệt (kèm trường `is_approved = false` để hiển thị nhãn cảnh báo).
   - Trả về danh sách đã sắp xếp theo bệnh, trạng thái duyệt và ngày xuất bản.
 - **Response Body (`200 OK`)**:
   ```json
@@ -537,7 +541,7 @@ Core gọi endpoint này (timeout 3 s) để hiện thẻ trạng thái dịch v
   ```
 
 #### 1. `GET /api/v1/medicines/{id}/usage-rules`
-- **Headers**: `Authorization: Bearer <admin_jwt_token>` (AdminOnly). **Chỉ đọc**, không ghi DB.
+- **Headers**: `Authorization: Bearer <jwt_token>` (`EXPERT` hoặc `ADMIN`, policy `ExpertOrAdmin`). **Chỉ đọc**, không ghi DB.
 - **Response Body (`200 OK`)**, sắp theo cây → liều chung trước → tên bệnh:
   ```json
   [
@@ -554,7 +558,7 @@ Core gọi endpoint này (timeout 3 s) để hiện thẻ trạng thái dịch v
   ```
 
 #### 2. `POST /api/v1/medicines/{id}/usage-rules`
-- **Headers**: `Authorization: Bearer <admin_jwt_token>` (AdminOnly).
+- **Headers**: `Authorization: Bearer <jwt_token>` (`EXPERT` hoặc `ADMIN`, policy `ExpertOrAdmin`).
 - **Request Body**:
   - Liều chung của cây: `{ "plant_name": "Cà chua", "dosage_instruction": "...", "profile": { ... }, "source_url": "..." }` (hoặc `plant_id`). Tên cây so khớp bỏ tiền tố "Cây", không phân biệt hoa thường.
   - Liều riêng của bệnh: `{ "class_code": "Tomato___Late_blight", "dosage_instruction": "...", "profile": { ... } }` (cây lấy theo bệnh).
@@ -562,17 +566,17 @@ Core gọi endpoint này (timeout 3 s) để hiện thẻ trạng thái dịch v
 - **Response**: `201 Created` + dòng vừa tạo (dạng như mục 1).
 
 #### 3. `PATCH /api/v1/medicines/{id}/usage-rules/{ruleId}`
-- **Headers**: `Authorization: Bearer <admin_jwt_token>` (AdminOnly).
+- **Headers**: `Authorization: Bearer <jwt_token>` (`EXPERT` hoặc `ADMIN`, policy `ExpertOrAdmin`).
 - **Request Body**: `{ "dosage_instruction": "...", "profile": { ... }, "action_group": "FRAC 4", "source_url": "..." }`. Trường không gửi = giữ nguyên; `dosage_instruction: ""` = xóa đoạn chữ. Liều trở thành trống → `400`.
 - **Chỉ sửa đúng dòng này**. Mọi lần sửa tự đặt lại `is_verified = false`, `verified_by = null`, `verified_at = null`.
 
 #### 4. `POST /api/v1/medicines/{id}/usage-rules/{ruleId}/verify`
-- **Headers**: `Authorization: Bearer <admin_jwt_token>` (AdminOnly).
+- **Headers**: `Authorization: Bearer <jwt_token>` (`EXPERT` hoặc `ADMIN`, policy `ExpertOrAdmin`).
 - **Request Body**: `{ "verified": true }`. Ghi `verified_by` (email admin) và `verified_at`.
 - Phiếu không có liều (`dose_amount` + `dose_unit`, `dose_per_area` hoặc `dose_text`) → `400`, không duyệt. Bỏ duyệt (`false`) thì luôn được.
 
 #### 5. `DELETE /api/v1/medicines/{id}/usage-rules/{ruleId}`
-- **Headers**: `Authorization: Bearer <admin_jwt_token>` (AdminOnly).
+- **Headers**: `Authorization: Bearer <jwt_token>` (`EXPERT` hoặc `ADMIN`, policy `ExpertOrAdmin`).
 - **Mô tả**: Xóa mềm đúng một liều. Xóa liều riêng → bệnh quay về liều chung của cây; xóa liều chung → các bệnh của cây dùng phiếu bao bì.
 - **Response**: `204 No Content`.
 
@@ -643,9 +647,9 @@ Body giữ nguyên `{ product_id, dosage_instruction?, usage_profile?, source_ur
   }
   ```
 
-### 3.4.3. `PATCH /api/v1/diseases/{id}` (Cập nhật Tác nhân & Tên khoa học Bệnh học - Admin Only - TASK-20)
+### 3.4.3. `PATCH /api/v1/diseases/{id}` (Cập nhật Tác nhân & Tên khoa học Bệnh học - ExpertOrAdmin - TASK-20)
 *Cho phép Quản trị viên cập nhật phân loại tác nhân và tên khoa học chuẩn Latin từ các nghiên cứu/bài báo đã kiểm duyệt.*
-- **Headers**: `Authorization: Bearer <Admin JWT>`
+- **Headers**: `Authorization: Bearer <jwt_token>` (`EXPERT` hoặc `ADMIN`, policy `ExpertOrAdmin`)
 - **Request Body**:
   ```json
   {
@@ -670,7 +674,7 @@ Body giữ nguyên `{ product_id, dosage_instruction?, usage_profile?, source_ur
   ```
 - **Error Responses**:
   - `400 Bad Request`: `pathogen_type` không hợp lệ hoặc `pathogen_name` chứa ký tự nguy hiểm / vượt quá 200 ký tự.
-  - `401 Unauthorized` / `403 Forbidden`: Người dùng không có quyền Admin.
+  - `401 Unauthorized` / `403 Forbidden`: Người dùng không phải chuyên gia hoặc quản trị viên.
   - `404 Not Found`: Không tìm thấy bệnh với `id` yêu cầu.
 
 ---
@@ -830,7 +834,7 @@ Body giữ nguyên `{ product_id, dosage_instruction?, usage_profile?, source_ur
 ---
 
 ### 3.7. `PATCH /api/v1/knowledge/sources/{id}/approve` & `PATCH /api/v1/knowledge/sources/approve-batch` (Duyệt Nguồn Tri thức Đơn lẻ & Hàng loạt - HITL)
-- **Headers**: `Authorization: Bearer <Admin_JWT>` (Bắt buộc tài khoản có Claim `role: ADMIN`).
+- **Headers**: `Authorization: Bearer <jwt_token>` (`EXPERT` hoặc `ADMIN`, policy `ExpertOrAdmin`).
 - **Endpoint duyệt 1 bài**: `PATCH /api/v1/knowledge/sources/{id}/approve`
   - **Request Body (`application/json`)**:
     ```json
@@ -896,11 +900,11 @@ Body giữ nguyên `{ product_id, dosage_instruction?, usage_profile?, source_ur
 
 ---
 
-### 3.8.1. `GET /api/v1/diagnose/escalations` (Danh sách Ca bệnh cần Thẩm định — RBAC Admin/Bác sĩ)
-- **Headers**: `Authorization: Bearer <Admin_JWT>`.
+### 3.8.1. `GET /api/v1/diagnose/escalations` (Danh sách Ca bệnh cần Thẩm định — ExpertOrAdmin)
+- **Headers**: `Authorization: Bearer <jwt_token>` (`EXPERT` hoặc `ADMIN`, policy `ExpertOrAdmin`).
 - **Quy tắc Bảo mật**:
   - Yêu cầu xác thực bắt buộc: Chưa đăng nhập trả về `401 Unauthorized`.
-  - Tài khoản không có quyền Admin/Bác sĩ trả về `403 Forbidden`.
+  - Tài khoản không có vai trò chuyên gia hoặc quản trị viên trả về `403 Forbidden`.
 - **Response Body (`200 OK`)**:
   ```json
   [
@@ -925,7 +929,7 @@ Body giữ nguyên `{ product_id, dosage_instruction?, usage_profile?, source_ur
 ---
 
 ### 3.8.2. `PATCH /api/v1/diagnose/{id}/expert-review` (Bác sĩ Cây trồng Kết luận Ca bệnh)
-- **Headers**: `Authorization: Bearer <Admin_JWT>`.
+- **Headers**: `Authorization: Bearer <jwt_token>` (`EXPERT` hoặc `ADMIN`, policy `ExpertOrAdmin`).
 - **Request Body (`application/json`)**:
   ```json
   {
@@ -992,7 +996,7 @@ Body giữ nguyên `{ product_id, dosage_instruction?, usage_profile?, source_ur
 
 ### 3.10. `POST /api/v1/knowledge/ingestions` (Nhập bài báo — Bước 1: Dán văn bản, AI đề xuất đoạn trích & tự điền thông tin bài)
 *Chức năng chính của Kho tri thức (TASK-A03, nâng cấp TASK-15). Admin dán văn bản bài báo; hệ thống **không tự tải URL** (không có rủi ro SSRF, đọc được cả bài PDF/trang dựng bằng JavaScript vì Admin tự copy chữ).*
-- **Headers**: `Authorization: Bearer <Admin_JWT>` (role `ADMIN`).
+- **Headers**: `Authorization: Bearer <jwt_token>` (`EXPERT` hoặc `ADMIN`, policy `ExpertOrAdmin`).
 - **Request Body (`application/json`)**:
   ```json
   {
@@ -1032,7 +1036,7 @@ Body giữ nguyên `{ product_id, dosage_instruction?, usage_profile?, source_ur
   - Agent lỗi, trả `503` hoặc không phản hồi (Mục 4.4) → vẫn trả `200` với `suggested_unit_type: null` cho mọi đoạn, `suggested_metadata: null` và `ai_suggestion_available: false`; Admin tự điền thông tin và gán nhãn.
 
 ### 3.11. `POST /api/v1/knowledge/ingestions/{ingestion_id}/commit` (Nhập bài báo — Bước 2: Admin duyệt thông tin & tick chọn đoạn = Duyệt)
-- **Headers**: `Authorization: Bearer <Admin_JWT>` (role `ADMIN`).
+- **Headers**: `Authorization: Bearer <jwt_token>` (`EXPERT` hoặc `ADMIN`, policy `ExpertOrAdmin`).
 - **Request Body (`application/json`)**:
   ```json
   {
@@ -1069,8 +1073,8 @@ Body giữ nguyên `{ product_id, dosage_instruction?, usage_profile?, source_ur
 
 ---
 
-### 3.11.1. `GET /api/v1/knowledge/reindex-status` (Tra cứu Trạng thái Reindex Vector — RBAC Admin)
-- **Headers**: `Authorization: Bearer <Admin_JWT>`
+### 3.11.1. `GET /api/v1/knowledge/reindex-status` (Tra cứu Trạng thái Reindex Vector — ExpertOrAdmin)
+- **Headers**: `Authorization: Bearer <jwt_token>` (`EXPERT` hoặc `ADMIN`, policy `ExpertOrAdmin`)
 - **Quy tắc Hoạt động**:
   - Core API proxy tới `GET http://agent-service:8001/internal/reindex-status` với header `X-Internal-Key` nội bộ an toàn.
   - Phục vụ Admin Web Dashboard hiển thị thông điệp thân thiện "Đang đồng bộ vector nền" trong quá trình lập chỉ mục BM25 / ChromaDB.
@@ -1089,7 +1093,7 @@ Body giữ nguyên `{ product_id, dosage_instruction?, usage_profile?, source_ur
 ### 3.12. Quản lý Ảnh Triệu chứng Bệnh Cây Thực địa (`KnowledgeImages` — Task-15 Phase 2)
 
 #### 3.12.1. `GET /api/v1/knowledge/images` (Lấy danh sách ảnh triệu chứng)
-- **Truy cập**: Public (người dùng thường chỉ xem ảnh đã duyệt `is_manual_approved = true`), Admin xem toàn bộ và lọc theo trạng thái duyệt.
+- **Truy cập**: Public (người dùng thường chỉ xem ảnh đã duyệt `is_manual_approved = true`), chuyên gia và Admin xem toàn bộ và lọc theo trạng thái duyệt.
 - **Query Parameters**:
   - `model_class` (string, optional): Lọc theo mã lớp bệnh (vd: `Tomato___Late_blight`).
   - `plant_part` (string, optional): Lọc theo bộ phận cây (`LEAF`, `FRUIT`, `STEM`, `WHOLE_PLANT`).
@@ -1117,7 +1121,7 @@ Body giữ nguyên `{ product_id, dosage_instruction?, usage_profile?, source_ur
   ```
 
 #### 3.12.2. `POST /api/v1/knowledge/images` (Admin thêm ảnh triệu chứng mới)
-- **Headers**: `Authorization: Bearer <Admin_JWT>` (role `ADMIN`).
+- **Headers**: `Authorization: Bearer <jwt_token>` (`EXPERT` hoặc `ADMIN`, policy `ExpertOrAdmin`).
 - **Content-Type**: `multipart/form-data`
 - **Form Fields**:
   - `ModelClass` (string, required): 1 trong 38 mã lớp mô hình.
@@ -1132,7 +1136,7 @@ Body giữ nguyên `{ product_id, dosage_instruction?, usage_profile?, source_ur
 - **Response Body (`201 Created`)**: Trả về `KnowledgeImageDto` tương ứng.
 
 #### 3.12.3. `PATCH /api/v1/knowledge/images/{id}/approve` (Admin duyệt / bỏ duyệt ảnh)
-- **Headers**: `Authorization: Bearer <Admin_JWT>` (role `ADMIN`).
+- **Headers**: `Authorization: Bearer <jwt_token>` (`EXPERT` hoặc `ADMIN`, policy `ExpertOrAdmin`).
 - **Request Body (`application/json`)**:
   ```json
   {
@@ -1149,7 +1153,7 @@ Body giữ nguyên `{ product_id, dosage_instruction?, usage_profile?, source_ur
   ```
 
 #### 3.12.4. `DELETE /api/v1/knowledge/images/{id}` (Admin gỡ ảnh triệu chứng)
-- **Headers**: `Authorization: Bearer <Admin_JWT>` (role `ADMIN`).
+- **Headers**: `Authorization: Bearer <jwt_token>` (`EXPERT` hoặc `ADMIN`, policy `ExpertOrAdmin`).
 - **Response Body (`200 OK`)**:
   ```json
   {
@@ -1281,7 +1285,7 @@ Body giữ nguyên `{ product_id, dosage_instruction?, usage_profile?, source_ur
   ```
 
 #### 3.13.5. `POST /api/v1/knowledge/verify-quotes` (Kiểm tra câu trích nguyên văn có trong trang nguồn — TASK-18-R4)
-- **Headers**: `Authorization: Bearer <Admin_JWT>` (role `ADMIN`).
+- **Headers**: `Authorization: Bearer <jwt_token>` (`EXPERT` hoặc `ADMIN`, policy `ExpertOrAdmin`).
 - **Mục đích**: Gemini bản web có thể "trích nguyên văn" một câu không có trên trang. Server tải từng trang (cùng cơ chế chống SSRF với `fetch-url`: chặn IP nội bộ lúc kết nối, kiểm tra lại mỗi lần chuyển hướng, tối đa 3 lần, 2 MB, 15 giây), chuyển HTML sang chữ, so khớp sau khi bỏ dấu và dấu câu.
 - **Giới hạn**: tối đa 8 câu trích trên 5 link mỗi lần (vượt → `400`); mỗi link chỉ tải một lần, tải song song.
 - **Request Body**:
@@ -1355,6 +1359,13 @@ Kiểm tra: tên và tên khác 3–200 ký tự (tối đa 30 tên khác), `cat
 Trả `{ dry_run, results: [{ common_name, aliases, category, status, message, existing_id, existing_name }] }` theo đúng thứ tự `items`. `status`: `NEW` (thêm chất), `ADD_DECISION` (chất đã có, ghi thêm quyết định; tên khác mới được gộp), `NO_CHANGE` (đã có quyết định cùng loại theo cùng văn bản), `DUPLICATE`, `INVALID`. Ghép chất đã có theo tên chung, tên khác, hoặc tên sau khi bỏ phần trong ngoặc ("Cadmium compound (Cd)" = "Cadmium compound"). `dry_run = true` (mặc định) không lưu.
 
 ---
+
+### 3.14b. `PATCH /api/v1/admin/users/{id}/role` (Đổi role — `AdminOnly`)
+- **Request**: `{ "role": "FARMER" | "EXPERT" | "ADMIN" }`. Role khác → `400`. Tự hạ quyền chính mình → `400`.
+- **Response `200`**: `{ "id", "role" }`. Ghi một dòng vào nhật ký thao tác. Token cũ của người bị đổi hết dùng được ngay.
+
+### 3.14c. `GET /api/v1/admin/stats/todo` (Số việc đang chờ — `ExpertOrAdmin`)
+Số cho menu trái. `EXPERT` nhận `null` ở `pendingOrders`, `lowStockCount`, `pendingProductSuggestions`.
 
 ### 3.15. `GET /api/v1/admin/stats/overview` (Thống kê trang Tổng quan Admin — TASK-42, RBAC Admin)
 
@@ -1614,7 +1625,7 @@ Runbook ở `docs/runbooks/vision-*.md`; gốc link đổi bằng env `VISION_RU
 
 ### 4.2. Bộ API Quan sát Vết Thực thi & LLMOps (Agent Observability — TASK-11)
 *Phục vụ Màn hình Admin `/admin/traces` (Waterfall Chart, RAG Diagnostics, SLO & Prompt Versioning) và báo cáo hội đồng.*
-- **Xác thực & Bảo mật**: Bắt buộc `Authorization: Bearer <JWT role=ADMIN>` hoặc `X-Internal-Key: <INTERNAL_API_SECRET>`. Trả `401` nếu chưa xác thực, `403` nếu là `FARMER`. Không trừ lượt hỏi Guest. Nginx chỉ mở chính xác các route bên dưới và xóa `X-User-*`, `X-Internal-Key` từ client.
+- **Xác thực & Bảo mật**: Bắt buộc `Authorization: Bearer <JWT role=ADMIN>` hoặc `X-Internal-Key: <INTERNAL_API_SECRET>`. Trả `401` nếu chưa xác thực, `403` nếu là `FARMER` hoặc `EXPERT`. Không trừ lượt hỏi Guest. Nginx chỉ mở chính xác các route bên dưới và xóa `X-User-*`, `X-Internal-Key` từ client.
 
 #### 4.2.1. `GET /api/v1/agent/trace/{trace_id}` (Chi tiết Waterfall & RAG Diagnostics)
 - **Response Body (`200 OK`)**: Giữ nguyên toàn bộ trường nền (`trace_id`, `timestamp`, `total_duration_ms`, `total_tokens`, `steps`), bổ sung các trường quan sát bền vững (đã che PII, không chứa `full_text`):
@@ -1844,11 +1855,11 @@ Runbook ở `docs/runbooks/vision-*.md`; gốc link đổi bằng env `VISION_RU
   }
   ```
 
-#### 3.12.2. `GET /api/v1/handbook/admin/articles/{classCode}` (`AdminOnly`)
+#### 3.12.2. `GET /api/v1/handbook/admin/articles/{classCode}` (`ExpertOrAdmin`)
 *Lấy đầy đủ thông tin bài viết biên tập (kể cả DRAFT, NEEDS_REVIEW), kèm danh sách các đoạn trích tri thức nguồn đã duyệt để phục vụ trình soạn thảo Markdown 2 cột.*
 - **Headers**: `Authorization: Bearer <jwt_token>`
 
-#### 3.12.3. `PUT /api/v1/handbook/admin/articles/{classCode}` (`AdminOnly`)
+#### 3.12.3. `PUT /api/v1/handbook/admin/articles/{classCode}` (`ExpertOrAdmin`)
 *Lưu nháp hoặc xuất bản bài cẩm nang bệnh học.*
 - **Request Body**:
   ```json
@@ -1862,7 +1873,7 @@ Runbook ở `docs/runbooks/vision-*.md`; gốc link đổi bằng env `VISION_RU
   }
   ```
 
-#### 3.12.4. `POST /api/v1/handbook/admin/articles/{classCode}/review-ack` (`AdminOnly`)
+#### 3.12.4. `POST /api/v1/handbook/admin/articles/{classCode}/review-ack` (`ExpertOrAdmin`)
 *Admin xác nhận đã rà soát bài viết sau khi có cảnh báo dữ liệu nguồn thay đổi (`NEEDS_REVIEW` $\rightarrow$ `PUBLISHED`).*
 
 ### 4.4. `POST /internal/knowledge/label-paragraphs` (AI gợi ý nhãn và trích xuất thông tin bài báo — Nội bộ)
@@ -1955,9 +1966,9 @@ Runbook ở `docs/runbooks/vision-*.md`; gốc link đổi bằng env `VISION_RU
   - **Idempotency & Chống trùng đồng thời (BUG-302)**: Ràng buộc bởi Unique Index `UX_ChatPlanApprovals_User_Conv_Trace`; nếu phiếu đã tồn tại hoặc 2 request đến song song (PostgreSQL `23505`), trả lại `200 OK` phiếu hiện có. Tạo mới trả `201 Created` với `status: "PENDING"` và mục `action: "SUBMITTED"` trong `audit_log`. Vượt rate limit hoặc quá 20 phiếu `PENDING` trả `429 Too Many Requests`.
 - **`GET /api/v1/plan-approvals/my?conversationId=...&limit=50`** (`[Authorize]`):
   - Chỉ trả các phiếu thuộc đúng `UserId` từ JWT (chống IDOR), sắp xếp `CreatedAt DESC`.
-- **`GET /api/v1/plan-approvals/admin?status=PENDING|APPROVED|MODIFIED|REJECTED|ALL&limit=50`** (`[Authorize(Policy = "AdminOnly")]`):
+- **`GET /api/v1/plan-approvals/admin?status=PENDING|APPROVED|MODIFIED|REJECTED|ALL&limit=50`** (`[Authorize(Policy = "ExpertOrAdmin")]`):
   - Hàng đợi duyệt phác đồ cho Kỹ sư tại `/admin/escalations`, ưu tiên `PENDING` lên đầu, kèm `pending_count`, `farmer_name`, `farmer_phone`, `disease_name_vi` và `audit_log`.
-- **`PATCH /api/v1/plan-approvals/{id}/review`** (`[Authorize(Policy = "AdminOnly")]`):
+- **`PATCH /api/v1/plan-approvals/{id}/review`** (`[Authorize(Policy = "ExpertOrAdmin")]`):
   - **Request Body**: `{ "status": "APPROVED" | "MODIFIED" | "REJECTED", "reviewer_notes"?, "revised_answer"? }`
   - **Quy tắc nghiệp vụ & Chống ghi đè đồng thời (NIT-304)**:
     - Chỉ cho phép duyệt khi phiếu đang ở trạng thái `PENDING`; phiếu đã duyệt trả `409 Conflict`.
@@ -2022,22 +2033,22 @@ Code tính toàn bộ ngày, số lần, liều; Lavi chỉ đề xuất và gi�
   - `events[]` hợp nhất theo thời gian các mốc `DIAGNOSIS`, `STEP_DONE`, `EXPERT_CONCLUSION` và `HARVEST_MILESTONE`.
 
 ### 4.9. Ca chuyên gia (`/api/v1/expert-threads`)
-Bắt buộc JWT. Nông dân chỉ xem được ca của mình. Ca của người khác trả `404`.
+Bắt buộc JWT. Nông dân chỉ xem được ca của mình. Ca của người khác trả `404`. "Chuyên gia" trong bảng là role `EXPERT` hoặc `ADMIN`.
 
 | Phương thức & đường dẫn | Ai dùng | Mô tả |
 |---|---|---|
 | `GET /mine` | Nông dân | Danh sách ca của mình |
 | `GET /timeline` | Nông dân, chuyên gia | Một dòng thời gian gộp mọi ca của một nông dân |
-| `GET /farmers?view=open\|mine\|closed\|all&q=&page=&page_size=` | Admin | Hàng chờ gom theo nông dân: `{ total, counts: { open, mine, closed }, items: [{ farmer_id, farmer_name, farmer_phone, cases[] }] }` |
-| `GET /admin` | Admin | Danh sách ca dạng phẳng |
+| `GET /farmers?view=open\|mine\|closed\|all&q=&page=&page_size=` | Chuyên gia | Hàng chờ gom theo nông dân: `{ total, counts: { open, mine, closed }, items: [{ farmer_id, farmer_name, farmer_phone, cases[] }] }` |
+| `GET /admin` | Chuyên gia | Danh sách ca dạng phẳng |
 | `GET /unread-count`, `GET /by-case` | Cả hai | Số ca chưa đọc; tìm ca theo nguồn |
 | `GET /{id}/messages` | Cả hai | Tin nhắn của một ca |
 | `POST /{id}/messages`, `POST /{id}/messages/image` | Cả hai | Gửi chữ hoặc ảnh. `reply_to_id` là tin được trích dẫn, khác ca thì trả `400` |
-| `POST /{id}/claim`, `DELETE /{id}/claim` | Admin | Nhận ca, trả ca. Ca đã có người khác giữ thì trả `409` |
-| `POST /{id}/conclusion` | Admin | Gửi kết luận và chốt ca |
+| `POST /{id}/claim`, `DELETE /{id}/claim` | Chuyên gia | Nhận ca, trả ca. Ca đã có người khác giữ thì trả `409` |
+| `POST /{id}/conclusion` | Chuyên gia | Gửi kết luận và chốt ca |
 | `POST /{id}/read` | Cả hai | Đánh dấu đã đọc |
 
-`GET /api/v1/medicines/usage-rules` (chỉ Admin) trả mọi liều dùng kèm `product_name`, phục vụ tab Duyệt liều.
+`GET /api/v1/medicines/usage-rules` (`EXPERT` hoặc `ADMIN`) trả mọi liều dùng kèm `product_name`, phục vụ tab Duyệt liều.
 
 ### 4.10. `POST /internal/plant-check` (Gemini xem lại cây trong ảnh — Nội bộ)
 Core gọi trong lúc khám (Mục 3.1) khi người dùng **không** chọn cây, ảnh là lá cây và máy đang chắc chắn. Mục đích: ảnh cây ngoài 14 cây không còn bị trả lời chắc chắn.

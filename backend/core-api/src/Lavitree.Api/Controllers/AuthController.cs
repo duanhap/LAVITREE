@@ -75,7 +75,7 @@ public class AuthController : ControllerBase
             PasswordHash = passwordHash,
             FullName = dto.FullName.Trim(),
             Phone = dto.Phone?.Trim(),
-            Role = "FARMER", // Mặc định tài khoản tạo từ cổng đăng ký là Nông dân
+            Role = UserRoles.Farmer, // Mặc định tài khoản tạo từ cổng đăng ký là Nông dân
             CreatedAt = DateTime.UtcNow
         };
 

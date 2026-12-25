@@ -11,7 +11,7 @@ public class User : BaseEntity
     public string PasswordHash { get; set; } = string.Empty;
     public string FullName { get; set; } = string.Empty;
     public string? Phone { get; set; }
-    public string Role { get; set; } = "FARMER"; // FARMER | ADMIN | EXPERT
+    public string Role { get; set; } = UserRoles.Farmer; // xem UserRoles
 
     // Navigation
     public ICollection<DiagnosisRecord> DiagnosisRecords { get; set; } = new List<DiagnosisRecord>();

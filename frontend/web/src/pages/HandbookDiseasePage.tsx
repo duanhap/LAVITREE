@@ -155,7 +155,7 @@ export const HandbookDiseasePage: React.FC = () => {
   const { classCode } = useParams<{ classCode: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const isAdmin = user?.role === 'ADMIN';
+  const canReview = user?.role === 'ADMIN' || user?.role === 'EXPERT';
 
   const [disease, setDisease] = useState<DiseaseDetailResponse | null>(null);
   const [curatedArticle, setCuratedArticle] = useState<CuratedArticle | null>(null);
@@ -619,14 +619,14 @@ export const HandbookDiseasePage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_280px] gap-6 items-start">
         {/* ================= CỘT NỘI DUNG CHÍNH ================= */}
         <div className="space-y-6 min-w-0">
-          {/* BANNER CẢNH BÁO DÀNH CHO QUẢN TRỊ VIÊN KHI CĂN CỨ BỊ THAY ĐỔI (TASK-27) */}
-          {isAdmin && curatedArticle && curatedArticle.status === 'NEEDS_REVIEW' && (
+          {/* BANNER CẢNH BÁO DÀNH CHO CHUYÊN GIA VÀ QUẢN TRỊ VIÊN KHI CĂN CỨ BỊ THAY ĐỔI (TASK-27) */}
+          {canReview && curatedArticle && curatedArticle.status === 'NEEDS_REVIEW' && (
             <div className="bg-orange-500/15 border-2 border-orange-500/40 text-orange-950 dark:text-orange-200 p-4 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
               <div className="flex items-start gap-3">
                 <AlertTriangle className="w-5 h-5 text-orange-600 dark:text-orange-400 shrink-0 mt-0.5" />
                 <div>
                   <h4 className="font-bold text-sm text-orange-900 dark:text-orange-100">
-                    Cảnh báo Quản trị viên: Căn cứ khoa học của bài cẩm nang cần được rà soát lại
+                    Căn cứ khoa học của bài này cần được rà soát lại
                   </h4>
                   <p className="text-xs text-orange-900/80 dark:text-orange-300 mt-0.5">
                     {curatedArticle.review_reason || 'Một hoặc nhiều đoạn trích nguồn liên quan vừa bị xóa hoặc bỏ duyệt.'}

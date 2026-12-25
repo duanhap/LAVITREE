@@ -77,7 +77,7 @@ public class HandbookController : ControllerBase
     /// API Admin: Lấy chi tiết bài cẩm nang để biên tập (kể cả DRAFT), kèm danh sách đoạn trích nguồn đã duyệt.
     /// </summary>
     [HttpGet("admin/articles/{classCode}")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> GetAdminArticle(string classCode)
     {
         if (string.IsNullOrWhiteSpace(classCode))
@@ -217,7 +217,7 @@ public class HandbookController : ControllerBase
     /// API Admin: Tạo mới hoặc cập nhật bài cẩm nang (Lưu nháp hoặc Xuất bản).
     /// </summary>
     [HttpPut("admin/articles/{classCode}")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> SaveAdminArticle(string classCode, [FromBody] SaveHandbookArticleDto dto)
     {
         if (string.IsNullOrWhiteSpace(classCode))
@@ -321,7 +321,7 @@ public class HandbookController : ControllerBase
     /// API Admin: Xác nhận đã rà soát bài cẩm nang (Review Ack), chuyển từ NEEDS_REVIEW về PUBLISHED.
     /// </summary>
     [HttpPost("admin/articles/{classCode}/review-ack")]
-    [Authorize(Policy = AuthPolicies.AdminOnly)]
+    [Authorize(Policy = AuthPolicies.ExpertOrAdmin)]
     public async Task<IActionResult> AcknowledgeReview(string classCode)
     {
         if (string.IsNullOrWhiteSpace(classCode))
