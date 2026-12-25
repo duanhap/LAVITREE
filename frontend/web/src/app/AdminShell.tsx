@@ -243,7 +243,7 @@ export const AdminShell: React.FC = () => {
           'border-t border-border bg-muted/20 transition-all duration-200',
           isMini ? 'p-2 space-y-2' : 'p-3 space-y-2.5'
         )}>
-          {role === 'ADMIN' && <Button
+          {isAdmin && <Button
             variant="outline"
             size="sm"
             className={cn(
@@ -342,12 +342,12 @@ export const AdminShell: React.FC = () => {
           <Button variant="ghost" size="icon" className="h-9 w-9" onClick={toggleTheme} title={themeLabel} aria-label={themeLabel}>
             <ThemeIcon className="w-4 h-4" />
           </Button>
-          <Button variant="ghost" size="sm" asChild className="text-xs gap-1">
+          {isAdmin && <Button variant="ghost" size="sm" asChild className="text-xs gap-1">
             <Link to="/">
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Về Web</span>
             </Link>
-          </Button>
+          </Button>}
           </div>
         </header>
 
