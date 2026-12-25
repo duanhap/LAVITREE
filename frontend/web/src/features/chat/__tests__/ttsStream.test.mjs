@@ -9,7 +9,7 @@ const clip = (text) => line({ type: 'chunk', audio: Buffer.from(text).toString('
 
 /** Máy chủ giả: [chờ ms, chữ gửi đi]; hang = im lặng mãi sau đó */
 function server(steps, { hang = false } = {}) {
-  const state = { requests: 0 };
+  const state = { requests: 0, sentAt: [] };
   const request = async (signal) => {
     state.requests += 1;
     const body = new ReadableStream({
@@ -18,6 +18,7 @@ function server(steps, { hang = false } = {}) {
         try {
           for (const [ms, text] of steps) {
             await sleep(ms);
+            state.sentAt.push(performance.now());
             c.enqueue(new TextEncoder().encode(text));
           }
           if (!hang) c.close();
@@ -44,11 +45,11 @@ function player(ms = 5) {
 test('phát đoạn đầu ngay khi có, không chờ các đoạn sau, đúng thứ tự, chỉ một yêu cầu', async () => {
   const s = server([[5, line({ type: 'start', chunks: 3 }) + clip('một')], [150, line({ type: 'ping' })], [150, clip('hai') + clip('ba') + line({ type: 'end' })]]);
   const p = player();
-  const t0 = performance.now();
   const result = await speak({ ...s, playClip: p.playClip, signal: new AbortController().signal });
   assert.equal(result.status, 'done');
   assert.deepEqual(p.played, ['một', 'hai', 'ba']);
-  assert.ok(p.times[0] - t0 < 140, 'đoạn đầu phải phát trước khi có đoạn hai');
+  // So với lúc máy chủ gửi đoạn hai, không so với đồng hồ: máy chậm thì lần chạy đầu mất hơn 140 ms
+  assert.ok(p.times[0] < s.state.sentAt[2], 'đoạn đầu phải phát trước khi có đoạn hai');
   assert.equal(result.clips.length, 3);
   assert.equal(s.state.requests, 1);
 });
