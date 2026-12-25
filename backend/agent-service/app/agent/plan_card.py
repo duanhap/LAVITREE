@@ -210,6 +210,23 @@ def waiting_spray_note(names: Sequence[str]) -> str:
     )
 
 
+_ADDS_SPRAY = re.compile(r"(?<!\w)(?:them|len lich|xep)(?: \w+){0,4}? (?:phun|xit|thuoc)(?!\w)")
+
+
+def pending_spray(history: Optional[Sequence[Dict[str, Any]]], card: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """
+    Lần phun đang chờ ngày hái khi người dùng vừa báo ngày hái: câu nhờ thêm phun ngay trước đó, hoặc thuốc còn chờ của thẻ đã
+    lưu. Web thật 25/12: báo "1 tháng nữa hái" thì mô hình chỉ ghi ngày hái mà lại nói đã thêm lần phun.
+    """
+    asked = next((str(h.get("content") or "") for h in reversed(history or []) if h.get("role") == "user"), "")
+    names = [n for n in (card or {}).get("sprays_waiting_harvest") or [] if n != MEDICINE_NOT_CHOSEN]
+    if _ADDS_SPRAY.search(fold_text(asked)) and "?" not in asked:
+        return {"text": asked.strip()[:200], "follows_expert": bool((card or {}).get("follows_expert"))}
+    if names:
+        return {"text": f"thêm lần phun {', '.join(names)}", "follows_expert": bool((card or {}).get("follows_expert"))}
+    return None
+
+
 def card_request(card: Dict[str, Any], message: str) -> str:
     """Câu nhờ đủ ý để cả lượt đọc đúng cây, bệnh, nơi trồng, ngày hái của thẻ, không lẫn sang vườn khác."""
     parts = [f"Lập lại kế hoạch chăm {card.get('plant_name') or 'cây'}"]

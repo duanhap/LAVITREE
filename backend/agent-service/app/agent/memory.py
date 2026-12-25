@@ -43,6 +43,7 @@ _MEDICINE_SIGNAL_RE = re.compile(
 
 _VN_TZ = timezone(timedelta(hours=7))
 _HARVEST_LINE_RE = re.compile(r"^(- Ràng buộc thu hoạch \(PHI\): còn )\d+( ngày thu hoạch)", re.MULTILINE)
+_HARVEST_WHOLE_LINE_RE = re.compile(r"^- Ràng buộc thu hoạch \(PHI\):.*\n?", re.MULTILINE)
 _COMPACTED_COUNT_RE = re.compile(r"^- Số lượt đã nén: (\d+)$", re.MULTILINE)
 
 
@@ -134,6 +135,7 @@ def compact_turns_to_summary(
     harvest_days_left: Optional[int] = None,
     disease_code: Optional[str] = None,
     location: Optional[str] = None,
+    harvest_unknown: bool = False,
 ) -> Tuple[str, Optional[int]]:
     """
     Deterministic Context Compaction (DAY17) designed specifically for agricultural safety:
@@ -168,6 +170,10 @@ def compact_turns_to_summary(
         u_short = " ".join(turn.user_message.split())[:110]
         a_short = " ".join(turn.agent_response.split())[:130]
         digests.append(f"- Lượt cũ {idx}: Hỏi '{u_short}' -> Đáp '{a_short}'")
+
+    if harvest_unknown:
+        # Người dùng đã nói chưa biết ngày hái: số ngày nói ở các lượt cũ hơn không còn đúng
+        min_harvest = None
 
     # Ghi số lượt đã nén ngay đầu để không bị cắt ở giới hạn độ dài; dùng khi nạp lại để khỏi lặp lượt
     compacted_count = _compacted_turn_count(existing_summary) + len(turns_to_compact)
@@ -415,6 +421,8 @@ class ShortTermMemory:
             session = self._sessions.get(conversation_id)
             if session is not None and session.owner_id in (None, owner_id):
                 session.harvest_days_left = None
+                if session.summary:
+                    session.summary = _HARVEST_WHOLE_LINE_RE.sub("", session.summary)
             key = (conversation_id, owner_id or "")
             self._harvest_unknown[key] = True
             if sent_days is not None:
@@ -620,6 +628,7 @@ class ShortTermMemory:
                     harvest_days_left=session.harvest_days_left,
                     disease_code=session.disease_code,
                     location=session.location,
+                    harvest_unknown=self._harvest_unknown.get((conversation_id, owner_id or ""), False),
                 )
                 session.summary = new_summary
                 session.harvest_days_left = compacted_harvest

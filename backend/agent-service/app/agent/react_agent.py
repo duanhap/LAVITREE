@@ -41,6 +41,7 @@ from app.agent.plan_card import (
     last_card,
     prune_before_spray,
     pending_move_lines,
+    pending_spray,
     remember_card,
     waiting_spray_note,
     remember_edit,
@@ -2070,6 +2071,9 @@ class ReActAgent:
         trace_id_for_tools = context["trace_id"]
 
         plan_turn_state: Dict[str, Any] = {}
+        if not context.get("wants_new_plan") and extract_harvest_days_from_text(message) is not None:
+            plan_turn_state["pending_spray"] = pending_spray(
+                (context.get("session_ctx") or {}).get("history"), last_card(context["conv_id"], context["owner_id"]))
 
         def _execute_single_tool(
             fn_name: str,
