@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import {
   CalendarClock,
   Wand2,
-  Check,
   RotateCcw,
   Save,
   Pencil,
@@ -27,6 +26,8 @@ import {
   formatUsageProfileSummary,
   hasDose,
   isUsageEmpty,
+  MISSING_DOSE_MESSAGE,
+  SAVE_DOSE_REMINDER,
 } from '@/features/admin/lib/usage-profile';
 import type { ProductUsageRuleItem } from '../types';
 import { toast } from 'sonner';
@@ -48,8 +49,8 @@ interface Props {
   defaultDosage?: string;
   isSupply?: boolean;
   phiDays?: number | null;
-  onSaveRule: (modelClass: string, payload: SaveDiseaseRulePayload) => Promise<void>;
-  onVerifyRule?: (ruleId: number, verified: boolean) => Promise<void>;
+  /** Không truyền = chỉ xem. */
+  onSaveRule?: (modelClass: string, payload: SaveDiseaseRulePayload) => Promise<void>;
   onResetToDefault?: (modelClass: string, ruleId?: number) => Promise<void>;
 }
 
@@ -63,7 +64,6 @@ export const DiseaseUsageRule: React.FC<Props> = ({
   isSupply = false,
   phiDays = null,
   onSaveRule,
-  onVerifyRule,
   onResetToDefault,
 }) => {
   // Trích xuất an toàn từ ProductUsageRuleItem (bảng riêng) hoặc DiseaseUsageRuleProfile (JSONB cũ)
@@ -87,7 +87,6 @@ export const DiseaseUsageRule: React.FC<Props> = ({
   const [isEditing, setIsEditing] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [isResetting, setIsResetting] = useState<boolean>(false);
-  const [isVerifying, setIsVerifying] = useState<boolean>(false);
 
   // Local form state
   const [profile, setProfile] = useState<UsageProfile>(() => {
@@ -142,11 +141,19 @@ export const DiseaseUsageRule: React.FC<Props> = ({
 
   // Lưu quy tắc riêng cho bệnh này (TASK-22)
   const handleSave = async () => {
+    if (!onSaveRule) return;
+    // Bản cũ chép cả đoạn hướng dẫn vào ô liều bằng chữ: đã có số thì bỏ, chưa có thì theo đoạn mới
+    const legacyCopy = !!profile.dose_text && !!ruleDosageText && ruleDosageText.startsWith(profile.dose_text);
+    const doseText = legacyCopy ? (hasDose({ ...profile, dose_text: null }) ? null : dosageText.trim() || null) : profile.dose_text;
+    if (!hasDose({ ...profile, dose_text: doseText })) {
+      toast.error(MISSING_DOSE_MESSAGE);
+      return;
+    }
     setIsSaving(true);
     try {
       const nextProfile: UsageProfile = {
         ...profile,
-        dose_text: dosageText.trim() || null,
+        dose_text: doseText,
       };
 
       await onSaveRule(modelClass, {
@@ -157,24 +164,11 @@ export const DiseaseUsageRule: React.FC<Props> = ({
         ruleId,
       });
       setIsEditing(false);
-      toast.success(`Đã lưu phiếu cách dùng riêng cho bệnh ${diseaseName}!`);
+      toast.success(`Đã lưu liều riêng: ${diseaseName}.`);
     } catch {
       // Error handled by parent
     } finally {
       setIsSaving(false);
-    }
-  };
-
-  // Xác nhận đối chiếu với nhãn thuốc
-  const handleToggleVerify = async (newStatus: boolean) => {
-    if (!ruleId || !onVerifyRule) return;
-    setIsVerifying(true);
-    try {
-      await onVerifyRule(ruleId, newStatus);
-    } catch {
-      // Error handled by parent
-    } finally {
-      setIsVerifying(false);
     }
   };
 
@@ -185,7 +179,7 @@ export const DiseaseUsageRule: React.FC<Props> = ({
     try {
       await onResetToDefault(modelClass, ruleId);
       setIsEditing(false);
-      toast.success(`Đã xóa liều riêng, khôi phục về liều chung cho bệnh ${diseaseName}.`);
+      toast.success(`Đã xóa liều riêng, dùng lại liều chung: ${diseaseName}.`);
     } catch {
       // Error handled by parent
     } finally {
@@ -212,12 +206,12 @@ export const DiseaseUsageRule: React.FC<Props> = ({
             isVerified ? (
               <Badge variant="default" className="text-[10px] font-semibold bg-emerald-600 hover:bg-emerald-600 flex items-center gap-1">
                 <ShieldCheck className="w-3 h-3" />
-                <span>Cách dùng riêng ✓</span>
+                <span>Cách dùng riêng</span>
               </Badge>
             ) : (
               <Badge variant="outline" className="text-[10px] font-semibold text-amber-700 dark:text-amber-400 bg-amber-500/10 border-amber-500/30 flex items-center gap-1">
                 <ShieldAlert className="w-3 h-3" />
-                <span>Cách dùng riêng · chưa đối chiếu</span>
+                <span>Cách dùng riêng · cần xem lại</span>
               </Badge>
             )
           ) : (
@@ -236,7 +230,7 @@ export const DiseaseUsageRule: React.FC<Props> = ({
         </div>
 
         <div className="flex items-center gap-2 self-start sm:self-auto">
-          {!isEditing ? (
+          {!onSaveRule ? null : !isEditing ? (
             <Button
               type="button"
               variant="outline"
@@ -294,7 +288,7 @@ export const DiseaseUsageRule: React.FC<Props> = ({
                 )}
                 <div className="min-w-0">
                   <div className="font-semibold text-foreground flex items-center gap-1.5 flex-wrap">
-                    <span>{isVerified ? 'Đã đối chiếu nhãn/nguồn kỹ thuật' : 'Chưa đối chiếu với nhãn thuốc'}</span>
+                    <span>{isVerified ? 'Lavi đang dùng liều này' : 'Liều cũ, cần xem lại'}</span>
                     {ruleActionGroup && (
                       <span className="font-mono text-[11px] text-primary font-bold">
                         (Nhóm: {ruleActionGroup})
@@ -303,32 +297,12 @@ export const DiseaseUsageRule: React.FC<Props> = ({
                   </div>
                   <p className="text-[11px] text-muted-foreground mt-0.5">
                     {isVerified
-                      ? `Quy tắc này đã được xác nhận (bởi ${verifiedBy || 'Admin'}${
-                          verifiedAt ? ` lúc ${new Date(verifiedAt).toLocaleDateString('vi-VN')}` : ''
-                        }) và sẵn sàng để AI Agent lập lịch phun.`
-                      : 'Chỉ các quy tắc đã được Admin đối chiếu nhãn thuốc mới được AI Agent đưa vào lịch chăm sóc (CareSchedules / CareTasks).'}
+                      ? `Ghi bởi ${verifiedBy || 'chuyên gia'}${verifiedAt ? `, ngày ${new Date(verifiedAt).toLocaleDateString('vi-VN')}` : ''}.`
+                      : 'Lavi chưa dùng liều này. Chuyên gia so với nhãn rồi lưu lại thì mới dùng.'}
                   </p>
                 </div>
               </div>
 
-              {onVerifyRule && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={isVerified ? 'outline' : 'default'}
-                  disabled={isVerifying || (!isVerified && !hasDose(ruleProfile))}
-                  title={!isVerified && !hasDose(ruleProfile) ? 'Thiếu liều, hãy ghi liều theo nhãn trước' : undefined}
-                  onClick={() => handleToggleVerify(!isVerified)}
-                  className={`h-7 text-xs font-semibold shrink-0 gap-1.5 self-start sm:self-auto ${
-                    isVerified
-                      ? 'border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15'
-                      : 'bg-amber-600 hover:bg-amber-700 text-white shadow-xs'
-                  }`}
-                >
-                  <Check className="w-3.5 h-3.5" />
-                  <span>{isVerifying ? 'Đang cập nhật...' : isVerified ? 'Hủy đối chiếu' : 'Xác nhận đối chiếu'}</span>
-                </Button>
-              )}
             </div>
           )}
 
@@ -381,16 +355,6 @@ export const DiseaseUsageRule: React.FC<Props> = ({
       {/* Chế độ chỉnh sửa (Edit Mode) */}
       {isEditing && (
         <div className="space-y-4 pt-1">
-          {/* Cảnh báo quy tắc kiểm định */}
-          {hasCustomRule && (
-            <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-900 dark:text-amber-200 text-[11px] flex items-center gap-2">
-              <ShieldAlert className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-              <span>
-                <strong>Lưu ý kiểm định:</strong> Mọi thay đổi thông số sau khi lưu sẽ tự động chuyển về trạng thái <strong>Chưa đối chiếu</strong> để yêu cầu kiểm tra lại với nhãn thuốc thực tế.
-              </span>
-            </div>
-          )}
-
           {/* 1. PHIẾU CÁCH DÙNG (LÊN LỊCH PHUN / NHẮC NHỞ) */}
           <div className="space-y-1.5">
             <div className="text-[11px] font-semibold text-muted-foreground flex items-center justify-between">
@@ -490,7 +454,8 @@ export const DiseaseUsageRule: React.FC<Props> = ({
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <p className="text-xs text-status-confusion">{SAVE_DOSE_REMINDER}</p>
               <Button
                 type="button"
                 variant="outline"

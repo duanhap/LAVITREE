@@ -39,7 +39,8 @@ public class EndpointPolicyTests
         "PlanApprovals.ReviewPlanApproval",
         "Knowledge.LinkProductSuggestion", "Knowledge.UnlinkProductSuggestion", "Knowledge.RequestProductForSuggestion",
         "Knowledge.DismissProductSuggestion", "Knowledge.DeleteProductSuggestion", "Knowledge.DeleteDismissedProductSuggestions",
-        "Medicines.SetDiseases",
+        "Medicines.SetDiseases", "Medicines.SetPackageDose", "Medicines.GetDoseCoverage",
+        "Medicines.CreateUsageRule", "Medicines.UpdateUsageRule", "Medicines.DeleteUsageRule",
     };
 
     /// <summary>Chuyên gia hoặc quản trị viên.</summary>
@@ -56,8 +57,7 @@ public class EndpointPolicyTests
         "Knowledge.VerifyQuotes", "Knowledge.IngestArticle", "Knowledge.CommitIngestion", "Knowledge.GetReindexStatus",
         "Knowledge.DeleteSource", "Knowledge.BatchDeleteSources", "Knowledge.ExportCsv",
         "Knowledge.CreateKnowledgeImage", "Knowledge.ApproveKnowledgeImage", "Knowledge.UpdateKnowledgeImage", "Knowledge.DeleteKnowledgeImage",
-        "Medicines.GetUsageRules", "Medicines.GetAllUsageRules", "Medicines.CreateUsageRule", "Medicines.UpdateUsageRule",
-        "Medicines.VerifyUsageRule", "Medicines.DeleteUsageRule",
+        "Medicines.GetUsageRules",
         "PlanApprovals.ListAdminPlanApprovals",
     };
 

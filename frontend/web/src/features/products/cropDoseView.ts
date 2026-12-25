@@ -21,12 +21,23 @@ export function cropDoseState(own: { is_verified?: boolean; hasNumbers: boolean 
   return hasGeneral ? 'general-only' : 'none';
 }
 
-export function cropDoseHeadline(state: CropDoseState, plant: string): { title: string; hint: string } {
+/** Chữ ngắn cho danh sách Quản lý liều. */
+export const doseStateLabel = (state: 'ok' | 'review' | 'missing'): string =>
+  ({ ok: 'đã có liều', review: 'cần xem lại', missing: 'chưa có liều' })[state];
+
+/** `readOnly`: quản trị viên chỉ xem nên không nhắc bấm nút nào. */
+export function cropDoseHeadline(state: CropDoseState, plant: string, readOnly = false): { title: string; hint: string } {
+  if (readOnly && state !== 'verified') {
+    return {
+      title: state === 'pending' ? `Liều riêng cho Cây ${plant} · cần xem lại` : `Chưa có liều cho Cây ${plant}`,
+      hint: 'Chuyên gia sẽ ghi liều cho cây này.',
+    };
+  }
   switch (state) {
     case 'verified':
-      return { title: `Liều riêng cho Cây ${plant} · đã duyệt`, hint: 'Lavi nêu liều này và dùng để xếp lịch phun.' };
+      return { title: `Liều riêng cho Cây ${plant}`, hint: 'Lavi nêu liều này và dùng để xếp lịch phun.' };
     case 'pending':
-      return { title: `Liều riêng cho Cây ${plant} · chờ duyệt`, hint: 'So với nhãn rồi bấm Duyệt. Chưa duyệt thì Lavi không nêu liều này.' };
+      return { title: `Liều riêng cho Cây ${plant} · cần xem lại`, hint: 'Liều cũ nên Lavi chưa dùng. Bấm "Sửa", so với nhãn rồi Lưu là dùng được.' };
     case 'no-numbers':
       return { title: `Liều cho Cây ${plant} chưa có số`, hint: 'Bấm "Điền số" và nhập lượng thuốc, đơn vị, lượng nước theo nhãn.' };
     case 'general-only':

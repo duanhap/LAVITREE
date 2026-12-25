@@ -149,6 +149,13 @@ public static class UsageRuleResolver
         return null;
     }
 
+    /// <summary>Liều viết gọn cho nhật ký: liều bình phun, không có thì liều theo diện tích.</summary>
+    public static string DoseSummary(UsageProfile? profile) =>
+        FormatDoseText(profile)
+        ?? (profile?.DosePerArea is { } a
+            ? $"{a.Min ?? a.Max:0.##}{(a.Max != null && a.Min != null && a.Max != a.Min ? $"-{a.Max:0.##}" : "")} {a.Unit}".Trim()
+            : "chưa có số");
+
     /// <summary>Hai liều có cùng nội dung (chữ + phiếu) không. Link nguồn không tính.</summary>
     public static bool SameContent(ProductUsageRule rule, string? dosageInstruction, UsageProfile? profile)
     {

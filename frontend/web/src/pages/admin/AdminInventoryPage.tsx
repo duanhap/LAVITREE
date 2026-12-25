@@ -3,7 +3,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import {
   Package,
-  ClipboardCheck,
   Sparkles,
   Search,
   Plus,
@@ -58,6 +57,9 @@ import {
   normalizeUsageProfile,
   formatUsageText,
   combineDescriptionDosage,
+  hasDose,
+  MISSING_DOSE_MESSAGE,
+  SAVE_DOSE_REMINDER,
   splitDescriptionDosage,
   type UsageProfile,
   mergeEvidencesByArticle,
@@ -74,8 +76,6 @@ import { HighlightedText } from '@/features/admin/components/HighlightedText';
 import { FormattedSnippet } from '@/components/common/FormattedSnippet';
 import { UsageProfileEditor } from '@/features/admin/components/UsageProfileEditor';
 import { BannedSubstancesTab } from '@/features/admin/components/BannedSubstancesTab';
-import { DoseApprovalTab } from '@/features/products/components/DoseApprovalTab';
-import { getAllUsageRules } from '@/features/products/api';
 import { useAuth } from '@/context/AuthContext';
 import { SuggestionMenu, SuggestionStatusBadge } from '@/features/admin/components/SuggestionCells';
 import {
@@ -88,7 +88,7 @@ import {
   type SuggestionStatus,
 } from '@/features/admin/lib/suggestionStatus';
 
-type InventoryTab = 'medicines' | 'suggestions' | 'doses' | 'banned';
+type InventoryTab = 'medicines' | 'suggestions' | 'banned';
 
 // Mô tả lưu gộp vào dosage_instruction (cột text, không giới hạn); prompt Gemini yêu cầu 250–450 từ ≈ 1.500–3.000 ký tự
 const DESCRIPTION_MAX = 3500;
@@ -147,23 +147,8 @@ export const AdminInventoryPage: React.FC = () => {
 
   const urlTab = searchParams.get('tab');
   const initialSubTab: InventoryTab =
-    isExpert ? 'suggestions' : urlTab === 'suggestions' || urlTab === 'banned' || urlTab === 'doses' ? urlTab : 'medicines';
-  // Số liều chờ duyệt, hiện ngay trên tab để khỏi phải mở từng thuốc mới biết
-  const [pendingDoses, setPendingDoses] = useState(0);
+    isExpert ? 'suggestions' : urlTab === 'suggestions' || urlTab === 'banned' ? urlTab : 'medicines';
   const queryClient = useQueryClient();
-  // Duyệt xong một liều thì số trên menu trái và trang Tổng quan cũng giảm theo
-  const handlePendingDoses = React.useCallback(
-    (n: number) => {
-      setPendingDoses(n);
-      void queryClient.invalidateQueries({ queryKey: ['admin', 'stats', 'todo'] });
-    },
-    [queryClient]
-  );
-  useEffect(() => {
-    getAllUsageRules()
-      .then((rules) => setPendingDoses(rules.filter((r) => !r.is_verified).length))
-      .catch(() => undefined);
-  }, []);
   const urlSearch = searchParams.get('search') || '';
 
   // Subtab điều hướng: 'medicines' (Kho thuốc & vật tư) vs 'suggestions' (Gợi ý từ bài báo) vs 'banned' (Chất cấm)
@@ -711,13 +696,15 @@ export const AdminInventoryPage: React.FC = () => {
       }
 
       if (hasDosageForDisease && !isEditingExistingRule) {
-        if (existingDiseaseRule?.dosage_instruction) payload.dosage_instruction = existingDiseaseRule.dosage_instruction;
-        if (existingDiseaseRule?.usage_profile) payload.usage_profile = existingDiseaseRule.usage_profile;
-        if (existingDiseaseRule?.source_url) payload.source_url = existingDiseaseRule.source_url;
-      } else if (!hasDosageForDisease && dosageChoice === 'default') {
-        // Dùng liều chung của sản phẩm: không truyền payload riêng
+        // Giữ liều đang có: chỉ gắn, không gửi lại liều
+      } else if (!hasDosageForDisease && dosageChoice !== 'custom') {
+        // Dùng liều của cây, liều chung của sản phẩm, hoặc ghi sau: bệnh tự theo, không gửi liều riêng
       } else {
         // Tạo liều riêng mới hoặc chỉnh sửa liều có sẵn
+        if ((currentDosageText || !isUsageEmpty(currentUsageProfile)) && !hasDose(currentUsageProfile)) {
+          toast.error(`${MISSING_DOSE_MESSAGE} Hoặc chọn "Ghi liều sau".`);
+          return;
+        }
         if (currentDosageText) payload.dosage_instruction = currentDosageText;
         if (!isUsageEmpty(currentUsageProfile)) payload.usage_profile = currentUsageProfile;
         if (currentSourceUrl) payload.source_url = currentSourceUrl;
@@ -1261,20 +1248,6 @@ export const AdminInventoryPage: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => setInventorySubTab('doses')}
-            className={`pb-2.5 px-3 text-xs font-semibold border-b-2 transition-all flex items-center gap-1.5 ${inventorySubTab === 'doses'
-              ? 'border-emerald-700 text-emerald-800 dark:text-emerald-300'
-              : 'border-transparent text-muted-foreground hover:text-foreground'
-              }`}
-          >
-            <ClipboardCheck className="w-3.5 h-3.5" />
-            <span>Duyệt liều</span>
-            {pendingDoses > 0 && (
-              <span className="ml-1 px-1.5 rounded-full text-[10px] font-bold bg-amber-500 text-black">{pendingDoses}</span>
-            )}
-          </button>
-          <button
-            type="button"
             onClick={() => setInventorySubTab('banned')}
             className={`pb-2.5 px-3 text-xs font-semibold border-b-2 transition-all flex items-center gap-1.5 ${inventorySubTab === 'banned'
               ? 'border-red-700 text-red-800 dark:text-red-300'
@@ -1287,9 +1260,7 @@ export const AdminInventoryPage: React.FC = () => {
         </div>
         )}
 
-        {inventorySubTab === 'doses' ? (
-          <DoseApprovalTab onPendingChange={handlePendingDoses} />
-        ) : inventorySubTab === 'banned' ? (
+        {inventorySubTab === 'banned' ? (
           <BannedSubstancesTab onChanged={() => { fetchBannedTerms(); fetchMedicines(); }} />
         ) : inventorySubTab === 'medicines' ? (
           // ==================== SUBTAB 1: KHO THUỐC & VẬT TƯ ====================
@@ -2451,7 +2422,7 @@ export const AdminInventoryPage: React.FC = () => {
                             <p className="text-foreground leading-relaxed">
                               {hasGeneralDose
                                 ? 'Bệnh này dùng liều chung của thuốc.'
-                                : 'Thuốc này chưa có liều. Gắn xong, mở trang thuốc để ghi liều chung cho cây hoặc liều riêng cho bệnh. Nông dân chỉ thấy liều sau khi được duyệt.'}
+                                : 'Thuốc này chưa có liều. Gắn xong, mở trang thuốc để ghi liều chung cho cây hoặc liều riêng cho bệnh.'}
                             </p>
                           </div>
                         ) : (
@@ -2632,7 +2603,10 @@ export const AdminInventoryPage: React.FC = () => {
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {selectedLinkMed && (isEditingExistingRule || (!hasDosageForDisease && dosageChoice === 'custom')) && (
+                <p className="text-xs text-status-confusion">{SAVE_DOSE_REMINDER}</p>
+              )}
               <Button type="button" variant="outline" size="sm" onClick={closeLinkDialog}>
                 Hủy
               </Button>

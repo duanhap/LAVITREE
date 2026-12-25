@@ -36,7 +36,8 @@ export function suggestionActions(role: string | undefined, status: string, kind
   if (status === 'LINKED' || status === 'ADDED') return ['unlink'];
   if (status === 'DISMISSED') return ['link', 'delete'];
   const actions: SuggestionAction[] = ['link'];
-  if (status === 'PENDING') actions.push('request');
+  // Bị từ chối vẫn nhờ lại được (admin bấm nhầm, hoặc nay đã nhập được hàng)
+  if (status === 'PENDING' || status === 'DECLINED') actions.push('request');
   if (kind === 'PRACTICE') actions.push('practice');
   return [...actions, 'dismiss', 'delete'];
 }

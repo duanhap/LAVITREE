@@ -14,7 +14,6 @@ import {
   Layers,
   Sparkles,
   Pencil,
-  Check,
   ExternalLink,
   Settings,
   Save,
@@ -38,7 +37,7 @@ import { DiseaseUsageRule, type SaveDiseaseRulePayload } from './DiseaseUsageRul
 import { UsageProfileEditor } from '@/features/admin/components/UsageProfileEditor';
 import type { GroupedDiseaseRow, ProductUsageRuleItem } from '../types';
 import type { UsageProfile, DiseaseUsageRuleProfile } from '@/features/admin/lib/usage-profile';
-import { isUsageEmpty, emptyUsageProfile, formatUsageText, hasDose, missingForSchedule, splitDescriptionDosage } from '@/features/admin/lib/usage-profile';
+import { isUsageEmpty, emptyUsageProfile, formatUsageText, hasDose, missingForSchedule, MISSING_DOSE_MESSAGE, SAVE_DOSE_REMINDER, splitDescriptionDosage } from '@/features/admin/lib/usage-profile';
 import {
   buildCropDosagePrompt,
   parseCropDosageJson,
@@ -65,7 +64,6 @@ interface Props {
   activeIngredient?: string | null;
   onSaveDiseaseRule?: (modelClass: string, payload: SaveDiseaseRulePayload) => Promise<void>;
   onSaveCropRule?: (plantName: string, payload: SaveDiseaseRulePayload) => Promise<void>;
-  onVerifyDiseaseRule?: (ruleId: number, verified: boolean) => Promise<void>;
   onResetDiseaseRule?: (modelClass: string, ruleId?: number) => Promise<void>;
   onRemoveDisease?: (modelClass: string) => Promise<void>;
   onAddDisease?: (modelClass: string) => Promise<void>;
@@ -119,7 +117,6 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
   activeIngredient = '',
   onSaveDiseaseRule,
   onSaveCropRule,
-  onVerifyDiseaseRule,
   onResetDiseaseRule,
   onRemoveDisease,
   onAddDisease,
@@ -340,7 +337,7 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
         setCropEditProfile(defaultProfile ? { ...defaultProfile } : emptyUsageProfile());
         toast.info(`${parsed.reason || `Không có liều riêng cho Cây ${crop.plantName}.`} Đã điền liều chung của sản phẩm, xem lại rồi bấm Lưu.`, { duration: 9000 });
       } else {
-        toast.info(`${parsed.reason || `Không có liều riêng cho Cây ${crop.plantName}.`} Sản phẩm cũng chưa có liều chung: điền ở tab Thông tin sản phẩm trước.`, { duration: 9000 });
+        toast.info(`${parsed.reason || `Không có liều riêng cho Cây ${crop.plantName}.`} Sản phẩm cũng chưa có liều chung: điền ở khung Liều chung của sản phẩm trước.`, { duration: 9000 });
       }
       return;
     }
@@ -357,6 +354,10 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
 
   const handleSaveCrop = async (crop: CropGroupData) => {
     if (!onSaveCropRule) return;
+    if (!hasDose(cropEditProfile)) {
+      toast.error(MISSING_DOSE_MESSAGE);
+      return;
+    }
     setIsSavingCrop(true);
     try {
       await onSaveCropRule(crop.plantName, {
@@ -365,7 +366,6 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
         sourceUrl: cropEditSourceUrl.trim() || undefined,
       });
       setEditingCropPlant(null);
-      if (!hasDose(cropEditProfile)) toast.warning('Đã lưu, nhưng chưa duyệt được: thiếu lượng thuốc hoặc đơn vị (g, ml...).');
     } catch {
       // Trang cha đã báo lỗi; giữ form mở để sửa tiếp
     } finally {
@@ -441,7 +441,7 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
             Danh sách bệnh điều trị ({treatedCount} bệnh trên {cropGroups.length} cây trồng)
           </h3>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Quản lý liều lượng theo từng loại cây trồng và danh mục bệnh hại đặc trị tương ứng.
+            {canLink ? 'Ghi liều chung cho từng cây, bệnh nào khác thì đặt liều riêng.' : 'Bệnh và liều do chuyên gia ghi. Ở đây chỉ xem.'}
           </p>
         </div>
 
@@ -551,7 +551,7 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
                   {!isEditingCrop && (() => {
                     const own = crop.ruleItem ? { is_verified: crop.ruleItem.is_verified, hasNumbers: hasDose(crop.ruleItem.profile) } : null;
                     const state = cropDoseState(own, Boolean(productDefaultDosage || (defaultProfile && !isUsageEmpty(defaultProfile))));
-                    const head = cropDoseHeadline(state, crop.plantName);
+                    const head = cropDoseHeadline(state, crop.plantName, !onSaveCropRule);
                     const tone =
                       state === 'verified' ? 'text-status-ok' : state === 'pending' || state === 'no-numbers' ? 'text-status-confusion' : 'text-foreground';
                     const missing = crop.ruleItem && own?.hasNumbers ? missingForSchedule(crop.ruleItem.profile) : [];
@@ -567,11 +567,6 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
                         </div>
                         {admin && (
                           <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                            {state === 'pending' && onVerifyDiseaseRule && (
-                              <Button type="button" size="sm" onClick={() => crop.ruleItem && onVerifyDiseaseRule(crop.ruleItem.id, true).catch(() => undefined)} className="h-8 gap-1 px-3 text-xs font-bold">
-                                <Check className="h-3.5 w-3.5" /> Duyệt
-                              </Button>
-                            )}
                             {state === 'general-only' && (
                               <Button type="button" size="sm" onClick={() => handleStartEditCrop(crop, true)} className="h-8 px-3 text-xs font-bold">
                                 Dùng liều chung
@@ -587,11 +582,6 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
                               <Pencil className="h-3 w-3" />
                               {state === 'none' ? 'Nhập liều' : state === 'no-numbers' ? 'Điền số' : state === 'general-only' ? 'Tự nhập' : 'Sửa'}
                             </Button>
-                            {state === 'verified' && onVerifyDiseaseRule && (
-                              <Button type="button" size="sm" variant="ghost" onClick={() => crop.ruleItem && onVerifyDiseaseRule(crop.ruleItem.id, false).catch(() => undefined)} className="h-8 px-2 text-xs text-muted-foreground">
-                                Bỏ duyệt
-                              </Button>
-                            )}
                             {crop.ruleItem && onResetDiseaseRule && (
                               <Button
                                 type="button"
@@ -737,7 +727,8 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
                       </div>
 
                       {/* Nút hành động */}
-                      <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/60">
+                      <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-border/60">
+                        <p className="mr-auto text-xs text-status-confusion">{SAVE_DOSE_REMINDER}</p>
                         <Button
                           type="button"
                           variant="outline"
@@ -815,7 +806,6 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
                       const effectiveRule = ruleItem || (legacyRule?.scope === 'plant' ? null : legacyRule);
                       const healthy = isHealthyClass(row.modelClass);
 
-                      const isVerified = Boolean(effectiveRule?.is_verified);
                       const actionGroup = ruleItem?.action_group;
 
                       const diseaseDoseText =
@@ -903,7 +893,7 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
                                   <Plus className="mr-1 h-3 w-3" /> Gắn bệnh này
                                 </Button>
                               )}
-                              {mode === 'admin' && onSaveDiseaseRule && row.isRecommended && !healthy && (
+                              {mode === 'admin' && (onSaveDiseaseRule ? row.isRecommended && !healthy : ruleItem) && (
                                 <Button
                                   type="button"
                                   variant="ghost"
@@ -914,11 +904,11 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
                                     )
                                   }
                                   className="h-7 px-2 text-[11px] text-muted-foreground hover:text-foreground"
-                                  title="Tùy chỉnh riêng cho bệnh này (nếu khác liều chung của cây)"
+                                  title={onSaveDiseaseRule ? 'Tùy chỉnh riêng cho bệnh này (nếu khác liều chung của cây)' : 'Xem liều riêng của bệnh này'}
                                 >
                                   <Settings className="w-3 h-3 mr-1" />
                                   <span className="hidden sm:inline">
-                                    {isCustomizing ? 'Đóng' : 'Tùy chỉnh'}
+                                    {isCustomizing ? 'Đóng' : onSaveDiseaseRule ? 'Tùy chỉnh' : 'Xem liều riêng'}
                                   </span>
                                 </Button>
                               )}
@@ -940,11 +930,11 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
                           </div>
 
                           {/* FORM TÙY CHỈNH RIÊNG CHO BỆNH (NẾU CÓ) */}
-                          {isCustomizing && onSaveDiseaseRule && (
+                          {isCustomizing && (
                             <div className="p-3.5 bg-muted/20 border-t border-border/60">
                               <div className="text-xs font-bold text-foreground mb-2 flex items-center gap-1.5">
                                 <Settings className="w-3.5 h-3.5 text-primary" />
-                                <span>Thiết lập liều đặc thù cho bệnh {row.diseaseName}</span>
+                                <span>Liều riêng: {row.diseaseName}</span>
                               </div>
                               <DiseaseUsageRule
                                 modelClass={row.modelClass}
@@ -956,7 +946,6 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
                                 isSupply={isSupply}
                                 phiDays={phiDays}
                                 onSaveRule={onSaveDiseaseRule}
-                                onVerifyRule={onVerifyDiseaseRule}
                                 onResetToDefault={onResetDiseaseRule}
                               />
                             </div>

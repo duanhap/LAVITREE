@@ -69,7 +69,7 @@ const adminNavGroups: AdminNavGroup[] = [
       { name: 'Duyệt tri thức', to: '/admin/knowledge', icon: Database, badge: 'knowledge' },
       { name: 'Sổ tay bệnh', to: '/admin/handbook', icon: BookOpen, badge: 'handbook' },
       { name: 'Gợi ý vật tư', to: '/admin/supplies', icon: Sparkles, badge: 'supplies', expertOnly: true },
-      { name: 'Duyệt liều thuốc', to: '/admin/doses', icon: Pill, badge: 'doses', expertOnly: true },
+      { name: 'Quản lý liều sản phẩm', to: '/admin/doses', icon: Pill, badge: 'doses', expertOnly: true },
     ],
   },
   {
@@ -92,13 +92,13 @@ const BADGE_STYLE: Record<BadgeKey, { tone: 'red' | 'amber'; label: (n: number, 
     tone: 'amber',
     label: (n, todo) =>
       todo
-        ? [(todo.productRequests ?? 0) > 0 && `${todo.productRequests} thuốc chuyên gia nhờ thêm`, todo.pendingDoseRules > 0 && `${todo.pendingDoseRules} liều chờ duyệt`, (todo.lowStockCount ?? 0) > 0 && `${todo.lowStockCount} thuốc sắp hết hàng`]
+        ? [(todo.productRequests ?? 0) > 0 && `${todo.productRequests} thuốc chuyên gia nhờ thêm`, (todo.lowStockCount ?? 0) > 0 && `${todo.lowStockCount} thuốc sắp hết hàng`]
             .filter(Boolean)
             .join(', ')
         : `${n} việc ở kho thuốc`,
   },
   supplies: { tone: 'amber', label: (n) => `${n} vật tư trong bài báo chờ gắn thuốc` },
-  doses: { tone: 'amber', label: (n) => `${n} liều chờ duyệt` },
+  doses: { tone: 'amber', label: (n) => `${n} thuốc cần ghi liều` },
   knowledge: { tone: 'amber', label: (n) => `${n} đoạn tri thức chờ duyệt` },
   handbook: { tone: 'amber', label: (n) => `${n} bài sổ tay cần rà soát` },
 };
@@ -112,10 +112,9 @@ export const AdminShell: React.FC = () => {
     if (!todo) return 0;
     return {
       orders: todo.pendingOrders ?? 0,
-      // Liều chờ duyệt quyết định lịch phun của nông dân nên tính chung vào số của Kho thuốc
-      stock: (todo.lowStockCount ?? 0) + (todo.pendingDoseRules ?? 0) + (todo.productRequests ?? 0),
+      stock: (todo.lowStockCount ?? 0) + (todo.productRequests ?? 0),
       supplies: todo.pendingProductSuggestions,
-      doses: todo.pendingDoseRules ?? 0,
+      doses: todo.productsNeedingDose ?? 0,
       knowledge: todo.pendingKnowledgeSources,
       handbook: todo.handbookNeedsReview,
     }[key];

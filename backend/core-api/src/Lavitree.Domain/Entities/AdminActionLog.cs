@@ -35,10 +35,12 @@ public static class AdminActions
     public const string UserResetPassword = "USER_RESET_PASSWORD";
     public const string ProductStock = "PRODUCT_STOCK";
     public const string ProductAllowed = "PRODUCT_ALLOWED";
+    public const string DoseSave = "DOSE_SAVE";
+    public const string DoseDelete = "DOSE_DELETE";
     public const string CaseTakeover = "CASE_TAKEOVER";
 
     public static readonly string[] All =
     {
-        UserRole, UserCreate, UserLock, UserUnlock, UserResetPassword, ProductStock, ProductAllowed, CaseTakeover
+        UserRole, UserCreate, UserLock, UserUnlock, UserResetPassword, ProductStock, ProductAllowed, DoseSave, DoseDelete, CaseTakeover
     };
 }

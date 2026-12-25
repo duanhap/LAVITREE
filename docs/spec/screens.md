@@ -29,7 +29,7 @@
 | A-06 | Waterfall Trace của Agent | `/admin/traces`, `/admin/traces/:traceId` | ADMIN | UC-10 | S3 · TASK-11 |
 | A-07 | Quản lý người dùng | `/admin/users` | ADMIN | — | S3 |
 | A-08 | Nhập bài báo, sổ tay bệnh | `/admin/ingest`, `/admin/handbook` | EXPERT, ADMIN | UC-09 | S3 |
-| A-09 | Duyệt liều thuốc | `/admin/doses`, `/admin/doses/products/:id` | EXPERT, ADMIN (ADMIN dùng tab trong Kho thuốc) | UC-09 | Sau phản biện |
+| A-09 | Quản lý liều sản phẩm | `/admin/doses`, `/admin/doses/products/:id` | EXPERT (ADMIN xem liều trong trang sản phẩm ở Kho thuốc) | UC-09 | Sau phản biện |
 | X-01 | 404 / 403 | `*` | Tất cả | — | S2 · A00 |
 
 > `KnowledgeCollectorPage.tsx` hiện tại là bản demo; logic gọi API được giữ lại, giao diện viết lại thành **A-02** trong khung Admin.
@@ -75,7 +75,7 @@ flowchart LR
   - Màn hình rộng: thanh ngang trên cùng. Màn hình hẹp (< 768px): thanh tab dưới đáy, giống app.
   - "Tài khoản" khi chưa đăng nhập → W-05; khi đã đăng nhập → menu (Lịch sử, Đơn hàng, Đăng xuất; ADMIN thấy thêm "Trang quản trị", EXPERT thấy thêm "Trang chuyên gia").
 - **Khung Admin**: thanh bên trái (Tổng quan · Tri thức · Ca chuyên gia · Kho thuốc · Đơn hàng · Trace · Người dùng) + nút "Về trang người dùng".
-  - EXPERT chỉ thấy: Ca chuyên gia · Nhập bài báo · Duyệt tri thức · Sổ tay bệnh · Duyệt liều thuốc. Đăng nhập xong vào thẳng Ca chuyên gia; mở trang khác thì về trang 403.
+  - EXPERT chỉ thấy: Ca chuyên gia · Nhập bài báo · Duyệt tri thức · Sổ tay bệnh · Gợi ý vật tư · Quản lý liều sản phẩm. Đăng nhập xong vào thẳng Ca chuyên gia; mở trang khác thì về trang 403.
 
 ---
 

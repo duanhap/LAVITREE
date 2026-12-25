@@ -15,7 +15,7 @@
 - **Xác thực API quản trị (BUG-18, BUG-38)**:
   - Ba role: `FARMER` (nông dân), `EXPERT` (chuyên gia), `ADMIN` (quản trị viên). Role lạ chỉ như người đã đăng nhập.
   - Hai policy, đều nhận `Authorization: Bearer <JWT>`:
-    - `ExpertOrAdmin` (role `EXPERT` hoặc `ADMIN`): ca chuyên gia (`/diagnose/escalations`, `/diagnose/{id}/expert-review`, các API của chuyên gia trong `/expert-threads`), duyệt phác đồ, tri thức và ảnh triệu chứng, sổ tay, tác nhân bệnh, liều thuốc (`/medicines/**/usage-rules`), `/admin/stats/todo`.
+    - `ExpertOrAdmin` (role `EXPERT` hoặc `ADMIN`): ca chuyên gia (`/diagnose/escalations`, `/diagnose/{id}/expert-review`, các API của chuyên gia trong `/expert-threads`), duyệt phác đồ, tri thức và ảnh triệu chứng, sổ tay, tác nhân bệnh, xem liều thuốc (`GET /medicines/{id}/usage-rules`), `/admin/stats/todo`. Ghi, sửa, xóa liều là `ExpertOnly`.
     - `AdminOnly` (chỉ role `ADMIN`): tài khoản và đổi role, đơn hàng, kho thuốc, gợi ý vật tư, danh mục chất cấm, thống kê, nhật ký thao tác, giám sát.
   - Bảng quyền đầy đủ của từng API: `backend/core-api/tests/Lavitree.Application.Tests/EndpointPolicyTests.cs`. Khóa dùng chung `X-Admin-Key` đã bỏ, gửi lên bị bỏ qua.
   - Không token, token sai hoặc hết hạn → `401 { "detail": "..." }`. Có token nhưng không đủ quyền → `403 { "detail": "..." }`.
@@ -425,7 +425,7 @@ Core gọi endpoint này (timeout 3 s) để hiện thẻ trạng thái dịch v
 - **Quy tắc Nghiệp vụ**:
   - Chỉ tài khoản có Role `ADMIN` mới được quyền cập nhật. Nông dân (`FARMER`) bị chặn với `403 Forbidden`.
   - Hỗ trợ cập nhật từng trường lẻ (partial update: giá, tồn kho, số ngày cách ly PHI, trạng thái cho phép lưu hành).
-  - `usage_profile` (TASK-18): không gửi / `null` = giữ nguyên; gửi phiếu = thay toàn bộ; gửi `{}` (phiếu rỗng) = xóa phiếu. Phiếu được chuẩn hóa và kiểm tra như `POST`. Response trả `usage_profile`.
+  - `description`: thay phần mô tả, giữ nguyên liều bao bì. Liều là việc của chuyên gia nên gửi `dosage_instruction` hoặc `usage_profile` → `400` (xem mục 3.4.0c).
 - **Response Body (`200 OK`)**:
   ```json
   {
@@ -558,25 +558,26 @@ Core gọi endpoint này (timeout 3 s) để hiện thẻ trạng thái dịch v
   ```
 
 #### 2. `POST /api/v1/medicines/{id}/usage-rules`
-- **Headers**: `Authorization: Bearer <jwt_token>` (`EXPERT` hoặc `ADMIN`, policy `ExpertOrAdmin`).
+- **Headers**: `Authorization: Bearer <jwt_token>` (chỉ `EXPERT`, policy `ExpertOnly`).
 - **Request Body**:
   - Liều chung của cây: `{ "plant_name": "Cà chua", "dosage_instruction": "...", "profile": { ... }, "source_url": "..." }` (hoặc `plant_id`). Tên cây so khớp bỏ tiền tố "Cây", không phân biệt hoa thường.
   - Liều riêng của bệnh: `{ "class_code": "Tomato___Late_blight", "dosage_instruction": "...", "profile": { ... } }` (cây lấy theo bệnh).
-- **Lỗi**: `400` khi không xác định được cây, bệnh không thuộc cây, liều trống (không có chữ và không có thông số), phiếu sai giới hạn, link không phải http(s); `409` khi đã có liều cùng loại (hãy `PATCH`). `is_verified` mặc định `false`.
+- **Lỗi**: `400` khi không xác định được cây, bệnh không thuộc cây, liều trống (không có chữ và không có thông số), phiếu sai giới hạn, link không phải http(s); `409` khi đã có liều cùng loại (hãy `PATCH`). Phiếu phải có liều (`dose_amount` + `dose_unit`, `dose_per_area`, hoặc `dose_text` có con số), thiếu → `400`.
+- **Lưu là dùng**: không còn bước duyệt. Dòng mới có `is_verified = true`, `verified_by` = email chuyên gia, `verified_at` = lúc lưu, và ghi nhật ký `DOSE_SAVE`.
 - **Response**: `201 Created` + dòng vừa tạo (dạng như mục 1).
 
 #### 3. `PATCH /api/v1/medicines/{id}/usage-rules/{ruleId}`
-- **Headers**: `Authorization: Bearer <jwt_token>` (`EXPERT` hoặc `ADMIN`, policy `ExpertOrAdmin`).
+- **Headers**: `Authorization: Bearer <jwt_token>` (chỉ `EXPERT`, policy `ExpertOnly`).
 - **Request Body**: `{ "dosage_instruction": "...", "profile": { ... }, "action_group": "FRAC 4", "source_url": "..." }`. Trường không gửi = giữ nguyên; `dosage_instruction: ""` = xóa đoạn chữ. Liều trở thành trống → `400`.
-- **Chỉ sửa đúng dòng này**. Mọi lần sửa tự đặt lại `is_verified = false`, `verified_by = null`, `verified_at = null`.
+- **Chỉ sửa đúng dòng này**, lưu là dùng như mục 2. Liều cũ có `is_verified = false` cũng được bật khi chuyên gia lưu lại.
 
-#### 4. `POST /api/v1/medicines/{id}/usage-rules/{ruleId}/verify`
-- **Headers**: `Authorization: Bearer <jwt_token>` (`EXPERT` hoặc `ADMIN`, policy `ExpertOrAdmin`).
-- **Request Body**: `{ "verified": true }`. Ghi `verified_by` (email admin) và `verified_at`.
-- Phiếu không có liều (`dose_amount` + `dose_unit`, `dose_per_area` hoặc `dose_text`) → `400`, không duyệt. Bỏ duyệt (`false`) thì luôn được.
+#### 4. `PUT /api/v1/medicines/{id}/package-dose`
+- **Headers**: `Authorization: Bearer <jwt_token>` (chỉ `EXPERT`, policy `ExpertOnly`).
+- **Request Body**: `{ "dosage_instruction": "...", "usage_profile": { ... } }`: liều chung của sản phẩm theo nhãn, bao bì. Cả hai trống = xóa. Phiếu không có liều → `400`.
+- Mô tả sản phẩm nằm chung cột nhưng do quản trị viên sửa: API này chỉ thay phần liều. Ngược lại `PATCH /medicines/{id}` chỉ nhận `description`; gửi `dosage_instruction` hoặc `usage_profile` → `400`.
 
 #### 5. `DELETE /api/v1/medicines/{id}/usage-rules/{ruleId}`
-- **Headers**: `Authorization: Bearer <jwt_token>` (`EXPERT` hoặc `ADMIN`, policy `ExpertOrAdmin`).
+- **Headers**: `Authorization: Bearer <jwt_token>` (chỉ `EXPERT`, policy `ExpertOnly`).
 - **Mô tả**: Xóa mềm đúng một liều. Xóa liều riêng → bệnh quay về liều chung của cây; xóa liều chung → các bệnh của cây dùng phiếu bao bì.
 - **Response**: `204 No Content`.
 
@@ -1241,6 +1242,7 @@ Body giữ nguyên `{ product_id, dosage_instruction?, usage_profile?, source_ur
 - **Quy chuẩn An toàn**:
   - Đối chiếu với danh sách `BANNED_INGREDIENTS` của `backend/agent-service/app/agent/guardrails.py` (8 hoạt chất: `paraquat`, `2,4-d`, `chlorpyrifos`, `carbofuran`, `glyphosate`, `monocrotophos`, `methamidophos`, `endosulfan`, kèm các cách viết khác và tên thương phẩm `gramoxone`; chưa đối chiếu từng dòng với phụ lục TT 75/2025, xem BUG-93), quét cả tên và hoạt chất với mọi loại sản phẩm. Trùng thì trả `400`, không tạo sản phẩm; `PATCH` cũng không bật được `is_allowed`.
   - Thuốc (`Hóa học`, `Sinh học`) bắt buộc có `phi_days` (0–365). `info_source_url` tùy chọn, phải là http/https nếu có. CSDL có CHECK `CK_Products_PhiDays_RequiredForMedicine`.
+  - Không nhận `usage_profile` (`400`), và chỉ lấy phần mô tả trong `dosage_instruction`: chuyên gia ghi liều sau. Các giới hạn của phiếu dưới đây áp dụng cho API ghi liều ở mục 3.4.0c.
   - `usage_profile` (TASK-18, tùy chọn): phiếu cách dùng có cấu trúc, lưu ở `Products.UsageProfile` (jsonb). Server cắt khoảng trắng, chuỗi rỗng thành `null`, bỏ buổi trùng; phiếu rỗng → không lưu. `dose_per_area` = `{ min, max, unit }` cho phân, vôi, chế phẩm rắc (ví dụ 20–30 `tấn/ha`), bắt buộc có `unit`. Từ chối `400` khi: liều / lượng nước < 0, `times_per_day` ngoài 1–10, `max_applications_per_season` ngoài 1–50, `avoid_rain_hours` ngoài 0–72, `interval_days` ngoài 0–365 hoặc `min > max`, `source_url` không phải http(s). Thời gian cách ly KHÔNG nằm trong phiếu (dùng `phi_days`). `GET /medicines/search` trả kèm `usage_profile` (phiếu bao bì + bản xem `plant_rules` / `disease_rules` chỉ đọc, xem mục 3.4.0c); agent hiện bỏ qua trường này.
   - `medicine_type` chỉ nhận `Hóa học` | `Sinh học` | `Vật tư canh tác`; `availability` chỉ nhận `IN_STOCK` | `OUT_OF_STOCK` | `NOT_SOLD` (CHECK `CK_Products_Availability`).
   - `is_allowed` mặc định `false`: Admin phải tick "Đã đối chiếu Danh mục thuốc BVTV được phép" mới bật.
@@ -2056,7 +2058,7 @@ Bắt buộc JWT. Nông dân chỉ xem được ca của mình. Ca của ngườ
 | `POST /{id}/conclusion` | Chuyên gia | Gửi kết luận và chốt ca |
 | `POST /{id}/read` | Cả hai | Đánh dấu đã đọc |
 
-`GET /api/v1/medicines/usage-rules` (`EXPERT` hoặc `ADMIN`) trả mọi liều dùng kèm `product_name`, phục vụ tab Duyệt liều.
+`GET /api/v1/medicines/doses` (chỉ `EXPERT`) trả tình trạng liều của mọi sản phẩm, phục vụ trang Quản lý liều sản phẩm: `{ id, name, medicine_type, active_ingredient, is_allowed, plants: [{ plant_name, state: "ok" | "review" | "missing" }], needs_work }`. Số `productsNeedingDose` ở `/admin/stats/todo` đếm `needs_work` (quản trị viên nhận `null`).
 
 ### 4.10. `POST /internal/plant-check` (Gemini xem lại cây trong ảnh — Nội bộ)
 Core gọi trong lúc khám (Mục 3.1) khi người dùng **không** chọn cây, ảnh là lá cây và máy đang chắc chắn. Mục đích: ảnh cây ngoài 14 cây không còn bị trả lời chắc chắn.
