@@ -56,6 +56,8 @@ from app.agent.plan_intent import (
     CREATE_PLAN_INSTRUCTION,
     EXPERT_PLAN_INSTRUCTION,
     CREATE_PLAN_REMINDER,
+    REDO_PLAN_INSTRUCTION,
+    REDO_PLAN_REMINDER,
     name_the_potato,
     FORCE_PLAN_TOOL_FROM_STEP,
     PLAN_CARD_CONTEXT,
@@ -67,6 +69,8 @@ from app.agent.plan_intent import (
     answered_plan_request,
     made_plan_card,
     missing_plan_info,
+    names_plan_change,
+    redoes_plan,
     plan_question_form,
     plan_question_text,
     plan_quick_replies,
@@ -1014,6 +1018,11 @@ class ReActAgent:
         wants_plan = bool(plan_request) or wants_new_plan(message)
         if wants_plan and chooses_chemical(message):
             is_organic = False
+        # Web thật 26/12: vừa áp dụng một kế hoạch, nhắn "lập kế hoạch lại" thì Lavi tạo thêm cái thứ hai rồi dời ngày phun vì
+        # trùng với chính kế hoạch cũ. Tìm được kế hoạch đang có thì sửa kế hoạch đó; không có thì lập mới như thường.
+        redo_plan = wants_plan and not plan_request and bool(auth_user_id) and image_context is None and redoes_plan(message)
+        if redo_plan:
+            wants_plan = False
         # Đang nói dở về thẻ vừa soạn (web thật 23/12): câu sau không nhắc tên cây thì vẫn là vườn trong thẻ đó, không lấy
         # ngày hái, nơi trồng của kế hoạch khác. Hỏi việc hôm nay, nhắc cây khác hay lô khác thì theo luồng cũ.
         open_card: Optional[Dict[str, Any]] = None
@@ -1061,6 +1070,12 @@ class ReActAgent:
                     resolved_plan_id = str(care_plan.get("id") or picked["id"])
             elif reason == MANY:
                 unselected_plan_count = len(candidates or [])
+        if redo_plan:
+            asked_disease = disease_code or session_ctx.get("disease_code")
+            if care_plan is not None and asked_disease and care_plan.get("disease_code") not in (None, "", asked_disease):
+                care_plan, resolved_plan_id, auto_plan_reason = None, None, None
+            if care_plan is None:
+                redo_plan, wants_plan, unselected_plan_count = False, True, 0
         # Hỏi "hôm nay làm gì": lấy đủ các kế hoạch để kể cả việc quá hạn, không chờ mô hình tự tra từng cái
         today_plans: List[Dict[str, Any]] = []
         if auth_user_id and asks_today_tasks(message):
@@ -1395,6 +1410,7 @@ class ReActAgent:
             farming_preferences=farming_preferences,
             is_organic=is_organic,
             wants_new_plan=wants_plan and bool(auth_user_id),
+            redo_plan=redo_plan and care_plan is not None,
             changing_card=changing_card,
             talk_card=talk_card,
             talk_card_saved=talk_card is not None and any(
@@ -2116,9 +2132,11 @@ class ReActAgent:
             # Gemini chỉ nhận role "user" và "model"
             role = "model" if turn["role"] == "assistant" else "user"
             contents.append({"role": role, "parts": [{"text": turn["content"]}]})
-        wants_plan = bool(context.get("wants_new_plan"))
+        redo_plan = bool(context.get("redo_plan"))
+        wants_plan = bool(context.get("wants_new_plan")) or (redo_plan and names_plan_change(message))
         instruction = (
-            CREATE_PLAN_INSTRUCTION if wants_plan
+            REDO_PLAN_INSTRUCTION if redo_plan
+            else CREATE_PLAN_INSTRUCTION if wants_plan
             else "Vui lòng suy luận cẩn thận và gọi công cụ kiểm tra thông tin trước khi đưa ra phác đồ điều trị."
         )
         contents.append({"role": "user", "parts": [{"text": f"{context_prompt}\n\n{instruction}"}]})
@@ -2197,6 +2215,20 @@ class ReActAgent:
                                 "Nói rõ bệnh này của cây nào, rồi hỏi người dùng muốn hỏi thuốc cho cây nào, hoặc mời gửi ảnh lá đang bệnh.",
                     },
                 ), (time.perf_counter() - tool_start) * 1000.0
+            if redo_plan and fn_name == "propose_care_plan_change":
+                plan_id_now = str((context.get("care_plan") or {}).get("id") or context.get("plan_id"))
+                if any(getattr(op, "get", lambda _k: None)("op") == "create_plan" for op in fn_args.get("operations") or []):
+                    return MCPCallResponse(
+                        tool=fn_name,
+                        is_error=False,
+                        result={
+                            "status": "VALIDATION_ERROR",
+                            "error_code": "PLAN_ALREADY_EXISTS",
+                            "detail": f"Kế hoạch này đã có, không tạo thêm cái thứ hai. Gọi lại với care_plan_id {plan_id_now}: update_step "
+                                      "theo step_id cho việc cần đổi, add_step cho việc còn thiếu, delete_step cho việc thừa.",
+                        },
+                    ), (time.perf_counter() - tool_start) * 1000.0
+                fn_args = {**fn_args, "care_plan_id": plan_id_now}
             if fn_name == "check_weather_risk":
                 # Không tra thời tiết cho cả nước / cả miền: dùng địa điểm của kế hoạch hoặc hồ sơ, không có thì bỏ qua
                 weather_location = resolve_weather_location(fn_args.get("location"), context.get("location"))
@@ -2408,6 +2440,8 @@ class ReActAgent:
                         ready["lookup_disease_knowledge"], store_ready=store_data is not None
                     ))
                 else:
+                    blocks.append(instruction)
+                if redo_plan and instruction not in blocks:
                     blocks.append(instruction)
                 if "lookup_farmer_history" in ready:
                     blocks.append(_prefetched_history_prompt(ready["lookup_farmer_history"], message))
@@ -3035,7 +3069,7 @@ class ReActAgent:
                         streamed_deltas.clear()
                         first_text_delta_time = None
                     contents.append(candidate_content)
-                    contents.append({"role": "user", "parts": [{"text": CREATE_PLAN_REMINDER}]})
+                    contents.append({"role": "user", "parts": [{"text": REDO_PLAN_REMINDER if redo_plan else CREATE_PLAN_REMINDER}]})
                     continue
                 # Các part là những đoạn liên tiếp của một văn bản, có thể bị cắt ngay giữa từ
                 final_answer_text = drop_garbled_segments("".join(text_parts), letters).strip()
