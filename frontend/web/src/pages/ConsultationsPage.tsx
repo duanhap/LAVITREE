@@ -20,6 +20,7 @@ import { jumpTo, messageDomId } from '@/features/expert/MessageBubble';
 import { formatThreadTime } from '@/features/expert/thread';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { resultTitle } from '@/features/diagnose/confidence';
 import ExpertChat from '@/features/expert/ExpertChat';
 import { fetchThreadByCase } from '@/features/expert/threadApi';
 import { useTimeline } from '@/features/expert/useTimeline';
@@ -32,6 +33,8 @@ interface HistoryPickerItem {
   disease_name: string;
   original_image_url: string;
   requires_expert: boolean;
+  is_uncertain?: boolean;
+  class_code?: string | null;
 }
 
 /**
@@ -254,7 +257,7 @@ export const ConsultationsPage: React.FC = () => {
                             className="h-11 w-11 shrink-0 rounded-lg border border-border object-cover"
                           />
                           <div className="min-w-0 flex-1">
-                            <p className="font-semibold text-foreground truncate">{h.disease_name}</p>
+                            <p className="font-semibold text-foreground truncate">{resultTitle(h.disease_name, Boolean(h.is_uncertain), h.class_code)}</p>
                             <p className="text-[11px] text-muted-foreground truncate">
                               {h.plant_name} · {formatDate(h.created_at, false)}
                               {h.requires_expert ? ' · Đã hỏi' : ''}

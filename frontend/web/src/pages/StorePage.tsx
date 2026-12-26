@@ -27,6 +27,8 @@ import { Label } from '@/components/ui/label';
 import { cn, safeHref } from '@/lib/utils';
 import { VN_PROVINCES } from '@/lib/vnLocations';
 import { formatOrderCode } from '@/features/orders/status';
+import CartQuantityInput from '@/features/orders/components/CartQuantityInput';
+import { clampQuantity } from '@/features/orders/quantity';
 import laviConfusedImg from '@/assets/brand/lavi-confused-retake.webp';
 import { Textarea } from '@/components/ui/textarea';
 
@@ -307,15 +309,11 @@ export const StorePage: React.FC = () => {
 
   const updateQuantity = (productId: number, delta: number) => {
     setCart((prev) =>
-      prev
-        .map((item) => {
-          if (item.product.id === productId) {
-            const newQty = item.quantity + delta;
-            return newQty > 0 ? { ...item, quantity: Math.min(newQty, item.product.stock_quantity) } : null;
-          }
-          return item;
-        })
-        .filter(Boolean) as CartItem[]
+      prev.map((item) =>
+        item.product.id === productId
+          ? { ...item, quantity: clampQuantity(item.quantity + delta, item.product.stock_quantity) }
+          : item
+      )
     );
   };
 
@@ -685,7 +683,7 @@ export const StorePage: React.FC = () => {
         <>
         {nearProducts.length > 0 && (
           <p role="status" className="text-sm text-muted-foreground">
-            Không có sản phẩm khớp hẳn với &ldquo;{searchTerm.trim()}&rdquo;. Có phải bạn tìm:
+            Không có sản phẩm khớp hẳn với &ldquo;{searchTerm.trim()}&rdquo;. Đây là các sản phẩm tên gần giống.
             {askLavi}
           </p>
         )}
@@ -915,12 +913,18 @@ export const StorePage: React.FC = () => {
                   <div className="flex items-center gap-1.5 shrink-0 bg-muted/60 p-1 rounded-md border border-border">
                     <button
                       onClick={() => updateQuantity(item.product.id, -1)}
+                      disabled={item.quantity <= 1}
                       aria-label="Giảm số lượng"
-                      className="w-9 h-9 flex items-center justify-center rounded hover:bg-card text-foreground"
+                      className="w-9 h-9 flex items-center justify-center rounded hover:bg-card text-foreground disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <Minus className="w-4 h-4" />
                     </button>
-                    <span className="w-7 text-center text-sm font-bold tabular-nums">{item.quantity}</span>
+                    <CartQuantityInput
+                      value={item.quantity}
+                      max={item.product.stock_quantity}
+                      label={`Số lượng ${item.product.name}`}
+                      onChange={(next) => updateQuantity(item.product.id, next - item.quantity)}
+                    />
                     <button
                       onClick={() => updateQuantity(item.product.id, 1)}
                       aria-label="Tăng số lượng"

@@ -3,6 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { SafeImage } from '@/components/common/SafeImage';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { formulaToText } from '@/lib/formulaText';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
 import { useAuth } from '@/context/AuthContext';
 import { safeHref } from '@/lib/utils';
@@ -848,7 +849,7 @@ export const HandbookDiseasePage: React.FC = () => {
                             ),
                           }}
                         >
-                          {curatedContentMarkdown}
+                          {formulaToText(curatedContentMarkdown)}
                         </ReactMarkdown>
 
                         {/* Fallback: Chỉ khi bài cẩm nang KHÔNG có tiêu đề Mục Triệu chứng thì mới hiển thị ở cuối bài viết */}
