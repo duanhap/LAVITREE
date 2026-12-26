@@ -73,7 +73,7 @@ fun PlantPicker(
         }
         if (choice == PlantChoice.UNKNOWN) {
             Text(
-                text = "Lavi sẽ nhờ trợ lý của Google xem ảnh có phải cây trong danh sách không. Chỉ gửi ảnh, không kèm tên hay vị trí của bạn.",
+                text = "Lavi nhờ trợ lý của Google xem giúp. Chỉ gửi ảnh.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
