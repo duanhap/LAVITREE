@@ -51,6 +51,7 @@ const AccountPage = React.lazy(() => import('@/pages/AccountPage'));
 // Styleguide (Chỉ nạp và hiển thị trong môi trường DEV)
 import { StyleguidePage } from '@/dev/StyleguidePage';
 
+const ExpertHomePage = React.lazy(() => import('@/pages/admin/ExpertHomePage'));
 const AdminUsersPage = React.lazy(() => import('@/pages/admin/AdminUsersPage'));
 const AdminUserDetailPage = React.lazy(() => import('@/pages/admin/AdminUserDetailPage'));
 
@@ -251,6 +252,14 @@ export const AppRouter: React.FC = () => {
           element={
             <Suspense fallback={<PageSkeleton variant="dashboard" />}>
               <AdminOverviewPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/admin/expert"
+          element={
+            <Suspense fallback={<PageSkeleton variant="dashboard" />}>
+              <ExpertHomePage />
             </Suspense>
           }
         />

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ChevronDown, ImageIcon, ListChecks, MessageSquareText, MessagesSquare, Search, X } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/utils';
@@ -247,7 +248,13 @@ const FarmerChat: React.FC<{
 
 export const ExpertThreadsTab: React.FC<{ onConclude: (item: TimelineCase) => void }> = ({ onConclude }) => {
   const { user } = useAuth();
-  const [opened, setOpened] = useState<Opened | null>(null);
+  // Mở từ trang Tổng quan: ?view=pending lọc sẵn, ?farmer=..&case=.. vào thẳng nông dân đó
+  const [params, setParams] = useSearchParams();
+  const [opened, setOpened] = useState<Opened | null>(() => {
+    const farmerId = params.get('farmer');
+    const caseId = params.get('case');
+    return farmerId && caseId ? { farmerId, caseId, key: 1 } : null;
+  });
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   useEffect(() => {
@@ -255,7 +262,13 @@ export const ExpertThreadsTab: React.FC<{ onConclude: (item: TimelineCase) => vo
     return () => window.clearTimeout(timer);
   }, [search]);
   // Một danh sách duy nhất: mọi nông dân, máy chủ xếp ai có tin mới / vừa nhắn lên đầu
-  const [view, setView] = useState<'pending' | 'all'>('all');
+  const [view, setView] = useState<'pending' | 'all'>(params.get('view') === 'pending' ? 'pending' : 'all');
+  useEffect(() => {
+    if (!['view', 'farmer', 'case'].some((k) => params.has(k))) return;
+    const rest = new URLSearchParams(params);
+    ['view', 'farmer', 'case'].forEach((k) => rest.delete(k));
+    setParams(rest, { replace: true });
+  }, [params, setParams]);
   const load = useCallback((page: number) => fetchFarmerQueue({ view, page, q: query || undefined }), [view, query]);
   const { data, failed, page, pages, setPage, refresh } = useThreadList(load);
   const open = (farmerId: string, caseId: string) => setOpened((prev) => ({ farmerId, caseId, key: (prev?.key ?? 0) + 1 }));

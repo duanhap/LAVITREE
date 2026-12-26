@@ -130,9 +130,13 @@ function readSavedLocation(): string {
 }
 
 // Đổi tài khoản (đăng nhập, đăng xuất) thì dựng lại trang: tin nhắn và lịch sử của người trước không còn trong bộ nhớ
-// UAT2-2: lời dặn cho người không rành máy, không nhắc "thanh URL" hay "localhost"
-const RECENT_SESSION_MS = 6 * 60 * 60 * 1000;
+/**
+ * Tham số chỉ dùng một lần khi mở trang. Các effect chạy cùng lượt đều xóa cả bộ: setSearchParams gọi liên tiếp
+ * cùng đọc địa chỉ cũ nên lần sau ghi đè lần trước, xóa riêng thì câu soạn sẵn còn sót lại.
+ */
+const ONE_SHOT_PARAMS = ['message', 'harvest_days', 'plan'];
 
+// UAT2-2: lời dặn cho người không rành máy, không nhắc "thanh URL" hay "localhost"
 const MIC_BLOCKED_MESSAGE =
   'Máy chưa cho Lavi dùng micro. Bạn bấm hình ổ khóa 🔒 ở dòng địa chỉ trên cùng của trang, chọn "Cho phép" micro, rồi bấm lại nút micro. Không được thì bạn cứ gõ chữ, Lavi vẫn hiểu.';
 
@@ -562,24 +566,20 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
   );
 
   // TASK-68 E: "Hỏi Lavi về thuốc này" mở /chat?message=...: điền sẵn câu hỏi vào ô nhập, KHÔNG tự gửi.
+  // Luôn là đoạn chat mới (góp ý 26/12); cuộc cũ vẫn còn trong danh sách bên trái.
   // Đọc xong thì bỏ tham số khỏi URL để tải lại trang không điền lần nữa.
   const prefillMessage = searchParams.get('message');
   useEffect(() => {
     if (prefillMessage === null) return;
     const text = prefillMessage.trim().slice(0, 1000);
     if (text) {
-      // UAT2-19: đang nói chuyện dở (trong vòng 6 giờ) thì mở lại đúng cuộc đó, không để khung chat trống
-      const recent = [...sessions]
-        .filter(s => s.messages.length > 0 && Date.now() - new Date(s.updatedAt).getTime() < RECENT_SESSION_MS)
-        .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())[0];
-      if (recent && !activeSessionId) void handleSelectSession(recent);
       setInputMessage(text);
       focusInput();
     }
     setSearchParams(
       prev => {
         const next = new URLSearchParams(prev);
-        next.delete('message');
+        ONE_SHOT_PARAMS.forEach(k => next.delete(k));
         return next;
       },
       { replace: true }
@@ -599,7 +599,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     setSearchParams(
       prev => {
         const next = new URLSearchParams(prev);
-        next.delete('harvest_days');
+        ONE_SHOT_PARAMS.forEach(k => next.delete(k));
         return next;
       },
       { replace: true }
@@ -619,7 +619,7 @@ const ChatPageContent: React.FC<{ userId: string | null }> = ({ userId }) => {
     setSearchParams(
       prev => {
         const next = new URLSearchParams(prev);
-        next.delete('plan');
+        ONE_SHOT_PARAMS.forEach(k => next.delete(k));
         return next;
       },
       { replace: true }

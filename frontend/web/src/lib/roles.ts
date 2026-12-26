@@ -21,12 +21,12 @@ export function normalizeRole(raw: unknown): UserRole {
 /** Trang làm việc của từng vai trò; null = không có trang riêng. */
 export const WORK_HOME: Record<UserRole, string | null> = {
   FARMER: null,
-  EXPERT: '/admin/escalations',
+  EXPERT: '/admin/expert',
   ADMIN: '/admin',
 };
 
 /** Các trang trong khu quản trị mà chuyên gia được mở. Trang mới mặc định chỉ dành cho quản trị viên. */
-const EXPERT_PAGES = ['/admin/escalations', '/admin/ingest', '/admin/knowledge', '/admin/handbook', '/admin/doses', '/admin/supplies', '/admin/diseases', '/admin/images'];
+const EXPERT_PAGES = ['/admin/expert', '/admin/escalations', '/admin/ingest', '/admin/knowledge', '/admin/handbook', '/admin/doses', '/admin/supplies', '/admin/diseases', '/admin/images'];
 
 export function canOpenWorkPage(role: UserRole, pathname: string): boolean {
   if (role === 'ADMIN') return true;
@@ -36,7 +36,7 @@ export function canOpenWorkPage(role: UserRole, pathname: string): boolean {
 }
 
 /**
- * Chuyên gia chỉ làm việc ở khu quản trị: mở trang của nông dân (khám lá, cửa hàng, đơn hàng...) thì về trang ca.
+ * Chuyên gia chỉ làm việc ở khu quản trị: mở trang của nông dân (khám lá, cửa hàng, đơn hàng...) thì về trang tổng quan của mình.
  * Quản trị viên vẫn mở được để xem và thử. Bài Sổ tay để ngỏ vì chuyên gia cần xem bản nông dân đọc. null = được mở.
  */
 export function redirectFromUserArea(role: UserRole | undefined, pathname: string): string | null {
@@ -50,5 +50,5 @@ export const canHandleCases = (role: UserRole | undefined): boolean => role === 
 /** Đăng nhập xong đi đâu: trang đang định mở; chuyên gia chỉ vào trang làm việc của mình. */
 export function pathAfterLogin(role: UserRole, next: string): string {
   if (role !== 'EXPERT') return next;
-  return canOpenWorkPage(role, next.split(/[?#]/)[0]) ? next : '/admin/escalations';
+  return canOpenWorkPage(role, next.split(/[?#]/)[0]) ? next : '/admin/expert';
 }

@@ -26,6 +26,7 @@ import {
   Sparkles,
   Sprout,
   Layers,
+  CalendarPlus,
   MessageSquare,
   AlertCircle,
   FileText,
@@ -40,7 +41,7 @@ import AskExpertAgain from '@/features/expert/AskExpertAgain';
 import { fetchMyThreads } from '@/features/expert/threadApi';
 import { THREADS_CHANGED_EVENT } from '@/features/expert/useUnreadThreads';
 import { RecoveryLinkCard } from '@/features/diagnose/components/RecoveryLinkCard';
-import { effectiveUncertain, expertConfirmed, expertCorrected } from '@/features/diagnose/expertVerdict';
+import { conclusionPlanUrl, diagnosisPlanUrl, effectiveUncertain, expertConfirmed, expertCorrected } from '@/features/diagnose/expertVerdict';
 import ResultHeader from '@/features/diagnose/components/ResultHeader';
 import ReadAloudButton from '@/features/diagnose/components/ReadAloudButton';
 import { singleClassOf } from '@/features/diagnose/plants';
@@ -216,6 +217,9 @@ export const HistoryPage: React.FC = () => {
   };
 
   const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
+
+  // Thẻ kết luận của chuyên gia đã có nút lập kế hoạch thì dưới này giữ nút hỏi Lavi
+  const planUrl = detailData && !conclusionPlanUrl(detailData) ? diagnosisPlanUrl(detailData) : null;
 
   return (
     <div className="space-y-5">
@@ -656,11 +660,12 @@ export const HistoryPage: React.FC = () => {
                       size="sm"
                       onClick={() => {
                         handleCloseDetail();
-                        navigate(`/chat?class_code=${encodeURIComponent(detailData.result?.class_code || '')}`);
+                        navigate(planUrl ?? `/chat?class_code=${encodeURIComponent(detailData.result?.class_code || '')}`);
                       }}
                       className="bg-primary hover:bg-primary-hover text-white text-xs font-semibold"
                     >
-                      <MessageSquare className="h-3.5 w-3.5 mr-1.5" /> Hỏi Trợ lý về ca bệnh này
+                      {planUrl ? <CalendarPlus className="h-3.5 w-3.5 mr-1.5" /> : <MessageSquare className="h-3.5 w-3.5 mr-1.5" />}
+                      {planUrl ? 'Lập kế hoạch' : 'Hỏi Trợ lý về ca bệnh này'}
                     </Button>
                   )}
                 </div>

@@ -52,6 +52,7 @@ import {
   Camera,
   RotateCcw,
   RotateCw,
+  CalendarPlus,
   MessageSquare,
   AlertTriangle,
   LogIn,
@@ -68,6 +69,7 @@ import {
   ShieldCheck,
   ArrowRight,
 } from 'lucide-react';
+import { diagnosisPlanUrl } from '@/features/diagnose/expertVerdict';
 import { toast } from 'sonner';
 import { HeroVideoBackground } from '@/components/brand/HeroVideoBackground';
 import { LaviScanVideo } from '@/components/brand/LaviScanVideo';
@@ -251,6 +253,10 @@ export const DiagnosePage: React.FC = () => {
     else if (harvestChoice && harvestChoice.days !== null) params.set('harvest_days', String(harvestChoice.days));
     return `/chat?${params.toString()}`;
   };
+
+  // Khách chưa đăng nhập không lưu được kế hoạch; đã chọn vườn đang có kế hoạch thì hỏi Lavi kèm kế hoạch đó
+  const planUrl =
+    diagnoseData && isAuthenticated && harvestChoice?.source !== 'plan' ? diagnosisPlanUrl(diagnoseData, harvestChoice?.days) : null;
 
   const handleExpertReview = () => setExpertOpen(true);
 
@@ -1390,11 +1396,11 @@ export const DiagnosePage: React.FC = () => {
                         {!diagnoseData.is_uncertain && (
                           <Button
                             type="button"
-                            onClick={() => navigate(laviChatPath())}
+                            onClick={() => navigate(planUrl ?? laviChatPath())}
                             className="bg-primary hover:bg-primary-hover text-white text-xs font-semibold h-10 px-5 shadow-xs"
                           >
-                            <MessageSquare className="h-3.5 w-3.5 mr-1.5" />
-                            Hỏi Trợ lý Lavi về ca bệnh này
+                            {planUrl ? <CalendarPlus className="h-3.5 w-3.5 mr-1.5" /> : <MessageSquare className="h-3.5 w-3.5 mr-1.5" />}
+                            {planUrl ? 'Lập kế hoạch' : 'Hỏi Trợ lý Lavi về ca bệnh này'}
                           </Button>
                         )}
                       </div>
