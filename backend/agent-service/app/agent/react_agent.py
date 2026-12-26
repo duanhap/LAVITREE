@@ -1438,7 +1438,7 @@ class ReActAgent:
         # Cây / bệnh sổ tay không có: trả lời ngay, không tốn lượt Gemini và không khuyên khi không có tài liệu
         if image_context is None and not plan_id and not wants_plan:
             subject = unsupported_subject(message)
-            if subject and context.get("auth_user_id") and _is_knowledge_prefetch_enabled() and _asks_past_exam(message):
+            if subject and context.get("auth_user_id") and _is_knowledge_prefetch_enabled() and _is_about_exam_case(message):
                 # Chuyên gia tự nhập "Bưởi, ghẻ sẹo" rồi bác hỏi lại ca đó: phải kể được kết luận, chỉ không tự chỉ cách chữa
                 context["no_guide_subject"], subject = subject, None
             if subject:
@@ -2320,7 +2320,7 @@ class ReActAgent:
         # Để mô hình tự nhớ gọi thì nó trả lời bằng sổ tay, bỏ qua câu "chuyên gia kết luận gì" (web thật 25/12)
         wants_history = bool(
             _is_knowledge_prefetch_enabled() and auth_user_id_for_tools and not context.get("image_context")
-            and _asks_past_exam(message)
+            and _is_about_exam_case(message)
         )
         if prefetch_code or wants_history:
             prefetch_calls = [{

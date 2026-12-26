@@ -1,3 +1,7 @@
+import { matchesSearch, normalizeVi } from '@/lib/searchText';
+import { useUnsavedGuard } from '@/lib/unsavedGuard';
+import { firstNumberError } from '@/features/admin/lib/productNumbers';
+import { WholeNumberInput } from '@/features/admin/components/WholeNumberInput';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
@@ -194,11 +198,11 @@ export const AdminInventoryPage: React.FC = () => {
   const [newMedName, setNewMedName] = useState<string>('');
   const [newMedType, setNewMedType] = useState<string>('Hóa học');
   const [newMedActiveIngredient, setNewMedActiveIngredient] = useState<string>('');
-  const [newMedPrice, setNewMedPrice] = useState<number>(50000);
+  const [newMedPrice, setNewMedPrice] = useState<number | ''>(50000);
   const [newMedUnit, setNewMedUnit] = useState<string>('Chai');
   // PHI để trống mặc định: Admin phải tra nhãn/nguồn rồi nhập, hệ thống không tự điền (TASK-15-R37)
   const [newMedPhi, setNewMedPhi] = useState<number | ''>('');
-  const [newMedStock, setNewMedStock] = useState<number>(50);
+  const [newMedStock, setNewMedStock] = useState<number | ''>(50);
   const [newMedAvailability, setNewMedAvailability] = useState<string>('IN_STOCK');
   const [newMedSourceUrl, setNewMedSourceUrl] = useState<string>('');
   const [newMedImageUrl, setNewMedImageUrl] = useState<string>('');
@@ -301,8 +305,7 @@ export const AdminInventoryPage: React.FC = () => {
 
   const filteredMedicines = medicines.filter((m) => {
     if (!medSearch.trim()) return true;
-    const q = medSearch.toLowerCase();
-    return m.name.toLowerCase().includes(q) || (m.active_ingredient && m.active_ingredient.toLowerCase().includes(q));
+    return matchesSearch(medSearch, [m.name, m.active_ingredient]);
   });
 
   useEffect(() => {
@@ -321,43 +324,26 @@ export const AdminInventoryPage: React.FC = () => {
   const rankedLinkMedicines = useMemo(() => {
     if (!linkingSuggestion) return [];
 
-    const searchRaw = linkProductSearch.trim().toLowerCase();
-
     // Lọc bỏ hoạt chất bị cấm
     const allowed = medicines.filter(
       (m) => !isIngredientBanned(m.name) && !isIngredientBanned(m.active_ingredient || '')
     );
 
     const scored = allowed.map((m) => {
-      const name = (m.name || '').toLowerCase();
-      const ingredient = (m.active_ingredient || '').toLowerCase();
-      const dosage = (m.dosage_instruction || '').toLowerCase();
-      const type = (m.medicine_type || '').toLowerCase();
-
       const level = linkMatchLevel(linkingSuggestion.mention_text, m);
       const treatsDisease = (m.target_diseases || []).includes(linkingSuggestion.model_class || '');
-
-      let matchesSearch = true;
-      if (searchRaw) {
-        matchesSearch =
-          name.includes(searchRaw) ||
-          ingredient.includes(searchRaw) ||
-          type.includes(searchRaw) ||
-          dosage.includes(searchRaw) ||
-          String(m.id).includes(searchRaw);
-      }
 
       return {
         medicine: m,
         name: m.name || '',
         level,
         treatsDisease,
-        matchesSearch,
+        found: matchesSearch(linkProductSearch, [m.name, m.active_ingredient, m.medicine_type, m.dosage_instruction, String(m.id)]),
       };
     });
 
     return scored
-      .filter((item) => item.matchesSearch)
+      .filter((item) => item.found)
       .sort(compareLinkMatch);
   }, [linkingSuggestion, medicines, linkProductSearch]);
 
@@ -1043,6 +1029,11 @@ export const AdminInventoryPage: React.FC = () => {
     setDevGeminiInput('');
   };
 
+  const newMedDirty = createMedModalOpen && !creatingMed && (
+    newMedName.trim() !== (fromSuggestion?.mention_text ?? '').trim() || !!newMedDescription.trim() || newMedPhi !== '' || !!newMedImageUrl || !!newMedSourceUrl
+  );
+  useUnsavedGuard(newMedDirty);
+
   /** Trả false và báo lỗi nếu thông tin thuốc chưa hợp lệ. */
   const validateNewMedicine = (): boolean => {
     if (!newMedName.trim()) {
@@ -1055,12 +1046,17 @@ export const AdminInventoryPage: React.FC = () => {
       toast.error('Sản phẩm chứa hoạt chất cấm theo Thông tư 75/2025. Không thể bật lưu hành sản phẩm này.');
       return false;
     }
-    if (!isSupply && (newMedPhi === '' || Number.isNaN(Number(newMedPhi)))) {
-      toast.error('Thuốc hóa học/sinh học bắt buộc nhập thời gian cách ly (PHI) theo nhãn thuốc hoặc nguồn tra cứu.');
+    const numberError = firstNumberError({
+      price: newMedAvailability === 'NOT_SOLD' ? '' : newMedPrice,
+      stock_quantity: newMedAvailability === 'NOT_SOLD' ? '' : newMedStock,
+      phi_days: isSupply ? '' : newMedPhi,
+    });
+    if (numberError) {
+      toast.error(numberError);
       return false;
     }
-    if (!isSupply && (Number(newMedPhi) < 0 || Number(newMedPhi) > 365)) {
-      toast.error('Thời gian cách ly (PHI) phải từ 0 đến 365 ngày.');
+    if (!isSupply && newMedPhi === '') {
+      toast.error('Thuốc hóa học/sinh học bắt buộc nhập thời gian cách ly (PHI) theo nhãn thuốc hoặc nguồn tra cứu.');
       return false;
     }
     if (newMedAvailability === 'IN_STOCK' && !(Number(newMedPrice) > 0)) {
@@ -1134,12 +1130,10 @@ export const AdminInventoryPage: React.FC = () => {
     if (suggestionStatusFilter !== 'ALL' && (s.status === 'ADDED' ? 'LINKED' : s.status) !== suggestionStatusFilter) return false;
     if (suggestionKindFilter !== 'ALL' && s.kind !== suggestionKindFilter) return false;
     if (suggestionSearch.trim()) {
-      const q = suggestionSearch.toLowerCase();
-      const matchMention = s.mention_text?.toLowerCase().includes(q);
-      const matchDisease = s.disease_name?.toLowerCase().includes(q) || s.plant_name?.toLowerCase().includes(q);
-      const matchEvidence = s.evidence_text?.toLowerCase().includes(q);
-      const matchProd = s.product_name?.toLowerCase().includes(q);
-      if (!matchMention && !matchDisease && !matchEvidence && !matchProd) return false;
+      const hit = matchesSearch(suggestionSearch, [s.mention_text, s.disease_name, s.plant_name, s.product_name])
+        // Đoạn trích dài: đòi cả cụm liền nhau, nếu không chữ nào cũng ra
+        || normalizeVi(s.evidence_text).includes(normalizeVi(suggestionSearch));
+      if (!hit) return false;
     }
     return true;
   });
@@ -2887,6 +2881,7 @@ export const AdminInventoryPage: React.FC = () => {
       <Dialog
         open={createMedModalOpen}
         onOpenChange={(open) => {
+          if (!open && newMedDirty && !confirm('Thuốc đang nhập chưa lưu. Đóng và bỏ phần này?')) return;
           setCreateMedModalOpen(open);
         }}
       >
@@ -3345,10 +3340,10 @@ export const AdminInventoryPage: React.FC = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="font-semibold block mb-1">Giá bán (VNĐ)</label>
-                    <Input
-                      type="number"
+                    <WholeNumberInput
+                      field="price"
                       value={newMedPrice}
-                      onChange={(e) => setNewMedPrice(parseFloat(e.target.value) || 0)}
+                      onChange={setNewMedPrice}
                       className="text-xs"
                     />
                   </div>
@@ -3378,10 +3373,10 @@ export const AdminInventoryPage: React.FC = () => {
 
                   <div>
                     <label className="font-semibold block mb-1">Số lượng tồn kho ({newMedUnit || 'đơn vị'})</label>
-                    <Input
-                      type="number"
+                    <WholeNumberInput
+                      field="stock_quantity"
                       value={newMedStock}
-                      onChange={(e) => setNewMedStock(parseInt(e.target.value, 10) || 0)}
+                      onChange={setNewMedStock}
                       className="text-xs"
                     />
                   </div>
@@ -3401,8 +3396,8 @@ export const AdminInventoryPage: React.FC = () => {
                     <span className="font-normal text-destructive ml-1">* bắt buộc, lấy theo nhãn thuốc / nguồn</span>
                   )}
                 </label>
-                <Input
-                  type="number"
+                <WholeNumberInput
+                  field="phi_days"
                   disabled={newMedType === 'Vật tư canh tác'}
                   placeholder={
                     newMedType === 'Vật tư canh tác'
@@ -3410,7 +3405,7 @@ export const AdminInventoryPage: React.FC = () => {
                       : 'Số ngày ghi trên nhãn (VD: 7, 14)'
                   }
                   value={newMedPhi}
-                  onChange={(e) => setNewMedPhi(e.target.value === '' ? '' : parseInt(e.target.value, 10))}
+                  onChange={setNewMedPhi}
                   className="text-xs"
                 />
               </div>

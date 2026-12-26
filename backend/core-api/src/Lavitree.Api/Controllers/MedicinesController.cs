@@ -500,6 +500,10 @@ public class MedicinesController : ControllerBase
             return BadRequest(new { detail = "Tình trạng bán phải là IN_STOCK, OUT_OF_STOCK hoặc NOT_SOLD." });
         }
         var isFarmingSupply = medicineType == FarmingSupplyType;
+        if ((InventoryRules.PriceError(dto.Price) ?? InventoryRules.StockError(dto.StockQuantity)) is { } numberError)
+        {
+            return BadRequest(new { detail = numberError });
+        }
 
         // Link nguồn: chỉ http/https nếu có nhập (tùy chọn tra cứu)
         var infoSourceUrl = string.IsNullOrWhiteSpace(dto.InfoSourceUrl) ? null : dto.InfoSourceUrl.Trim();
@@ -662,9 +666,9 @@ public class MedicinesController : ControllerBase
 
         if (dto.Price.HasValue)
         {
-            if (dto.Price.Value < 0)
+            if (InventoryRules.PriceError(dto.Price.Value) is { } priceError)
             {
-                return BadRequest(new { detail = "Giá bán không được âm." });
+                return BadRequest(new { detail = priceError });
             }
             product.Price = dto.Price.Value;
         }
@@ -677,9 +681,9 @@ public class MedicinesController : ControllerBase
         int? newStock = null;
         if (dto.StockQuantity.HasValue)
         {
-            if (dto.StockQuantity.Value < 0)
+            if (InventoryRules.StockError(dto.StockQuantity.Value) is { } stockError)
             {
-                return BadRequest(new { detail = "Số lượng tồn kho không được âm." });
+                return BadRequest(new { detail = stockError });
             }
             // Ghi ở cuối bằng câu UPDATE có điều kiện, không gán vào entity (tránh ghi đè số đơn vừa trừ)
             newStock = dto.StockQuantity.Value;
@@ -908,7 +912,8 @@ public class MedicinesController : ControllerBase
 
         if (!isAdmin)
         {
-            if (!product.IsAllowed || product.Availability == "NOT_SOLD" || IsBannedIngredient(product.Name) || IsBannedIngredient(product.ActiveIngredient))
+            // Hàng "Chỉ tham khảo" (NOT_SOLD) vẫn xem được: cửa hàng có hiện và mời bấm vào tra liều
+            if (!product.IsAllowed || IsBannedIngredient(product.Name) || IsBannedIngredient(product.ActiveIngredient))
             {
                 return NotFound(new { detail = "Sản phẩm không khả dụng hoặc đã dừng kinh doanh." });
             }

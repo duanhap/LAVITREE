@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Lavitree.Application.Common;
@@ -64,12 +65,16 @@ public class AdminStatsService
                     && p.Price > 0
                     && p.StockQuantity < InventoryRules.LowStockThreshold);
 
+    /// <summary>Đơn mới lưu "Pending", đơn cũ có thể là "PENDING": so không phân biệt hoa thường (UAT 26/12: báo 0 khi có 1 đơn chờ).</summary>
+    public static readonly Expression<Func<Lavitree.Domain.Entities.Order, bool>> IsPendingOrder =
+        o => !o.IsDeleted && o.Status.Trim().ToUpper() == "PENDING";
+
     /// <summary>Số việc đang chờ (không theo kỳ): 7 phép đếm nhỏ, dùng cho số trên menu admin.</summary>
     public async Task<AdminTodoCountsDto> GetTodoCountsAsync(bool includeShop, CancellationToken ct)
     {
         return new AdminTodoCountsDto
         {
-            PendingOrders = !includeShop ? null : await _db.Orders.AsNoTracking().CountAsync(o => !o.IsDeleted && o.Status == "PENDING", ct),
+            PendingOrders = !includeShop ? null : await _db.Orders.AsNoTracking().CountAsync(IsPendingOrder, ct),
             LowStockCount = !includeShop ? null : await LowStockQuery().CountAsync(ct),
             LowStockThreshold = InventoryRules.LowStockThreshold,
             PendingKnowledgeSources = await _db.KnowledgeSources.AsNoTracking().CountAsync(s => !s.IsDeleted && !s.IsManualApproved, ct),

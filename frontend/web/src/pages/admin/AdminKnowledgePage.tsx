@@ -1,3 +1,4 @@
+import { matchesSearch } from '@/lib/searchText';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
@@ -258,13 +259,7 @@ export const AdminKnowledgePage: React.FC = () => {
     if (sourceApprovalFilter === 'PENDING' && s.isManualApproved) return false;
 
     if (sourceSearch.trim()) {
-      const q = sourceSearch.toLowerCase();
-      const matchTitle = s.sourceTitle.toLowerCase().includes(q);
-      const matchOrg = s.organization.toLowerCase().includes(q);
-      const matchPlant = (s.plantName || '').toLowerCase().includes(q);
-      const matchDisease = s.diseaseName.toLowerCase().includes(q);
-      const matchTopic = formatTopicLabel(s.diseaseName, s.modelClass).toLowerCase().includes(q);
-      if (!matchTitle && !matchOrg && !matchPlant && !matchDisease && !matchTopic) return false;
+      if (!matchesSearch(sourceSearch, [s.sourceTitle, s.organization, s.plantName, s.diseaseName, formatTopicLabel(s.diseaseName, s.modelClass)])) return false;
     }
 
     return true;

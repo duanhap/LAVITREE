@@ -1,3 +1,4 @@
+import { matchesSearch } from '@/lib/searchText';
 import React from 'react';
 import { toast } from 'sonner';
 import { AlertCircle, Ban, FileUp, History, Loader2, Pencil, Plus, RefreshCw, Search, ShieldCheck, Trash2, X, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -222,9 +223,7 @@ export const BannedSubstancesTab: React.FC<{ onChanged?: () => void }> = ({ onCh
   const items = (data?.items ?? []).filter((s) => {
     if (statusFilter === 'banned' && !s.is_banned) return false;
     if (statusFilter === 'unbanned' && s.is_banned) return false;
-    const q = search.trim().toLowerCase();
-    if (!q) return true;
-    return [s.common_name, ...s.aliases, s.current_legal_document || ''].some((x) => x.toLowerCase().includes(q));
+    return matchesSearch(search, [s.common_name, ...s.aliases, s.current_legal_document]);
   });
   const bannedCount = data?.items.filter((s) => s.is_banned).length ?? 0;
 

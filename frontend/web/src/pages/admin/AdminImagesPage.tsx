@@ -1,3 +1,4 @@
+import { matchesSearch } from '@/lib/searchText';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
@@ -356,14 +357,7 @@ export const AdminImagesPage: React.FC<{ embedded?: boolean }> = ({ embedded = f
         if (matchDisease && matchDisease.plantName !== imageFilterPlant) return false;
       }
       if (!imageSearch.trim()) return true;
-      const q = imageSearch.toLowerCase();
-      return (
-        img.caption?.toLowerCase().includes(q) ||
-        img.credit?.toLowerCase().includes(q) ||
-        img.disease_name?.toLowerCase().includes(q) ||
-        img.plant_name?.toLowerCase().includes(q) ||
-        img.source_url?.toLowerCase().includes(q)
-      );
+      return matchesSearch(imageSearch, [img.caption, img.credit, img.disease_name, img.plant_name, img.source_url]);
     });
   }, [knowledgeImages, imageFilterPlant, diseases, imageSearch]);
 

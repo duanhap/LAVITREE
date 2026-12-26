@@ -2,7 +2,7 @@ import contextvars
 import logging
 import re
 from datetime import date, timedelta
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from app.agent.busy_text import busy_days
 from app.agent.harvest_text import _fold_vi, harvest_is_unknown, named_harvest_month
@@ -353,7 +353,7 @@ def _drop_product_tags(operations: List[Dict[str, Any]]) -> None:
 
 
 DOSE_NOT_GIVEN = "Theo nhãn, hỏi lại chuyên gia"
-_FOLLOWS_EXPERT = re.compile(r"lời chuyên gia dặn|loi chuyen gia dan", re.IGNORECASE)
+_FOLLOWS_EXPERT = re.compile(r"(?:lời|loi) (?:(?:của|cua) )?chuy[eê]n gia|theo (?:(?:ý|y) )?chuy[eê]n gia", re.IGNORECASE)
 
 
 _PRUNE_WORDS = re.compile(r"(?<!\w)(?:tỉa|cắt|dọn|gom|ngắt|nhổ|đốt|tiêu hủy|tiêu huỷ)(?!\w)", re.IGNORECASE)
@@ -361,13 +361,15 @@ _NEGATED = re.compile(r"(?<!\w)(?:không|đừng|chưa|khỏi)(?!\w)", re.IGNORE
 
 
 def _expert_record(message: str, user_id: str, client: Any) -> Optional[Dict[str, Any]]:
-    """Ca chuyên gia đã kết luận có tên bệnh nằm trong câu người dùng."""
+    """Ca chuyên gia đã kết luận có tên bệnh nằm trong câu người dùng; câu chỉ nêu cây thì ca mới nhất của cây đó."""
     asked = fold_text(message)
-    return next(
-        (r for r in client.fetch_farmer_diagnosis_history(user_id=user_id, limit=10) or []
-         if r.get("expert_confirmed") and _short_disease(r.get("disease_name")) and _short_disease(r.get("disease_name")) in asked),
-        None,
-    )
+    confirmed = [r for r in client.fetch_farmer_diagnosis_history(user_id=user_id, limit=10) or [] if r.get("expert_confirmed")]
+    named = next((r for r in confirmed if _short_disease(r.get("disease_name")) and _short_disease(r.get("disease_name")) in asked), None)
+    if named is None and _FOLLOWS_EXPERT.search(message):
+        words = re.sub(r"[^a-z0-9]+", " ", f" {asked} ")
+        named = next((r for r in confirmed if any(
+            f" {plant.strip()} " in words for plant in re.split(r"[/,()]", fold_text(str(r.get("plant_name") or ""))) if plant.strip())), None)
+    return named
 
 
 def _add_missing_expert_care(operations: List[Dict[str, Any]], message: str, user_id: str, client: Any) -> None:
@@ -875,6 +877,59 @@ def _align_harvest_step(operations: List[Dict[str, Any]]) -> None:
             harvests[0]["scheduled_date"] = op["harvest_date"]
 
 
+_BEFORE_HARVEST = r"truoc (?:khi |luc |ngay )?(?:dao|do|hai|gat|thu hoach|nho)(?!\w)"
+_DAYS = r"(\d+)(?:\s*(?:-|–|den|toi)\s*(\d+))? ngay"
+_DAYS_BEFORE_HARVEST = re.compile(rf"{_BEFORE_HARVEST}(?: (?!khong|dung)[a-z]+){{0,3}} \(?{_DAYS}|{_DAYS} {_BEFORE_HARVEST}")
+
+
+def _days_before_harvest(text: str) -> Optional[Tuple[int, int]]:
+    """"Trước khi đào 10 đến 14 ngày" -> (10, 14)."""
+    found = _DAYS_BEFORE_HARVEST.search(fold_text(text))
+    if not found:
+        return None
+    first, second = (found.group(1), found.group(2)) if found.group(1) else (found.group(3), found.group(4))
+    near, far = sorted((int(first), int(second or first)))
+    return (near, far) if 0 < far <= 60 else None
+
+
+def _align_before_harvest_steps(operations: List[Dict[str, Any]], message: str, user_id: str, client: Any) -> None:
+    """
+    Việc "cắt thân lá trước khi đào củ 10 đến 14 ngày" phải tính lùi từ ngày hái. Thử thật 26/12: cả 2 lần mô hình đều xếp vào
+    ngày mai, cắt thân sớm 19 ngày là mất củ. Tên việc không ghi số ngày thì lấy số trong lời chuyên gia.
+    """
+    for op in operations:
+        steps = op.get("steps") or []
+        harvest = _parse_day(op.get("harvest_date"))
+        if op.get("op") != "create_plan" or harvest is None:
+            continue
+        moved = False
+        for step in steps:
+            title = str(step.get("title") or "")
+            folded = fold_text(title)
+            if step.get("step_type") != "CULTURAL" or not (re.search(_BEFORE_HARVEST, folded) or "than la" in folded):
+                continue
+            window = _days_before_harvest(title) or _days_before_harvest(f"{step.get('notes') or ''} . {step.get('dosage_text') or ''}")
+            if window is None and re.search(_BEFORE_HARVEST, folded) and _FOLLOWS_EXPERT.search(message):
+                window = _days_before_harvest(str((_expert_record(message, user_id, client) or {}).get("expert_notes") or ""))
+            if window is None:
+                continue
+            earliest, latest = harvest - timedelta(days=window[1]), harvest - timedelta(days=window[0])
+            day = _parse_day(step.get("scheduled_date"))
+            if latest < today_vn() or (day is not None and earliest <= day <= latest):
+                continue
+            step["scheduled_date"] = max(earliest, today_vn()).isoformat()
+            moved = True
+        if moved:
+            op["steps"] = [{k: v for k, v in s.items() if k != "step_order"} for s in sorted(steps, key=lambda s: str(s.get("scheduled_date") or "9999"))]
+
+
+def _parse_day(value: Any) -> Optional[date]:
+    try:
+        return date.fromisoformat(str(value)[:10])
+    except ValueError:
+        return None
+
+
 # Bà con tự nói tới nhiều thuốc hoặc nhiều lần phun thì giữ nguyên theo lời họ
 _WANTS_MORE_SPRAYS = re.compile(r"luân phiên|luan phien|(?:hai|ba|2|3)\s*(?:loại|loai|thuốc|thuoc|lần|lan)|đợt|dot|xen kẽ|xen ke", re.IGNORECASE)
 
@@ -1283,6 +1338,7 @@ def propose_care_plan_change(
                           "tỉa bỏ phần bệnh, dọn vườn, thoát nước, kiểm tra lại lá.",
             }
         summary_text = f"Tạo kế hoạch \"{next(op.get('title') for op in serialized_ops if op.get('op') == 'create_plan')}\""[:500]
+    _align_before_harvest_steps(serialized_ops, message, user_id, client)
     dose_note = _label_general_doses(serialized_ops, (current_plan or {}).get("disease_code"), client)
 
     def _send(ops: List[Dict[str, Any]], key: str, text: str):

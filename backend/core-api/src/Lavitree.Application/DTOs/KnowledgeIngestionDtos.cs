@@ -432,7 +432,7 @@ public class CreateProductRequestDto
     public string MedicineType { get; set; } = "Hóa học"; // "Hóa học" | "Sinh học" | "Vật tư canh tác"
 
     [Required]
-    [Range(0, 1000000000)]
+    [Range(typeof(decimal), "0", "1000000000", ErrorMessage = "Giá bán phải từ 0 đến 1.000.000.000 đồng.")]
     [JsonPropertyName("price")]
     public decimal Price { get; set; }
 

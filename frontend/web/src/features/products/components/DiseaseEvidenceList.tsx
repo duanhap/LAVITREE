@@ -1,3 +1,5 @@
+import { matchesSearch } from '@/lib/searchText';
+import { DOSE_UNSAVED, useUnsavedGuard } from '@/lib/unsavedGuard';
 import React, { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -37,7 +39,7 @@ import { DiseaseUsageRule, type SaveDiseaseRulePayload } from './DiseaseUsageRul
 import { UsageProfileEditor } from '@/features/admin/components/UsageProfileEditor';
 import type { GroupedDiseaseRow, ProductUsageRuleItem } from '../types';
 import type { UsageProfile, DiseaseUsageRuleProfile } from '@/features/admin/lib/usage-profile';
-import { isUsageEmpty, emptyUsageProfile, formatUsageText, hasDose, missingForSchedule, MISSING_DOSE_MESSAGE, SAVE_DOSE_REMINDER, splitDescriptionDosage } from '@/features/admin/lib/usage-profile';
+import { isUsageEmpty, validateUsageProfile, emptyUsageProfile, formatUsageText, hasDose, missingForSchedule, MISSING_DOSE_MESSAGE, SAVE_DOSE_REMINDER, splitDescriptionDosage } from '@/features/admin/lib/usage-profile';
 import {
   buildCropDosagePrompt,
   parseCropDosageJson,
@@ -129,6 +131,7 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
   // Trạng thái chỉnh sửa liều lượng cây trồng nào
   const [editingCropPlant, setEditingCropPlant] = useState<string | null>(null);
   const [cropEditText, setCropEditText] = useState<string>('');
+  const [cropSavedKey, setCropSavedKey] = useState('');
   const [cropEditProfile, setCropEditProfile] = useState<UsageProfile>(emptyUsageProfile());
   const [isSavingCrop, setIsSavingCrop] = useState<boolean>(false);
   // TASK-31: prompt AI tìm liều cho cây + ô dán kết quả + link nguồn liều cây
@@ -271,21 +274,26 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
     setOpenSnippetsMap((prev) => ({ ...prev, [modelClass]: !prev[modelClass] }));
   };
 
+  const cropKey = (...form: [UsageProfile, string, string]) => JSON.stringify(form);
+  useUnsavedGuard(!!editingCropPlant && cropKey(cropEditProfile, cropEditText, cropEditSourceUrl) !== cropSavedKey, DOSE_UNSAVED);
+
   const handleStartEditCrop = (crop: CropGroupData, useGeneral = false) => {
     setEditingCropPlant(crop.plantName);
-    setCropEditText(useGeneral ? defaultDosage?.trim() || '' : crop.cropDosageText || '');
-    setCropEditSourceUrl(crop.cropRule?.source_url || '');
+    const startText = useGeneral ? defaultDosage?.trim() || '' : crop.cropDosageText || '';
+    const startUrl = crop.cropRule?.source_url || '';
+    setCropEditText(startText);
+    setCropEditSourceUrl(startUrl);
     setCropAiOpen(false);
     setCropAiInput('');
-    setCropEditProfile(
-      useGeneral && defaultProfile
-        ? { ...defaultProfile }
-        : crop.cropProfile
-        ? { ...crop.cropProfile }
-        : defaultProfile
-        ? { ...defaultProfile }
-        : emptyUsageProfile()
-    );
+    const startProfile = useGeneral && defaultProfile
+      ? { ...defaultProfile }
+      : crop.cropProfile
+      ? { ...crop.cropProfile }
+      : defaultProfile
+      ? { ...defaultProfile }
+      : emptyUsageProfile();
+    setCropEditProfile(startProfile);
+    setCropSavedKey(cropKey(startProfile, startText, startUrl));
   };
 
   /** Căn cứ bài báo của các bệnh thuộc cây: câu nhắc tên sản phẩm (ngữ cảnh) + link bài (không nhận làm nguồn). */
@@ -358,6 +366,11 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
       toast.error(MISSING_DOSE_MESSAGE);
       return;
     }
+    const invalid = validateUsageProfile(cropEditProfile, isSupply);
+    if (invalid) {
+      toast.error(invalid);
+      return;
+    }
     setIsSavingCrop(true);
     try {
       await onSaveCropRule(crop.plantName, {
@@ -394,14 +407,7 @@ export const DiseaseEvidenceList: React.FC<Props> = ({
   }, [availableClasses, existingClasses]);
 
   const filteredUnassignedClasses = useMemo(() => {
-    const q = diseaseSearchTerm.trim().toLowerCase();
-    if (!q) return unassignedClasses;
-    return unassignedClasses.filter(
-      (c) =>
-        c.diseaseName.toLowerCase().includes(q) ||
-        c.plantName.toLowerCase().includes(q) ||
-        c.classCode.toLowerCase().includes(q)
-    );
+    return unassignedClasses.filter((c) => matchesSearch(diseaseSearchTerm, [c.diseaseName, c.plantName, c.classCode]));
   }, [unassignedClasses, diseaseSearchTerm]);
 
   // Gắn / gỡ bệnh và bài báo là việc của chuyên gia; quản trị viên chỉ xem

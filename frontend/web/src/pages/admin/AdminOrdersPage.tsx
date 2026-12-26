@@ -1,3 +1,4 @@
+import { matchesSearch } from '@/lib/searchText';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -242,14 +243,7 @@ export const AdminOrdersPage: React.FC = () => {
 
       if (!search.trim()) return true;
 
-      const q = search.toLowerCase().trim();
-      const matchId = o.order_id.toLowerCase().includes(q);
-      const matchReceiver = (o.receiver_name || '').toLowerCase().includes(q);
-      const matchPhone = (o.phone_number || '').includes(q);
-      const matchAddr = (o.shipping_address || '').toLowerCase().includes(q);
-      const matchCustomer = (o.customer_name || '').toLowerCase().includes(q);
-
-      return matchId || matchReceiver || matchPhone || matchAddr || matchCustomer;
+      return matchesSearch(search, [`ord-${o.order_id}`, o.receiver_name, o.phone_number, o.shipping_address, o.customer_name]);
     });
   }, [orders, statusFilter, search]);
 

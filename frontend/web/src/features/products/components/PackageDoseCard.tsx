@@ -1,3 +1,4 @@
+import { DOSE_UNSAVED, useUnsavedGuard } from '@/lib/unsavedGuard';
 import React, { useState } from 'react';
 import { Pencil, Save } from 'lucide-react';
 import { toast } from 'sonner';
@@ -32,6 +33,8 @@ export const PackageDoseCard: React.FC<Props> = ({ profile, dosage, isSupply, ph
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState<UsageProfile>(emptyUsageProfile());
   const [text, setText] = useState('');
+
+  useUnsavedGuard(editing && (text !== dosage || JSON.stringify(draft) !== JSON.stringify(profile)), DOSE_UNSAVED);
 
   const copiedFromCrop = /^Trên cây\s/i.test(dosage.trim());
 

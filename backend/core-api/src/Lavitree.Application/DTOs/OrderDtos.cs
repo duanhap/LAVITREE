@@ -90,7 +90,7 @@ public class OrderResponseDto
     public string PaymentMethod { get; set; } = "COD";
 
     [JsonPropertyName("order_status")]
-    public string OrderStatus { get; set; } = "Pending";
+    public string OrderStatus { get; set; } = "PENDING";
 
     [JsonPropertyName("receiver_name")]
     public string? ReceiverName { get; set; }

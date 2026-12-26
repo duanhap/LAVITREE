@@ -97,7 +97,7 @@ public sealed class OrderService : IOrderService
             {
                 UserId = userId,
                 TotalAmount = orderItems.Sum(i => i.UnitPrice * i.Quantity),
-                Status = "Pending",
+                Status = "PENDING",
                 PaymentMethod = dto.PaymentMethod?.ToUpperInvariant() == "VIETQR" ? "VIETQR" : "COD",
                 ReceiverName = dto.ReceiverName?.Trim(),
                 Notes = dto.Notes?.Trim(),

@@ -51,6 +51,9 @@ public class LavitreeDbContext : DbContext
     {
         base.OnModelCreating(modelBuilder);
 
+        // Tìm không dấu trong SQL ("moc suong" khớp "mốc sương")
+        modelBuilder.HasPostgresExtension("unaccent");
+
         // loi-code/07: chống tạo trùng đơn khi gửi lại cùng một lần đặt hàng
         modelBuilder.Entity<Order>(entity =>
         {

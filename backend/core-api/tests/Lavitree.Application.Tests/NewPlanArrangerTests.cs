@@ -59,6 +59,18 @@ public class NewPlanArrangerTests
         Assert.Equal(new[] { 2, 2, 5, 6 }, r.Steps.Select(s => s.Date!.Value.DayNumber - Today.DayNumber));
     }
 
+    // Cắt thân lá sớm cả chục ngày là mất củ: không được kéo về ngày phun như việc tỉa lá bệnh
+    [Theory]
+    [InlineData("Cắt bỏ thân lá trước khi thu hoạch", 16)]
+    [InlineData("Cat than la truoc khi dao cu", 16)]
+    [InlineData("Cắt thân lá bệnh", 2)]
+    public void Cutting_stems_before_harvest_is_not_pulled_to_the_spray_day(string title, int expected)
+    {
+        var r = CareScheduler.ArrangeNewPlan(Request(), new[] { Step(0, "SPRAY", 2, product: Medicine), Step(1, "CULTURAL", 16, title) });
+
+        Assert.Equal(expected, Day(r, 1));
+    }
+
     [Fact]
     public void Rain_moves_the_spray_and_the_recheck_follows()
     {
