@@ -42,11 +42,31 @@ export function conclusionPlanUrl(
   const classCode = data.result?.class_code ?? '';
   if ((!classCode && !expertCorrected(data)) || classCode.endsWith('___healthy') || !(expertConfirmed(data) || expertCorrected(data))) return null;
   if (data.care_plan_id && !data.care_plan_outdated) return null;
-  const disease = (data.result?.disease_name ?? 'bệnh này').replace(/^Bệnh /, 'bệnh ');
-  const plant = data.result?.plant_name?.toLowerCase() ?? '';
+  return planRequestUrl(data.result, data.expert_notes?.trim() ? ' theo lời chuyên gia dặn' : '');
+}
+
+/**
+ * Máy đã chắc bệnh: trang kết quả có sẵn cách chữa và thuốc, việc còn lại là xếp lịch. Nút chính mở Lavi với
+ * câu nhờ lập kế hoạch soạn sẵn (không tự gửi). null khi chưa chắc, lá khỏe, chưa có mã bệnh hoặc ca đã gắn
+ * kế hoạch: khi đó giữ nút hỏi Lavi để khỏi tạo kế hoạch trùng.
+ */
+export function diagnosisPlanUrl(
+  data: Pick<DiagnoseResponse, 'is_uncertain' | 'is_ood' | 'expert_verdict' | 'expert_disease_name' | 'result' | 'care_plan_id' | 'care_plan_outdated'>,
+  harvestDays?: number | null
+): string | null {
+  const classCode = data.result?.class_code ?? '';
+  if (!classCode || classCode.endsWith('___healthy') || data.is_ood || effectiveUncertain(data)) return null;
+  if (data.care_plan_id && !data.care_plan_outdated) return null;
+  const url = planRequestUrl(data.result, '');
+  return harvestDays === null || harvestDays === undefined ? url : `${url}&harvest_days=${harvestDays}`;
+}
+
+function planRequestUrl(result: DiagnoseResponse['result'], byExpert: string): string {
+  const classCode = result?.class_code ?? '';
+  const disease = (result?.disease_name ?? 'bệnh này').replace(/^Bệnh /, 'bệnh ');
+  const plant = (result?.plant_name ?? '').replace(/\s*\(.*\)\s*$/, '').toLowerCase();
   // Tên bệnh nhiều khi đã có tên cây ("Bệnh thối đen trên nho"), không lặp lại
   const onPlant = plant && !disease.toLowerCase().includes(plant) ? ` trên cây ${plant}` : '';
-  const byExpert = data.expert_notes?.trim() ? ' theo lời chuyên gia dặn' : '';
   const message = `Lập kế hoạch chữa ${disease}${onPlant}${byExpert} giúp tôi.`;
   return `/chat?${classCode ? `class_code=${encodeURIComponent(classCode)}&` : ''}message=${encodeURIComponent(message)}`;
 }

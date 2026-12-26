@@ -42,7 +42,7 @@ interface AdminNavItem {
   to: string;
   icon: React.ElementType;
   badge?: BadgeKey;
-  /** Quản trị viên đã có mục này trong Kho thuốc nên không hiện hai lần. */
+  /** Quản trị viên đã có trang riêng cho việc này nên không hiện hai lần. */
   expertOnly?: boolean;
 }
 
@@ -53,7 +53,12 @@ interface AdminNavGroup {
 
 /** Menu theo việc: việc hằng ngày lên đầu, tri thức theo đúng thứ tự làm, hệ thống cuối. */
 const adminNavGroups: AdminNavGroup[] = [
-  { items: [{ name: 'Tổng quan', to: '/admin', icon: LayoutDashboard }] },
+  {
+    items: [
+      { name: 'Tổng quan', to: '/admin', icon: LayoutDashboard },
+      { name: 'Tổng quan', to: '/admin/expert', icon: LayoutDashboard, expertOnly: true },
+    ],
+  },
   {
     title: 'Việc hằng ngày',
     items: [

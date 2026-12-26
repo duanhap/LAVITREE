@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { conclusionHeadline, conclusionPlanUrl, effectiveUncertain, expertConfirmed, expertCorrected, hasNewConclusion } from '../expertVerdict.ts';
+import { conclusionHeadline, conclusionPlanUrl, diagnosisPlanUrl, effectiveUncertain, expertConfirmed, expertCorrected, hasNewConclusion } from '../expertVerdict.ts';
 
 test('chuyên gia xác nhận đúng thì không còn coi là chưa chắc', () => {
   assert.equal(effectiveUncertain({ is_uncertain: true, expert_verdict: 'CORRECT' }), false);
@@ -55,4 +55,17 @@ test('bệnh chuyên gia tự nhập (không có mã lớp): hiện tên, lập 
   assert.equal(conclusionPlanUrl({ ...data, care_plan_id: 'p1' }), null);
   assert.ok(conclusionPlanUrl({ ...data, care_plan_id: 'p1', care_plan_outdated: true }));
   assert.equal(conclusionPlanUrl({ expert_verdict: 'INCORRECT', result: { class_code: '', disease_name: '', plant_name: '' } }), null);
+});
+
+test('máy chắc bệnh: nút dưới kết quả lập kế hoạch, còn lại giữ nút hỏi Lavi', () => {
+  const sure = { is_uncertain: false, is_ood: false, result: { class_code: 'Corn___Northern_Leaf_Blight', disease_name: 'Bệnh cháy lá lớn ngô', plant_name: 'Ngô (bắp)' } };
+  assert.match(decodeURIComponent(diagnosisPlanUrl(sure)), /class_code=Corn___Northern_Leaf_Blight&message=Lập kế hoạch chữa bệnh cháy lá lớn ngô giúp tôi\.$/);
+  assert.match(diagnosisPlanUrl(sure, 0), /&harvest_days=0$/);
+  assert.doesNotMatch(diagnosisPlanUrl(sure, null), /harvest_days/);
+  assert.equal(diagnosisPlanUrl({ ...sure, is_uncertain: true }), null);
+  assert.equal(diagnosisPlanUrl({ ...sure, is_ood: true }), null);
+  assert.equal(diagnosisPlanUrl({ ...sure, care_plan_id: 'p1' }), null);
+  assert.ok(diagnosisPlanUrl({ ...sure, care_plan_id: 'p1', care_plan_outdated: true }));
+  assert.equal(diagnosisPlanUrl({ ...sure, result: { ...sure.result, class_code: 'Corn___healthy' } }), null);
+  assert.equal(diagnosisPlanUrl({ ...sure, result: null }), null);
 });
