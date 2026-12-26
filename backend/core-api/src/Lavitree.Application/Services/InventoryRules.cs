@@ -11,6 +11,16 @@ public static class InventoryRules
 
     public const string NotSoldAvailability = "NOT_SOLD";
 
+    /// <summary>Trần chống gõ nhầm (UAT 26/12: giá 20 chữ số vẫn lưu được). Khớp productNumbers.ts ở web.</summary>
+    public const decimal MaxPrice = 1_000_000_000;
+    public const int MaxStock = 1_000_000;
+
+    public static string? PriceError(decimal price) =>
+        price is < 0 or > MaxPrice ? "Giá bán phải từ 0 đến 1.000.000.000 đồng." : null;
+
+    public static string? StockError(int stock) =>
+        stock is < 0 or > MaxStock ? "Tồn kho phải từ 0 đến 1.000.000." : null;
+
     /// <summary>
     /// Sắp hết khi: đang được phép bán, không phải hàng "không bán" (NOT_SOLD), có giá &gt; 0
     /// (giá 0 là vật tư kỹ thuật / chỉ tư vấn) và tồn kho dưới ngưỡng.

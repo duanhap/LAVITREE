@@ -1,3 +1,4 @@
+import { matchesSearch } from '@/lib/searchText';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
@@ -144,13 +145,7 @@ export const AdminDiseasesPage: React.FC<{ embedded?: boolean }> = ({ embedded =
 
   const filteredDiseases = useMemo(() => {
     return diseases.filter((d) => {
-      const q = searchTerm.trim().toLowerCase();
-      const matchSearch =
-        !q ||
-        d.commonNameVi.toLowerCase().includes(q) ||
-        d.classCode.toLowerCase().includes(q) ||
-        d.plantName.toLowerCase().includes(q) ||
-        (d.pathogenName && d.pathogenName.toLowerCase().includes(q));
+      const matchSearch = matchesSearch(searchTerm, [d.commonNameVi, d.classCode, d.plantName, d.pathogenName]);
 
       const matchPlant = selectedPlant === 'ALL' || d.plantName === selectedPlant;
       const matchStatus =

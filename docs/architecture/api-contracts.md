@@ -442,9 +442,9 @@ Core gọi endpoint này (timeout 3 s) để hiện thẻ trạng thái dịch v
 ---
 
 ### 3.4.0a. `GET /api/v1/medicines/{id}` (Chi tiết sản phẩm & danh mục bệnh áp dụng — TASK-21)
-- **Headers**: Không bắt buộc (cho phép ẩn danh; nếu có `Admin_JWT` thì xem được sản phẩm bị ẩn / dừng lưu hành / `NOT_SOLD`).
+- **Headers**: Không bắt buộc (cho phép ẩn danh; nếu có `Admin_JWT` thì xem được sản phẩm bị ẩn / dừng lưu hành).
 - **Quy tắc Nghiệp vụ**:
-  - Người dùng ẩn danh/nông dân chỉ xem được sản phẩm `is_allowed = true` và `availability != NOT_SOLD`. Trả về `404 Not Found` nếu sản phẩm bị dừng bán hoặc không tìm thấy.
+  - Người dùng ẩn danh/nông dân chỉ xem được sản phẩm `is_allowed = true`. Hàng `NOT_SOLD` ("Chỉ tham khảo") vẫn xem được để tra liều, chỉ không mua được. Trả về `404 Not Found` nếu sản phẩm bị dừng bán hoặc không tìm thấy.
   - Chuyên gia (`EXPERT`) và quản trị viên (`ADMIN`) xem được toàn bộ thông số, bao gồm `target_diseases` (danh sách `class_code`) và mảng đối tượng `diseases` (`class_code`, `plant_name`, `disease_name`).
 - **Response Body (`200 OK`)**:
   ```json

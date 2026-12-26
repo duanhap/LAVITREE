@@ -1,3 +1,4 @@
+import { confirmLeave, useUnsavedGuard } from '@/lib/unsavedGuard';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import apiClient, { getErrorMessage } from '@/lib/api-client';
@@ -1568,6 +1569,9 @@ export const AdminIngestPage: React.FC = () => {
     ingestSourceScope !== editOriginalMeta.sourceScope
   );
 
+  const ingestDirty = !!ingestText.trim() || !!ingestionResult || editMetaDirty;
+  useUnsavedGuard(ingestDirty && !committing, 'Bài đang nhập chưa lưu. Rời trang và bỏ phần này?');
+
   const saveEditedArticleMeta = async (silent = false): Promise<boolean> => {
     if (!editUrl) return true;
     if (articleTopics.length === 0 && !ingestClass) {
@@ -2725,6 +2729,8 @@ export const AdminIngestPage: React.FC = () => {
       ingestText={ingestText}
       setIngestText={(val) => {
         setIngestText(val);
+        // Gõ tay thì ở lại ô nhập; dán hoặc crawl mới chuyển sang bản xem
+        setArticleEditorMode('code');
         if (!isReparseTab && ingestionResult) resetArticleState();
       }}
       articleEditorMode={articleEditorMode}
@@ -3385,6 +3391,7 @@ export const AdminIngestPage: React.FC = () => {
                     variant="outline"
                     size="sm"
                     onClick={() => {
+                      if (!confirmLeave()) return;
                       exitEditMode(true);
                       if (window.history.length > 1) {
                         navigate(-1);

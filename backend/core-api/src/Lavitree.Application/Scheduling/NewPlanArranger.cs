@@ -48,6 +48,11 @@ public static partial class CareScheduler
         @"(?<!\w)(?:tỉa|cắt|ngắt|dọn|tia|cat|ngat|don)(?!\w)[^,.]*(?<!\w)(?:lá|cành|la|canh)(?!\w)",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    // "Cắt thân lá trước khi đào củ" tính lùi từ ngày hái, không phải tỉa lá bệnh trước khi phun (thử thật 26/12)
+    private static readonly Regex BeforeHarvestWork = new(
+        @"(?<!\w)(?:trước|truoc)(?: khi| lúc| luc| ngày| ngay)? (?:đào|dao|hái|hai|thu hoạch|thu hoach|gặt|gat|nhổ|nho|dỡ|do)(?!\w)|(?<!\w)(?:thân lá|than la)(?! (?:bệnh|benh|bị|bi)(?!\w))",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     public static NewPlanResult ArrangeNewPlan(NewPlanRequest req, IEnumerable<DraftStep> draft)
     {
         var steps = draft.ToList();
@@ -152,7 +157,7 @@ public static partial class CareScheduler
         }
 
         var others = steps.Where(s => s.Date.HasValue && !IsSpray(s.StepType) && !IsType(s, "HARVEST")).OrderBy(s => s.Date).ToList();
-        var pruning = others.Where(s => IsType(s, "CULTURAL") && PrunesLeaves.IsMatch(s.Title)).ToList();
+        var pruning = others.Where(s => IsType(s, "CULTURAL") && PrunesLeaves.IsMatch(s.Title) && !BeforeHarvestWork.IsMatch(s.Title)).ToList();
         foreach (var s in others.Where(s => IsType(s, "CULTURAL") || IsType(s, "NOTE")))
         {
             Place(s, s.Date!.Value, req.Today, lastWorkDay, null);

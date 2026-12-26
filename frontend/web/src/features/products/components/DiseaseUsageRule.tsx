@@ -18,6 +18,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { UsageProfileEditor } from '@/features/admin/components/UsageProfileEditor';
 import { safeHref } from '@/lib/utils';
+import { DOSE_UNSAVED, useUnsavedGuard } from '@/lib/unsavedGuard';
 import {
   type UsageProfile,
   type DiseaseUsageRuleProfile,
@@ -27,6 +28,7 @@ import {
   hasDose,
   isUsageEmpty,
   MISSING_DOSE_MESSAGE,
+  validateUsageProfile,
   SAVE_DOSE_REMINDER,
 } from '@/features/admin/lib/usage-profile';
 import type { ProductUsageRuleItem } from '../types';
@@ -85,6 +87,8 @@ export const DiseaseUsageRule: React.FC<Props> = ({
   );
 
   const [isEditing, setIsEditing] = useState<boolean>(false);
+  const formKey = () => JSON.stringify([profile, dosageText, actionGroup, sourceUrl]);
+  const [savedKey, setSavedKey] = useState('');
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [isResetting, setIsResetting] = useState<boolean>(false);
 
@@ -107,6 +111,8 @@ export const DiseaseUsageRule: React.FC<Props> = ({
   const [sourceUrl, setSourceUrl] = useState<string>(() => {
     return ruleSourceUrl;
   });
+
+  useUnsavedGuard(isEditing && formKey() !== savedKey, DOSE_UNSAVED);
 
   // Đồng bộ lại khi rule từ bên ngoài thay đổi
   useEffect(() => {
@@ -147,6 +153,11 @@ export const DiseaseUsageRule: React.FC<Props> = ({
     const doseText = legacyCopy ? (hasDose({ ...profile, dose_text: null }) ? null : dosageText.trim() || null) : profile.dose_text;
     if (!hasDose({ ...profile, dose_text: doseText })) {
       toast.error(MISSING_DOSE_MESSAGE);
+      return;
+    }
+    const invalid = validateUsageProfile(profile, isSupply);
+    if (invalid) {
+      toast.error(invalid);
       return;
     }
     setIsSaving(true);
@@ -235,7 +246,10 @@ export const DiseaseUsageRule: React.FC<Props> = ({
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => setIsEditing(true)}
+              onClick={() => {
+                setSavedKey(formKey());
+                setIsEditing(true);
+              }}
               className="h-7 text-xs gap-1.5 font-semibold text-primary border-primary/30 hover:bg-primary/10"
             >
               <Pencil className="w-3 h-3" />

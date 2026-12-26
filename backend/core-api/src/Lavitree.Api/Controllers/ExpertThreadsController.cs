@@ -302,19 +302,21 @@ public class ExpertThreadsController : ControllerBase
         });
     }
 
-    /// <summary>Tìm theo tên, SĐT nông dân, tên bệnh hoặc câu hỏi (không phân biệt hoa thường).</summary>
+    /// <summary>Tìm theo tên, SĐT nông dân, tên bệnh, câu hỏi hoặc tin nhắn. Không phân biệt hoa thường, có dấu hay không dấu.</summary>
     private static IQueryable<ExpertThread> SearchCases(IQueryable<ExpertThread> scope, string? q)
     {
         var term = ExpertThreadRules.NormalizeSearch(q);
         if (term == null) return scope;
         var like = $"%{term}%";
         return scope.Where(t =>
-            EF.Functions.ILike(t.User.FullName, like)
+            EF.Functions.ILike(EF.Functions.Unaccent(t.User.FullName), EF.Functions.Unaccent(like))
             || (t.User.Phone != null && EF.Functions.ILike(t.User.Phone, like))
-            || (t.DiagnosisRecord != null && (EF.Functions.ILike(t.DiagnosisRecord.Disease.CommonNameVi, like)
-                || (t.DiagnosisRecord.ExpertOtherDisease != null && EF.Functions.ILike(t.DiagnosisRecord.ExpertOtherDisease, like))
-                || (t.DiagnosisRecord.ExpertDisease != null && EF.Functions.ILike(t.DiagnosisRecord.ExpertDisease.CommonNameVi, like))))
-            || (t.PlanApproval != null && EF.Functions.ILike(t.PlanApproval.UserQuestion, like)));
+            || (t.DiagnosisRecord != null && (EF.Functions.ILike(EF.Functions.Unaccent(t.DiagnosisRecord.Disease.CommonNameVi), EF.Functions.Unaccent(like))
+                || (t.DiagnosisRecord.ExpertOtherDisease != null && EF.Functions.ILike(EF.Functions.Unaccent(t.DiagnosisRecord.ExpertOtherDisease), EF.Functions.Unaccent(like)))
+                || (t.DiagnosisRecord.ExpertDisease != null && EF.Functions.ILike(EF.Functions.Unaccent(t.DiagnosisRecord.ExpertDisease.CommonNameVi), EF.Functions.Unaccent(like)))))
+            || (t.PlanApproval != null && EF.Functions.ILike(EF.Functions.Unaccent(t.PlanApproval.UserQuestion), EF.Functions.Unaccent(like)))
+            // Danh sách hiện câu nhắn gần nhất, nên gõ chữ đang nhìn thấy phải ra (UAT 26/12)
+            || t.Messages.Any(m => EF.Functions.ILike(EF.Functions.Unaccent(m.Body), EF.Functions.Unaccent(like))));
     }
 
     /// <summary>GET /api/v1/expert-threads/unread-count — số ca có tin mới của nông dân đang đăng nhập (cho số đỏ).</summary>

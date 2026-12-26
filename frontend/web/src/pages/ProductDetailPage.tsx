@@ -780,12 +780,21 @@ export const ProductDetailPage: React.FC = () => {
           )}
 
           {/* Ghi chú pháp lý & kiểm duyệt */}
-          <div className="rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/50 dark:bg-emerald-950/20 p-3.5 flex items-start gap-2.5 text-xs text-emerald-900 dark:text-emerald-200">
-            <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-            <p className="leading-relaxed">
-              Sản phẩm nằm trong danh mục thuốc bảo vệ thực vật chính ngạch được phép lưu hành tại Việt Nam (Thông tư 75/2025/TT-BNNMT). Không chứa hoạt chất cấm.
-            </p>
-          </div>
+          {product.is_allowed === false ? (
+            <div role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 p-3.5 flex items-start gap-2.5 text-xs text-destructive">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <p className="leading-relaxed">Sản phẩm đã dừng lưu hành trên Lavitree. Không mua, không dùng.</p>
+            </div>
+          ) : (
+            <div className="rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/50 dark:bg-emerald-950/20 p-3.5 flex items-start gap-2.5 text-xs text-emerald-900 dark:text-emerald-200">
+              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              <p className="leading-relaxed">
+                {isFarmingSupply
+                  ? 'Đây là vật tư canh tác, không phải thuốc bảo vệ thực vật. Đọc kỹ hướng dẫn trên bao bì trước khi dùng.'
+                  : 'Tên và hoạt chất đã được đối chiếu, không có trong danh sách chất cấm của Lavitree (theo Thông tư 75/2025/TT-BNNMT). Đọc kỹ nhãn thuốc trước khi dùng.'}
+              </p>
+            </div>
+          )}
         </div>
       </div>
 

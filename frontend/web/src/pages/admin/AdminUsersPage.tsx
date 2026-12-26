@@ -1,3 +1,4 @@
+import { matchesSearch } from '@/lib/searchText';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -138,12 +139,7 @@ export const AdminUsersPage: React.FC = () => {
       if (statusFilter === 'ACTIVE' && !u.is_active) return false;
       if (statusFilter === 'LOCKED' && u.is_active) return false;
       if (search.trim()) {
-        const q = search.trim().toLowerCase();
-        const hit =
-          u.full_name?.toLowerCase().includes(q) ||
-          u.email?.toLowerCase().includes(q) ||
-          (u.phone && u.phone.toLowerCase().includes(q));
-        if (!hit) return false;
+        if (!matchesSearch(search, [u.full_name, u.email, u.phone])) return false;
       }
       return true;
     });

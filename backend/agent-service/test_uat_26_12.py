@@ -90,3 +90,56 @@ def _answer(text):
 def test_other_medicines_fit_is_only_said_when_one_is_named():
     assert "vẫn kịp ngày hái" not in _answer("Bạn cắt bỏ lá bị phấn trắng nặng.")
     assert "vẫn kịp ngày hái" in _answer("Bạn cắt bỏ lá bệnh, có thể dùng Phân bón lá EDTA.")
+
+
+def test_plan_following_expert_advice_reads_the_cases():
+    """UAT 26/12: "theo loi chuyen gia" không tra ca khám nên kế hoạch thiếu phun thuốc và cắt thân lá."""
+    import inspect
+    from app.agent import react_agent
+    source = inspect.getsource(react_agent.ReActAgent)
+    assert "and _asks_past_exam(message)" not in source
+    assert _is_about_exam_case("lap ke hoach cham khoai tay cho toi theo loi chuyen gia, dat o Lap Vo")
+
+
+class _Cases:
+    def __init__(self, *records):
+        self.records = list(records)
+
+    def fetch_farmer_diagnosis_history(self, **_):
+        return self.records
+
+
+_TOMATO = {"expert_confirmed": True, "disease_name": "Đốm vòng", "plant_name": "Cà chua", "expert_notes": "Tỉa lá bệnh."}
+_POTATO = {"expert_confirmed": True, "disease_name": "Mốc sương", "plant_name": "Khoai tây",
+           "expert_notes": "Cắt lá bệnh. Trước khi đào 10 đến 14 ngày nên cắt bỏ thân lá để mầm bệnh không lan xuống củ."}
+_ASK = "lap ke hoach cham khoai tay cho toi theo loi chuyen gia"
+
+
+def _stem_step_day(title, notes="", planned=1, harvest_in=20):
+    from datetime import timedelta
+    from app.agent.vn_dates import today_vn
+    from app.mcp.tools import _align_before_harvest_steps
+    day = lambda n: (today_vn() + timedelta(days=n)).isoformat()
+    ops = [{"op": "create_plan", "harvest_date": day(harvest_in), "steps": [
+        {"step_type": "CULTURAL", "title": title, "notes": notes, "scheduled_date": day(planned)},
+        {"step_type": "SPRAY", "title": "Phun Ridomil", "scheduled_date": day(2)}]}]
+    _align_before_harvest_steps(ops, _ASK, "u", _Cases(_TOMATO, _POTATO))
+    got = next(s for s in ops[0]["steps"] if s["title"] == title)["scheduled_date"]
+    return next(n for n in range(0, 60) if day(n) == got), [s["title"] for s in ops[0]["steps"]]
+
+
+def test_work_before_harvest_is_counted_back_from_harvest_day():
+    """Thử thật 26/12: "cắt thân lá trước khi đào 10-14 ngày" bị xếp vào ngày mai, 19 ngày trước khi đào."""
+    day, order = _stem_step_day("Cắt bỏ thân lá trước khi đào củ 10-14 ngày")
+    assert day == 6 and order[0] == "Phun Ridomil"
+    assert _stem_step_day("Cắt bỏ thân lá", "Trước khi đào củ 10 đến 14 ngày thì cắt hết")[0] == 6
+    assert _stem_step_day("Cắt bỏ thân lá trước khi thu hoạch")[0] == 6  # số ngày lấy từ lời chuyên gia
+    assert _stem_step_day("Cắt bỏ thân lá trước khi đào 10-14 ngày", planned=9)[0] == 9  # đã đúng khoảng thì giữ
+    assert _stem_step_day("Cắt thân lá trước khi đào 10-14 ngày", harvest_in=12, planned=5)[0] == 0  # đã tới khoảng đó: làm ngay
+    assert _stem_step_day("Cắt lá bệnh, dọn ruộng", "Trước khi đào 10-14 ngày thì cắt thân")[0] == 1  # việc khác không bị dời
+
+
+def test_expert_case_is_found_by_crop_when_disease_is_not_named():
+    from app.mcp.tools import _expert_record
+    assert _expert_record(_ASK, "u", _Cases(_TOMATO, _POTATO)) is _POTATO
+    assert _expert_record("lập kế hoạch cho lúa theo lời chuyên gia", "u", _Cases(_TOMATO, _POTATO)) is None

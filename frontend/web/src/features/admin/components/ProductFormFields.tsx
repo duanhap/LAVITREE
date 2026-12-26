@@ -9,6 +9,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
+import { WholeNumberInput } from './WholeNumberInput';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import type { UsageProfile } from '../lib/usage-profile';
@@ -19,9 +20,9 @@ export interface ProductFormData {
   name: string;
   medicine_type: string;
   active_ingredient: string;
-  price: number;
+  price: number | '';
   unit: string;
-  stock_quantity: number;
+  stock_quantity: number | '';
   phi_days: number | '';
   availability: string;
   description: string;
@@ -292,11 +293,10 @@ export const ProductFormFields: React.FC<ProductFormFieldsProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
               <label className="font-semibold block mb-1 text-foreground">Giá bán (VNĐ)</label>
-              <Input
-                type="number"
-                min="0"
+              <WholeNumberInput
+                field="price"
                 value={data.price}
-                onChange={(e) => update('price', Math.max(0, parseFloat(e.target.value) || 0))}
+                onChange={(v) => update('price', v)}
                 className="text-xs h-8"
               />
             </div>
@@ -331,13 +331,10 @@ export const ProductFormFields: React.FC<ProductFormFieldsProps> = ({
               <label className="font-semibold block mb-1 text-foreground">
                 Tồn kho ({data.unit || 'đơn vị'})
               </label>
-              <Input
-                type="number"
-                min="0"
+              <WholeNumberInput
+                field="stock_quantity"
                 value={data.stock_quantity}
-                onChange={(e) =>
-                  update('stock_quantity', Math.max(0, parseInt(e.target.value, 10) || 0))
-                }
+                onChange={(v) => update('stock_quantity', v)}
                 className="text-xs h-8"
               />
             </div>
@@ -351,19 +348,12 @@ export const ProductFormFields: React.FC<ProductFormFieldsProps> = ({
                   <span className="text-muted-foreground font-normal ml-0.5">(Ẩn)</span>
                 )}
               </label>
-              <Input
-                type="number"
-                min="0"
-                max="365"
+              <WholeNumberInput
+                field="phi_days"
                 disabled={isSupply}
                 placeholder={isSupply ? '—' : 'VD: 7, 14'}
                 value={data.phi_days}
-                onChange={(e) =>
-                  update(
-                    'phi_days',
-                    e.target.value === '' ? '' : Math.min(365, Math.max(0, parseInt(e.target.value, 10) || 0))
-                  )
-                }
+                onChange={(v) => update('phi_days', v)}
                 className="text-xs h-8"
               />
             </div>

@@ -1,4 +1,5 @@
 import React from 'react';
+import { toast } from 'sonner';
 import { CalendarClock, Wand2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -14,6 +15,14 @@ const numOrNull = (v: string): number | null => {
 
 const rangeText = (r: NumberRange | null) =>
   !r || (r.min === null && r.max === null) ? '' : r.min === r.max || r.max === null ? String(r.min ?? '') : `${r.min ?? ''}-${r.max}`;
+
+/** Chữ không đọc được thì báo và trả lại số cũ, không lặng lẽ bỏ (UAT 26/12). */
+const readRange = (label: string, draft: string): NumberRange | null | undefined => {
+  if (!draft.trim()) return null;
+  if (/^\s*\d+([.,]\d+)?(\s*[-–]\s*\d+([.,]\d+)?)?\s*$/.test(draft)) return toRange(draft);
+  toast.error(`Ô "${label}" chỉ nhận số hoặc khoảng số, ví dụ 7 hoặc 7-10. Đã giữ lại số cũ.`);
+  return undefined;
+};
 
 interface Props {
   value: UsageProfile;
@@ -37,6 +46,14 @@ export const UsageProfileEditor: React.FC<Props> = ({ value, onChange, onCompose
   };
   React.useEffect(() => setIntervalDraft(rangeText(value.interval_days)), [value.interval_days]);
   React.useEffect(() => setVolumeDraft(rangeText(value.spray_volume_per_ha)), [value.spray_volume_per_ha]);
+
+  // Giữ chữ đang gõ, nếu không dấu phẩy vừa gõ bị nuốt mất và không nhập được hai buổi
+  const timeText = (value.time_of_day || []).join(', ');
+  const [timeDraft, setTimeDraft] = React.useState(timeText);
+  React.useEffect(
+    () => setTimeDraft((prev) => (prev.split(',').map((s) => s.trim()).filter(Boolean).join(', ') === timeText ? prev : timeText)),
+    [timeText],
+  );
 
   const field = 'text-xs h-8';
   const lbl = 'block text-[11px] font-semibold text-muted-foreground mb-0.5';
@@ -85,7 +102,11 @@ export const UsageProfileEditor: React.FC<Props> = ({ value, onChange, onCompose
           <label className={lbl}>Lượng phun / ha (lít)</label>
           <Input className={field} placeholder="VD: 400-600" value={volumeDraft}
             onChange={(e) => setVolumeDraft(e.target.value)}
-            onBlur={() => set('spray_volume_per_ha', toRange(volumeDraft))} />
+            onBlur={() => {
+              const r = readRange('Lượng phun / ha', volumeDraft);
+              if (r === undefined) setVolumeDraft(rangeText(value.spray_volume_per_ha));
+              else set('spray_volume_per_ha', r);
+            }} />
         </div>
       </div>
 
@@ -94,7 +115,10 @@ export const UsageProfileEditor: React.FC<Props> = ({ value, onChange, onCompose
           <label className={lbl}>Liều theo diện tích</label>
           <Input className={field} placeholder="VD: 20-30" value={areaDraft}
             onChange={(e) => setAreaDraft(e.target.value)}
-            onBlur={() => setArea(areaDraft, value.dose_per_area?.unit ?? null)} />
+            onBlur={() => {
+              if (readRange('Liều theo diện tích', areaDraft) === undefined) setAreaDraft(rangeText(value.dose_per_area));
+              else setArea(areaDraft, value.dose_per_area?.unit ?? null);
+            }} />
         </div>
         <div>
           <label className={lbl}>Đơn vị diện tích</label>
@@ -120,8 +144,9 @@ export const UsageProfileEditor: React.FC<Props> = ({ value, onChange, onCompose
         <div>
           <label className={lbl}>Buổi dùng (cách nhau bằng dấu phẩy)</label>
           <Input className={field} placeholder="sáng sớm, chiều mát"
-            value={(value.time_of_day || []).join(', ')}
+            value={timeDraft}
             onChange={(e) => {
+              setTimeDraft(e.target.value);
               const list = e.target.value.split(',').map((s) => s.trim()).filter(Boolean);
               set('time_of_day', list.length ? list : null);
             }} />
@@ -138,7 +163,11 @@ export const UsageProfileEditor: React.FC<Props> = ({ value, onChange, onCompose
           <label className={lbl}>Cách nhau (ngày)</label>
           <Input className={field} placeholder="VD: 7-10" value={intervalDraft}
             onChange={(e) => setIntervalDraft(e.target.value)}
-            onBlur={() => set('interval_days', toRange(intervalDraft))} />
+            onBlur={() => {
+              const r = readRange('Cách nhau (ngày)', intervalDraft);
+              if (r === undefined) setIntervalDraft(rangeText(value.interval_days));
+              else set('interval_days', r);
+            }} />
         </div>
         <div>
           <label className={lbl}>Tối đa lần / vụ</label>

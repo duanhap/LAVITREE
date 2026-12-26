@@ -75,6 +75,8 @@ import apiClient, { getErrorMessage } from '@/lib/api-client';
 import { useAuth } from '@/context/AuthContext';
 import { formatVND } from '@/lib/format';
 import { safeHref } from '@/lib/utils';
+import { confirmLeave, useUnsavedGuard } from '@/lib/unsavedGuard';
+import { firstNumberError } from '@/features/admin/lib/productNumbers';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -285,17 +287,7 @@ export const AdminProductDetailPage: React.FC = () => {
     );
   }, [formData, initialFormData, isEditingInfo]);
 
-  // Chặn rời trang hoặc F5 khi còn thay đổi chưa lưu
-  useEffect(() => {
-    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (isDirty) {
-        e.preventDefault();
-        e.returnValue = '';
-      }
-    };
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [isDirty]);
+  useUnsavedGuard(isDirty);
 
   // Chuyển tab an toàn
   const handleSelectTab = (targetTab: 'info' | 'diseases') => {
@@ -319,7 +311,8 @@ export const AdminProductDetailPage: React.FC = () => {
       setConfirmDiscardOpen(true);
       return;
     }
-    navigate(listPath);
+    // Liều đang ghi dở ở tab Bệnh & Liều
+    if (confirmLeave()) navigate(listPath);
   };
 
   // Lưu Tab 1 (PATCH /medicines/{id})
@@ -331,7 +324,18 @@ export const AdminProductDetailPage: React.FC = () => {
       return;
     }
 
-    if (formData.medicine_type !== 'Vật tư canh tác' && formData.phi_days === '') {
+    const isSupply = formData.medicine_type === 'Vật tư canh tác';
+    const numberError = firstNumberError({
+      price: formData.price,
+      stock_quantity: formData.stock_quantity,
+      phi_days: isSupply ? '' : formData.phi_days,
+    });
+    if (numberError || formData.price === '' || formData.stock_quantity === '') {
+      toast.error(numberError ?? 'Hãy nhập giá bán và tồn kho (chưa có thì ghi 0).');
+      return;
+    }
+
+    if (!isSupply && formData.phi_days === '') {
       toast.error('Thuốc hóa học/sinh học bắt buộc có thời gian cách ly (PHI).');
       return;
     }

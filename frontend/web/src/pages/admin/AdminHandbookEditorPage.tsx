@@ -1,3 +1,4 @@
+import { useUnsavedGuard } from '@/lib/unsavedGuard';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
@@ -145,25 +146,7 @@ export const AdminHandbookEditorPage: React.FC = () => {
 
   const dirty = !!form && JSON.stringify(form) !== saved;
 
-  // Đang sửa dở mà đóng tab hoặc bấm sang trang khác thì hỏi trước, tránh mất bài
-  useEffect(() => {
-    if (!dirty) return;
-    const onUnload = (e: BeforeUnloadEvent) => e.preventDefault();
-    const onClick = (e: MouseEvent) => {
-      const link = (e.target as Element).closest?.('a[href]');
-      if (!link || link.getAttribute('target') === '_blank' || e.ctrlKey || e.metaKey) return;
-      if (!window.confirm('Bài chưa lưu. Rời trang và bỏ phần đang sửa?')) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    };
-    window.addEventListener('beforeunload', onUnload);
-    document.addEventListener('click', onClick, true);
-    return () => {
-      window.removeEventListener('beforeunload', onUnload);
-      document.removeEventListener('click', onClick, true);
-    };
-  }, [dirty]);
+  useUnsavedGuard(dirty, 'Bài chưa lưu. Rời trang và bỏ phần đang sửa?');
 
   const preview = useMemo(() => normalizeHandbookMarkdown(form?.content, classCode), [form?.content, classCode]);
 

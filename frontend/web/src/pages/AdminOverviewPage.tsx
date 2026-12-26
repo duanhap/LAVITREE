@@ -136,7 +136,7 @@ export const AdminOverviewPage: React.FC = () => {
                 attention={(todo?.pendingEscalations ?? 0) > 0}
               />
               <TodoRow
-                to="/admin/orders"
+                to="/admin/orders?status=PENDING"
                 icon={ShoppingCart}
                 label="Đơn chờ xác nhận"
                 value={todo ? formatCount(todo.pendingOrders ?? 0) : null}
