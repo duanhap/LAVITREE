@@ -69,7 +69,9 @@ def test_red_box_only_when_it_helps():
     plain = "Bệnh do nấm gây ra."
     assert PHI_WARNING_TITLE not in _filter(plain, "bệnh này là sao")
     box = _filter(plain, "chữa bệnh này sao")
-    assert PHI_WARNING_TITLE in box and "Ridomil Gold 68WG cần cách ly 14 ngày" in box and "vẫn kịp ngày hái" in box
+    assert PHI_WARNING_TITLE in box and "Ridomil Gold 68WG cần cách ly 14 ngày" in box
+    # UAT 26/12: chưa nêu tên thuốc nào thì không nói "các thuốc khác vẫn kịp"
+    assert "vẫn kịp ngày hái" not in box
     assert PHI_WARNING_TITLE not in _filter(plain, "chữa bệnh này sao", warned_before=True)
     # Câu trả lời lỡ khuyên đúng thuốc không kịp thì lúc nào cũng cảnh báo
     assert PHI_WARNING_TITLE in _filter("Bạn phun Ridomil Gold 68WG.", "bệnh này là sao", warned_before=True)

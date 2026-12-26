@@ -489,6 +489,9 @@ _GENERAL_WAIT_RE = re.compile(
     re.IGNORECASE,
 )
 _WAIT_CUE = re.compile(r"cách ly|ngưng phun|ngừng phun|được hái|mới hái|trước khi (?:hái|thu hoạch)", re.IGNORECASE)
+# "Trước khi thu hoạch 10 đến 14 ngày nên cắt bỏ thân lá", "ngừng tưới 7 đến 10 ngày trước khi hái": lời dặn chăm sóc, không phải cách ly
+_CARE_TIMING = re.compile(r"(?<!\w)(?:cắt|tỉa|tưới|bón|dọn|vun|phủ|rút nước)(?!\w)", re.IGNORECASE)
+_ABOUT_MEDICINE = re.compile(r"cách ly|(?<!\w)(?:thuốc|phun|xịt)(?!\w)", re.IGNORECASE)
 _SPRAY_GAP = re.compile(r"phun lại|nhắc lại|định kỳ|cách nhau|giữa (?:hai|các|2) lần|(?<!\w)(?:cứ|mỗi)\s+(?:khoảng\s+)?\d", re.IGNORECASE)
 _SYSTEM_WORDS = re.compile(
     r"(?<!\w)(gọi|truy vấn|truy xuất)\s+(?:được\s+)?(?:công cụ\s+)?(?:tra cứu\s+)?"
@@ -518,6 +521,8 @@ def plain_farmer_words(text: str, sourced_waits: Iterable[Tuple[str, str, str]] 
     def _sentence(m: "re.Match[str]") -> str:
         sentence = m.group(0)
         if not _WAIT_CUE.search(sentence) or _SPRAY_GAP.search(sentence):
+            return sentence
+        if _CARE_TIMING.search(sentence) and not _ABOUT_MEDICINE.search(sentence):
             return sentence
         return _GENERAL_WAIT_RE.sub(_label, sentence)
 
@@ -1027,6 +1032,10 @@ def pre_filter_medicines(
 REPEATED_PHI_NOTE = "Như Lavi đã báo ở trên, thuốc cần cách ly từ {days} ngày trở lên vẫn chưa kịp ngày hái, bạn đừng phun nhé."
 
 
+def _names_medicine(text: str, medicine: Dict[str, Any]) -> bool:
+    return any(_contains_term(text, term) for term in _medicine_terms(medicine))
+
+
 def _harvest_label(harvest_days_left: Optional[int]) -> str:
     if harvest_days_left is None:
         return "Chưa rõ ngày thu hoạch nên hệ thống áp dụng mức an toàn cao nhất."
@@ -1162,7 +1171,10 @@ def post_filter_response(
         if name_excluded and not blocked_sentences and harvest_days_left is not None:
             blocked_sentences = excluded_product_sentences(blocked_medicines, harvest_days_left)
         blocked_lines = "".join(f"- {sentence}\n" for sentence in blocked_sentences)
-        others_fit = harvest_days_left is not None and any(m.get("name") for m in allowed_medicines or [])
+        # Web thật 26/12: "các thuốc khác vẫn kịp ngày hái" mà không nêu thuốc nào, nông dân tưởng mua đại cũng được.
+        # Chỉ nói câu này khi câu trả lời đã nêu tên thuốc dùng được.
+        others_fit = harvest_days_left is not None and any(
+            _names_medicine(modified_text, m) for m in allowed_medicines or [])
         # Câu trả lời đã dặn cắt lá và chế phẩm sinh học thì không chép lại lần nữa
         has_advice = re.search(r"tiêu hủy|tiêu huỷ|cắt tỉa|cắt bỏ|thu gom", modified_text, re.IGNORECASE) and _BIOLOGICAL_PATTERN.search(modified_text)
         advice = "" if has_advice else (

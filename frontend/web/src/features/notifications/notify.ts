@@ -107,6 +107,13 @@ export function seenFrom(orders: ReadonlyArray<NotifyOrder>): SeenOrders {
   return Object.fromEntries(orders.map((o) => [o.order_id, o.order_status]));
 }
 
+/** Giữ nguyên bản ghi cũ khi nội dung không đổi. Trả object mới mỗi lần thì trang Đơn hàng vẽ lại mãi, bấm sang trang khác bị kẹt (UAT 26/12). */
+export function keepSeen(prev: SeenOrders | null, next: SeenOrders): SeenOrders {
+  if (!prev) return next;
+  const keys = Object.keys(next);
+  return keys.length === Object.keys(prev).length && keys.every((k) => prev[k] === next[k]) ? prev : next;
+}
+
 /** Phần của một ca chuyên gia mà chuông cần (khớp ThreadListItem). */
 export interface NotifyThread {
   id: string;

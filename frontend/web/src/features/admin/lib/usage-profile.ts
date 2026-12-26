@@ -390,9 +390,25 @@ export const splitDescriptionDosage = (text: string): { description: string; dos
 
 const isInt = (n: number) => Number.isInteger(n);
 
+/** Quá 200 g (ml) mỗi lít nước là gõ nhầm. Khớp UsageProfile.MaxPerLiter ở Core. */
+const MAX_PER_LITER = 200;
+const UNIT_SCALE: Record<string, number> = { g: 1, gr: 1, gam: 1, gram: 1, ml: 1, cc: 1, kg: 1000, lít: 1000, lit: 1000, l: 1000 };
+
+const mixError = (p: UsageProfile): string | null => {
+  if (p.dose_amount !== null && p.dose_amount <= 0) return 'Ô "Liều mỗi lần pha" phải lớn hơn 0.';
+  if (p.water_liters !== null && p.water_liters <= 0) return 'Ô "Pha với nước (lít)" phải lớn hơn 0. Không pha nước thì để trống.';
+  const scale = UNIT_SCALE[p.dose_unit?.trim().toLowerCase() ?? ''];
+  if (p.dose_amount !== null && p.water_liters !== null && scale && (p.dose_amount * scale) / p.water_liters > MAX_PER_LITER) {
+    return `Liều ${p.dose_amount} ${p.dose_unit} cho ${p.water_liters} lít nước là quá đặc. Hãy xem lại số lượng và đơn vị.`;
+  }
+  return null;
+};
+
 /** Trả về câu báo lỗi đầu tiên, hoặc null nếu phiếu hợp lệ. Phiếu trống luôn hợp lệ. */
 export const validateUsageProfile = (p: UsageProfile | null | undefined, isSupply = false): string | null => {
   if (!p) return null;
+  const mix = mixError(p);
+  if (mix) return mix;
   const iv = p.interval_days;
   const hasInterval = !!iv && (iv.min !== null || iv.max !== null);
   if (hasInterval) {

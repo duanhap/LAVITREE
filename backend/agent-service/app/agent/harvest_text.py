@@ -13,7 +13,9 @@ from app.agent.vn_dates import today_vn
 
 # "cắt tỉa lá", "cắt cành"... là việc chăm sóc, không phải thu hoạch
 _PRUNING = r"(?!\s+(?:tỉa|bỏ|lá|cành|ngọn|chồi|nhánh|cỏ|giảm|nước)(?!\w))"
-HARVEST_WORDS = rf"thu hoạch|thu hoach|thu trái|thu trai|(?:hái|cắt){_PRUNING}"
+# "20 ngày nữa tôi đào củ" (khoai tây) cũng là ngày thu hoạch
+_DIG_UP = r"(?:(?:đào|nhổ|dỡ)\s+(?:củ|khoai)|dao\s+(?:cu|khoai))"
+HARVEST_WORDS = rf"{_DIG_UP}|thu hoạch|thu hoach|thu trái|thu trai|(?:hái|cắt){_PRUNING}"
 # B2: "hai" không dấu vừa là "hái" vừa là số 2, nên chỉ coi là "hái" khi đứng ngay sau "mới / nữa / thì / sẽ / được"
 _HAI_UNACCENTED = r"(?:(?<=moi )|(?<=mới )|(?<=nua )|(?<=nữa )|(?<=thi )|(?<=thì )|(?<=se )|(?<=sẽ )|(?<=duoc )|(?<=được ))hai"
 # UAT 20/12 lỗi 3: "3 ngay nua toi hai roi" (tôi hái rồi), "mai hai roi". Sau "toi" mà đi kèm đơn vị đếm ("toi hai ngay") là số 2
