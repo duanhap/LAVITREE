@@ -3,6 +3,7 @@ import re
 from typing import Any, Dict, List, Optional, Sequence
 
 from app.agent.busy_text import split_busy
+from app.agent.guardrails import CHEMICAL_PESTICIDES_PHI, UNVERIFIED_CHEMICALS, _contains_term
 from app.agent.harvest_text import drop_harvest_time, extract_harvest_days_from_text, harvest_is_unknown, mark_harvest_reply, says_harvest
 from app.agent.place_text import drop_places, own_place_from_text, place_from_reply, place_from_text
 from app.agent.plan_autoattach import fold_text, names_a_crop
@@ -37,6 +38,20 @@ CREATE_PLAN_INSTRUCTION = (
     "KHÔNG viết lịch chỉ bằng chữ trong câu trả lời: việc nào nói ra cũng phải nằm trong thẻ. "
     "Chỉ khi người dùng chưa nói loài cây thì mới hỏi lại đúng thông tin đó thay vì gọi công cụ. "
     "Cả lượt chỉ tạo MỘT thẻ. Sau khi có thẻ đề xuất, trả lời ngắn gọn về các việc trong thẻ."
+)
+
+REDO_PLAN_INSTRUCTION = (
+    "Người dùng nhờ LẬP LẠI kế hoạch ĐANG CÓ ở trên, KHÔNG phải thêm kế hoạch thứ hai. Gọi propose_care_plan_change với care_plan_id của kế hoạch đó, "
+    "KHÔNG dùng create_plan. Việc nào đổi thì update_step đúng step_id của việc đó, thiếu thì add_step, thừa thì delete_step; việc không cần đổi thì để nguyên. "
+    "Người dùng chọn thuốc thì BẮT BUỘC gọi query_pesticide_store trước, rồi sửa bước phun chưa làm đang có thành thuốc đó: title, product_id và dosage_text theo kho; "
+    "chỉ add_step SPRAY khi kế hoạch chưa có bước phun nào. Người dùng nói không phun thuốc thì chỉ delete_step các bước SPRAY, vẫn giữ bón phân và việc khác. Người dùng nói ngày hái khác thì thêm update_plan harvest_date; không nói thì giữ nguyên ngày hái và nơi trồng. "
+    "Người dùng chưa nói muốn đổi gì thì hỏi lại đúng một câu, không gọi công cụ. "
+    "Sau khi có thẻ, mở đầu bằng \"Lavi đã soạn thẻ sửa kế hoạch\" kèm tên kế hoạch, nói ngắn gọn đổi những gì rồi mời bấm Áp dụng. Chưa bấm thì KHÔNG nói là đã cập nhật."
+)
+
+REDO_PLAN_REMINDER = (
+    "Bạn chưa gọi propose_care_plan_change nên kế hoạch chưa có gì thay đổi. Hãy gọi ngay với care_plan_id của kế hoạch đang có, "
+    "sửa đúng những gì người dùng vừa nêu, không dùng create_plan."
 )
 
 EXPERT_PLAN_INSTRUCTION = (
@@ -111,6 +126,24 @@ def name_the_potato(message: str, disease_code: Optional[str]) -> str:
     return _BARE_POTATO.sub("khoai tay" if message.isascii() else "khoai tây", message)
 
 
+# "Lập lại kế hoạch", "lập kế hoạch lại": muốn đổi kế hoạch đang có. "Lập kế hoạch rồi gửi lại", "thêm kế hoạch mới" thì không
+_REDO_PLAN = re.compile(r"(?<!\w)(?:tao|lap|len|soan|lam|xay dung) lai (?:\w+ ){0,3}?ke hoach(?!\w)|(?<!\w)ke hoach (?:\w+ ){0,2}?lai(?!\w)")
+_ANOTHER_PLAN = re.compile(r"(?<!\w)(?:ke hoach (?:moi|khac)|them (?:mot |1 )?ke hoach|(?:vuon|lo|ruong|cay) (?:khac|moi))(?!\w)")
+
+
+def redoes_plan(message: str) -> bool:
+    text = fold_text(fix_plan_typo(message or ""))
+    return wants_new_plan(message) and bool(_REDO_PLAN.search(text)) and not _ANOTHER_PLAN.search(text)
+
+
+def names_plan_change(message: str) -> bool:
+    """Câu nhờ lập lại có nói đổi gì (thuốc, việc, ngày hái, nơi trồng) hay chỉ nói "lập lại"."""
+    return bool(
+        says_medicine(message) or _STEPS_SAID.search(fold_text(message)) or own_place_from_text(message)
+        or extract_harvest_days_from_text(message) is not None
+    )
+
+
 def wants_new_plan(message: str) -> bool:
     text = fix_plan_typo(message or "")
     return bool(_CREATE_PLAN.search(text)) and not _NOT_A_REQUEST.search(text)
@@ -127,6 +160,21 @@ _QUESTIONS = {
     "medicine": "Bạn có muốn phun thuốc không? Nếu có, Lavi chọn sẵn một loại hợp bệnh và kịp ngày hái để bạn xem.",
 }
 _MEDICINE_SAID = re.compile(r"(?<!\w)(?:thuoc|phun|xit|sinh hoc|huu co)(?!\w)")
+_OTHER_MEDICINES = ("ortiva", "trichoderma", "bacillus", "boocđo", "booc đô", "nano đồng", "nano dong")
+
+
+def says_medicine(message: str) -> bool:
+    """
+    Người dùng đã nói tới chuyện phun thuốc, kể cả chỉ nêu tên thuốc. Web thật 26/12: "tôi dùng ridomil nhé hãy lập kế hoạch
+    lại" mà Lavi vẫn hỏi "Bạn có muốn phun thuốc không?".
+    """
+    return bool(_MEDICINE_SAID.search(fold_text(message))) or named_medicine(message)
+
+
+def named_medicine(message: str) -> bool:
+    return any(_contains_term(message or "", name) for name in (*CHEMICAL_PESTICIDES_PHI, *UNVERIFIED_CHEMICALS, *_OTHER_MEDICINES))
+
+
 _SEVERITY_SAID = re.compile(
     r"(?<!\w)(?:(?:vai|may|it|nhieu|nua|moi) (?:la|cay|vuon|so la|bi|cham)|(?:ca|gan het|khap|nua) (?:vuon|ruong|cay)|nang|nhe|lan rong)(?!\w)"
 )
@@ -151,7 +199,7 @@ def missing_plan_info(
         missing.append("crop")
     if harvest_days is None and not harvest_is_unknown(message):
         missing.append("harvest")
-    if has_disease and not _MEDICINE_SAID.search(text):
+    if has_disease and not says_medicine(message):
         missing.append("medicine")
     # Bệnh nặng nhẹ chỉ hỏi kèm khi đằng nào cũng phải hỏi, không vì riêng điều này mà bắt người dùng chờ
     if missing and has_disease and not _SEVERITY_SAID.search(text):
@@ -318,13 +366,13 @@ def answered_plan_request(history: Optional[Sequence[Dict[str, Any]]], reply: st
     short_crop = _QUESTIONS["crop"] in asked and len(text.split()) <= 8
     said_place = (_QUESTIONS["place"] in asked or OTHER_PLACE_HINT in asked) and (
         own_place_from_text(reply) or re.match(r"(?:o|chua noi noi) \w", text))
-    if not (short_crop or said_place or _REPLY.search(text) or _MEDICINE_SAID.search(text)):
+    if not (short_crop or said_place or _REPLY.search(text) or says_medicine(reply)):
         return None
     typed_plain = reply.isascii()
     reply = reply.strip()
     if _QUESTIONS["harvest"] in asked:
         reply = mark_harvest_reply(reply)
-    if _QUESTIONS["medicine"] in asked and not _MEDICINE_SAID.search(fold_text(reply)):
+    if _QUESTIONS["medicine"] in asked and not says_medicine(reply):
         # "1 tháng, có" / "1 tháng, không": chữ có / không là trả lời câu hỏi phun thuốc
         tail = re.sub(r"chua biet|khong biet|ko biet|khong ro", " ", fold_text(reply))
         if re.search(r"(?<!\w)(?:khong|ko|k|hong|hok|khoi)(?!\w)", tail):
