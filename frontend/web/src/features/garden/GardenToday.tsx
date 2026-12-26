@@ -5,10 +5,12 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { formatDateDdMm, TIME_OF_DAY_LABEL } from '@/features/carePlans/scheduleText';
 import { STEP_TYPE_META } from '@/features/carePlans/stepMeta';
+import { asksIfRecovered } from '@/features/carePlans/stillSick';
 import type { CarePlan, CarePlanStep } from '@/features/carePlans/types';
 import { RAIN_ICON, RAIN_LABEL, rainLevel, weatherKey, weatherOfPlans, type LocationWeather, type PartOfDayWeather } from '@/features/carePlans/weather';
 import { cn } from '@/lib/utils';
 import { stepsOfToday, upcomingSteps } from './gardenNav';
+import { StillSickRow } from './StillSickRow';
 
 interface Props {
   plans: CarePlan[];
@@ -154,6 +156,9 @@ export const GardenToday: React.FC<Props> = ({
                             </Link>
                           </Button>
                         </div>
+                      )}
+                      {done && (step.step_type === 'RECHECK' || step.step_type === 'SPRAY') && asksIfRecovered(plan, today) && (
+                        <StillSickRow plan={plan} className="mt-1.5" />
                       )}
                     </div>
                   </li>

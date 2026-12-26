@@ -46,8 +46,10 @@ import { STEP_TYPE_META } from '@/features/carePlans/stepMeta';
 import { doseLine } from '@/features/carePlans/stepHow';
 import type { CarePlan, CarePlanStep } from '@/features/carePlans/types';
 import { usePlanOptions } from '@/features/carePlans/usePlanOptions';
+import { asksIfRecovered } from '@/features/carePlans/stillSick';
 import { CarePlanTimelineDialog } from '@/features/diagnose/components/CarePlanTimelineDialog';
 import { cn } from '@/lib/utils';
+import { StillSickRow } from './StillSickRow';
 
 const MAX_STEPS = 40;
 const MISSING_LABEL: Record<string, string> = { harvest_date: 'ngày thu hoạch', location: 'địa điểm', plant: 'loài cây' };
@@ -322,6 +324,8 @@ export const PlanDetail: React.FC = () => {
           </Button>
         </div>
       </div>
+
+      {asksIfRecovered(plan, today) && <StillSickRow plan={plan} />}
 
       {plan.status !== 'ACTIVE' ? (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/40 px-3.5 py-2.5 text-sm">

@@ -76,6 +76,7 @@ from app.agent.plan_intent import (
     plan_quick_replies,
     wants_new_plan,
 )
+from app.agent import still_sick
 from app.agent.crop_correction import (
     without_negated_crop,
     correction_in_history,
@@ -1076,6 +1077,10 @@ class ReActAgent:
                 care_plan, resolved_plan_id, auto_plan_reason = None, None, None
             if care_plan is None:
                 redo_plan, wants_plan, unselected_plan_count = False, True, 0
+        treatment_failed = (
+            not redo_plan and not wants_plan and bool(auth_user_id) and image_context is None
+            and still_sick.treatment_failed(message, care_plan)
+        )
         # Hỏi "hôm nay làm gì": lấy đủ các kế hoạch để kể cả việc quá hạn, không chờ mô hình tự tra từng cái
         today_plans: List[Dict[str, Any]] = []
         if auth_user_id and asks_today_tasks(message):
@@ -1410,7 +1415,8 @@ class ReActAgent:
             farming_preferences=farming_preferences,
             is_organic=is_organic,
             wants_new_plan=wants_plan and bool(auth_user_id),
-            redo_plan=redo_plan and care_plan is not None,
+            redo_plan=(redo_plan or treatment_failed) and care_plan is not None,
+            treatment_failed=treatment_failed,
             changing_card=changing_card,
             talk_card=talk_card,
             talk_card_saved=talk_card is not None and any(
@@ -2134,8 +2140,11 @@ class ReActAgent:
             contents.append({"role": role, "parts": [{"text": turn["content"]}]})
         redo_plan = bool(context.get("redo_plan"))
         wants_plan = bool(context.get("wants_new_plan")) or (redo_plan and names_plan_change(message))
+        treatment_failed = bool(context.get("treatment_failed"))
+        wants_plan = wants_plan or treatment_failed
         instruction = (
-            REDO_PLAN_INSTRUCTION if redo_plan
+            still_sick.instruction(context["care_plan"]) if treatment_failed
+            else REDO_PLAN_INSTRUCTION if redo_plan
             else CREATE_PLAN_INSTRUCTION if wants_plan
             else "Vui lòng suy luận cẩn thận và gọi công cụ kiểm tra thông tin trước khi đưa ra phác đồ điều trị."
         )
@@ -2227,6 +2236,16 @@ class ReActAgent:
                             "detail": f"Kế hoạch này đã có, không tạo thêm cái thứ hai. Gọi lại với care_plan_id {plan_id_now}: update_step "
                                       "theo step_id cho việc cần đổi, add_step cho việc còn thiếu, delete_step cho việc thừa.",
                         },
+                    ), (time.perf_counter() - tool_start) * 1000.0
+                repeat = still_sick.repeats_medicine(
+                    fn_args.get("operations"), context.get("care_plan"), allowed_medicines
+                ) if treatment_failed and not plan_turn_state.get("repeat_reminded") else None
+                if repeat:
+                    plan_turn_state["repeat_reminded"] = True
+                    return MCPCallResponse(
+                        tool=fn_name,
+                        is_error=False,
+                        result={"status": "VALIDATION_ERROR", "error_code": "SAME_MEDICINE_AGAIN", "detail": repeat},
                     ), (time.perf_counter() - tool_start) * 1000.0
                 fn_args = {**fn_args, "care_plan_id": plan_id_now}
             if fn_name == "check_weather_risk":
