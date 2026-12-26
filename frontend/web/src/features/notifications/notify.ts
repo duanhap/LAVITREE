@@ -1,3 +1,4 @@
+import { hideMedicineUrls } from '../expert/medicineLinks.ts';
 /** Chuông thông báo trên menu (UAT 21/12): gom việc vườn, tin chuyên gia và đơn hàng vào một chỗ. */
 
 export interface NotifyStep {
@@ -121,7 +122,13 @@ export interface NotifyThread {
   status: string;
   unread: number;
   diagnosis_id?: string | null;
-  last_message?: { kind: string } | null;
+  last_message?: { kind: string; sender_role?: string; body?: string } | null;
+}
+
+/** Một dòng ngắn cho chuông: bỏ địa chỉ web của thẻ thuốc, gộp xuống dòng. */
+function shortText(body: string | undefined, max = 90): string {
+  const line = hideMedicineUrls(body ?? '').replace(/\s+/g, ' ').trim();
+  return line.length > max ? `${line.slice(0, max).trimEnd()}…` : line;
 }
 
 /** Mỗi ca có tin mới một dòng: có kết luận cho ca khám ảnh thì vào thẳng hồ sơ ca khám, còn lại vào đúng đoạn chat. */
@@ -131,10 +138,12 @@ export function expertItems(threads: ReadonlyArray<NotifyThread>, expertUnread: 
     .slice(0, max)
     .map((t): NotifyItem => {
       const concluded = Boolean(t.diagnosis_id) && t.status === 'CLOSED' && t.last_message?.kind === 'CONCLUSION';
+      // Tên ca có thể là câu hỏi của nông dân: chỉ ghi "Chuyên gia nhắn" trước đúng lời chuyên gia (UAT 26/12)
+      const said = t.last_message?.sender_role === 'EXPERT' ? shortText(t.last_message.body) : '';
       return {
         key: `expert-${t.id}`,
-        text: concluded ? `Chuyên gia đã trả lời ca ${t.title}` : `Chuyên gia nhắn: ${t.title}`,
-        sub: concluded ? 'Bấm để xem kết luận trong hồ sơ khám' : 'Bấm để đọc và trả lời',
+        text: concluded ? `Chuyên gia đã trả lời ca ${t.title}` : said ? `Chuyên gia nhắn: ${said}` : `Chuyên gia có tin mới: ${t.title}`,
+        sub: concluded ? 'Bấm để xem kết luận trong hồ sơ khám' : said ? `Về ca: ${t.title}` : 'Bấm để đọc và trả lời',
         to: concluded ? `/history/${encodeURIComponent(t.diagnosis_id as string)}` : `/consultations?thread=${encodeURIComponent(t.id)}`,
         urgent: true,
       };

@@ -79,3 +79,14 @@ test('đã xem đơn: nội dung không đổi thì giữ đúng object cũ, đ�
   const first = {};
   assert.equal(keepSeen(null, first), first);
 });
+
+test('chuông: "Chuyên gia nhắn" chỉ đứng trước lời chuyên gia, không trước câu của nông dân (UAT 26/12)', () => {
+  const base = { id: 't', title: 'Hành bị vàng lá thì sao?', status: 'DISCUSSING', unread: 1, diagnosis_id: null };
+  const [byExpert] = expertItems([{ ...base, last_message: { kind: 'TEXT', sender_role: 'EXPERT', body: 'Bác ngừng tưới\n2 ngày nhé' } }], 1);
+  assert.equal(byExpert.text, 'Chuyên gia nhắn: Bác ngừng tưới 2 ngày nhé');
+  assert.equal(byExpert.sub, 'Về ca: Hành bị vàng lá thì sao?');
+  const [byFarmer] = expertItems([{ ...base, last_message: { kind: 'TEXT', sender_role: 'FARMER', body: 'Cảm ơn' } }], 1);
+  assert.equal(byFarmer.text, 'Chuyên gia có tin mới: Hành bị vàng lá thì sao?');
+  const [photo] = expertItems([{ ...base, last_message: { kind: 'TEXT', sender_role: 'EXPERT', body: '' } }], 1);
+  assert.match(photo.text, /^Chuyên gia có tin mới/);
+});

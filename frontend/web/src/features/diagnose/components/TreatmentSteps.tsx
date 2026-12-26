@@ -3,6 +3,7 @@ import ReactMarkdown from 'react-markdown';
 import { Link } from 'react-router-dom';
 import type { TreatmentStep } from '../types';
 import { ShieldCheck, Clock, Ban, BookOpen } from 'lucide-react';
+import { formulaToText } from '@/lib/formulaText';
 import { isIncurableDisease } from '../recoveryHelpers';
 import { markBannedSubstances } from '@/features/admin/lib/guardrails';
 import { classifyStep, isFollowLabel, parseIsolationDays, phiHeadline, splitByHarvest } from '../harvestRule';
@@ -18,7 +19,7 @@ interface TreatmentStepsProps {
 /** Chữ hướng dẫn trong Sổ tay là markdown (gạch đầu dòng, chữ đậm): hiện đúng định dạng, không hiện ký hiệu. */
 const Md: React.FC<{ text: string; className?: string }> = ({ text, className }) => (
   <div className={className ?? 'text-sm text-muted-foreground leading-relaxed break-words [&_p]:my-1 [&_ul]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-1 [&_strong]:font-semibold [&_strong]:text-foreground'}>
-    <ReactMarkdown components={{ a: ({ children }) => <>{children}</>, img: () => null }}>{markBannedSubstances(text)}</ReactMarkdown>
+    <ReactMarkdown components={{ a: ({ children }) => <>{children}</>, img: () => null }}>{markBannedSubstances(formulaToText(text))}</ReactMarkdown>
   </div>
 );
 

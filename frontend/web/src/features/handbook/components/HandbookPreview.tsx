@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { formulaToText } from '@/lib/formulaText';
 import { safeHref } from '@/lib/utils';
 import type { FaqItem } from '../types';
 
@@ -48,7 +49,7 @@ export const HandbookPreview: React.FC<Props> = ({ title, author, plantName, sum
       {summary && <p className="mt-3 rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm leading-relaxed text-foreground">{summary}</p>}
       {markdown ? (
         <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
-          {markdown}
+          {formulaToText(markdown)}
         </ReactMarkdown>
       ) : (
         <p className="mt-4 text-sm text-muted-foreground">Bài chưa có nội dung.</p>

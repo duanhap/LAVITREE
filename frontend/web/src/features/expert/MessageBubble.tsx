@@ -5,6 +5,7 @@ import { formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { MedicineLinks } from './MedicineCards';
 import { splitMedicines } from './medicineLinks';
+import { linkParts } from './linkParts';
 import { plainText } from './plainText';
 import { formatExpertSenderName, quoteText, type ThreadMessage, type ThreadRole } from './thread';
 
@@ -133,7 +134,21 @@ export const MessageBubble: React.FC<Props> = ({ message, myRole, quoted, about,
             )}
             {note && (
               <p className="whitespace-pre-wrap break-words leading-relaxed [overflow-wrap:anywhere]">
-                {conclusion ? plainText(note) : note}
+                {linkParts(conclusion ? plainText(note) : note).map((part, i) =>
+                  part.href ? (
+                    <a
+                      key={i}
+                      href={part.href}
+                      target="_blank"
+                      rel="noopener noreferrer nofollow"
+                      className="break-all font-medium text-primary underline underline-offset-2"
+                    >
+                      {part.text}
+                    </a>
+                  ) : (
+                    part.text
+                  )
+                )}
               </p>
             )}
             <MedicineLinks medicines={medicines} />
