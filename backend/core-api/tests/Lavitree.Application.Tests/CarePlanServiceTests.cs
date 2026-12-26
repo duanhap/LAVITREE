@@ -201,6 +201,22 @@ public class CarePlanServiceTests
         Assert.Equal($"Chiều {Today.AddDays(2):dd/MM}", step.Notes);
     }
 
+    [Theory]
+    [InlineData(99, Fungicide, null, null)]
+    [InlineData(99, Fungicide, "20 g / bình 16 lít", "20 g / bình 16 lít")]
+    [InlineData(Fungicide, Fungicide, null, "50 g / bình 16 lít")]
+    [InlineData(Fungicide, null, null, "50 g / bình 16 lít")]
+    public async Task Another_medicine_never_keeps_the_old_dose(int oldProduct, int? productId, string? dose, string? expected)
+    {
+        var step = new CarePlanStep { Title = "Phun", StepType = "SPRAY", Status = "TODO", ScheduledDate = Today, ProductId = oldProduct, DosageText = "50 g / bình 16 lít" };
+        var plan = ExistingPlan(step);
+
+        await CreateService().UpdateStepAsync(
+            _userId, plan.Id, step.Id, new UpdateCarePlanStepRequest { ProductId = productId, DosageText = dose }, CancellationToken.None);
+
+        Assert.Equal(expected, step.DosageText);
+    }
+
     [Fact]
     public async Task Deleted_step_can_be_restored_after_a_later_change()
     {

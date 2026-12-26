@@ -136,6 +136,7 @@ const ProposalSteps: React.FC<{ steps: ProposalStepView[] }> = ({ steps }) => (
         <span className="w-12 shrink-0 font-semibold tabular-nums text-primary">{s.date || 'Tùy bạn'}</span>
         <span className="min-w-0 break-words">
           {s.title}
+          {s.dose && <span className="line-clamp-2 text-xs text-muted-foreground">{s.dose}</span>}
           {s.moved && <span className="block text-xs text-muted-foreground">{s.moved}</span>}
           {s.past && <span className="block text-xs text-amber-700 dark:text-amber-300">Đã qua ngày này</span>}
         </span>

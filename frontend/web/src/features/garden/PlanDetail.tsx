@@ -43,6 +43,7 @@ import { plantEmoji } from '@/features/carePlans/plantEmoji';
 import { TIME_OF_DAY_LABEL, formatDateDdMm, todayIso } from '@/features/carePlans/scheduleText';
 import { groupPlanSteps } from '@/features/carePlans/stepForm';
 import { STEP_TYPE_META } from '@/features/carePlans/stepMeta';
+import { doseLine } from '@/features/carePlans/stepHow';
 import type { CarePlan, CarePlanStep } from '@/features/carePlans/types';
 import { usePlanOptions } from '@/features/carePlans/usePlanOptions';
 import { CarePlanTimelineDialog } from '@/features/diagnose/components/CarePlanTimelineDialog';
@@ -234,7 +235,7 @@ export const PlanDetail: React.FC = () => {
               {step.product_is_allowed === false && ' · không còn được phép dùng'}
             </p>
           )}
-          {step.dosage_text && <p className="line-clamp-3 break-words text-xs text-muted-foreground">Liều pha: {step.dosage_text}</p>}
+          {step.dosage_text && <p className="line-clamp-3 break-words text-xs text-muted-foreground">{doseLine(step.step_type, step.dosage_text)}</p>}
           {step.notes && <p className="break-words text-xs text-muted-foreground">Ghi chú: {step.notes}</p>}
           {!done && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

@@ -1302,6 +1302,7 @@ public partial class CarePlanService
 
                 var previousDate = step.ScheduledDate;
                 var previousStatus = step.Status;
+                var previousProductId = step.ProductId;
                 var nextTitle = op.Title != null ? op.Title.Trim() : step.Title;
                 if (string.IsNullOrWhiteSpace(nextTitle) || nextTitle.Length > 200)
                     throw new CarePlanValidationException("Tên bước không được để trống và tối đa 200 ký tự.", 422, "title");
@@ -1333,6 +1334,8 @@ public partial class CarePlanService
                 if (op.ClearTimeOfDay) step.TimeOfDay = null;
                 else if (op.TimeOfDay != null) step.TimeOfDay = CarePlanValidator.NormalizeTimeOfDay(op.TimeOfDay);
                 if (op.DosageText != null) step.DosageText = TrimToNull(op.DosageText, 300);
+                // Đổi sang thuốc khác mà không gửi liều: liều đang ghi là của thuốc cũ, để trống còn hơn sai liều
+                else if (nextProductId != previousProductId) step.DosageText = null;
                 if (op.Notes != null) step.Notes = TrimToNull(op.Notes, 500);
                 if (step.ScheduledDate != previousDate)
                 {

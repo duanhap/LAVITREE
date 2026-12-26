@@ -1,4 +1,5 @@
 import type { CarePlanOperation } from './types';
+import { doseLine } from './stepHow.ts';
 
 /** Góp ý 22/12: thẻ đề xuất dồn hết vào một dòng, ngày không kèm việc nên không ai đọc. Tách thành thông tin + danh sách "ngày – việc". */
 
@@ -10,6 +11,8 @@ export interface ProposalStepView {
   past: boolean;
   /** "Dời từ 25/12 vì ngày bận", Core ghi ở đầu ghi chú; rỗng khi không dời */
   moved: string;
+  /** "Liều pha: 50 g / bình 16 lít"; rỗng khi việc không có liều */
+  dose: string;
 }
 
 export interface NewPlanView {
@@ -44,7 +47,7 @@ export function newPlanView(operations: readonly CarePlanOperation[] | null | un
     .sort((a, b) => (a.scheduled_date ?? '9999').localeCompare(b.scheduled_date ?? '9999'))
     .map((s) => {
       const d = parts(s.scheduled_date);
-      return { date: d ? `${d[2]}/${d[1]}` : '', title: s.title, past: !!d && d.join('-') < today, moved: movedText(s.notes) };
+      return { date: d ? `${d[2]}/${d[1]}` : '', title: s.title, past: !!d && d.join('-') < today, moved: movedText(s.notes), dose: doseLine(s.step_type, s.dosage_text) };
     });
   return { title: op.title?.trim() || 'Kế hoạch chưa đặt tên', facts, steps };
 }

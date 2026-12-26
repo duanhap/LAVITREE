@@ -25,6 +25,7 @@ import {
 import { plantEmoji } from './plantEmoji';
 import { TIME_OF_DAY_LABEL, formatDateDdMm, todayIso } from './scheduleText';
 import { STEP_TYPE_META } from './stepMeta';
+import { doseLine, howLine } from './stepHow';
 import {
   OPEN_METEO_URL,
   RAIN_ICON,
@@ -255,6 +256,15 @@ export const CarePlanAgenda: React.FC<CarePlanAgendaProps> = ({
 
             {plan && !item.done && !item.skipped && renderRain(plan.location, item.date, item.slot)}
           </div>
+
+          {step && !item.done && !item.skipped && doseLine(step.step_type, step.dosage_text) && (
+            <p className="line-clamp-2 break-words text-[11px] font-medium text-foreground/80" title={step.dosage_text ?? undefined}>
+              {doseLine(step.step_type, step.dosage_text)}
+            </p>
+          )}
+          {step && !item.done && !item.skipped && howLine(step.notes) && (
+            <p className="line-clamp-2 break-words text-[11px] text-muted-foreground" title={step.notes ?? undefined}>{howLine(step.notes)}</p>
+          )}
 
           {(item.pending || item.rainMove) && (
             <div className="inline-flex items-center gap-1 text-[10.5px] font-medium text-amber-800 dark:text-amber-300">

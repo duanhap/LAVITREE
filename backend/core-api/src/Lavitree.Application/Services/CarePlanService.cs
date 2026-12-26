@@ -339,6 +339,7 @@ public partial class CarePlanService : ICarePlanService
             ? null
             : (req.ScheduledDate ?? step.ScheduledDate);
 
+        var previousProductId = step.ProductId;
         var nextProductId = req.ClearProductId
             ? null
             : (req.ProductId ?? step.ProductId);
@@ -365,6 +366,8 @@ public partial class CarePlanService : ICarePlanService
         if (req.ClearTimeOfDay) step.TimeOfDay = null;
         else if (req.TimeOfDay != null) step.TimeOfDay = CarePlanValidator.NormalizeTimeOfDay(req.TimeOfDay);
         if (req.DosageText != null) step.DosageText = TrimToNull(req.DosageText, 300);
+        // Đổi sang thuốc khác mà không gửi liều: liều đang ghi là của thuốc cũ, để trống còn hơn sai liều
+        else if (nextProductId != previousProductId) step.DosageText = null;
         if (req.Notes != null) step.Notes = TrimToNull(req.Notes, 500);
         if (step.ScheduledDate != previousDate)
         {
