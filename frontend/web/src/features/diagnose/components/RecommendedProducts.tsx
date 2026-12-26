@@ -12,7 +12,7 @@ interface RecommendedProductsProps {
   products: ProductItem[];
   /** B3: số ngày tới lúc hái; null = người dùng chưa biết, undefined = chưa trả lời */
   harvestDays?: number | null;
-  /** UAT2 P2: trang Lịch sử không có khung "Bao lâu nữa bạn hái?", nên câu nhắc phải khác */
+  /** Kết quả vừa khám chỉ nằm trên trang nên thuốc mở ở thẻ mới; Lịch sử thì không cần */
   context?: 'diagnose' | 'history';
   /** Bệnh chưa có thuốc chữa thì không gọi các món này là thuốc trị bệnh */
   classCode?: string | null;
@@ -143,9 +143,7 @@ export const RecommendedProducts: React.FC<RecommendedProductsProps> = ({
               </button>
             </div>
             <p className="text-xs text-muted-foreground">
-              {context === 'history'
-                ? `Lần khám này chưa có ngày hái nên Lavi chưa gợi ý dùng ${pendingName.toLowerCase()}. Hỏi Lavi kèm số ngày còn tới lúc hái để biết thuốc nào dùng được.`
-                : `Chưa biết ngày hái nên Lavi chưa gợi ý dùng ${pendingName.toLowerCase()}. Trả lời "Bao lâu nữa bạn hái?" ở trên để biết thuốc nào dùng được.`}
+              {`Chưa biết ngày hái nên Lavi chưa gợi ý dùng ${pendingName.toLowerCase()}. Trả lời "Bao lâu nữa bạn hái?" ở trên để biết thuốc nào dùng được.`}
             </p>
             {showPendingChemicals && (
               <ul className="grid gap-2 sm:grid-cols-2">

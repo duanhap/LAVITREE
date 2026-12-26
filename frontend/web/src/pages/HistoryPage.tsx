@@ -41,7 +41,8 @@ import AskExpertAgain from '@/features/expert/AskExpertAgain';
 import { fetchMyThreads } from '@/features/expert/threadApi';
 import { THREADS_CHANGED_EVENT } from '@/features/expert/useUnreadThreads';
 import { RecoveryLinkCard } from '@/features/diagnose/components/RecoveryLinkCard';
-import { conclusionPlanUrl, diagnosisPlanUrl, effectiveUncertain, expertConfirmed, expertCorrected } from '@/features/diagnose/expertVerdict';
+import HarvestQuestion, { readSavedHarvestChoice, type HarvestChoice } from '@/features/diagnose/components/HarvestQuestion';
+import { conclusionPlanUrl, diagnosisPlanUrl, laviAskUrl, effectiveUncertain, expertConfirmed, expertCorrected } from '@/features/diagnose/expertVerdict';
 import ResultHeader from '@/features/diagnose/components/ResultHeader';
 import ReadAloudButton from '@/features/diagnose/components/ReadAloudButton';
 import { singleClassOf } from '@/features/diagnose/plants';
@@ -103,8 +104,12 @@ export const HistoryPage: React.FC = () => {
   const [isExpertModalOpen, setIsExpertModalOpen] = useState<boolean>(false);
   const [hasExpertReply, setHasExpertReply] = useState<boolean>(false);
 
+  // Ngày hái đã trả lời lúc khám: cùng một câu trả lời cho trang kết quả và hồ sơ này
+  const [harvestChoice, setHarvestChoice] = useState<HarvestChoice | null>(null);
+
   useEffect(() => {
     setHasExpertReply(false);
+    setHarvestChoice(detailData?.diagnosis_id ? readSavedHarvestChoice(detailData.diagnosis_id) : null);
   }, [detailData?.diagnosis_id]);
 
   /** quiet: tải lại ngầm, không che danh sách đang xem và không báo lỗi */
@@ -219,7 +224,7 @@ export const HistoryPage: React.FC = () => {
   const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
 
   // Thẻ kết luận của chuyên gia đã có nút lập kế hoạch thì dưới này giữ nút hỏi Lavi
-  const planUrl = detailData && !conclusionPlanUrl(detailData) ? diagnosisPlanUrl(detailData) : null;
+  const planUrl = detailData && harvestChoice?.source !== 'plan' && !conclusionPlanUrl(detailData) ? diagnosisPlanUrl(detailData, harvestChoice?.days) : null;
 
   return (
     <div className="space-y-5">
@@ -594,10 +599,29 @@ export const HistoryPage: React.FC = () => {
                     />
                   )}
 
+                  {/* Ngày hái quyết định thuốc hóa học nào dùng được: nhớ câu trả lời lúc khám, đổi được ở đây */}
+                  {detailData.diagnosis_id &&
+                    !detailData.is_ood &&
+                    (detailData.recommended_products?.length > 0 || (detailData.treatment_guidelines ?? []).some((st) => !!st.isolation_days)) && (
+                      <HarvestQuestion
+                        key={detailData.diagnosis_id}
+                        storageKey={detailData.diagnosis_id}
+                        plantName={detailData.result?.plant_name || ''}
+                        preferredPlanId={detailData.care_plan_id}
+                        isAuthenticated={Boolean(user)}
+                        value={harvestChoice}
+                        onChange={setHarvestChoice}
+                      />
+                    )}
+
                   {/* Cách xử lý và thuốc: không có dữ liệu thì không để khung rỗng */}
                   {detailData.treatment_guidelines?.length > 0 && (
                     <div className="rounded-xl border border-border bg-card p-4">
-                      <TreatmentSteps steps={detailData.treatment_guidelines} classCode={detailData.result?.class_code} />
+                      <TreatmentSteps
+                        steps={detailData.treatment_guidelines}
+                        classCode={detailData.result?.class_code}
+                        harvestDays={harvestChoice ? harvestChoice.days : undefined}
+                      />
                     </div>
                   )}
 
@@ -613,6 +637,7 @@ export const HistoryPage: React.FC = () => {
                       <RecommendedProducts
                         products={detailData.recommended_products}
                         classCode={detailData.result?.class_code}
+                        harvestDays={harvestChoice ? harvestChoice.days : undefined}
                         context="history"
                       />
                     </div>
@@ -660,7 +685,7 @@ export const HistoryPage: React.FC = () => {
                       size="sm"
                       onClick={() => {
                         handleCloseDetail();
-                        navigate(planUrl ?? `/chat?class_code=${encodeURIComponent(detailData.result?.class_code || '')}`);
+                        navigate(planUrl ?? laviAskUrl(detailData.result?.class_code, harvestChoice));
                       }}
                       className="bg-primary hover:bg-primary-hover text-white text-xs font-semibold"
                     >

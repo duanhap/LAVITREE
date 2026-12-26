@@ -4,36 +4,30 @@ import { fetchCarePlans } from '@/features/carePlans/carePlanApi';
 import type { CarePlan } from '@/features/carePlans/types';
 import { todayIso } from '@/features/carePlans/scheduleText';
 import { MonthCalendar } from './MonthCalendar';
-import { HARVEST_BUCKETS, daysUntilIso, samePlant } from '../harvestRule';
+import { HARVEST_BUCKETS, daysUntilIso, harvestChoiceToday, samePlant, type HarvestChoice } from '../harvestRule';
 import { cn } from '@/lib/utils';
 
-/** Câu trả lời "bao lâu nữa hái" trên trang kết quả khám (B3). days = null nghĩa là người dùng chưa biết. */
-export interface HarvestChoice {
-  source: 'plan' | 'bucket' | 'date';
-  days: number | null;
-  label: string;
-  planId?: string;
-  bucketKey?: string;
-  date?: string;
-}
+export type { HarvestChoice };
 
 const STORAGE_PREFIX = 'lavitree_diag_harvest_';
 
+/** Lần khám đã lưu (có mã) thì nhớ lâu để mở lại trong Lịch sử; khách chỉ nhớ trong thẻ đang mở. */
+const isSavedCase = (key: string) => key !== 'khach';
+
 export function readSavedHarvestChoice(key: string): HarvestChoice | null {
   try {
-    const raw = sessionStorage.getItem(STORAGE_PREFIX + key);
-    return raw ? (JSON.parse(raw) as HarvestChoice) : null;
+    const raw = (isSavedCase(key) ? localStorage.getItem(STORAGE_PREFIX + key) : null) ?? sessionStorage.getItem(STORAGE_PREFIX + key);
+    return raw ? harvestChoiceToday(JSON.parse(raw) as HarvestChoice, todayIso()) : null;
   } catch {
     return null;
   }
 }
 
-function saveHarvestChoice(key: string, value: HarvestChoice | null) {
+function saveHarvestChoice(key: string, value: HarvestChoice) {
   try {
-    if (value) sessionStorage.setItem(STORAGE_PREFIX + key, JSON.stringify(value));
-    else sessionStorage.removeItem(STORAGE_PREFIX + key);
+    (isSavedCase(key) ? localStorage : sessionStorage).setItem(STORAGE_PREFIX + key, JSON.stringify(value));
   } catch {
-    // Trình duyệt chặn sessionStorage: chỉ giữ trong trang
+    // Trình duyệt chặn lưu: chỉ giữ trong trang
   }
 }
 
@@ -63,6 +57,7 @@ export function harvestSummary(choice: HarvestChoice): string {
   if (choice.source === 'plan') return choice.label;
   if (choice.days === null) return 'Bạn chưa biết ngày hái';
   if (choice.source === 'date' && choice.date) return `Hái ngày ${formatDm(choice.date)} (còn ${choice.days} ngày)`;
+  if (choice.answeredOn && choice.answeredOn !== todayIso()) return `Hôm ${formatDm(choice.answeredOn)} bạn chọn: ${choice.label.toLowerCase()} nữa mới hái`;
   return `Còn ${choice.label.toLowerCase()} nữa mới hái`;
 }
 
@@ -89,7 +84,8 @@ export const HarvestQuestion: React.FC<HarvestQuestionProps> = ({
   const [calendarOpen, setCalendarOpen] = useState(false);
   const today = todayIso();
 
-  const choose = (next: HarvestChoice | null) => {
+  const choose = (choice: HarvestChoice) => {
+    const next = { ...choice, answeredOn: today };
     saveHarvestChoice(storageKey, next);
     onChange(next);
     setEditing(false);
@@ -105,12 +101,19 @@ export const HarvestQuestion: React.FC<HarvestQuestionProps> = ({
         if (!alive) return;
         const matching = items.filter(p => samePlant(p.plant_name, plantName));
         setPlans(matching);
+        const saved = readSavedHarvestChoice(storageKey);
+        if (saved?.source === 'plan') {
+          // Ngày hái trong kế hoạch có thể đã đổi: lấy lại; kế hoạch không còn thì hỏi lại
+          const current = items.find(p => p.id === saved.planId);
+          onChange(current ? planChoice(current, todayIso()) : null);
+          if (current) return;
+        }
         const preferred = preferredPlanId ? items.find(p => p.id === preferredPlanId) : undefined;
-        if (preferred && !readSavedHarvestChoice(storageKey)) {
+        if (preferred && (!saved || saved.source === 'plan')) {
           const auto = planChoice(preferred, todayIso());
           saveHarvestChoice(storageKey, auto);
           onChange(auto);
-        } else if (matching.length === 1 && !readSavedHarvestChoice(storageKey)) {
+        } else if (matching.length === 1 && (!saved || saved.source === 'plan')) {
           const auto = planChoice(matching[0], todayIso());
           saveHarvestChoice(storageKey, auto);
           onChange(auto);

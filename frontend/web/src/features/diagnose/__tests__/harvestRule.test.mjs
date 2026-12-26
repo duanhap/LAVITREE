@@ -113,3 +113,20 @@ test('UAT 21/12: tiêu đề nhóm thuốc không lấy số ngày nhỏ nhất 
   assert.match(phiHeadline([7, 999], 'Thuốc hóa học', 'dùng'), /hỏi chuyên gia/);
   assert.equal(phiHeadline([999], 'Thuốc hóa học', 'dùng'), 'Thuốc hóa học: chỉ dùng khi biết ngày hái');
 });
+
+test('mở lại hồ sơ hôm khác: số ngày tới lúc hái trừ dần, quá hạn thì hỏi lại', async () => {
+  const { harvestChoiceToday } = await import('../harvestRule.ts');
+  const bucket = { source: 'bucket', bucketKey: '2-4w', days: 14, label: '2–4 tuần', answeredOn: '2026-12-26' };
+  assert.equal(harvestChoiceToday(bucket, '2026-12-26').days, 14);
+  assert.equal(harvestChoiceToday(bucket, '2026-12-30').days, 10);
+  assert.equal(harvestChoiceToday(bucket, '2027-01-09'), null);
+  const soon = { source: 'bucket', bucketKey: 'lt1w', days: 0, label: 'Dưới 1 tuần', answeredOn: '2026-12-26' };
+  assert.equal(harvestChoiceToday(soon, '2026-12-29').days, 0);
+  assert.equal(harvestChoiceToday(soon, '2027-01-02'), null);
+  const date = { source: 'date', date: '2027-01-05', days: 10, label: '05/01/2027', answeredOn: '2026-12-26' };
+  assert.equal(harvestChoiceToday(date, '2026-12-31').days, 5);
+  assert.equal(harvestChoiceToday(date, '2027-01-06'), null);
+  const unknown = { source: 'bucket', bucketKey: 'unknown', days: null, label: 'Chưa biết', answeredOn: '2026-12-01' };
+  assert.equal(harvestChoiceToday(unknown, '2026-12-26').days, null);
+  assert.equal(harvestChoiceToday(null, '2026-12-26'), null);
+});

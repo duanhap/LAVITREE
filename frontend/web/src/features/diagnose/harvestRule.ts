@@ -50,6 +50,34 @@ export function daysUntilIso(dateIso: string, todayIso: string): number | null {
   return Math.max(0, Math.round((target - today) / 86400000));
 }
 
+/** Câu trả lời "bao lâu nữa hái" của một lần khám. days = null nghĩa là người dùng chưa biết. */
+export interface HarvestChoice {
+  source: 'plan' | 'bucket' | 'date';
+  days: number | null;
+  label: string;
+  planId?: string;
+  bucketKey?: string;
+  date?: string;
+  /** Ngày trả lời (yyyy-mm-dd): mở lại hồ sơ hôm khác thì trừ đi số ngày đã qua. */
+  answeredOn?: string;
+}
+
+/**
+ * Câu trả lời đã lưu, tính lại cho hôm nay. Khoảng ngày trừ dần theo ngày đã qua (vẫn lấy cận dưới cho an toàn);
+ * đã quá khoảng hoặc quá ngày hái thì null để hỏi lại. Theo kế hoạch: trang đọc lại ngày hái từ kế hoạch.
+ */
+export function harvestChoiceToday(saved: HarvestChoice | null, todayIso: string): HarvestChoice | null {
+  if (!saved || saved.days === null) return saved;
+  if (saved.source === 'date' && saved.date) {
+    return saved.date < todayIso ? null : { ...saved, days: daysUntilIso(saved.date, todayIso) };
+  }
+  const passed = saved.answeredOn ? daysUntilIso(todayIso, saved.answeredOn) ?? 0 : 0;
+  if (passed === 0) return saved;
+  // "Dưới 1 tuần" lưu là 0 ngày: còn đúng trong 7 ngày
+  if (passed >= (saved.days || 7)) return null;
+  return { ...saved, days: Math.max(0, saved.days - passed) };
+}
+
 function normType(value: string | null | undefined): string {
   return (value ?? '').trim().toLowerCase();
 }
