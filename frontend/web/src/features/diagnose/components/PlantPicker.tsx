@@ -47,7 +47,7 @@ export function PlantPicker({ id, value, onChange, disabled, missing, className 
       </select>
       {value === UNKNOWN_PLANT && (
         <p className="text-sm text-muted-foreground">
-          Ảnh có thể được gửi tới Google để nhận xem là cây gì. Không gửi kèm tên hay vị trí của bạn.
+          Lavi sẽ nhờ trợ lý của Google xem ảnh có phải cây trong danh sách không. Chỉ gửi ảnh, không kèm tên hay vị trí của bạn.
         </p>
       )}
       {missing && (
