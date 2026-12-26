@@ -21,6 +21,7 @@ import { extractCarePlanError, fetchPlanWeather } from './carePlanApi';
 import { plantEmoji } from './plantEmoji';
 import { TIME_OF_DAY_LABEL, formatDateDdMm, todayIso } from './scheduleText';
 import { STEP_TYPE_META } from './stepMeta';
+import { doseLine, howLine } from './stepHow';
 import CalendarLegend from './CalendarLegend';
 import {
   OPEN_METEO_URL,
@@ -405,6 +406,12 @@ export const CarePlanCalendar: React.FC<CarePlanCalendarProps> = ({
               {selected.date && ` · ${formatDateDdMm(selected.date)}`}
               {selected.slot !== 'ALL_DAY' && ` · ${TIME_OF_DAY_LABEL[selected.slot]}`}
             </p>
+            {selectedStep && !selected.pending && doseLine(selectedStep.step_type, selectedStep.dosage_text) && (
+              <p className="mt-1 break-words text-[11px] font-medium text-foreground/80">{doseLine(selectedStep.step_type, selectedStep.dosage_text)}</p>
+            )}
+            {selectedStep && !selected.pending && howLine(selectedStep.notes) && (
+              <p className="mt-0.5 break-words text-[11px] text-muted-foreground">{howLine(selectedStep.notes)}</p>
+            )}
             {selected.pending && (
               <p className="mt-1 text-[11px] font-medium text-amber-800 dark:text-amber-300">
                 {selected.rainMove

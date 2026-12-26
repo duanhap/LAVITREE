@@ -1007,6 +1007,61 @@ def _fix_product_by_title(operations: List[Dict[str, Any]], client: Any) -> None
         step["dosage_text"] = (GENERAL_DOSE_LABEL + dose)[:300] if _DOSE_NUMBER.search(dose) else NO_DOSE_TEXT
 
 
+_OLD_MEDICINE_WORDS = re.compile(r"(?<!\w)(?:thuốc|chế phẩm|pha|liều|phun|xịt|bón)(?!\w)", re.IGNORECASE)
+
+
+def _fill_missing_doses(operations: List[Dict[str, Any]], plan: Optional[Dict[str, Any]], disease_code: Optional[str], client: Any) -> None:
+    """
+    Thử với Gemini 26/12: đổi bước phun sang Antracol mà mô hình quên ghi liều, Core giữ nguyên liều (và ghi chú) của thuốc cũ.
+    Bước có thuốc mà trống liều, hoặc đổi thuốc mà chép lại đúng liều cũ, thì lấy liều trong kho của chính thuốc đó.
+    """
+    old_steps = {str(s.get("id")): s for s in (plan or {}).get("steps") or []}
+    missing = []
+    for op in operations:
+        for step in (op, *(op.get("steps") or [])):
+            if not step.get("product_id"):
+                continue
+            old = old_steps.get(str(step.get("step_id"))) if step.get("op") == "update_step" else None
+            kind = step.get("step_type") or (old or {}).get("step_type")
+            if kind not in {"SPRAY", "FERTILIZE"}:
+                continue
+            dose = str(step.get("dosage_text") or "").strip()
+            if old:
+                old_dose = str(old.get("dosage_text") or "").strip()
+                if old.get("product_id") == step["product_id"]:
+                    if not dose and old_dose:
+                        step.pop("dosage_text", None)  # Cùng thuốc: giữ liều đang có
+                        continue
+                else:
+                    if not step.get("notes") and _OLD_MEDICINE_WORDS.search(str(old.get("notes") or "")):
+                        step["notes"] = ""  # Ghi chú cũ nói về thuốc cũ
+                    if dose and dose == old_dose:
+                        dose = ""
+            if not dose:
+                missing.append((step, kind))
+    if not missing:
+        return
+    medicines = _all_medicines(client)
+    code = next((op["disease_code"] for op in operations if op.get("disease_code")), disease_code)
+    if code:
+        try:
+            medicines.update({m.id: m for m in client.search_medicines(disease_code=code).items})
+        except ConnectionError:
+            pass
+    for step, kind in missing:
+        medicine = medicines.get(step["product_id"])
+        usage = getattr(medicine, "resolved_usage", None)
+        text = next((t for t in ((usage.dose_text, usage.dosage_instruction) if usage else ()) if t and _DOSE_NUMBER.search(t)), "")
+        own = bool(text) and usage.scope in {"DISEASE", "PLANT"}
+        text = text or str(getattr(medicine, "dosage_instruction", "") or "")
+        if kind == "FERTILIZE":
+            step["dosage_text"] = text[:300]
+        elif _DOSE_NUMBER.search(text):
+            step["dosage_text"] = (text if own else GENERAL_DOSE_LABEL + text)[:300]
+        else:
+            step["dosage_text"] = NO_DOSE_TEXT
+
+
 def _label_general_doses(operations: List[Dict[str, Any]], disease_code: Optional[str], client: CoreApiClient) -> Optional[str]:
     """
     Thuốc chưa có liều riêng cho cây này thì dùng liều chung của kho và ghi rõ đó là liều chung.
@@ -1339,7 +1394,12 @@ def propose_care_plan_change(
             }
         summary_text = f"Tạo kế hoạch \"{next(op.get('title') for op in serialized_ops if op.get('op') == 'create_plan')}\""[:500]
     _align_before_harvest_steps(serialized_ops, message, user_id, client)
-    dose_note = _label_general_doses(serialized_ops, (current_plan or {}).get("disease_code"), client)
+    dose_plan = current_plan
+    if dose_plan is None and valid_input.care_plan_id and any(op.get("product_id") for op in serialized_ops):
+        dose_plan = client.fetch_farmer_care_plan(user_id, valid_input.care_plan_id)
+    disease_code = (dose_plan or {}).get("disease_code")
+    _fill_missing_doses(serialized_ops, dose_plan, disease_code, client)
+    dose_note = _label_general_doses(serialized_ops, disease_code, client)
 
     def _send(ops: List[Dict[str, Any]], key: str, text: str):
         return client.create_care_plan_proposal(

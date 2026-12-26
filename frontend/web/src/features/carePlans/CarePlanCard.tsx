@@ -35,6 +35,7 @@ import {
 import { plantEmoji } from './plantEmoji';
 import { TIME_OF_DAY_LABEL } from './scheduleText';
 import { STEP_TYPE_META } from './stepMeta';
+import { doseLine, howLine } from './stepHow';
 
 interface CarePlanCardProps {
   plan: CarePlan;
@@ -474,6 +475,16 @@ export const CarePlanCard: React.FC<CarePlanCardProps> = ({
                         >
                           {step.step_type === 'FERTILIZE' ? 'Vật tư' : 'Thuốc'}: {step.product_name}
                           {step.product_phi_days !== null ? ` (cách ly ${step.product_phi_days} ngày)` : ''}
+                        </div>
+                      )}
+                      {doseLine(step.step_type, step.dosage_text) && (
+                        <div className="mt-0.5 line-clamp-2 break-words text-[11px] font-medium text-foreground/80" title={step.dosage_text ?? undefined}>
+                          {doseLine(step.step_type, step.dosage_text)}
+                        </div>
+                      )}
+                      {howLine(step.notes) && (
+                        <div className="mt-0.5 line-clamp-2 break-words text-[11px] text-muted-foreground" title={step.notes ?? undefined}>
+                          {howLine(step.notes)}
                         </div>
                       )}
                     </div>
