@@ -78,6 +78,20 @@ def parse_iso_date(value: object) -> Optional[date]:
         return None
 
 
+def vn_datetime(value: object) -> Optional[datetime]:
+    """Giờ Core gửi sang là giờ quốc tế. Ca khám 04:06 ngày 26/12 từng bị Lavi gọi là ca ngày 25/12."""
+    try:
+        found = datetime.fromisoformat(str(value or "").strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (found if found.tzinfo else found.replace(tzinfo=timezone.utc)).astimezone(VN_TZ)
+
+
+def vn_date(value: object) -> Optional[date]:
+    found = vn_datetime(value)
+    return found.date() if found else None
+
+
 def describe_date(value: object, today: Optional[date] = None) -> str:
     """"2026-12-20" -> "Chủ nhật 20/12/2026 (2026-12-20, còn 7 ngày)"; giá trị lạ thì trả nguyên văn."""
     found = parse_iso_date(value)

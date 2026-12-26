@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Lavitree.Api.Security;
 using Lavitree.Api.Services;
 using Lavitree.Application.DTOs;
+using Lavitree.Application.Services;
 using Lavitree.Domain.Entities;
 using Lavitree.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
@@ -220,6 +221,12 @@ public class AdminUsersController : ControllerBase
         user.Role = role;
         user.UpdatedAt = DateTime.UtcNow;
         await _dbContext.SaveChangesAsync(cancellationToken);
+        if (role != UserRoles.Expert)
+        {
+            // Chỉ chuyên gia giữ được ca. Thôi làm chuyên gia thì ca về "chưa ai nhận", nếu không sẽ không ai trả lời được
+            await ExpertThreadRules.HeldBy(_dbContext.ExpertThreads, id).ExecuteUpdateAsync(
+                s => s.SetProperty(t => t.AssignedExpertId, (Guid?)null).SetProperty(t => t.AssignedAt, (DateTime?)null), cancellationToken);
+        }
         // Vé cũ mang vai trò cũ: từ chối ngay, người đó phải đăng nhập lại để nhận vai trò mới
         TokenRevocationCheck.Forget(_cache, id);
 

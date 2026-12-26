@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildGroups, expertItems, gardenNoticeItems, orderChanges, planItems, totalCount, unseenCount } from '../notify.ts';
+import { buildGroups, expertItems, gardenNoticeItems, keepSeen, orderChanges, planItems, totalCount, unseenCount } from '../notify.ts';
 
 const plans = [
   { id: 'p1', title: 'Vườn cà chua', steps: [
@@ -68,4 +68,14 @@ test('ca khám đã có kết luận dẫn thẳng tới hồ sơ, tin thường
   assert.equal(expertItems(threads, 5).at(-1).text, 'Còn 2 ca khác có tin mới');
   // Chưa tải được danh sách ca thì vẫn báo như cũ
   assert.deepEqual(expertItems([], 2).map((x) => x.to), ['/consultations']);
+});
+
+test('đã xem đơn: nội dung không đổi thì giữ đúng object cũ, để trang không vẽ lại mãi', () => {
+  const prev = { a: 'PENDING', b: 'SHIPPING' };
+  assert.equal(keepSeen(prev, { b: 'SHIPPING', a: 'PENDING' }), prev);
+  for (const next of [{ a: 'CONFIRMED', b: 'SHIPPING' }, { a: 'PENDING' }, { a: 'PENDING', c: 'SHIPPING' }, { ...prev, c: 'PENDING' }]) {
+    assert.equal(keepSeen(prev, next), next);
+  }
+  const first = {};
+  assert.equal(keepSeen(null, first), first);
 });

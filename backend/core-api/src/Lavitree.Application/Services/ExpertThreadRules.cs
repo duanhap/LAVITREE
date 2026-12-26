@@ -46,6 +46,10 @@ public static class ExpertThreadRules
     /// <summary>Ca đang do chuyên gia khác giữ: trả lời/kết luận phải bấm "nhận lại ca" trước.</summary>
     public static bool HeldByOther(Guid? assigned, Guid me) => assigned is { } owner && owner != me;
 
+    /// <summary>Mọi ca đang ghi tên người này, kể cả ca đã chốt: nông dân nhắn tiếp là ca mở lại với đúng người đó.</summary>
+    public static IQueryable<ExpertThread> HeldBy(IQueryable<ExpertThread> threads, Guid userId) =>
+        threads.Where(t => t.AssignedExpertId == userId);
+
     public const string AssignedToOtherCode = "ASSIGNED_TO_OTHER";
 
     /// <summary>Chuyên gia trả lời một ca chưa ai nhận thì tự nhận ca đó.</summary>

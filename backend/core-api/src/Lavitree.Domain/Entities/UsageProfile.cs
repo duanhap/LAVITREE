@@ -148,12 +148,26 @@ public class UsageProfile
         DosePerArea is { Min: > 0 } or { Max: > 0 } ||
         (DoseText?.Any(char.IsDigit) ?? false);
 
+    /// <summary>Quá 200 g (ml) mỗi lít nước là gõ nhầm: đặc gấp nhiều lần mọi cách pha phun hay quét gốc.</summary>
+    public const decimal MaxPerLiter = 200;
+
+    /// <summary>Đổi đơn vị về g hoặc ml; gói, viên, chai thì không biết nặng bao nhiêu nên bỏ qua.</summary>
+    private static decimal? UnitScale(string? unit) => unit?.Trim().ToLowerInvariant() switch
+    {
+        "g" or "gr" or "gam" or "gram" or "ml" or "cc" => 1,
+        "kg" or "l" or "lít" or "lit" => 1000,
+        _ => null
+    };
+
     /// <summary>Kiểm tra giới hạn hợp lý. Trả danh sách lỗi (rỗng = hợp lệ).</summary>
     public List<string> Validate()
     {
         var errors = new List<string>();
-        if (DoseAmount is < 0 or > 100000) errors.Add("Liều lượng phải từ 0 đến 100000.");
-        if (WaterLiters is < 0 or > 100000) errors.Add("Lượng nước pha phải từ 0 đến 100000 lít.");
+        // UAT 26/12: 50000 g pha với 0 lít nước vẫn lưu được, mà chuyên gia lưu là nông dân thấy ngay
+        if (DoseAmount is <= 0 or > 100000) errors.Add("Liều lượng phải lớn hơn 0 và không quá 100000.");
+        if (WaterLiters is <= 0 or > 100000) errors.Add("Lượng nước pha phải lớn hơn 0 và không quá 100000 lít. Không pha nước thì để trống.");
+        if (DoseAmount > 0 && WaterLiters > 0 && UnitScale(DoseUnit) is { } scale && DoseAmount * scale / WaterLiters > MaxPerLiter)
+            errors.Add($"Liều {DoseAmount:0.##} {DoseUnit} cho {WaterLiters:0.##} lít nước là quá đặc. Hãy xem lại số lượng và đơn vị.");
         if (TimesPerDay is < 1 or > 10) errors.Add("Số lần mỗi ngày phải từ 1 đến 10.");
         if (MaxApplicationsPerSeason is < 1 or > 50) errors.Add("Số lần tối đa mỗi vụ phải từ 1 đến 50.");
         if (NoSeasonLimit == true && MaxApplicationsPerSeason != null)

@@ -10,7 +10,7 @@ from app.agent.place_text import place_from_text, same_place
 from app.agent.plan_autoattach import fold_text
 from app.agent.plan_card import ADDS_SPRAY
 from app.agent.plan_intent import MEDICINE_NOT_CHOSEN, names_task_days
-from app.agent.vn_dates import extract_start_date_from_text, today_vn
+from app.agent.vn_dates import extract_start_date_from_text, today_vn, vn_datetime
 from app.agent.guardrails import find_banned_substances, pre_filter_medicines
 from app.mcp.schema import (
     CitationChunk,
@@ -436,6 +436,12 @@ def _expert_notes_for_model(notes: Any) -> Optional[str]:
     return "\n".join(part for part in [body, *medicines] if part) or None
 
 
+def _vn_time(value: Any) -> str:
+    """Giờ khám theo giờ Việt Nam; giá trị lạ thì giữ nguyên văn."""
+    found = vn_datetime(value)
+    return f"{found:%Y-%m-%d %H:%M} (giờ Việt Nam)" if found else str(value or "")
+
+
 def lookup_farmer_history(
     limit: int = 5,
     include_profile: bool = True
@@ -466,7 +472,7 @@ def lookup_farmer_history(
     records = [
         FarmerDiagnosisItem(
             diagnosis_id=str(item.get("diagnosis_id", "")),
-            diagnosed_at=str(item.get("diagnosed_at", "")),
+            diagnosed_at=_vn_time(item.get("diagnosed_at")),
             class_code=str(item.get("class_code", "")),
             disease_name=str(item.get("disease_name", "")),
             plant_name=str(item.get("plant_name", "")),

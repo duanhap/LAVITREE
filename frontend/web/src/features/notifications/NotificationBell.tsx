@@ -21,7 +21,7 @@ import { fetchMyThreads } from '@/features/expert/threadApi';
 import { useUnreadThreads } from '@/features/expert/useUnreadThreads';
 import { CARE_PLANS_CHANGED_EVENT } from '@/features/carePlans/carePlanEvents';
 import { openProposals } from '@/features/carePlans/hubFilter';
-import { buildGroups, gardenNoticeItems, orderChanges, planItems, seenFrom, unseenCount, type NotifyOrder, type SeenOrders } from './notify';
+import { buildGroups, gardenNoticeItems, keepSeen, orderChanges, planItems, seenFrom, unseenCount, type NotifyOrder, type SeenOrders } from './notify';
 
 const POLL_MS = 60_000;
 const seenKey = (userId: string) => `lavitree_seen_orders_${userId}`;
@@ -78,7 +78,7 @@ export const NotificationBell: React.FC<{ userId: string; compact?: boolean }> =
     if (!ordersQ.data) return;
     const next = seenFrom(ordersQ.data);
     localStorage.setItem(seenKey(userId), JSON.stringify(next));
-    setSeen(next);
+    setSeen((prev) => keepSeen(prev, next));
   }, [ordersQ.data, userId]);
 
   // Lần đầu: coi mọi đơn hiện có là đã thấy. Đang ở trang Đơn hàng thì cũng là đã thấy.
