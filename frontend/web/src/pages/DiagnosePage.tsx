@@ -69,7 +69,7 @@ import {
   ShieldCheck,
   ArrowRight,
 } from 'lucide-react';
-import { diagnosisPlanUrl } from '@/features/diagnose/expertVerdict';
+import { diagnosisPlanUrl, laviAskUrl } from '@/features/diagnose/expertVerdict';
 import { toast } from 'sonner';
 import { HeroVideoBackground } from '@/components/brand/HeroVideoBackground';
 import { LaviScanVideo } from '@/components/brand/LaviScanVideo';
@@ -247,12 +247,7 @@ export const DiagnosePage: React.FC = () => {
   };
 
   // B3: sang Lavi kèm ngày hái đã biết (kế hoạch thì chọn luôn kế hoạch, không thì gửi số ngày) để Lavi không hỏi lại
-  const laviChatPath = () => {
-    const params = new URLSearchParams({ class_code: diagnoseData?.result?.class_code || '' });
-    if (harvestChoice?.source === 'plan' && harvestChoice.planId) params.set('plan', harvestChoice.planId);
-    else if (harvestChoice && harvestChoice.days !== null) params.set('harvest_days', String(harvestChoice.days));
-    return `/chat?${params.toString()}`;
-  };
+  const laviChatPath = () => laviAskUrl(diagnoseData?.result?.class_code, harvestChoice);
 
   // Khách chưa đăng nhập không lưu được kế hoạch; đã chọn vườn đang có kế hoạch thì hỏi Lavi kèm kế hoạch đó
   const planUrl =

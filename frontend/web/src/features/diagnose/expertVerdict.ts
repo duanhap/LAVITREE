@@ -1,4 +1,5 @@
 import type { DiagnoseResponse } from './types.ts';
+import type { HarvestChoice } from './harvestRule.ts';
 
 /** Chuyên gia đã kết luận máy đoán đúng bệnh. */
 export function expertConfirmed(data: Pick<DiagnoseResponse, 'expert_verdict'> | null | undefined): boolean {
@@ -59,6 +60,14 @@ export function diagnosisPlanUrl(
   if (data.care_plan_id && !data.care_plan_outdated) return null;
   const url = planRequestUrl(data.result, '');
   return harvestDays === null || harvestDays === undefined ? url : `${url}&harvest_days=${harvestDays}`;
+}
+
+/** Mở Lavi hỏi về bệnh này, kèm kế hoạch hoặc số ngày tới lúc hái đã trả lời. */
+export function laviAskUrl(classCode: string | undefined, harvest: HarvestChoice | null): string {
+  const params = new URLSearchParams({ class_code: classCode || '' });
+  if (harvest?.source === 'plan' && harvest.planId) params.set('plan', harvest.planId);
+  else if (harvest && harvest.days !== null) params.set('harvest_days', String(harvest.days));
+  return `/chat?${params.toString()}`;
 }
 
 function planRequestUrl(result: DiagnoseResponse['result'], byExpert: string): string {
