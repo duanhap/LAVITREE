@@ -16,6 +16,9 @@ import VisionTab from '@/features/admin/vision/VisionTab';
 import { VISION_QUERY_KEY, useVisionAlertsLight } from '@/features/admin/vision/hooks';
 import type { AlertSeverity } from '@/features/admin/monitoring/types';
 
+/** Phiên bản prompt mới nhất lên đầu; so theo số để v1.10 đứng trên v1.9. */
+const newestFirst = (a: string, b: string) => b.localeCompare(a, undefined, { numeric: true });
+
 type PageTab = 'monitor' | 'traces' | 'prompts';
 type AiService = 'agent' | 'vision';
 
@@ -265,7 +268,7 @@ export const AdminObservabilityPage: React.FC = () => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border font-mono">
-                      {summary.by_prompt_version.map((row) => (
+                      {[...summary.by_prompt_version].sort((a, b) => newestFirst(a.prompt_version, b.prompt_version)).map((row) => (
                         <tr key={row.prompt_version}>
                           <td className="px-3 py-2 font-semibold text-primary">{row.prompt_version}</td>
                           <td className="px-3 py-2 text-right">{row.requests}</td>
@@ -283,7 +286,7 @@ export const AdminObservabilityPage: React.FC = () => {
           )}
 
           <div className="space-y-3">
-            {(promptsQuery.data?.versions || []).map((pv) => (
+            {[...(promptsQuery.data?.versions || [])].sort((a, b) => newestFirst(a.version, b.version)).map((pv) => (
               <Card key={pv.version} className="border-border bg-card">
                 <CardContent className="space-y-2 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
